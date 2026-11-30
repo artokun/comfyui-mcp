@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="comfyui-mcp: drive ComfyUI with any LLM">
+  <!-- Source for assets/social-preview.png (GitHub repo social preview, 1280x640).
+       Render: open in Chrome at 1280x640 and screenshot, then upload the PNG under
+       Settings > General > Social preview. Keep text inside an 80px margin. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#050a16"/>
+      <stop offset="1" stop-color="#0a1836"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#2563EB" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+
+  <!-- Node-graph backdrop -->
+  <g stroke="#60A5FA" stroke-opacity="0.16" stroke-width="1.5" fill="none">
+    <path d="M470 150 L640 96 L812 138 L1010 78 L1178 132"/>
+    <path d="M812 138 L930 214 L1110 196 L1218 262"/>
+    <path d="M430 548 L596 586 L770 536 L948 588 L1122 528 L1232 572"/>
+    <path d="M1122 528 L1110 196"/>
+  </g>
+  <g fill="#60A5FA">
+    <g filter="url(#soft)" fill-opacity="0.55">
+      <circle cx="640" cy="96" r="7"/>
+      <circle cx="1010" cy="78" r="8"/>
+      <circle cx="1110" cy="196" r="7"/>
+      <circle cx="948" cy="588" r="7"/>
+    </g>
+    <circle cx="470" cy="150" r="3.5"/>
+    <circle cx="640" cy="96" r="4.5"/>
+    <circle cx="812" cy="138" r="4"/>
+    <circle cx="1010" cy="78" r="5"/>
+    <circle cx="1178" cy="132" r="3.5"/>
+    <circle cx="930" cy="214" r="3.5"/>
+    <circle cx="1110" cy="196" r="4.5"/>
+    <circle cx="1218" cy="262" r="3"/>
+    <circle cx="430" cy="548" r="3"/>
+    <circle cx="770" cy="536" r="4"/>
+    <circle cx="948" cy="588" r="4.5"/>
+    <circle cx="1122" cy="528" r="4"/>
+    <circle cx="1232" cy="572" r="3"/>
+  </g>
+  <circle cx="596" cy="586" r="5" fill="#34D399"/>
+
+  <!-- Logo tile (docs/favicon.svg, scaled) -->
+  <g transform="translate(96 176)" filter="url(#shadow)">
+    <rect width="288" height="288" rx="63" fill="url(#tile)"/>
+    <g transform="scale(4.5)" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="21" cy="23" r="6"/>
+      <circle cx="43" cy="41" r="6"/>
+      <path d="M27 23h8a4 4 0 0 1 4 4v8"/>
+    </g>
+  </g>
+
+  <!-- Copy -->
+  <g font-family="-apple-system, 'SF Pro Display', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+    <text x="452" y="278" font-size="104" font-weight="800" letter-spacing="-3" fill="#ffffff">comfyui<tspan fill="#60A5FA">-mcp</tspan></text>
+    <text x="456" y="346" font-size="45" font-weight="600" letter-spacing="-0.5" fill="#dbe6fb">Drive ComfyUI with any LLM</text>
+
+    <g transform="translate(456 386)">
+      <rect width="192" height="50" rx="25" fill="#0f2350" stroke="#3B82F6" stroke-opacity="0.7" stroke-width="1.5"/>
+      <circle cx="28" cy="25" r="7" fill="#34D399"/>
+      <text x="46" y="34" font-size="26" font-weight="700" fill="#ffffff">Local-first</text>
+      <text x="214" y="34" font-size="26" font-weight="500" fill="#b4c4e4">MCP server + sidebar agent</text>
+    </g>
+
+    <text x="456" y="492" font-size="25" font-weight="500" fill="#8094bb">Claude · ChatGPT · Gemini · Ollama · any hosted model</text>
+  </g>
+</svg>
