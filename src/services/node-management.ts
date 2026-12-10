@@ -62,6 +62,7 @@ import {
 import { ComfyUIError, ProcessControlError, ValidationError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { managerBodyClause } from "./manager-error-body.js";
+import { isManagerContentTypeRejection } from "./manager-content-type.js";
 import { MANAGER_VERSION_ROUTES, parseManagerMajor } from "./manager-version.js";
 
 // ---------------------------------------------------------------------------
@@ -366,7 +367,13 @@ async function managerFetch<T>(
   logger.debug("Manager API request", { url, method });
 
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // EVERY mutation declares JSON, body or not. Manager >=3.45 / >=4.6 refuses a
+  // POST without it (HTTP 400 "Invalid Content-Type for this endpoint") before the
+  // handler runs — and this used to be set only alongside a body, so the body-less
+  // control routes (queue/start above all) went out with no header at all. Tasks
+  // were accepted by queue/task and then sat pending forever behind a start that
+  // could never succeed. See manager-content-type.ts.
+  if (method !== "GET") headers["Content-Type"] = "application/json";
   if (options.textBody !== undefined) headers["Content-Type"] = "application/octet-stream";
 
   // Mint the ceiling HERE and race only the body reads. Do NOT pass it into
@@ -4643,10 +4650,29 @@ async function installCustomNodeImpl(
       const path = "/customnode/install/git_url";
       let emptyHttpStatus: number | undefined;
       try {
-        const response = await managerFetch(path, {
-          method: "POST", base: managerBase, textBody: gitId,
-          onEmptyResponse: (status) => { emptyHttpStatus = status; },
-        });
+        const onEmptyResponse = (status: number): void => { emptyHttpStatus = status; };
+        let response: unknown;
+        try {
+          // Pre-3.45 handlers read the raw request text as the URL.
+          response = await managerFetch(path, {
+            method: "POST", base: managerBase, textBody: gitId, onEmptyResponse,
+          });
+        } catch (err) {
+          // Manager 3.45 changed this route's contract: it gates on a JSON
+          // Content-Type and reads `{"url": …}`. Its gate is the handler's first
+          // statement, so this specific 400 PROVES nothing was submitted — the one
+          // case where re-sending a mutation is safe. Any other failure keeps the
+          // "outcome UNKNOWN, no replay" rule below.
+          const rejectedBody = (err instanceof NodeManagementError
+            ? (err.details as { body?: unknown } | undefined)?.body
+            : undefined);
+          if (!isManagerContentTypeRejection(errorStatus(err), rejectedBody)) throw err;
+          logger.debug("Manager git-URL route requires JSON; re-sending as { url }", { path });
+          emptyHttpStatus = undefined;
+          response = await managerFetch(path, {
+            method: "POST", base: managerBase, body: { url: gitId }, onEmptyResponse,
+          });
+        }
         if (response !== undefined || emptyHttpStatus !== 200) {
           throw new NodeManagementError(
             "The git-URL endpoint returned an unrecognized success response.",
@@ -7354,6 +7380,46 @@ export function watchRemoteModelLanding(
   timer.unref?.();
 }
 
+/** Manager's own words when a model install is not an entry of its model list. */
+const MANAGER_MODEL_NOT_LISTED = /Invalid model install request is detected/i;
+
+/**
+ * Say what Manager's "Invalid model install request is detected" MEANS, and what
+ * does and does not fix it.
+ *
+ * Read from Manager's source, not inferred: `check_whitelist_for_model` passes an
+ * install only when (save_path, base, filename, url) match an entry of Manager's
+ * own model-list.json EXACTLY. On the v4 line it sits in the worker's
+ * `do_install_model` from 4.4 onward, so both queue/task and queue/install_model
+ * reach it (4.0-4.3 accepted any URL); released 3.x applies the same check at its
+ * route. It is unconditional in both — it does not read security_level or
+ * network_mode.
+ *
+ * That last part is why this exists. Without it the only guidance a reader had was
+ * this module's own "confirm Manager runs with network_mode=personal_cloud and a
+ * permissive security level", and an agent relayed exactly that to a user whose
+ * Manager 4.6 had refused a ModelScope LoRA — advice to weaken a security setting
+ * that could not have changed the outcome.
+ *
+ * Keyed on Manager's literal, so it speaks only when Manager said so.
+ */
+function explainManagerModelNotListed(
+  managerResult: string,
+  params: Pick<InstallModelParams, "filename" | "type">,
+): string {
+  if (!MANAGER_MODEL_NOT_LISTED.test(managerResult)) return "";
+  return (
+    ` CAUSE: this is ComfyUI-Manager's model-list check, not a transient failure — do NOT ` +
+    `re-dispatch it. Manager (3.x, and 4.4 or newer) downloads a model only when its save ` +
+    `path, base, filename and URL match an entry of Manager's own model list exactly; this ` +
+    `URL is not such an entry. The check does not read security_level or network_mode, so ` +
+    `no Manager setting makes this URL installable and lowering security will not help. ` +
+    `Manager cannot fetch this file. To place it, download it ON THE COMFYUI HOST (a shell on ` +
+    `that machine) into the models folder for type "${params.type}", saved as ` +
+    `${params.filename}, then refresh the model list.`
+  );
+}
+
 /**
  * Install a model on the connected ComfyUI host via ComfyUI-Manager's unified
  * task queue (`install-model` kind). Wraps the same queue task + drain
@@ -7400,7 +7466,8 @@ export async function installModelViaManager(
       `ComfyUI-Manager recorded the server-side model download task as ${taskStatus}. ` +
         `The queue drained, but that only proves the task finished running; it does not prove ` +
         `the model file landed or is valid.` +
-        (excerpt ? ` Manager result: ${excerpt}` : ""),
+        (excerpt ? ` Manager result: ${excerpt}` : "") +
+        explainManagerModelNotListed(excerpt, params),
       { queueStatus: status, managerTask: safeManagerTaskDetails(taskRecord, excerpt), uiId: queued.uiId },
     );
   }
