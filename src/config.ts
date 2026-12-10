@@ -1058,6 +1058,28 @@ export function setComfyuiTarget(url: string): boolean {
   return true;
 }
 
+/**
+ * Point this process at the ComfyUI named by `connect <comfyui-url>`.
+ *
+ * This module resolves its target ONCE, when it is first evaluated, from
+ * `--comfyui-url` or COMFYUI_URL. `connect` takes the URL as a positional
+ * argument, so by the time the CLI has parsed it this module has already
+ * decided "local, default port, COMFYUI_PATH auto-detected". Exporting
+ * COMFYUI_URL at that point reaches the MCP children the orchestrator spawns
+ * (they inherit the env and evaluate this module fresh) and nothing in THIS
+ * process: its panel sync, its direct tool calls and its ComfyUI client kept
+ * describing and addressing the local machine while the agents drove the remote.
+ *
+ * The hello retarget does not cover it either — it fires only when the panel's
+ * URL differs from the orchestrator's own, which `connect` has already set.
+ *
+ * Returns false, changing nothing, on a malformed URL.
+ */
+export function applyConnectUrl(url: string): boolean {
+  // setComfyuiTarget exports COMFYUI_URL itself once the target is applied.
+  return setComfyuiTarget(url);
+}
+
 export function getComfyUIApiHost(): string {
   return `${formatComfyUIHost(config.comfyuiHost)}:${config.resolvedPort}`;
 }

@@ -64,6 +64,7 @@ import { startQuickTunnel } from "../services/tunnel.js";
 import { advertisedWebSocketOrigin } from "../services/advertised-origin.js";
 import { detectInstallMode } from "../services/self-update.js";
 import { performPanelSync, reassessPanelAfterSyncFailure } from "../services/panel-sync.js";
+import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
 import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
@@ -148,6 +149,9 @@ import { buildPanelToolDefs } from "./panel-tools.js";
  *  It also bounds itself: a process sees one or two panel builds, so the set holds one
  *  or two entries where the per-tab map grew with every id ever minted. */
 const loggedVocabularySkew = new Set<string>();
+// One per process: a panel-sync outcome is said in the chat once, then again only
+// when it changes (panel-sync-announce.ts).
+const panelSyncAnnouncer = createPanelSyncAnnouncer();
 
 /** A cap anyway (codex round 1, P2). Nothing legitimate mints hashes — a panel
  *  advertises one per build — but this reads a value off the wire, and a broken or
@@ -4229,12 +4233,21 @@ export async function runPanelOrchestrator(): Promise<void> {
             // (#806 renamed this decision from `up-to-date` — the suppression is
             // unchanged, but the value now says what it actually proved: the
             // floor was cleared, NOT that a newer panel does not exist.)
-            if (sync.decision === "meets-floor" || sync.decision === "not-applicable") return;
+            //
+            // …and an actionable one is said ONCE, not on every hello. The panel
+            // re-hellos on each workflow switch, first save and reconnect, so the
+            // same verdict used to be pushed a dozen times a session (see
+            // panel-sync-announce.ts). It is still logged below every time.
+            const announce = panelSyncAnnouncer.shouldAnnounce(sync);
+            if (sync.decision !== "meets-floor" && sync.decision !== "not-applicable") {
+              logger.info(
+                `[panel-orchestrator] panel sync on hello for ${panelTab.slice(0, 8)}: ` +
+                  `${sync.decision}${sync.synced ? ` (verified ${sync.verifiedVersion ?? "unknown"})` : ""}` +
+                  `${announce ? "" : " (already reported — not repeated in chat)"}`,
+              );
+            }
+            if (!announce) return;
             bridge.push({ type: "say", text: `⚠️ ${sync.message}` }, panelTab);
-            logger.info(
-              `[panel-orchestrator] panel sync on hello for ${panelTab.slice(0, 8)}: ` +
-                `${sync.decision}${sync.synced ? ` (verified ${sync.verifiedVersion ?? "unknown"})` : ""}`,
-            );
           })
           .catch((err) => {
             // Never translate a Manager queue/verification failure into success.

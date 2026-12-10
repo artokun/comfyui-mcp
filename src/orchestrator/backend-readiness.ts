@@ -9,6 +9,7 @@
 // which the panel then prefers (see comfyui-mcp-panel: applyReadiness on a
 // {type:"backends"} bridge frame).
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { kimiCodeAuthCandidates } from "../services/code-provider-auth.js";
 import { homedir } from "node:os";
@@ -166,7 +167,7 @@ function fileExists(...parts: string[]): boolean {
   }
 }
 
-function claudeCredentialPresent(home: string): boolean {
+function claudeCredentialFilePresent(home: string): boolean {
   try {
     const raw = JSON.parse(
       readFileSync(join(home, ".claude", ".credentials.json"), "utf8"),
@@ -180,9 +181,93 @@ function claudeCredentialPresent(home: string): boolean {
   }
 }
 
-function staticAvailability(readiness: BackendReadiness, home: string): boolean {
+/** How a Claude login is looked for outside `~/.claude/.credentials.json`.
+ *  Every member is injectable so a test never reads the real environment or
+ *  the real Keychain. */
+export interface ClaudeLoginProbe {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** Does the macOS login Keychain hold a generic password under `service`? */
+  keychainHasItem?: (service: string) => boolean;
+}
+
+/** The Keychain service Claude Code stores its OAuth login under on macOS. */
+export const CLAUDE_KEYCHAIN_SERVICE = "Claude Code-credentials";
+
+const CLAUDE_ENV_CREDENTIALS = [
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+] as const;
+const CLAUDE_ENV_PLATFORM_FLAGS = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"] as const;
+
+const envFlagOn = (value: string | undefined): boolean =>
+  typeof value === "string" && /^(1|true|yes|on)$/i.test(value.trim());
+
+// One `security` spawn per minute at most: readiness is recomputed on every panel
+// hello and by the console's poll.
+const KEYCHAIN_PROBE_TTL_MS = 60_000;
+const keychainProbeCache = new Map<string, { at: number; present: boolean }>();
+
+/** Existence only. No `-w`/`-g`, so the secret is never read or printed, and the
+ *  attributes `security` does print are discarded. Never throws: a missing item,
+ *  a locked Keychain and a missing binary all mean "no signal". */
+function macKeychainHasItem(service: string): boolean {
+  const cached = keychainProbeCache.get(service);
+  const now = Date.now();
+  if (cached && now - cached.at < KEYCHAIN_PROBE_TTL_MS) return cached.present;
+  let present = false;
+  try {
+    execFileSync("/usr/bin/security", ["find-generic-password", "-s", service], {
+      stdio: "ignore",
+      timeout: 2000,
+    });
+    present = true;
+  } catch {
+    present = false;
+  }
+  keychainProbeCache.set(service, { at: now, present });
+  return present;
+}
+
+/**
+ * Is there a Claude login this host can see?
+ *
+ * `~/.claude/.credentials.json` is only ONE of the places it lives. A macOS install
+ * keeps the OAuth login in the Keychain and never writes that file; a token or API
+ * key can come from the environment; Bedrock and Vertex need neither. Checking the
+ * file alone reported `available: false` for the Claude that was serving the
+ * session, and the panel's provider chooser then left Claude off its list and
+ * re-opened on every page load (comfyui-mcp-panel#1818 describes the panel side).
+ *
+ * The Keychain belongs to the user this process runs as, so it is only consulted
+ * when `home` was not overridden — an injected home is a different user's.
+ */
+export function claudeLoginPresent(
+  home: string,
+  probe: ClaudeLoginProbe & { homeIsOwn?: boolean } = {},
+): boolean {
+  if (claudeCredentialFilePresent(home)) return true;
+  const env = probe.env ?? process.env;
+  if (CLAUDE_ENV_CREDENTIALS.some((name) => (env[name] ?? "").trim().length > 0)) return true;
+  if (CLAUDE_ENV_PLATFORM_FLAGS.some((name) => envFlagOn(env[name]))) return true;
+  const platform = probe.platform ?? process.platform;
+  if (platform !== "darwin" || probe.homeIsOwn === false) return false;
+  const hasItem = probe.keychainHasItem ?? macKeychainHasItem;
+  try {
+    return hasItem(CLAUDE_KEYCHAIN_SERVICE) === true;
+  } catch {
+    return false;
+  }
+}
+
+function staticAvailability(
+  readiness: BackendReadiness,
+  home: string,
+  claudeLogin?: ClaudeLoginProbe & { homeIsOwn?: boolean },
+): boolean {
   if (["ollama", "lmstudio", "llamacpp"].includes(readiness.backend)) return false;
-  if (readiness.backend === "claude") return claudeCredentialPresent(home);
+  if (readiness.backend === "claude") return claudeLoginPresent(home, claudeLogin);
   return readiness.ready;
 }
 
@@ -503,15 +588,19 @@ export function allBackendReadiness(
     customEndpointConfigured?: boolean;
     oauthStatus?: OAuthStatusRecord[];
     now?: number;
+    /** How to look for a Claude login beyond the credentials file (tests inject). */
+    claudeLogin?: ClaudeLoginProbe;
   },
 ): {
   backends: BackendReadiness[];
   any_ready: boolean;
 } {
   const home = opts?.home ?? homedir();
+  // An overridden home is someone else's: this user's Keychain says nothing about it.
+  const claudeLogin = { ...opts?.claudeLogin, homeIsOwn: opts?.home === undefined };
   const list = [...backends].map((b) => {
     const readiness = backendReadiness(b, opts);
-    return { ...readiness, available: staticAvailability(readiness, home) };
+    return { ...readiness, available: staticAvailability(readiness, home, claudeLogin) };
   });
   return { backends: list, any_ready: list.some((r) => r.ready) };
 }
