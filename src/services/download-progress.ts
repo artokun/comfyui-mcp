@@ -218,6 +218,11 @@ export function migrateInFlightJobs(fromDir: string, toDir: string): number {
       // stopped and the caller was told to re-issue, which writes a SECOND copy to
       // the same destination and corrupts the model (node-management.ts:971-979).
       const viaManager = raw.via_manager === true;
+      // The third route. A restart here does not touch a host-side pack fetch any
+      // more than it touches a Manager one — but the advice differs: this route can
+      // be re-attached safely, so the caller is told how instead of being told to
+      // keep their hands off.
+      const viaPack = raw.via_pack === true;
       const downloadRoute =
         raw.download_route === "direct" || raw.download_route === "proxied"
           ? raw.download_route
@@ -264,6 +269,7 @@ export function migrateInFlightJobs(fromDir: string, toDir: string): number {
         started_at: num("started_at") ?? Date.now(),
         pid: num("pid"),
         via_manager: viaManager,
+        ...(viaPack ? { via_pack: true } : {}),
         download_route: downloadRoute,
         // Real keys that were also being dropped. `resume` is what a re-issue
         // needs to continue a partial rather than restart it, and `progressId`
@@ -289,7 +295,15 @@ export function migrateInFlightJobs(fromDir: string, toDir: string): number {
         // to answer exactly that question — the cancel path refuses to close a
         // stale record until that probe returns ESRCH (#761/#858). What is
         // observed is only that we stopped watching.
-        error: viaManager
+        error: viaPack
+          ? `This download is no longer being WATCHED: the orchestrator restarted. It was ` +
+            `being fetched ON THE COMFYUI HOST by the comfyui-mcp-panel pack, which the ` +
+            `restart here did not touch, so it is very likely STILL RUNNING there. To pick ` +
+            `it up again, re-issue the same download_model action:"download" (same URL, ` +
+            `folder and filename): on this route that does NOT start a second copy — the ` +
+            `host adopts the fetch it already has running, resumes its partial file, or ` +
+            `reports the file it already finished.`
+          : viaManager
           ? `This download is no longer being WATCHED, and it was DISPATCHED to ` +
             `ComfyUI-Manager — the fetch runs on the ComfyUI host, which the restart ` +
             `here did not touch, so it is very likely STILL RUNNING. Do NOT re-issue ` +
@@ -854,6 +868,10 @@ export interface PersistedDownloadJob {
   /** True when dispatched to a remote ComfyUI-Manager (server-side fetch), not streamed
    *  to local disk — a "done" record then means dispatch-accepted, not verified landed. */
   via_manager?: boolean;
+  /** True when the ComfyUI host fetched it through the panel pack's download route.
+   *  `via_manager` is false on such a record, so a reader that means "a local
+   *  stream" must rule this out first. */
+  via_pack?: boolean;
   /** Effective route observed by the local model downloader. Optional for old records. */
   download_route?: "direct" | "proxied";
   /** The writing session's per-process owner nonce (PERSIST_OWNER). Two sessions

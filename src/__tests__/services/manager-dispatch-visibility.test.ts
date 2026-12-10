@@ -66,6 +66,10 @@ vi.mock("../../services/model-resolver.js", async () => {
   );
   return {
     shouldDispatchDownloadToManager: vi.fn(async () => hoisted.remote),
+    // The other server-side route (the panel pack's downloader, pack-model-download.ts).
+    // These cases are about a ComfyUI-Manager dispatch, so the host's pack is "could
+    // not be asked" here; download-jobs-pack-route.test.ts covers the pack arm.
+    resolveServerSideRoute: vi.fn(async () => ({ via: "manager" as const, packNote: "" })),
     downloadModel: vi.fn(() => {
       hoisted.probedAtDispatch.push(hoisted.probed.length);
       let resolve!: (s: string) => void;

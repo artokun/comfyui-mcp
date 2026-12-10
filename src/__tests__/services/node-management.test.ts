@@ -5768,8 +5768,14 @@ describe("node-management service", () => {
       expect(res.message).not.toMatch(/pip install -U comfyui_manager/i);
     });
 
-    // ---- #553: actionable v3→v4 recovery on a legacy install-model failure ----
-    it("surfaces a precise v3→v4 migration recovery when a legacy 3.x model install fails (#553)", async () => {
+    // ---- #553: an ACTIONABLE recovery on a legacy install-model failure -------
+    //
+    // This used to pin "REQUIRE Manager v4+" and the numbered 3.x -> v4 migration.
+    // The recovery it pinned did not recover anything: Manager v4 enforces the same
+    // model-list check from 4.4 on, so the migrated host refuses the same URL. The
+    // requirement #553 set — a failure must end in something the reader can DO —
+    // stands; what they can do is use the panel pack's download route.
+    it("surfaces a recovery that works when a legacy 3.x model install fails (#553)", async () => {
       const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<Response> => {
         const method = init?.method ?? "GET";
         const path = new URL(url).pathname;
@@ -5778,7 +5784,7 @@ describe("node-management service", () => {
         if (path === "/manager/queue/status") {
           return jsonResponse({ total_count: 0, done_count: 0, in_progress_count: 0, is_processing: false });
         }
-        // Arbitrary-URL model install is whitelist-gated on 3.x → 500.
+        // A URL that is not in Manager's model list is refused → 500.
         if (path === "/manager/queue/install_model" && method === "POST") {
           return new Response("500: Internal Server Error", { status: 500 });
         }
@@ -5795,12 +5801,16 @@ describe("node-management service", () => {
 
       expect(err).toBeInstanceOf(NodeManagementError);
       const msg = (err as Error).message;
-      // Precise diagnosis …
-      expect(msg).toMatch(/REQUIRE Manager v4\+/i);
-      // … plus the actionable, numbered recovery path.
-      expect(msg).toMatch(/pip install -U comfyui_manager/i);
-      expect(msg).toMatch(/disable the old custom_nodes\/ComfyUI-Manager clone/i);
-      expect(msg).toMatch(/--enable-manager/i);
+      // The likely diagnosis …
+      expect(msg).toMatch(/usual cause is its model-list check/i);
+      // … the correction of what this used to claim …
+      expect(msg).not.toMatch(/REQUIRE Manager v4\+/i);
+      expect(msg).not.toMatch(/pip install -U comfyui_manager/i);
+      expect(msg).toMatch(/migrating or upgrading Manager does NOT make an unlisted URL installable/i);
+      // … and the actionable recovery path.
+      expect(msg).toMatch(/comfyui-mcp-panel pack's own download route/i);
+      expect(msg).toMatch(/install or update the comfyui-mcp-panel custom-node pack/i);
+      expect(msg).toMatch(/retry download_model/i);
     });
 
     // ---- #817: a model download is not a node install ----------------------

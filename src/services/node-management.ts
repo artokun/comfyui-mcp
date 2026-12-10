@@ -1152,11 +1152,14 @@ export function managerApiPrefixFor(api: ManagerApi): string {
 }
 
 /** Appended to every legacy-Manager operation failure so users know they're on
- *  the partial feature set and how to get off it. */
+ *  the partial feature set and how to get off it.
+ *
+ *  Says nothing about model downloads, on purpose. It used to name them as the
+ *  headline thing a migration unlocks, and that was wrong: see
+ *  MANAGER_MODEL_LIST_HINT, which is what a failed model install gets instead. */
 const MANAGER_UPGRADE_HINT =
   "NOTE: this ComfyUI runs the LEGACY ComfyUI-Manager 3.x. comfyui-mcp is optimized " +
-  "for Manager v4+ — on 3.x some operations degrade or are unavailable (notably " +
-  "arbitrary-URL model downloads, which 3.x whitelist-gates). RECOVERY — migrate to " +
+  "for Manager v4+ — on 3.x some operations degrade or are unavailable. RECOVERY — migrate to " +
   "Manager v4 (one time, on the ComfyUI host): " +
   "1) in ComfyUI's python env run `pip install -U comfyui_manager`; " +
   "2) disable the old custom_nodes/ComfyUI-Manager clone so it no longer shadows the " +
@@ -1168,19 +1171,48 @@ const MANAGER_UPGRADE_HINT =
 const MANAGER_LEGACY_UI_HINT =
   "NOTE: this ComfyUI runs Manager v4 (pip comfyui_manager) in LEGACY-UI mode " +
   "(--enable-manager-legacy-ui), which serves the older 3.x API — some operations " +
-  "degrade (notably arbitrary-URL model downloads, which the 3.x code whitelist-gates). " +
+  "degrade. " +
   "For the full v4 API, start ComfyUI without --enable-manager-legacy-ui (for " +
   "yanwk/comfyui-boot images that flag is hardcoded in the entrypoint). " +
   "See https://comfyui-mcp.artokun.io/docs/troubleshooting";
 
 /**
+ * What a failed MODEL install on a legacy Manager is told instead of the migration.
+ *
+ * This module used to say arbitrary-URL model installs "REQUIRE Manager v4+" and
+ * offer the 3.x -> v4 migration as the fix. That was true of Manager 4.0-4.3 only.
+ * Read from Manager's source: `check_whitelist_for_model` passes an install only
+ * when (save_path, base, filename, url) match an entry of Manager's own
+ * model-list.json exactly; every released 3.x applies it at the route, and the v4
+ * line applies it in the worker from 4.4 on. `pip install -U comfyui_manager`
+ * lands on a build that enforces it — so the migration cost the reader a Manager
+ * swap and a restart and left the same URL just as uninstallable.
+ *
+ * The route that does take an arbitrary URL is not Manager at all: it is the panel
+ * pack's own downloader (pack-model-download.ts), so that is what this points at.
+ */
+const MANAGER_MODEL_LIST_HINT =
+  "NOTE: ComfyUI-Manager fetches a model only when its save path, base, filename and URL " +
+  "match an entry of Manager's own model list exactly. Every released Manager 3.x enforces " +
+  "that, and so does v4 from 4.4 on (only 4.0-4.3 took any URL) — so migrating or upgrading " +
+  "Manager does NOT make an unlisted URL installable, and the check does not read " +
+  "security_level or network_mode, so no Manager setting does either. To put an arbitrary " +
+  "model URL on this host, use the comfyui-mcp-panel pack's own download route instead: " +
+  "install or update the comfyui-mcp-panel custom-node pack on the ComfyUI host (a host that " +
+  "listens beyond loopback must also set COMFYUI_MCP_MODEL_DOWNLOAD=1 in ComfyUI's " +
+  "environment), restart ComfyUI, and retry download_model — it takes that route by itself " +
+  "whenever the host's pack advertises it. " +
+  "See https://comfyui-mcp.artokun.io/docs/troubleshooting";
+
+/**
  * #1326 — what an install-model failure on legacy Manager is allowed to CLAIM.
  *
- * The sentence below used to be appended to every `install-model` failure on 3.x,
- * unconditionally: "Arbitrary-URL model installs REQUIRE Manager v4+". For the URL
- * whitelist that is right, and it is the common case. For a security_level refusal, a
- * 404 URL, a full disk or a Manager bug it is a confident answer to a question nobody
- * asked — and it sends the reader through a Manager migration that will not fix it.
+ * A sentence used to be appended to every `install-model` failure on 3.x,
+ * unconditionally: "Arbitrary-URL model installs REQUIRE Manager v4+". For a
+ * security_level refusal, a 404 URL, a full disk or a Manager bug it was a confident
+ * answer to a question nobody asked. (It was also wrong about the model-list check
+ * itself — v4 enforces the same one from 4.4 on — which MANAGER_MODEL_LIST_HINT now
+ * corrects. The three-state attribution below is unchanged by that.)
  *
  * The reporter of #1326 saw exactly the ambiguous form: a bare
  * `ComfyUI-Manager API 500 Internal Server Error for /manager/queue/install_model`,
@@ -1323,34 +1355,39 @@ function annotateLegacyError(
   const base = err instanceof Error ? err.message : String(err);
   const details = err instanceof NodeManagementError ? err.details : undefined;
   let extra = "";
+  let closing = hint;
   if (kind === "install-model") {
     switch (whitelistVerdict(details)) {
       case "proven":
         extra =
-          " Arbitrary-URL model installs REQUIRE Manager v4+ (3.x only accepts whitelisted catalog models).";
+          " This is Manager's model-list check: the request is not an entry of Manager's own" +
+          " model list, so Manager will not fetch it. Do NOT re-dispatch it — the answer will" +
+          " be the same.";
+        // Not the migration: a current v4 applies the same check, so sending the
+        // reader through a Manager swap would cost them a restart for nothing.
+        closing = MANAGER_MODEL_LIST_HINT;
         break;
       case "excluded":
         // Deliberately silent: the 403 explanation is the answer, and adding the
-        // whitelist sentence beside it would offer a second, wrong cause.
+        // model-list sentence beside it would offer a second, wrong cause.
         break;
       case "unknown":
-        // Still LEADS with the whitelist and keeps the upgrade path: on 3.x that is the
-        // usual cause and the migration below is the fix, which is real value (#553) and
-        // must not be hedged away. What changes is only the certainty — Manager did not
-        // say so here, and three other faults fail identically. Naming them costs a
-        // sentence; omitting them cost the reporter of #1326 a diagnosis.
+        // Still LEADS with the model-list check: on a legacy Manager it is the usual
+        // cause, and saying so is real value (#553) that must not be hedged away. What
+        // is hedged is only the certainty — Manager did not say so here, and three
+        // other faults fail identically. Naming them costs a sentence; omitting them
+        // cost the reporter of #1326 a diagnosis.
         extra =
-          " On Manager 3.x the usual cause is its model-list whitelist: arbitrary-URL model" +
-          " installs REQUIRE Manager v4+ (3.x only accepts whitelisted catalog models), and" +
-          " the recovery below is that upgrade. Manager did NOT say so explicitly here," +
-          " though — a security_level refusal, an unreachable URL, or no space on the host" +
-          " fail the same way. If the upgrade does not resolve it, the ComfyUI server log" +
-          " names which.";
+          " On a legacy Manager the usual cause is its model-list check (Manager only" +
+          " installs models that match an entry of its own list). Manager did NOT say so" +
+          " explicitly here, though — a security_level refusal, an unreachable URL, or no" +
+          " space on the host fail the same way, and the ComfyUI server log names which.";
+        closing = MANAGER_MODEL_LIST_HINT;
         break;
     }
     extra += managerBodyExcerpt(details);
   }
-  return new NodeManagementError(`${base}${extra}\n${hint}`, details);
+  return new NodeManagementError(`${base}${extra}\n${closing}`, details);
 }
 
 /** #1326 — the cause-attribution above is the whole user-visible product of a failed
@@ -7414,8 +7451,12 @@ function explainManagerModelNotListed(
     `path, base, filename and URL match an entry of Manager's own model list exactly; this ` +
     `URL is not such an entry. The check does not read security_level or network_mode, so ` +
     `no Manager setting makes this URL installable and lowering security will not help. ` +
-    `Manager cannot fetch this file. To place it, download it ON THE COMFYUI HOST (a shell on ` +
-    `that machine) into the models folder for type "${params.type}", saved as ` +
+    `Manager cannot fetch this file. The route that can is the comfyui-mcp-panel pack's own ` +
+    `downloader: download_model takes it by itself whenever the host's pack advertises it, so ` +
+    `install or update comfyui-mcp-panel on the ComfyUI host (a host that listens beyond ` +
+    `loopback must also set COMFYUI_MCP_MODEL_DOWNLOAD=1 in ComfyUI's environment), restart ` +
+    `ComfyUI and re-issue the download. Failing that, download it ON THE COMFYUI HOST (a shell ` +
+    `on that machine) into the models folder for type "${params.type}", saved as ` +
     `${params.filename}, then refresh the model list.`
   );
 }
@@ -7479,9 +7520,10 @@ export async function installModelViaManager(
   // phrase the result as "dispatched", not "installed", and leave final
   // verification to a list on the pod.
   //
-  // DEPLOYMENT: remote model install requires the pod's ComfyUI-Manager to be
-  // in network_mode=personal_cloud (or loopback) with permissive security; a
-  // stricter security_level rejects the server-side download.
+  // WHAT MANAGER WILL FETCH: only a model whose save_path/base/filename/url match
+  // an entry of its own model list (3.x, and v4 from 4.4). That check reads no
+  // setting, so "nothing landed" is not a network_mode or security_level problem
+  // and this message must not send the reader to loosen either.
   if (params.trayCategory) {
     watchRemoteModelLanding(params.trayCategory, params.filename, params.url, base);
   }
@@ -7500,9 +7542,12 @@ export async function installModelViaManager(
       `text_encoders — an empty canonical folder mid-download is NORMAL, not a ` +
       `failure. Wait and re-check before re-dispatching (duplicates waste ` +
       `bandwidth); a restart may be required for loaders to see the file. If ` +
-      `nothing ever lands, confirm Manager runs with ` +
-      `network_mode=personal_cloud (or loopback) and a permissive security ` +
-      `level so server-side downloads aren't blocked.`,
+      `nothing ever lands, the usual cause is Manager's model-list check: Manager ` +
+      `(3.x, and v4 from 4.4) fetches only models whose save path, base, filename ` +
+      `and URL match an entry of its own model list, and no Manager setting ` +
+      `(network_mode, security_level) changes that. For any other URL the route ` +
+      `is the comfyui-mcp-panel pack's own downloader, which download_model takes ` +
+      `by itself when the host's pack advertises it.`,
     details: status,
   };
 }
