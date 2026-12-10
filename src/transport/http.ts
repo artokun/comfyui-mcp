@@ -141,6 +141,26 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
       const sessionId = req.headers["mcp-session-id"] as string | undefined;
       let transport = sessionId ? transports.get(sessionId) : undefined;
 
+      // A session id this process does not know is a SESSION problem, and the
+      // status code is the only place the protocol says so: 404 tells a client
+      // "that session is gone, start a new one with an InitializeRequest", which
+      // it then does on its own; 400 says "your request was malformed", which no
+      // client recovers from. Every session here is process-local, so this is
+      // what a client sees after the server restarts — and it answered 400, so
+      // the client kept sending the dead id and every tool call failed until
+      // someone reconnected it by hand. Same rule as the panel's own MCP
+      // endpoint (orchestrator/panel-mcp-http.ts, #1524). A request with NO id
+      // keeps its 400 below: there is no session to recover.
+      if (sessionId && !transport) {
+        sendJsonError(
+          res,
+          404,
+          "Session not found: this session id is not known to this server (it may have restarted). " +
+            "Open a new session with an initialize request.",
+        );
+        return;
+      }
+
       if (req.method === "POST") {
         const body = await readBody(req);
         if (!transport) {

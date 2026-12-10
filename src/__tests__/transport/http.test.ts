@@ -96,6 +96,86 @@ describe("startHttpServer (streamable-HTTP)", () => {
     expect(res.status).toBe(400);
   });
 
+  // The protocol's only signal that a session is gone is the status code: 404
+  // makes a client re-initialize by itself, 400 does not. Sessions are
+  // process-local, so a restarted server sees its old clients' ids as unknown.
+  it.each(["POST", "GET", "DELETE"] as const)(
+    "answers 404 to a %s carrying a session id it does not know",
+    async (method) => {
+      httpServer = await startHttpServer({
+        host: "127.0.0.1",
+        port: 0,
+        createServer: stubServerFactory,
+      });
+      const { port } = httpServer.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-session-id": "3f1c2b7e-0000-4000-8000-00000000dead",
+        },
+        body: method === "POST" ? JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/list" }) : undefined,
+      });
+      expect(res.status).toBe(404);
+      const body = (await res.json()) as { error: { message: string } };
+      expect(body.error.message).toMatch(/Session not found/);
+      expect(body.error.message).toMatch(/initialize/);
+    },
+  );
+
+  it("a client whose session id died with the old server process recovers on its own", async () => {
+    const start = (port: number) =>
+      startHttpServer({ host: "127.0.0.1", port, createServer: stubServerFactory });
+    httpServer = await start(0);
+    const { port } = httpServer.address() as AddressInfo;
+    const url = new URL(`http://127.0.0.1:${port}/mcp`);
+
+    const first = new Client({ name: "t", version: "0" });
+    const firstTransport = new StreamableHTTPClientTransport(url);
+    await first.connect(firstTransport);
+    const deadSession = firstTransport.sessionId;
+    expect(deadSession).toBeTruthy();
+
+    // Restart: same port, empty session map.
+    await new Promise<void>((resolve) => {
+      httpServer!.closeAllConnections();
+      httpServer!.close(() => resolve());
+    });
+    httpServer = await start(port);
+    // The first client is abandoned, as a client of a crashed server would be.
+    await first.close().catch(() => {});
+
+    // The old id is refused as a SESSION problem…
+    const stale = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-session-id": deadSession!,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(stale.status).toBe(404);
+
+    // …and a fresh initialize on the restarted server works.
+    client = new Client({ name: "t", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(url));
+    const tools = await client.listTools();
+    expect(tools.tools.map((tool) => tool.name)).toContain("ping");
+  });
+
+  it("still answers 400 when no session id is sent at all", async () => {
+    httpServer = await startHttpServer({
+      host: "127.0.0.1",
+      port: 0,
+      createServer: stubServerFactory,
+    });
+    const { port } = httpServer.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: "GET" });
+    expect(res.status).toBe(400);
+  });
+
   it("stays OPEN (no auth required) when no token is configured", async () => {
     // Same as the happy path — proves the default behavior is unchanged.
     const { client } = await connectClient();
