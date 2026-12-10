@@ -16,7 +16,7 @@ import { JobWatcher } from "./services/job-watcher.js";
 import { parseCliArgs, validateConnectUrl, exportExplicitToolMode, type ToolMode } from "./transport/cli.js";
 import { startHttpServer } from "./transport/http.js";
 import { resolveToolSurfacePolicy } from "./tools/tool-surface-filter.js";
-import { isLocalMode } from "./config.js";
+import { applyConnectUrl, isLocalMode } from "./config.js";
 import { ensurePanelInstalled } from "./services/panel-installer.js";
 import { adoptOrphanedDownloadJobs } from "./services/download-jobs.js";
 import { checkAndSelfUpdate } from "./services/self-update.js";
@@ -583,7 +583,9 @@ async function main() {
         );
         process.exit(1);
       }
-      process.env.COMFYUI_URL = cli.comfyuiUrl;
+      // Not a bare COMFYUI_URL export: config.ts resolved its target when it was
+      // imported above, before this URL was known. See applyConnectUrl.
+      applyConnectUrl(cli.comfyuiUrl);
       // One port shared by all providers; COMFYUI_MCP_BRIDGE_PORT is a pin.
       // An unpinned self-restart stays on 9180 so a live session is not stranded.
       const bridgePort = resolveBridgePort();
