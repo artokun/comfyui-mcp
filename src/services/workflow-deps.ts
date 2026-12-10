@@ -2,6 +2,7 @@ import type { WorkflowJSON, ObjectInfo } from "../comfyui/types.js";
 import { getObjectInfo } from "../comfyui/client.js";
 import { getComfyUIBaseUrl } from "../config.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
+import { withManagerJsonContentType } from "./manager-content-type.js";
 import { ComfyUIError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import {
@@ -216,7 +217,10 @@ async function managerFetch(
   logger.debug("Manager API request", { url, method: init?.method ?? "GET" });
   let res: Response;
   try {
-    res = await comfyuiFetch(url, init);
+    // Manager >=3.45 / >=4.6 refuses any POST without a JSON Content-Type, body or
+    // not (see manager-content-type.ts) -- queue/reset, snapshot/save and friends
+    // are body-less and were going out with no header at all.
+    res = await comfyuiFetch(url, withManagerJsonContentType(init));
   } catch (err) {
     throw new ComfyUIError(
       `Failed to reach ComfyUI-Manager at ${url}: ${err instanceof Error ? err.message : err}. ` +
