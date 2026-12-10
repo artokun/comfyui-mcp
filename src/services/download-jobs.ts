@@ -23,15 +23,18 @@ import {
   managerJobFilename,
   localDownloadCacheIdentity,
   resolveDownloadTarget,
+  resolveServerSideRoute,
   shouldDispatchDownloadToManager,
   verifyLandedModel,
   verifyManagerVisibility,
+  verifyPackVisibility,
 } from "./model-resolver.js";
 import type { ListedBeforeBaseline } from "./model-resolver.js";
 import type { DownloadAuth } from "./download-auth.js";
 import type { ResumeDiagnostic } from "./download-resume-diag.js";
 import type { PersistedPartialIdentity } from "./download-progress.js";
 import type { DownloadRoute } from "./download-proxy.js";
+import type { PackDownloadResult } from "./pack-model-download.js";
 import { ModelError } from "../utils/errors.js";
 import {
   readDownloadProgress,
@@ -113,6 +116,18 @@ export interface DownloadJob {
    *  download_model action:"status" renders it as "dispatched (not verified here)" so it isn't
    *  mistaken for a validated local completion. */
   viaManager?: boolean;
+  /** True when the CONNECTED ComfyUI host fetched this itself through the
+   *  comfyui-mcp-panel pack's download route (pack-model-download.ts). Like a Manager
+   *  dispatch there is no local file or `.partial` — but unlike one, "done" means the
+   *  host reported the file landed at `path` (an absolute path ON THE HOST), a cancel
+   *  really stops the transfer, and a re-issue adopts or resumes instead of writing a
+   *  second copy. `viaManager` is false on these jobs: they are a third route, not a
+   *  kind of Manager dispatch, and every reader that branches on the route must ask
+   *  for this flag FIRST or it will read the job as a local stream. */
+  viaPack?: boolean;
+  /** The host's own byte counts for a `viaPack` transfer, as last read. In-memory
+   *  only: the tray row carries the same numbers wherever a tray exists. */
+  hostProgress?: { downloaded: number; total: number };
   /** Network route observed by the local download fetcher. Manager jobs do not set this. */
   downloadRoute?: DownloadRoute;
   /** Lines produced by post-download work (trigger words, sidecar paths,
@@ -416,7 +431,10 @@ export async function startDownloadJob(
   auth?: DownloadAuth,
   /** Post-download work (sidecars, type checks). Its lines land on `job.notes`
    *  so they reach the user even when the download outlives the tool call. */
-  onComplete?: (path: string) => Promise<string[]>,
+  /** `where.onHost` is true when `path` names a file on the ComfyUI HOST (the
+   *  panel-pack route), not on this machine — a hook that touches the filesystem
+   *  must not treat it as a local path, however absolute it looks. */
+  onComplete?: (path: string, where?: { onHost: boolean }) => Promise<string[]>,
   /** Optional call-scoped route decision supplied by apply_manifest. When present,
    *  it must drive both the identity key and the writer, just like the decision
    *  computed here for ordinary download_model calls. */
@@ -443,6 +461,19 @@ export async function startDownloadJob(
   // round 1). One decision keys the identity AND drives the writer.
   const dispatchToManager =
     dispatchToManagerOverride ?? (await shouldDispatchDownloadToManager());
+  // A download that cannot be streamed locally has TWO server-side routes: the
+  // panel pack's own downloader, and ComfyUI-Manager. Decided here, once, for the
+  // same reason as the decision above — the job records its route before the
+  // transfer starts, and the writer is handed this exact answer so the two can
+  // never disagree. Both routes key the job identically (one server-side file per
+  // subfolder+name), so the choice affects only who fetches and how it is reported.
+  const serverRoute = dispatchToManager
+    ? await resolveServerSideRoute(url, targetSubfolder, filename, auth)
+    : undefined;
+  const viaPack = serverRoute?.via === "pack";
+  /** What the host said about the landed file (pack route only). */
+  let packRegistered = true;
+  let packReplayed = false;
 
   // DEDUP INDEX (route-independent) vs WRITER ROUTE (the single decision above) are
   // deliberately separated (#420 codex round 2). The in-flight lookup/registration
@@ -619,7 +650,8 @@ export async function startDownloadJob(
     started_at: Date.now(),
     destKey: serializeKey,
     reqKey,
-    viaManager: dispatchToManager,
+    viaManager: dispatchToManager && !viaPack,
+    ...(viaPack ? { viaPack: true } : {}),
   };
 
   // Per-download abort handle (#515). The signal is threaded through downloadModel
@@ -773,6 +805,22 @@ export async function startDownloadJob(
           }
         },
         modelRoot,
+        // Only a download that is fetched server-side has a server-side route to
+        // hand over; a local stream's call is unchanged.
+        ...(serverRoute
+          ? [
+              {
+                route: serverRoute,
+                onPackResult: (result: PackDownloadResult) => {
+                  packRegistered = result.registered;
+                  packReplayed = result.replayed;
+                },
+                onPackProgress: (bytes: { downloaded: number; total: number }) => {
+                  job.hostProgress = bytes;
+                },
+              },
+            ]
+          : []),
       );
       // Local paths already committed done via onLanded at the rename. The remote Manager
       // dispatch has no local rename, so commit done here when it returns (dispatch
@@ -784,6 +832,32 @@ export async function startDownloadJob(
       // download_model's grace window is already verified when the tool answers.
       // Never allowed to demote a completed download: verifyLandedModel never throws
       // and the catch below keeps `done`.
+      // THE PACK ROUTE: the host has already reported the file landed (that is what
+      // made downloadModel return), so what is left to establish is whether the
+      // connected server LISTS it. Not `verifyLandedModel` — the path is on the
+      // host, and stat'ing it here would test this machine's disk. Not
+      // `verifyManagerVisibility` either: its verdicts are worded for a dispatch
+      // that may not have fetched anything, which is not this route's situation.
+      if (viaPack && (job.status as DownloadJob["status"]) === "done") {
+        try {
+          const verdict = await verifyPackVisibility(
+            targetSubfolder,
+            managerJobFilename({ filename, path: path.replace(/\\/g, "/") }),
+            { registered: packRegistered, listedBefore, replayed: packReplayed },
+          );
+          job.live_visible =
+            verdict.visibility === "visible"
+              ? "visible"
+              : verdict.visibility === "not-listed"
+                ? "not-visible"
+                : "unknown";
+          job.verify_note = verdict.note || undefined;
+        } catch (err) {
+          job.live_visible = "unknown";
+          job.verify_note = `Whether the connected ComfyUI lists the file could not be checked: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        persistJobRecord(job);
+      }
       if (!dispatchToManager && (job.status as DownloadJob["status"]) === "done") {
         try {
           const verdict = await verifyLandedModel(path, targetSubfolder, {
@@ -839,7 +913,7 @@ export async function startDownloadJob(
       // read" from here. What changes is that the report now carries an OBSERVED
       // answer where one is obtainable, instead of a caveat that was true of every
       // outcome and therefore distinguished none of them.
-      if (dispatchToManager && (job.status as DownloadJob["status"]) === "done") {
+      if (dispatchToManager && !viaPack && (job.status as DownloadJob["status"]) === "done") {
         try {
           const verdict = await verifyManagerVisibility(
             targetSubfolder,
@@ -869,7 +943,7 @@ export async function startDownloadJob(
         // the bytes are on disk either way, and reporting "error" here would
         // reproduce the very bug this registry exists to fix.
         try {
-          job.notes = await onComplete(path);
+          job.notes = await onComplete(path, { onHost: viaPack });
         } catch (err) {
           job.notes = [
             `(post-download step failed: ${err instanceof Error ? err.message : String(err)} — the file itself downloaded fine)`,
@@ -1031,6 +1105,7 @@ function persistJobRecord(job: DownloadJob, owner = PERSIST_OWNER): boolean {
     dest_key: job.destKey,
     req_key: job.reqKey,
     via_manager: job.viaManager,
+    via_pack: job.viaPack,
     download_route: job.downloadRoute,
     resume: job.resume,
     live_visible: job.live_visible,
@@ -1093,6 +1168,7 @@ function jobFromPersisted(rec: PersistedDownloadJob): DownloadJob {
     destKey: rec.dest_key,
     reqKey: rec.req_key,
     viaManager: rec.via_manager,
+    viaPack: rec.via_pack === true ? true : undefined,
     downloadRoute: rec.download_route,
     resume: rec.resume as ResumeDiagnostic | undefined,
     live_visible: rec.live_visible,
@@ -1186,6 +1262,60 @@ export function describePlacement(
    *  names the same root the verdict was made against — see below. */
   ctx?: { liveModelsDir?: string },
 ): PlacementReport {
+  if (job.viaPack) {
+    // THE PACK ROUTE, and the one server-side route that can be CONFIRMED.
+    //
+    // A Manager dispatch can never be: it returns on acceptance, may fetch nothing,
+    // and saves whatever the URL returned. Here "done" already means the HOST
+    // reported the transfer complete at `job.path`, having refused to replace an
+    // existing file and checked the payload is the format its name claims. Add the
+    // connected server listing it and nothing is left unestablished — that is the
+    // same pair of facts ("on disk" and "the server lists it") that licenses a
+    // confirmed LOCAL download, observed from the other side.
+    //
+    // Checked FIRST: this job also has `viaManager: false`, so the local-route
+    // logic below would otherwise claim "verified on disk" for a path that is on
+    // another machine.
+    const onHost =
+      " (on the ComfyUI host: fetched, format-checked and saved there by the comfyui-mcp-panel pack";
+    const connectedNow = currentDownloadTarget();
+    if (job.target && connectedNow && job.target !== connectedNow) {
+      // The verdict is about the server the file was downloaded ONTO. After a
+      // retarget, the ComfyUI answering now is a different machine (#369).
+      return {
+        confirmed: false,
+        wrongPlace: false,
+        pathLabel: "written to",
+        pathQualifier: `${onHost})`,
+        warning:
+          `this was downloaded onto ${job.target}, which is NOT the ComfyUI connected now ` +
+          `(${connectedNow}). It says nothing about what the connected server has.`,
+      };
+    }
+    if (job.live_visible === "visible") {
+      return {
+        confirmed: true,
+        wrongPlace: false,
+        pathLabel: "landed at",
+        pathQualifier: `${onHost}, and the connected ComfyUI lists it)`,
+      };
+    }
+    return {
+      confirmed: false,
+      // Never `wrongPlace`: the file is inside a folder the host's own folder_paths
+      // named. "Not listed" here is a file type that folder does not show, a folder
+      // ComfyUI does not register, or a same-named older file — each said in the note.
+      wrongPlace: false,
+      pathLabel: "written to",
+      pathQualifier: `${onHost})`,
+      warning:
+        job.live_visible === "not-visible" || job.live_visible === "unknown"
+          ? (job.verify_note ??
+            "whether the connected ComfyUI lists it could not be established. Check list_local_models.")
+          : "the file is on the host, but whether the connected ComfyUI lists it has not been " +
+            "checked yet. Re-check with download_model action:\"status\", or confirm with list_local_models.",
+    };
+  }
   if (
     !job.viaManager &&
     job.live_visible === "visible" &&
@@ -1264,8 +1394,9 @@ export function describePlacement(
           `the dispatch was ACCEPTED and the connected ComfyUI does NOT list this file — ` +
           `${job.verify_note ?? "the running server does not list this entry."} ` +
           `ComfyUI-Manager reports its queue task 'done' even when it refused the fetch ` +
-          `outright (a security_level / network_mode rejection is the common cause), so a ` +
-          `'done' here is not evidence the file exists.`,
+          `outright (the common cause is its model-list check — Manager fetches only models ` +
+          `that match an entry of its own list, whatever its settings; a security_level ` +
+          `refusal ends the same way), so a 'done' here is not evidence the file exists.`,
       };
     }
     if (job.live_visible === "visible") {
@@ -1934,6 +2065,9 @@ export async function adoptOrphanedDownloadJobs(): Promise<OrphanedDownloadAdopt
     // `false` is the only affirmative local-route value. Missing is a legacy /
     // unknown route and `true` is a Manager dispatch; neither may be reissued.
     if (rec.via_manager !== false) continue;
+    // A pack download also records `via_manager: false`, and it has no local
+    // partial to adopt: the bytes are on the ComfyUI host, which resumes its own.
+    if (rec.via_pack === true) continue;
     if (rec.download_route !== "direct" && rec.download_route !== "proxied") continue;
     if (writerProcessGone(rec) !== true) continue;
     if (!rec.url || downloadIdFor(rec.url) !== rec.trayId) continue;

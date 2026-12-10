@@ -159,6 +159,10 @@ vi.mock("../../services/model-resolver.js", () => ({
     "unet",
   ],
   downloadModel: (...a: unknown[]) => downloadModelMock(...a),
+  // The other server-side route (the panel pack's downloader, pack-model-download.ts).
+  // These cases are about a ComfyUI-Manager dispatch, so the host's pack is "could
+  // not be asked" here; download-jobs-pack-route.test.ts covers the pack arm.
+  resolveServerSideRoute: async () => ({ via: "manager" as const, packNote: "" }),
   // startDownloadJob consults this to choose local-vs-Manager routing (#420).
   // Overridable per-test (#1374): the routing decision is INDEPENDENT of whether
   // manifest itself took its local branch, and the gap between them is where the

@@ -43,6 +43,10 @@ vi.mock("../../config.js", async () => {
 // blank/path-ful rejection) are covered against the real code in
 // model-resolver.test.ts.
 vi.mock("../../services/model-resolver.js", () => ({
+  // The other server-side route (the panel pack's downloader, pack-model-download.ts).
+  // These cases are about a ComfyUI-Manager dispatch, so the host's pack is "could
+  // not be asked" here; download-jobs-pack-route.test.ts covers the pack arm.
+  resolveServerSideRoute: vi.fn(async () => ({ via: "manager" as const, packNote: "" })),
   // The single routing decision startDownloadJob now consults to choose the job
   // identity: manager-dispatch (remote OR #420 reconnect-fallback) skips local
   // target resolution; local streams key by the resolved targetPath. `dispatchQueue`

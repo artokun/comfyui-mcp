@@ -307,7 +307,10 @@ export async function downloadCivitaiModelAction(args: {
         // Everything that used to run inline AFTER the await now runs as the
         // job's completion hook, so it still happens when a big CivitAI
         // checkpoint outlives the tool call. Its output lands on job.notes.
-        const postDownload = async (savedPath: string): Promise<string[]> => {
+        const postDownload = async (
+          savedPath: string,
+          where?: { onHost: boolean },
+        ): Promise<string[]> => {
           const lines: string[] = [];
           // NOT-A-MODEL guard (live panel finding: the agent downloaded a
           // 'Workflows'-type zip into loras/ and told the user their LoRA was
@@ -333,7 +336,19 @@ export async function downloadCivitaiModelAction(args: {
           // stray file. isAbsolute(savedPath) distinguishes the two precisely
           // (a Manager dispatch is loopback-"local" mode too, so isLocalMode() alone
           // would misfire on the #420 fallback).
-          if (isAbsolute(savedPath) && resolved.metadata) {
+          //
+          // The panel-pack route returns an absolute path too — but on the HOST.
+          // isAbsolute() cannot tell (a Linux host's path is absolute here as
+          // well), and writing beside it would drop sidecars at a look-alike path
+          // on this machine. The trigger words are still worth saying: they are
+          // the part of the metadata the agent needs to use the model at all.
+          if (where?.onHost && resolved.metadata) {
+            const tw = resolved.metadata.trainedWords;
+            if (tw.length) lines.push(`  Trigger words: ${tw.join(", ")}`);
+            lines.push(
+              "  Metadata sidecars (.civitai.json/.md) were not written: the file is on the ComfyUI host, not on this machine.",
+            );
+          } else if (isAbsolute(savedPath) && resolved.metadata) {
             const sidecar = await writeCivitaiSidecar(savedPath, resolved.metadata);
             if (sidecar) {
               const tw = resolved.metadata.trainedWords;
@@ -381,8 +396,12 @@ export async function downloadCivitaiModelAction(args: {
                   `CivitAI download STARTED and is still running — id \`${job.id}\`.\n` +
                   (resolved.modelName ? `  Model: ${resolved.modelName}\n` : "") +
                   `  Version id: ${resolved.versionId}\n\n` +
-                  `This is NOT a failure. The file is streaming to disk and will land on its own; ` +
-                  `trigger words and metadata are written when it completes. Tell the user it is ` +
+                  (job.viaPack
+                    ? `This is NOT a failure. The ComfyUI host is fetching the file itself (comfyui-mcp-panel pack route) and it will land there on its own; ` +
+                      `trigger words are reported when it completes.`
+                    : `This is NOT a failure. The file is streaming to disk and will land on its own; ` +
+                      `trigger words and metadata are written when it completes.`) +
+                  ` Tell the user it is ` +
                   `downloading, then read download_model \`action:"status"\` with this id — do not re-issue the ` +
                   `download and do not report it as incomplete.`,
               },
@@ -396,7 +415,9 @@ export async function downloadCivitaiModelAction(args: {
             content: [
               {
                 type: "text" as const,
-                text: job.viaManager
+                text: job.viaPack
+                  ? `CivitAI download \`${job.id}\` was cancelled. The ComfyUI host was fetching it through the comfyui-mcp-panel pack and has been asked to stop; it keeps its own partial file, so re-issuing the same download resumes it where CivitAI allows, and never writes a second copy.`
+                  : job.viaManager
                   ? `CivitAI download \`${job.id}\` was cancelled. It was a remote ComfyUI-Manager dispatch, so there is no local partial to resume; the host MAY still be fetching server-side. Check list_local_models to see if it landed; re-issuing starts a NEW dispatch, not a resume.`
                   : `CivitAI download \`${job.id}\` was cancelled. A resumable partial may remain on disk — re-issue the same download to resume it.`,
               },

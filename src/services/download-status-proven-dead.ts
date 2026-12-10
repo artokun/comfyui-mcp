@@ -50,8 +50,10 @@ export function provenDeadStatusNote(opts: {
   staleForMs?: number;
   /** True when the record was a remote ComfyUI-Manager dispatch. */
   viaManager?: boolean;
+  /** True when the ComfyUI host was fetching it through the panel pack's route. */
+  viaPack?: boolean;
 }): string {
-  const { staleForMs, viaManager } = opts;
+  const { staleForMs, viaManager, viaPack } = opts;
   const stale =
     typeof staleForMs === "number" && staleForMs > 0
       ? ` Its heartbeat stopped ${Math.round(staleForMs / 1000)}s ago.`
@@ -59,7 +61,15 @@ export function provenDeadStatusNote(opts: {
   // A Manager dispatch runs SERVER-side, so the local writer being gone says nothing
   // about the host's own fetch — claiming the transfer is dead there would be the same
   // over-reach in the other direction.
-  const tail = viaManager
+  // The pack route is server-side too, with one difference that changes the advice:
+  // it can be re-attached. So the reader is told how, not just told to go and look.
+  const tail = viaPack
+    ? ` The ComfyUI HOST was fetching this itself through the comfyui-mcp-panel pack, ` +
+      `so its fetch may still be running — only the local record's owner is proven ` +
+      `gone. Close the record with download_model action:"cancel" (this id and ` +
+      `tray_id), then re-issue the same download: on this route that attaches to the ` +
+      `host's running fetch or resumes its partial file, and never writes a second copy.`
+    : viaManager
     ? ` This was a remote ComfyUI-Manager dispatch, so the SERVER-side fetch may still ` +
       `be running — only the local record's owner is proven gone. Check ` +
       `list_local_models to see whether the file landed.`
@@ -73,7 +83,7 @@ export function provenDeadStatusNote(opts: {
   // running" and then admitting the server-side fetch may still be live is the same
   // self-contradiction this issue is about — review caught me writing it into the fix.
   // For a Manager dispatch the pid proves only that the LOCAL record's owner is gone.
-  const head = viaManager
+  const head = viaManager || viaPack
     ? `\n    NOTE: the local owner of this record is gone — the process that started ` +
       `it no longer exists (probed by pid), so it died with its session (#1479).`
     : `\n    NOTE: this transfer is NOT running on this machine. No process with its ` +
