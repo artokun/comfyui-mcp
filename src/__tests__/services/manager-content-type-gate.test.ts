@@ -297,6 +297,12 @@ describe("Manager 4.6 — a model URL outside Manager's model list", () => {
     expect(err.message).toMatch(/model-list check/);
     expect(err.message).toMatch(/do NOT re-dispatch/);
     expect(err.message).toMatch(/does not read security_level or network_mode/);
+    // The route that DOES take this URL comes first; the by-hand download is the
+    // fallback, not the answer.
+    expect(err.message).toMatch(/comfyui-mcp-panel pack's own downloader/);
+    expect(err.message.indexOf("comfyui-mcp-panel pack's own downloader")).toBeLessThan(
+      err.message.indexOf("ON THE COMFYUI HOST"),
+    );
     expect(err.message).toMatch(/ON THE COMFYUI HOST/);
     expect(err.message).toContain("example_lora_v1.safetensors");
   });

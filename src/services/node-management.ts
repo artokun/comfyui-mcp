@@ -7451,8 +7451,12 @@ function explainManagerModelNotListed(
     `path, base, filename and URL match an entry of Manager's own model list exactly; this ` +
     `URL is not such an entry. The check does not read security_level or network_mode, so ` +
     `no Manager setting makes this URL installable and lowering security will not help. ` +
-    `Manager cannot fetch this file. To place it, download it ON THE COMFYUI HOST (a shell on ` +
-    `that machine) into the models folder for type "${params.type}", saved as ` +
+    `Manager cannot fetch this file. The route that can is the comfyui-mcp-panel pack's own ` +
+    `downloader: download_model takes it by itself whenever the host's pack advertises it, so ` +
+    `install or update comfyui-mcp-panel on the ComfyUI host (a host that listens beyond ` +
+    `loopback must also set COMFYUI_MCP_MODEL_DOWNLOAD=1 in ComfyUI's environment), restart ` +
+    `ComfyUI and re-issue the download. Failing that, download it ON THE COMFYUI HOST (a shell ` +
+    `on that machine) into the models folder for type "${params.type}", saved as ` +
     `${params.filename}, then refresh the model list.`
   );
 }
