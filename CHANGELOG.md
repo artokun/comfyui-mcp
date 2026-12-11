@@ -6,6 +6,11 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+### MCP
+
+#### Fixed
+- Building from source with pnpm no longer needs a C++ toolchain. better-sqlite3 13 ships prebuilt binaries and declares no build step, but `pnpm.onlyBuiltDependencies` still listed it, so pnpm ran `node-gyp rebuild` and failed wherever `make` is missing, which broke the Glama listing's build. It now sits in `pnpm.ignoredBuiltDependencies`; npm installs are unaffected.
+
 ## [0.52.207] - 2026-12-09
 
 ### MCP
