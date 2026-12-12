@@ -85,6 +85,9 @@ describe("validateWorkflow — combo value_not_in_list parity with the ComfyUI f
     );
     expect(r.issues.filter((i) => /value_not_in_list/.test(i.message))).toHaveLength(0);
     expect(r.valid).toBe(true);
+    // #2950 — a static pass, not a readiness claim: VALIDATE_INPUTS is never run here.
+    expect(r.summary).toMatch(/^Static workflow checks passed/);
+    expect(r.summary).not.toMatch(/Workflow is valid/);
   });
 
   it("skips a combo fed by a CONNECTION (can't validate a linked value statically)", async () => {
