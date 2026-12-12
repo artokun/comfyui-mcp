@@ -42,6 +42,16 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # undici 8 requires Node >=22.19, but engines supports ^22.14.0; it
+      # crashes at import on the Minimum Node CI job (#3018). Stay on 7.x, which
+      # still receives the security backports, until the engines floor moves.
+      - dependency-name: "undici"
+        versions: [">=8.0.0"]
+      # @types/node must track the oldest supported runtime (Node 22), or the
+      # type checker accepts APIs that do not exist there (#3017).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # The workflows are part of the supply chain too: a compromised action runs
   # with the release job's credentials, which is the one place in this repo that
