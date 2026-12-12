@@ -118,6 +118,18 @@ describe("panel-settings agent model preferences", () => {
     expect(getAgentSettings().ollama?.numCtx).toBe(32768);
   });
 
+  it("persists and resets Custom context independently of Ollama and endpoint settings", () => {
+    setAgentSettings({ ollama: { numCtx: 16384 } });
+    setAgentSettings({ custom: { baseUrl: "http://127.0.0.1:8080/v1", model: "glm-5.3-flash" } });
+    setAgentSettings({ custom: { numCtx: 262144 } });
+    expect(getAgentSettings().custom).toEqual({ baseUrl: "http://127.0.0.1:8080/v1", model: "glm-5.3-flash", numCtx: 262144 });
+    setAgentSettings({ custom: { model: "other-model" } });
+    expect(getAgentSettings().custom?.numCtx).toBe(262144);
+    setAgentSettings({ custom: { numCtx: "auto" } });
+    expect(getAgentSettings().custom).toEqual({ baseUrl: "http://127.0.0.1:8080/v1", model: "other-model", numCtx: "auto" });
+    expect(getAgentSettings().ollama?.numCtx).toBe(16384);
+  });
+
   it("leaves ollama config untouched when only preferred models change", () => {
     setAgentSettings({ ollama: { model: "gemma4:e4b" } });
     setAgentSettings({ preferredModels: ["x/y"] });

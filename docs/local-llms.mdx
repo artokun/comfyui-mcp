@@ -378,6 +378,16 @@ that don't list models. Env escape hatches: `COMFYUI_MCP_CUSTOM_BASE_URL`,
 `COMFYUI_MCP_CUSTOM_MODEL`, `COMFYUI_MCP_CUSTOM_API_KEY`. The model must
 support **tool calling**.
 
+**Context window:** choose a fixed size in Settings → Custom endpoint → Context
+window, or set `COMFYUI_MCP_CUSTOM_NUM_CTX=262144` in `~/.comfyui-mcp/.env`.
+The precedence is an explicit Custom panel size, the dedicated env key, then
+`COMFYUI_MCP_OLLAMA_NUM_CTX` (legacy), then 16,384 tokens. `Auto` uses the env
+fallbacks; a nonblank process env value wins over the corresponding file key.
+The canonical file is re-read, and changes apply on the next history pass.
+Compaction starts at 75% by default (196,608 tokens for a 262,144-token window).
+The orchestrator logs the effective size and source. This is a history budget,
+not a server allocation: configure the actual context on your endpoint.
+
 ## Ollama & local models — the LLM Arena
 
 Any MCP harness that talks to Ollama (or an OpenAI-compatible endpoint) can
