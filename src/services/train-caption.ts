@@ -170,7 +170,7 @@ export async function captionImage(opts: {
       if (isAuthFailureText(detail)) {
         throw new CaptionAuthError(
           `Claude captioning is unavailable — the Claude Code session is not authenticated ` +
-            `(SDK said: ${detail}). Run \`claude /login\`, or set ANTHROPIC_API_KEY, then retry. ` +
+            `(SDK said: ${detail}). ${captionAuthRemedy()}` +
             `Captioning always runs through Claude regardless of the panel's active backend.`,
         );
       }
@@ -180,6 +180,20 @@ export async function captionImage(opts: {
   const caption = text.trim().replace(/^["']|["']$/g, "");
   if (!caption) throw new Error("the model returned an empty caption");
   return caption;
+}
+
+/** The sign-in advice for a caption auth failure (#2849). Under the panel this
+ *  server's env is BUILT by the orchestrator (buildComfyuiMcpEnv), which deletes
+ *  ANTHROPIC_API_KEY at startup and never forwards one, so naming that variable
+ *  sent a blocked user to a setting that cannot take effect. Run standalone from
+ *  the user's own MCP client the server inherits the shell env, and an API key
+ *  does work there. COMFYUI_MCP_TAB is the marker the orchestrator stamps on the
+ *  servers it spawns. */
+export function captionAuthRemedy(env: NodeJS.ProcessEnv = process.env): string {
+  return env.COMFYUI_MCP_TAB?.trim()
+    ? "Run `claude /login` in a TERMINAL, then retry (the panel signs captioning in with that " +
+        "login; an API key exported in your shell never reaches this server). "
+    : "Run `claude /login`, or set ANTHROPIC_API_KEY, then retry. ";
 }
 
 export interface CaptionDatasetResult {
