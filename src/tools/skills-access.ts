@@ -910,11 +910,23 @@ async function checkRuntimeAction(args: {
     const billedBy = runtime.externalProviders?.length
       ? runtime.externalProviders.join(" / ")
       : "the service it authenticates to";
+    // #2898 — external nodes pointed at a user-provided private/loopback endpoint.
+    // Their billing is not established either way: say so instead of asserting paid.
+    const undetermined = runtime.billingUndeterminedNodes ?? [];
+    const undeterminedNote = undetermined.length
+      ? `BILLING UNDETERMINED for ${undetermined.join(", ")}: configured with a user-provided endpoint on a ` +
+        `local/private address (${(runtime.userEndpointHosts ?? []).join(", ")}), so it is not established ` +
+        `to be a paid third-party service — it may be a self-hosted server (free) or a paid proxy. Do not ` +
+        `describe it as paid or as free; if the user has already authorized this endpoint this session, ` +
+        `proceed, otherwise confirm with them. `
+      : "";
     const guidance =
-      runtime.runtime === "local"
+      runtime.runtime === "unknown" && undetermined.length && runtime.unknownNodes.length === 0
+        ? undeterminedNote.trimEnd()
+        : runtime.runtime === "local"
         ? "Local-GPU / free — every node runs on the user's own GPU, no paid credits."
         : runtime.runtime === "unknown"
-          ? "UNKNOWN — some nodes aren't in this server's /object_info (uninstalled custom nodes, or possibly hosted API/partner nodes). Cannot confirm it's free. Treat as POSSIBLY PAID: ASK the user (free local GPU vs paid api credits) before building or loading it; prefer a local pack."
+          ? undeterminedNote + "UNKNOWN — some nodes aren't in this server's /object_info (uninstalled custom nodes, or possibly hosted API/partner nodes). Cannot confirm it's free. Treat as POSSIBLY PAID: ASK the user (free local GPU vs paid api credits) before building or loading it; prefer a local pack."
           : // #1483 — NAME WHICH KIND OF PAID NODE WAS FOUND. A third-party service node
             // (fal.ai and friends) is billed by that vendor on their own account, not out
             // of Comfy api credits, so telling the reader to weigh "paid api credits" sends
@@ -925,7 +937,8 @@ async function checkRuntimeAction(args: {
                 ? `This workflow uses BOTH hosted Comfy API nodes (PAID api credits) and third-party service nodes billed by ${billedBy}: ${runtime.externalApiNodes.join(", ")}. `
                 : `This workflow calls a PAID THIRD-PARTY SERVICE — ${runtime.externalApiNodes.join(", ")} — billed by ${billedBy} on the user's own account with them (NOT Comfy api credits), so it is NOT free even though every node is installed locally. `
               : "This workflow uses hosted API nodes that consume PAID api credits. ") +
-            "ASK the user (free local GPU vs paid credits) BEFORE building or loading it; prefer a local pack unless they opt in.";
+            "ASK the user (free local GPU vs paid credits) BEFORE building or loading it; prefer a local pack unless they opt in." +
+          (undeterminedNote ? ` ${undeterminedNote.trimEnd()}` : "");
     return {
       content: [
         {
