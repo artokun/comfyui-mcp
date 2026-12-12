@@ -7380,6 +7380,60 @@ export interface InstallModelParams {
    * listing (in-progress files are hidden there, so "listed" = landed).
    */
   trayCategory?: string;
+  /**
+   * #2922 — Manager model-list `base` (e.g. "SDXL", "SD1.5", "FLUX.1"). Manager's
+   * `check_whitelist_for_model` compares `x['base'] == item['base']` for every list
+   * entry whose save_path matches, so a request WITHOUT this key raises
+   * `KeyError: 'base'` (HTTP 500) on the legacy routes instead of installing the
+   * whitelisted model. When omitted, installModelViaManager looks it up in
+   * Manager's own model list by URL; a guessed value would only make the
+   * whitelist match fail, so nothing is sent when no entry matches.
+   */
+  base?: string;
+}
+
+/** One entry of Manager's model-list.json, as `/externalmodel/getlist` serves it. */
+interface ManagerModelListEntry {
+  url?: unknown;
+  filename?: unknown;
+  save_path?: unknown;
+  base?: unknown;
+}
+
+/**
+ * #2922 — the `base` Manager's own model list records for `url`, so the
+ * install-model request matches the whitelist entry exactly. Soft: any failure
+ * (route absent, unreachable, malformed) answers undefined and the dispatch
+ * proceeds as before. Prefers an entry whose filename and save_path also match.
+ */
+async function managerModelListBase(
+  params: Pick<InstallModelParams, "url" | "filename">,
+  save_path: string,
+  base: string,
+): Promise<string | undefined> {
+  try {
+    const api = await detectManagerApi(base);
+    const list = await managerFetch<{ models?: unknown }>(
+      `${managerApiPrefixFor(api)}/externalmodel/getlist?mode=cache`,
+      { base, soft: true },
+    );
+    const models = list && typeof list === "object" && Array.isArray(list.models)
+      ? (list.models as ManagerModelListEntry[])
+      : [];
+    const byUrl = models.filter(
+      (m) => m && typeof m === "object" && m.url === params.url && typeof m.base === "string",
+    );
+    const best =
+      byUrl.find((m) => m.filename === params.filename && m.save_path === save_path) ??
+      byUrl.find((m) => m.filename === params.filename) ??
+      byUrl[0];
+    return best ? (best.base as string) : undefined;
+  } catch (err) {
+    logger.debug("Manager model-list base lookup failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return undefined;
+  }
 }
 
 // Remote (Manager-dispatched) downloads run server-side: the queue reports
@@ -7525,6 +7579,13 @@ export async function installModelViaManager(
   // retry/drain, AND the landing watcher (the file lands on the server the task
   // was dispatched to, so that is the only server worth polling).
   const base = managerBaseUrl();
+  // #2922 — Manager's whitelist check reads item['base'] unconditionally; without
+  // it a whitelisted model 500s with KeyError: 'base' on the legacy routes.
+  const modelBase =
+    params.base && params.base.trim().length > 0
+      ? params.base.trim()
+      : await managerModelListBase(params, save_path, base);
+  if (modelBase !== undefined) taskParams.base = modelBase;
   const queued = await queueManagerTaskTracked("install-model", taskParams, base);
   const status = queued.status;
   let taskRecord: ManagerTaskHistoryEntry | null | undefined;

@@ -291,6 +291,8 @@ function stubFetch(opts: {
   registryDetails?: unknown;
   /** Body for v4 per-task queue history lookups. */
   managerTaskHistory?: unknown | ((uiId: string) => unknown);
+  /** #2922 — body for Manager's `/externalmodel/getlist` model list. */
+  modelList?: unknown;
   /** Shape of both Manager queue/status dialect probes for fallback tests. */
   managerQueueStatus?:
     | "absent"
@@ -319,6 +321,12 @@ function stubFetch(opts: {
 
       if (parsed.hostname === "api.comfy.org") {
         return jsonResponse(opts.registryDetails ?? {});
+      }
+      if (
+        opts.modelList !== undefined &&
+        (path.startsWith("/v2/externalmodel/getlist") || path.startsWith("/externalmodel/getlist"))
+      ) {
+        return jsonResponse(opts.modelList);
       }
       if (path.startsWith("/v2/customnode/installed")) {
         const installedBody = typeof opts.installedBody === "function"
@@ -4644,6 +4652,75 @@ describe("node-management service", () => {
       expect(
         calls.some((c) => c.url.endsWith("/v2/manager/queue/status")),
       ).toBe(true);
+    });
+
+    // #2922 — Manager's check_whitelist_for_model reads item['base'] for every
+    // list entry whose save_path matches; a request without it is KeyError: 'base'.
+    describe("base (#2922)", () => {
+      const url = "https://huggingface.co/h94/IP-Adapter/resolve/main/sdxl_models/ip-adapter_sdxl.safetensors";
+      const listEntry = {
+        name: "IP-Adapter SDXL",
+        type: "IP-Adapter",
+        base: "SDXL",
+        save_path: "ipadapter",
+        filename: "ip-adapter_sdxl.safetensors",
+        url,
+      };
+
+      it("forwards a caller-supplied base into the queued task params", async () => {
+        const { calls } = stubFetch();
+        await installModelViaManager({
+          name: "m.safetensors",
+          url: "https://example.com/m.safetensors",
+          filename: "m.safetensors",
+          type: "checkpoints",
+          base: "SDXL",
+        });
+        expect(taskOf(calls, "install-model").params.base).toBe("SDXL");
+      });
+
+      it("looks the base up in Manager's model list when the URL is a whitelisted entry", async () => {
+        const { calls } = stubFetch({
+          modelList: {
+            models: [
+              { ...listEntry, base: "SD1.5", url: "https://example.com/other.safetensors" },
+              listEntry,
+            ],
+          },
+        });
+        await installModelViaManager({
+          name: listEntry.filename,
+          url,
+          filename: listEntry.filename,
+          type: "ipadapter",
+          save_path: "ipadapter",
+        });
+        expect(taskOf(calls, "install-model").params.base).toBe("SDXL");
+        expect(calls.some((c) => c.url.includes("/externalmodel/getlist"))).toBe(true);
+      });
+
+      it("sends no base key when the URL is not in the model list (a guess would only break the match)", async () => {
+        const { calls } = stubFetch({ modelList: { models: [listEntry] } });
+        await installModelViaManager({
+          name: "x.safetensors",
+          url: "https://example.com/x.safetensors",
+          filename: "x.safetensors",
+          type: "checkpoints",
+        });
+        expect("base" in taskOf(calls, "install-model").params).toBe(false);
+      });
+
+      it("still dispatches when the model list cannot be read", async () => {
+        const { calls } = stubFetch({ modelList: "not json-shaped" });
+        const res = await installModelViaManager({
+          name: listEntry.filename,
+          url,
+          filename: listEntry.filename,
+          type: "ipadapter",
+        });
+        expect(res.mechanism).toBe("manager-http");
+        expect("base" in taskOf(calls, "install-model").params).toBe(false);
+      });
     });
 
     it("includes save_path when provided", async () => {
