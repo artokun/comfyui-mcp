@@ -6,10 +6,50 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.208] - 2026-12-12
+
 ### MCP
+
+#### Added
+- opt-in idle HTTP session expiry: set `COMFYUI_MCP_SESSION_IDLE_MS` (e.g. `1800000`) to reap HTTP sessions a gateway never closes; unset or `0` keeps it off (#3019, co-authored by @rwlove) (#3037)
+- forward opt-in close_stranded_transaction on panel_save_workflow (#3055)
 
 #### Fixed
 - Building from source with pnpm no longer needs a C++ toolchain. better-sqlite3 13 ships prebuilt binaries and declares no build step, but `pnpm.onlyBuiltDependencies` still listed it, so pnpm ran `node-gyp rebuild` and failed wherever `make` is missing, which broke the Glama listing's build. It now sits in `pnpm.ignoredBuiltDependencies`; npm installs are unaffected.
+- let classified graph reads follow the live canvas (panel#2007) (#3065)
+- follow the tab panel_new_workflow created (panel#2270) (#3064)
+- report the path written, name the symlink target, fix the doubled period (#3063)
+- re-read a failed set_widget scope probe once (#2942) (#3059)
+- map the panel's typed too_large to PANEL_IMAGE_TOO_LARGE (comfyui-mcp-panel#2217) (#3056)
+- send the model-list base with install-model tasks (#2922) (#3043)
+- don't count our own integrity manifest as a dirty panel checkout (#2916) (#3062)
+- say static checks passed, not that the workflow is ready to execute (#2950) (#3061)
+- read the previous run's log after a restart; say when no crash was found (#3057)
+- honor configurable history context windows (#3035)
+- check video/audio size against ComfyUI's upload limit; stage locally (#2983) (#3048)
+- assess UNETLoaders nested in subgraph instances (#2952) (#3045)
+- note persona-named tools the tool preset withholds (#2875) (#3054)
+- don't assert paid billing for a user-provided local endpoint (#2898) (#3053)
+- guard caller-chosen upload URLs and bound builtin regex search. **Behavior change:** uploads to loopback/LAN destinations are now refused unless `COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1`; link-local and cloud-metadata targets are always refused (#3051)
+- refused restart proves backend readiness (#2897) (#3050)
+- stop advising ANTHROPIC_API_KEY where it cannot work (#2849) (#3049)
+- disable vendor MCP discovery for the ACP child (#2902) (#3047)
+- version-gate the ask-card reconnect remedy (#2798) (#3046)
+- dedupe recovered completions by execution identity (#2946) (#3052)
+- live setModel, ultra effort, and direct .exe spawn on Windows (#2903, #2915) (#3044)
+- accept named/string ids in node_ids arrays (#2855) (#3040)
+- never auto-pick deprecated 3D nodes; prefer Tripo V2 (#3032) (#3041)
+- resolve remote-only branches for detached checkout (#3038)
+- stop pnpm compiling better-sqlite3 from source (#3033)
+
+#### Changed
+- bump the npm-minor-patch group with 7 updates (#3058)
+- keep Manager install tests off a live local ComfyUI (#3042)
+- undici 7.30.5 and npm audit fix; ignore undici 8 and @types/node majors (#3039)
+- clarify Git prerequisite for custom-node patching (#3036)
+- bump the npm-minor-patch group across 1 directory with 12 updates (#3025)
+- bump softprops/action-gh-release (#3024)
+
 
 ## [0.52.207] - 2026-12-09
 
