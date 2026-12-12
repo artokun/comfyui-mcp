@@ -280,7 +280,7 @@ import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
 import type { AgentBackend, BackendId } from "./agent-backend.js";
-import { readComfyuiCrashLog, formatCrashNote } from "../services/crash-log.js";
+import { readComfyuiCrashLog, formatCrashNote, formatNoCrashSignatureNote } from "../services/crash-log.js";
 import { QueueMonitor } from "../services/queue-monitor.js";
 import { formatQueueNote } from "./queue-note.js";
 import {
@@ -6135,9 +6135,27 @@ export async function runPanelOrchestrator(): Promise<void> {
       // forget; it never blocks the turn and its probes are all timed out.
       void refreshEnvCapabilities();
       try {
-        const crash = readComfyuiCrashLog(comfyuiPath);
+        // ComfyUI-Manager names the log comfyui_<port>.log under --port (#2934).
+        let port: number | undefined;
+        try {
+          port = Number(new URL(getComfyUIBaseUrl()).port) || undefined;
+        } catch {
+          port = undefined;
+        }
+        const crash = readComfyuiCrashLog(comfyuiPath, { port });
         const note = formatCrashNote(crash);
         const key = crash.fingerprint ? `${event.tab_id}:${crash.fingerprint}` : null;
+        // #2934 — a restart with NO crash signature in any scanned log used to say
+        // nothing, which reads as "clean". Say what was checked, once per server run.
+        const quiet = note ? null : formatNoCrashSignatureNote(crash);
+        const quietKey = quiet && crash.runKey ? `${event.tab_id}:nocrash:${crash.runKey}` : null;
+        if (quiet && quietKey && !injectedCrashes.has(quietKey)) {
+          injectedCrashes.add(quietKey);
+          outText = `${quiet}\n\n${event.text}`;
+          logger.info(
+            `[panel-orchestrator] tab ${event.tab_id.slice(0, 8)} no-crash-signature note injected on resume (scanned=${(crash.scanned ?? []).join(", ")})`,
+          );
+        }
         if (note && key && !injectedCrashes.has(key)) {
           injectedCrashes.add(key);
           outText = `${note}\n\n${event.text}`;
