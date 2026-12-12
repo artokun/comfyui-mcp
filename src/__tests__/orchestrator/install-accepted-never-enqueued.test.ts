@@ -25,7 +25,7 @@
 // warning that says exactly what WAS observed — the queue has no such task — and
 // tells the caller to confirm. A false "definitely failed" on a working install
 // is the same class of harm as the false success this issue is about.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../comfyui/client.js", () => ({
   getObjectInfo: vi.fn(),
@@ -37,6 +37,28 @@ vi.mock("../../comfyui/client.js", () => ({
 const { buildPanelToolDefs, makePanelToolCtx } = await import("../../orchestrator/panel-tools.js");
 import { WorkflowTargetStore } from "../../services/workflow-target-store.js";
 import type { PanelToolCtx, ToolResult } from "../../orchestrator/panel-tools.js";
+import { config } from "../../config.js";
+
+// Hermetic target: `config` resolves its port at import by probing the local
+// machine, so a ComfyUI running on this host's 8188 would answer the Manager
+// dialect probe (`detectManagerApi`) and turn the "dialect undetermined" cases
+// into a real v4 verdict. Point the target at a closed port for this file, which
+// is what CI (no ComfyUI) already sees.
+const savedTarget = {
+  host: config.comfyuiHost,
+  port: config.resolvedPort,
+  basePath: config.comfyuiBasePath,
+};
+beforeAll(() => {
+  config.comfyuiHost = "127.0.0.1";
+  config.resolvedPort = 1;
+  config.comfyuiBasePath = "";
+});
+afterAll(() => {
+  config.comfyuiHost = savedTarget.host;
+  config.resolvedPort = savedTarget.port;
+  config.comfyuiBasePath = savedTarget.basePath;
+});
 
 const TAB = "11111111-2222-3333-4444-555555555555";
 const REPO = "https://github.com/NikoDemon80/ComfyUI-H3-Motion-Context";

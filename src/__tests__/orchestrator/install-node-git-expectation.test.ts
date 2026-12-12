@@ -60,7 +60,7 @@
 //
 // So the reply is not corrected by a refusal here. The REQUEST is corrected instead:
 // the git-URL route stops asking a channel nobody chose.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   nodesInstallCommandArgs,
   resetManagerApiCacheForTests,
@@ -77,6 +77,28 @@ vi.mock("../../comfyui/client.js", () => ({
 const { buildPanelToolDefs, makePanelToolCtx } = await import("../../orchestrator/panel-tools.js");
 import { WorkflowTargetStore } from "../../services/workflow-target-store.js";
 import type { PanelToolCtx, ToolResult } from "../../orchestrator/panel-tools.js";
+import { config } from "../../config.js";
+
+// Hermetic target: `config` resolves its port at import by probing the local
+// machine, so a ComfyUI running on this host's 8188 would answer the Manager
+// dialect probe (`detectManagerApi`) and turn the "dialect undetermined" cases
+// into a real v4 verdict. Point the target at a closed port for this file, which
+// is what CI (no ComfyUI) already sees.
+const savedTarget = {
+  host: config.comfyuiHost,
+  port: config.resolvedPort,
+  basePath: config.comfyuiBasePath,
+};
+beforeAll(() => {
+  config.comfyuiHost = "127.0.0.1";
+  config.resolvedPort = 1;
+  config.comfyuiBasePath = "";
+});
+afterAll(() => {
+  config.comfyuiHost = savedTarget.host;
+  config.resolvedPort = savedTarget.port;
+  config.comfyuiBasePath = savedTarget.basePath;
+});
 
 /** The reporter's own repository, verbatim from the issue. */
 const REPORTED_URL = "https://github.com/Wenaka2004/comfyui-anima-ipadapter";
