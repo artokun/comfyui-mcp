@@ -520,6 +520,26 @@ export interface GrokBackendDeps {
  * runs exactly as before — NO behavior change on that path. The Grok CLI thus
  * becomes optional: only needed when no in-panel OAuth sign-in has happened.
  */
+/** Vendor MCP-config imports the Grok CLI performs by default (`~/.cursor/mcp.json`,
+ *  `~/.claude.json`, `~/.codex/config.toml`), disabled for the panel's ACP child
+ *  (#2902). The Grok CLI starts every imported server during `session/new`, so
+ *  one unrelated user server that never finishes initializing (e.g. a Cursor
+ *  Blender MCP whose addon is not running) hangs session/new and the panel gets
+ *  no reply at all. The orchestrator already declares the servers it needs
+ *  (comfyui + panel) explicitly in session/new. These are the env forms of the
+ *  CLI's `[compat.<vendor>] mcps = false` config keys. */
+export const GROK_VENDOR_MCP_ENV: Readonly<Record<string, string>> = {
+  GROK_CURSOR_MCPS_ENABLED: "false",
+  GROK_CLAUDE_MCPS_ENABLED: "false",
+  GROK_CODEX_MCPS_ENABLED: "false",
+};
+
+/** The env the Grok ACP child is spawned with: the agent env (process.env minus
+ *  tool-only secrets) with vendor MCP discovery turned off. */
+export function grokAcpSpawnEnv(): NodeJS.ProcessEnv {
+  return { ...buildAgentSpawnEnv(), ...GROK_VENDOR_MCP_ENV };
+}
+
 export class GrokBackend implements AgentBackend {
   readonly id = "grok" as const;
   private deps: GrokBackendDeps;
@@ -688,7 +708,7 @@ export class GrokBackend implements AgentBackend {
     const cwd = this.deps.cwd ?? process.cwd();
     // SECURITY: spawn with the agent env — process.env MINUS tool-only secrets
     // (RunPod/HF/CivitAI… tokens; they belong only to the comfyui tool child).
-    const client = new AcpClient(cmd, args, cwd, buildAgentSpawnEnv(), useShell);
+    const client = new AcpClient(cmd, args, cwd, grokAcpSpawnEnv(), useShell);
     // Publish the in-flight client BEFORE the startup awaits so a concurrent
     // close() can find and kill it (P0-A).
     this.preparingClient = client;
