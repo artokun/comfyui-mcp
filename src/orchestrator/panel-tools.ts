@@ -26729,6 +26729,12 @@ export function buildPanelToolDefs(): PanelToolDef[] {
       {
         name: z.string().optional().describe("Name for the workflow (no .json needed). If the workflow is already saved under a different name, this writes a NEW file (Save-As COPY) and leaves the original in place — it never renames/moves/destroys it. An existing target name 409s; do not invent a third name — use panel_rename_workflow to free the original then rename the active copy onto it. Omit to save in place / auto-name an unsaved workflow."),
         subfolder: z.string().optional().describe("Optional Save-As subfolder, passed verbatim to Panel for validation."),
+        close_stranded_transaction: z
+          .boolean()
+          .optional()
+          .describe(
+            "Explicit recovery, never automatic (panel#2139/#2284). Pass true ONLY after a save was REFUSED as BEHIND the live canvas and waiting/nudging did not clear it: ComfyUI's ChangeTracker is stuck inside a change transaction that never closed. The panel then closes that transaction (clamped, so a late close cannot drive the depth negative), captures the LIVE canvas and saves it, discarding nothing; the reply's `stranded_transaction` says what it closed. It does nothing when no transaction is stuck, and refuses without writing when the depth is unreadable or already negative. Panels without support ignore it.",
+          ),
       },
       async (args: A, ctx) => {
         // #402: await a stable tab binding before dispatching the (mutating) save, so
@@ -26741,6 +26747,9 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           return noReachableTabFail(args.name ? "workflow_save_as" : "workflow_save", ctx);
         }
         let saveRid: string | undefined;
+        // panel#2139 — forwarded only when explicitly true; absent otherwise so the
+        // default save command is byte-identical to before.
+        const strandedOptIn = args.close_stranded_transaction === true ? { close_stranded_transaction: true } : {};
         const saveOnce = () =>
           args.name
             ? ctx.call(
@@ -26748,6 +26757,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
                   cmd: "workflow_save_as",
                   name: args.name,
                   ...(args.subfolder !== undefined ? { subfolder: args.subfolder } : {}),
+                  ...strandedOptIn,
                 },
                 15000,
               )
@@ -26755,6 +26765,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
                 {
                   cmd: "workflow_save",
                   ...(args.subfolder !== undefined ? { subfolder: args.subfolder } : {}),
+                  ...strandedOptIn,
                 },
                 15000,
                 (rid) => {
