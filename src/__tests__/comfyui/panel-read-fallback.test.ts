@@ -279,6 +279,27 @@ describe("authenticated panel-backed ComfyUI read fallback (#2283)", () => {
     expect(failure?.message).toContain("The panel reported: fetch_image could not reach /view: Failed to fetch");
   });
 
+  // comfyui-mcp-panel#2217 — a typed size refusal gets its own code and a remedy,
+  // not the PANEL_FETCH_FAILED family's "failed safely".
+  it("turns a PANEL_IMAGE_TOO_LARGE relay refusal into an actionable size error", async () => {
+    fetchApi.mockRejectedValue(transportFailure());
+    panelImage.mockRejectedValue(
+      new PanelImageRelayError(
+        "The connected panel refused that image: it is larger than the panel image relay's per-image size limit.",
+        "PANEL_IMAGE_TOO_LARGE",
+      ),
+    );
+
+    const failure = await fetchImage("huge.png").then(
+      () => undefined,
+      (error: unknown) => error as Error & { code?: string },
+    );
+    expect(failure?.code).toBe("PANEL_IMAGE_TOO_LARGE");
+    expect(failure?.message).toContain('refused "huge.png" because it is larger than the panel image relay');
+    expect(failure?.message).toContain("Make the ComfyUI URL reachable from this server");
+    expect(failure?.message).not.toContain("failed safely");
+  });
+
   it("keeps the bare code when the relay carried no cause", async () => {
     fetchApi.mockRejectedValue(transportFailure());
     panelRead.mockRejectedValue(

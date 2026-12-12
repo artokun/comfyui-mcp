@@ -9,6 +9,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { panelFetchImageCodeOf } from "./panel-fetch-image-code.js";
 
 /**
  * The only production path for a /view retry when the configured headless
@@ -823,6 +824,7 @@ function responseFailureMessage(response: PanelImageRelayResponseFailure): never
     "MALFORMED_REPLY",
     "NO_LIVE_PANEL",
     "PANEL_FETCH_FAILED",
+    "PANEL_IMAGE_TOO_LARGE",
     "STALE_TARGET",
     "STALE_REQUEST",
     "TIMEOUT",
@@ -839,7 +841,9 @@ function responseFailureMessage(response: PanelImageRelayResponseFailure): never
   throw new PanelImageRelayError(
     code === "PANEL_FETCH_FAILED"
       ? `The connected panel could not fetch that image.${reasonSuffix(reason)}`
-      : `The connected panel image relay failed (${code}).`,
+      : code === "PANEL_IMAGE_TOO_LARGE"
+        ? "The connected panel refused that image: it is larger than the panel image relay's per-image size limit."
+        : `The connected panel image relay failed (${code}).`,
     code,
     false,
     reason,
@@ -1284,7 +1288,12 @@ export async function startPanelImageRelayServer(
                 }
               } catch (error) {
                 const timedOut = error instanceof PanelImageRelayError && error.code === "TIMEOUT";
-                response = failureResponse(
+                // comfyui-mcp-panel#2217 — the panel refused the image for SIZE. A typed
+                // field said so (panelFetchImageCodeOf never reads prose), so it gets its
+                // own code instead of joining the PANEL_FETCH_FAILED family.
+                if (!timedOut && !isReadRelayRequest(request) && panelFetchImageCodeOf(error)?.code === "too_large") {
+                  response = failureResponse(request.requestId, "PANEL_IMAGE_TOO_LARGE");
+                } else response = failureResponse(
                   request.requestId,
                   timedOut ? "TIMEOUT" : "PANEL_FETCH_FAILED",
                   timedOut ? requestDeadline(request) : Date.now(),

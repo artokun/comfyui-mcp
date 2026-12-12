@@ -21,6 +21,7 @@ import { resolveLocale, trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { attachPanelAnswered, inheritPanelAnswered } from "./panel-answered.js";
 import { attachPanelRefusal, hasOwnField, readPanelRefusal } from "./panel-refusal.js";
+import { attachPanelFetchImageCode, readPanelFetchImageCode } from "./panel-fetch-image-code.js";
 import {
   attachWorkflowListReadiness,
   inheritWorkflowListReadiness,
@@ -5971,6 +5972,8 @@ export class UiBridge {
     if (workflowListReadiness) {
       rejected = attachWorkflowListReadiness(rejected, workflowListReadiness);
     }
+    const fetchImageCode = p.cmd === "fetch_image" ? readPanelFetchImageCode(msg) : null; // panel#2217
+    if (fetchImageCode) attachPanelFetchImageCode(rejected, fetchImageCode);
     p.reject(rejected);
   }
 
