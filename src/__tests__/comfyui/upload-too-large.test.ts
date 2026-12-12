@@ -63,6 +63,8 @@ describe("uploadImageHttp names HTTP 413 as a size limit, not a bad base URL (#1
     expect(message).toContain("104923136");
     expect(message).toMatch(/trim or compress/i);
     expect(message).toMatch(/FFmpeg/);
+    // #2983 — names the launch flag that sets the limit, and a value that admits this body.
+    expect(message).toContain("--max-upload-size 102");
     // The misdiagnosis the reporter got.
     expect(message).not.toContain("NON_JSON_RESPONSE");
     expect(message).not.toContain("Confirm the configured ComfyUI base URL");
