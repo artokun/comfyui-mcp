@@ -24691,7 +24691,8 @@ export function buildPanelToolDefs(): PanelToolDef[] {
       "Automatically arrange the user's open graph (or a subset of nodes) into a clean left-to-right / top-to-bottom / grid layout based on the real link topology. Group boxes move with their members and are re-fit. Use dry_run:true to preview proposed positions without touching the canvas. Undoable (one Ctrl+Z).",
       {
         node_ids: z
-          .array(z.number().int())
+          // #2855 — same id contract as the single-id tools (nodeId()).
+          .array(nodeId())
           .optional()
           .describe("Node ids to arrange (default: every node in the active graph)."),
         mode: z
@@ -27626,7 +27627,8 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
       "Copy nodes from the user's open graph to the clipboard. Pass node_ids to copy those nodes (they're selected first), or omit to copy the current canvas selection. The clipboard PERSISTS across workflow switches, so this is how you MERGE one workflow into another: copy here, then panel_open_workflow/panel_new_workflow to the destination, then panel_paste_nodes. Returns {copied: count}.",
       {
         node_ids: z
-          .array(z.number().int())
+          // #2855 — same id contract as the single-id tools (nodeId()).
+          .array(nodeId())
           .optional()
           .describe("Node ids to copy. Omit to copy the current selection."),
       },
@@ -27699,7 +27701,8 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
       {
         title: z.string().optional().describe("Group label shown on the box header."),
         node_ids: z
-          .array(z.number().int())
+          // #2855 — same id contract as the single-id tools (nodeId()).
+          .array(nodeId())
           .optional()
           .describe("Wrap these nodes — the box is auto-sized (with padding) around them."),
         bounds: rect()

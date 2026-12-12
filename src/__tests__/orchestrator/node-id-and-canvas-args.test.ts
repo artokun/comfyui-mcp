@@ -138,6 +138,28 @@ describe("#845(4): an id the tools printed is accepted back", () => {
   });
 });
 
+// #2855 residual — the single-id tools took named / qualified / string ids via
+// nodeId(), but the node_ids ARRAYS on copy_nodes, create_group and auto_layout
+// were still `z.array(z.number().int())`, so the ids panel_graph_outline prints
+// (`"42"`, `"sampler"`, `"120:104"`) were refused at the schema.
+describe("#2855: node_ids arrays accept the same ids as node_id", () => {
+  for (const name of ["panel_copy_nodes", "panel_create_group", "panel_auto_layout"]) {
+    it(`${name} accepts string, named and qualified ids`, async () => {
+      const res = await callTool(name, { node_ids: ["42", "sampler", "120:104", 7] });
+      expect(res.isError, textOf(res)).toBeFalsy();
+      // Plain ids still go out as the number the panel always received; named
+      // and qualified ids stay verbatim strings (never parseInt-truncated).
+      expect(sent[0].node_ids).toEqual([42, "sampler", "120:104", 7]);
+    });
+
+    it(`${name} still refuses a malformed id`, async () => {
+      const res = await callTool(name, { node_ids: ["42px"] });
+      expect(res.isError).toBe(true);
+      expect(sent).toHaveLength(0);
+    });
+  }
+});
+
 describe("#845(3): panel_canvas says what it ignored", () => {
   it("accepts `zoom` as the alias it obviously is", async () => {
     await callTool("panel_canvas", { action: "zoom", zoom: 0.55 });
