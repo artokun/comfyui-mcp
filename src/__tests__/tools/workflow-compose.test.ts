@@ -157,13 +157,14 @@ describe("create_workflow actions call the same services with the same arguments
   it('action:"validate" forwards `health` to the validator and renders its report', async () => {
     mocks.validateWorkflow.mockResolvedValueOnce({
       valid: true,
-      summary: "Workflow is valid",
+      summary: "Static workflow checks passed",
       issues: [],
     });
     const res = await handler()({ action: "validate", workflow: GRAPH, health: false });
     expect(mocks.validateWorkflow).toHaveBeenCalledWith(GRAPH, { health: false });
-    expect(text(res)).toContain("Workflow is valid");
-    expect(text(res)).toContain("ready to execute");
+    expect(text(res)).toContain("Static workflow checks passed");
+    expect(text(res)).toContain("No issues found by the static checks.");
+    expect(text(res)).not.toContain("ready to execute");
   });
 
   it('action:"node_info" filters by node_type and returns the structural summary', async () => {
