@@ -10,6 +10,14 @@
 // key. See design/panel-orchestrator.md.
 
 import {
+  EXECUTION_TOOLS,
+  MUTATING_TOOLS,
+  READONLY_TOOLS,
+  resolveToolSurfacePolicy,
+  toolAllowed,
+  type ToolSurfacePolicy,
+} from "../tools/tool-surface-filter.js";
+import {
   existsSync,
   mkdirSync,
   writeFileSync,
@@ -539,7 +547,65 @@ The panel tools cannot come back during this session — the tool set was fixed 
  * test, which a mutation run confirmed.
  */
 export function resolvePanelPersona(): string {
-  return withDeferredPanelToolsNote(resolvePrompt("panel.persona", PANEL_SYSTEM_APPEND));
+  const persona = withDeferredPanelToolsNote(resolvePrompt("panel.persona", PANEL_SYSTEM_APPEND));
+  return persona + withheldToolsNote(persona);
+}
+
+/** Every headless tool the surface filter classifies — the ledger a test keeps complete. */
+const HEADLESS_TOOL_LEDGER = [...MUTATING_TOOLS, ...EXECUTION_TOOLS, ...READONLY_TOOLS];
+
+/**
+ * Does `text` name `tool` as a tool? Snake-case names are distinctive enough to
+ * match as whole words. A single-word name (`queue`, `batch`, `apps`) is also an
+ * ordinary English word, so it counts only in a tool-shaped form: `queue (action:`
+ * or backticked.
+ */
+function mentionsTool(text: string, tool: string): boolean {
+  if (tool.includes("_")) return new RegExp(`(?<![A-Za-z0-9_])${tool}(?![A-Za-z0-9_])`).test(text);
+  return new RegExp(`(?<![A-Za-z0-9_])${tool} \\(action:|\`${tool}\``).test(text);
+}
+
+/**
+ * #2875 — the headless tools the persona NAMES that the operator's tool-surface
+ * policy withholds, in ledger order. Derived from the filter's own predicate
+ * (`toolAllowed`) against the persona text the agent actually receives, so it
+ * cannot drift from either: a new mention, a locale translation, a user persona
+ * override, or a changed preset all flow through.
+ */
+export function withheldToolMentions(text: string, policy: ToolSurfacePolicy): string[] {
+  if (!policy.active) return [];
+  return HEADLESS_TOOL_LEDGER.filter((tool) => !toolAllowed(tool, policy) && mentionsTool(text, tool));
+}
+
+/**
+ * #2875 — appended to the persona when it names headless tools the policy
+ * withheld. The filter keeps those tools out of the registry so the model never
+ * learns they exist; the persona naming them undid that. This lists ONLY the
+ * named-and-withheld tools — the surface is partially withheld, so a wholesale
+ * retraction would be a new false claim. Empty when nothing applies.
+ */
+export function withheldToolsNote(persona: string, policy?: ToolSurfacePolicy): string {
+  let resolved = policy;
+  if (!resolved) {
+    try {
+      resolved = resolveToolSurfacePolicy();
+    } catch {
+      // A misconfigured policy refuses at boot; say nothing rather than guess.
+      return "";
+    }
+  }
+  const withheld = withheldToolMentions(persona, resolved);
+  if (withheld.length === 0) return "";
+  const source = resolved.preset
+    ? `COMFYUI_MCP_TOOL_PRESET=${resolved.preset}`
+    : "COMFYUI_MCP_TOOL_ALLOW / COMFYUI_MCP_TOOL_DENY";
+  return (
+    `\n\n=== TOOLS NOT AVAILABLE IN THIS DEPLOYMENT ===\n` +
+    `The operator's tool-surface policy (${source}) withholds these tools named above: ` +
+    `${withheld.join(", ")}. They are not registered and are absent from the deferred tool catalog, ` +
+    `so do not call or search for them. Skip any step above that depends on one, and if the user's ` +
+    `request needs one, say that this deployment does not allow it.`
+  );
 }
 
 /**
