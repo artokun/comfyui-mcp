@@ -1796,6 +1796,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     process.env.COMFYUI_MCP_CUSTOM_BASE_URL ?? persistedAgent.custom?.baseUrl ?? ""
   ).replace(/[/]$/, "");
   let customModel = process.env.COMFYUI_MCP_CUSTOM_MODEL ?? persistedAgent.custom?.model ?? "";
+  let customNumCtx: OllamaContextSetting = parseOllamaContextSetting(persistedAgent.custom?.numCtx) ?? "auto";
   // Key read FRESH each call (not a startup const) so a key set later via the
   // panel — setAgentSecret hydrates it into env — applies on the next backend
   // build without an orchestrator restart.
@@ -1805,6 +1806,8 @@ export async function runPanelOrchestrator(): Promise<void> {
     return {
       api: "openai" as const,
       host: customBaseUrl,
+      customContext: true,
+      contextSetting: () => customNumCtx,
       ...(key ? { apiKey: key } : {}),
     };
   };
@@ -5177,8 +5180,8 @@ export async function runPanelOrchestrator(): Promise<void> {
       // the new target, and re-pushes readiness so the picker flips live.
       const cucfg = (event as { custom?: unknown }).custom;
       if (cucfg && typeof cucfg === "object") {
-        const o = cucfg as { model?: unknown; base_url?: unknown };
-        const patch: { model?: string; baseUrl?: string } = {};
+        const o = cucfg as { model?: unknown; base_url?: unknown; num_ctx?: unknown };
+        const patch: { model?: string; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
         // Change-guard (see preferred_models above): pushReadiness on every heartbeat
         // config is what drives the panel↔orchestrator feedback loop, so only fire on
         // an actual change; an env override wins and never counts as changed.
@@ -5191,8 +5194,19 @@ export async function runPanelOrchestrator(): Promise<void> {
           patch.baseUrl = o.base_url.trim().replace(/[/]$/, "");
           if (!process.env.COMFYUI_MCP_CUSTOM_BASE_URL && patch.baseUrl !== customBaseUrl) { changed = true; customBaseUrl = patch.baseUrl; }
         }
-        if (Object.keys(patch).length && changed) {
-          setAgentSettings({ custom: patch });
+        // Context-only edits do not evict probes or reset live sessions. Both
+        // constructors use customDeps' getter; the next history pass sees it.
+        const nc = parseOllamaContextSetting(o.num_ctx);
+        if (nc === "auto" || (typeof nc === "number" && Number.isSafeInteger(nc))) {
+          if (nc !== customNumCtx) {
+            patch.numCtx = nc;
+            customNumCtx = nc;
+          }
+        }
+        if (Object.keys(patch).length && (changed || patch.numCtx !== undefined)) {
+          setAgentSettings({ custom: changed ? patch : { numCtx: patch.numCtx } });
+        }
+        if (changed) {
           const pb = probeBackends.get("custom");
           if (pb?.close) void pb.close().catch(() => {});
           probeBackends.delete("custom");
