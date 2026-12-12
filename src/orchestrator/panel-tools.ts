@@ -9037,6 +9037,9 @@ type PromotedTargetProbe = {
   scope: QueriedNodeScope | null;
   rootGraphIdentity: string | null;
   hostNode: Record<string, unknown> | null;
+  /** #2942 — the probe itself failed (no answer), as opposed to an answer whose
+   *  scope was unverifiable. Only a failed read is worth one re-read. */
+  readFailed?: boolean;
 };
 
 function matchingQueriedHostNode(
@@ -9064,7 +9067,7 @@ async function readPromotedTargetScope(
     fields: "detail",
     limit: 1,
   }, undefined, undefined, undefined, options);
-  if (probe.isError) return { scope: null, rootGraphIdentity: null, hostNode: null };
+  if (probe.isError) return { scope: null, rootGraphIdentity: null, hostNode: null, readFailed: true };
   const payload = parseToolResultJson(probe);
   if (parseViewingScope(payload?.viewing)?.scope === "root") {
     rememberLiveRootViewing(ctx, payload?.viewing);
@@ -9747,6 +9750,21 @@ async function preparePromotedWidgetWrite(
     nodeId,
     PROMOTED_PREFLIGHT_READ_OPTIONS,
   );
+  // #2942 — this probe runs with retries off, so one transient miss on a busy
+  // bridge (a long render holding the panel) yields scope:null and sends an
+  // ordinary root node down the graph_get_subgraph path, where it is refused as an
+  // "unresolved promoted container". Every later branch re-probes at most once;
+  // give the initial probe the same single re-read when the READ failed (an
+  // answered-but-unverifiable scope is deterministic and keeps its old path). A
+  // second miss stays fail-closed, and the ordinary fast path below still
+  // re-checks binding drift.
+  if (targetProbe.readFailed === true) {
+    targetProbe = await readPromotedTargetScope(
+      ctx,
+      nodeId,
+      PROMOTED_PREFLIGHT_READ_OPTIONS,
+    );
+  }
   let targetScope = targetProbe.scope;
   let hostNode = targetProbe.hostNode;
   const rootGraphIdentity = targetProbe.rootGraphIdentity;
