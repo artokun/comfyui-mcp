@@ -122,7 +122,13 @@ const azureDestinationSchema = z.object({
 });
 
 const httpDestinationSchema = z.object({
-  url: z.string().url().describe("HTTP(S) URL to PUT the output file to"),
+  url: z
+    .string()
+    .url()
+    .describe(
+      "HTTP(S) URL to PUT the output file to. Link-local and cloud-metadata hosts are refused; " +
+        "loopback and private-network hosts need COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1 on the server.",
+    ),
 });
 
 const hfDestinationSchema = z.object({

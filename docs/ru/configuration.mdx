@@ -170,6 +170,13 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Подробность логов: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Установите `1`, чтобы разрешить `upload_image` (`action: "output"`) выполнять PUT в `http`-назначение
+  с loopback- или частным адресом (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 unique-local), например в бакет в локальной сети или локальный шлюз.
+  По умолчанию выключено. Link-local-адреса (`169.254.0.0/16`, `fe80::/10`) и хосты облачных метаданных
+  запрещены всегда. Проверяется каждый адрес, в который разрешается хост, и повторно при подключении.
+</ParamField>
 
 ## Скачивание моделей
 

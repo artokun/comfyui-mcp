@@ -160,6 +160,12 @@ WebSocket 和本地 FS / 进程工具会抛出明确的 `CLOUD_UNSUPPORTED` 错�
 <ParamField path="LOG_LEVEL" type="string" default="info">
   日志详细程度：`debug`、`info`、`warn`、`error`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  设为 `1` 后，`upload_image`（`action: "output"`）可以向回环或私有网络地址（`localhost`、
+  `127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、CGNAT、IPv6 唯一本地地址）上的 `http`
+  目标（例如局域网存储桶或本地网关）执行 PUT。默认关闭。链路本地地址（`169.254.0.0/16`、`fe80::/10`）
+  和云元数据主机始终会被拒绝。主机解析出的每个地址都会被检查，并在连接时再次检查。
+</ParamField>
 
 ## 模型下载
 

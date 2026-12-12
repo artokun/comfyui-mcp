@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { resolve } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mirror how the product builds the output dir (resolve against
 // config.comfyuiPath) so realpath mock keys match on Windows as well as POSIX.
@@ -98,6 +98,23 @@ vi.mock("@azure/storage-blob", () => {
 const fsMocks = vi.hoisted(() => ({
   createReadStream: vi.fn(),
   createWriteStream: vi.fn(),
+}));
+
+// Hermetic DNS for the outbound upload guard (#3008): every test hostname
+// resolves to a public documentation address unless a test overrides it.
+const dnsMocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+}));
+function publicLookup(
+  _host: string,
+  _opts: unknown,
+  cb: (err: Error | null, addrs: Array<{ address: string; family: number }>) => void,
+): void {
+  cb(null, [{ address: "203.0.113.10", family: 4 }]);
+}
+vi.mock("node:dns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:dns")>()),
+  lookup: dnsMocks.lookup,
 }));
 
 vi.mock("node:fs", async () => {
@@ -215,6 +232,13 @@ function registerAsset(filename = "result.png"): string {
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
+  dnsMocks.lookup.mockReset();
+  dnsMocks.lookup.mockImplementation(publicLookup);
+  delete process.env.COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD;
+});
+
+afterEach(() => {
+  delete process.env.COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD;
   awsMocks.send.mockReset();
   awsMocks.destroy.mockReset();
   awsMocks.S3Client.mockClear();
@@ -459,6 +483,41 @@ describe("cloud storage uploads", () => {
       }),
     );
     expect(result).toEqual({ provider: "http", url: "https://uploads.example.com/image.png" });
+  });
+
+  it("refuses link-local and cloud-metadata HTTP destinations before sending anything (#3008)", async () => {
+    process.env.COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD = "1"; // the opt-in never lifts this tier
+    for (const url of [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://[fe80::1]/x",
+      "http://[::ffff:169.254.169.254]/x",
+      "http://metadata.google.internal/computeMetadata/v1/",
+    ]) {
+      await expect(
+        uploadToStorage({ data: Buffer.from("x"), filename: "x.png" }, { http: { url } }),
+      ).rejects.toThrow(/link-local and cloud-metadata/);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses loopback and private HTTP destinations unless the opt-in env is set (#3008)", async () => {
+    dnsMocks.lookup.mockImplementation((_h: string, _o: unknown, cb: (e: null, a: unknown) => void) =>
+      cb(null, [{ address: "10.1.2.3", family: 4 }]),
+    );
+    for (const url of ["http://127.0.0.1:1/x", "http://localhost:9000/x", "https://bucket.lan.example/x"]) {
+      await expect(
+        uploadToStorage({ data: Buffer.from("x"), filename: "x.png" }, { http: { url } }),
+      ).rejects.toThrow(/COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1/);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    process.env.COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD = "1";
+    fetchMock.mockResolvedValue(new Response("", { status: 200, statusText: "OK" }));
+    await uploadToStorage(
+      { data: Buffer.from("x"), filename: "x.png" },
+      { http: { url: "https://bucket.lan.example/x" } },
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("rejects HTTP upload redirects", async () => {

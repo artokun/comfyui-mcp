@@ -57,6 +57,8 @@ import {
   SEARCH_LINE_MAX,
   SEARCH_MAX_COLUMNS,
   SEARCH_MAX_RESULTS,
+  SEARCH_QUERY_MAX,
+  SEARCH_BUILTIN_TEST_LINE_MAX,
   LIST_MAX_ENTRIES,
   defaultDeps,
   type NodeDevDeps,
@@ -344,6 +346,44 @@ describe("searchNodePacks", () => {
     // Default path "." searches the whole jail root, so file is root-relative.
     expect(res.matches[0].file).toBe("Pack/nodes.py");
     expect(res.matches[0].line).toBe(1);
+  });
+
+  it("#3008: builtin scanner bounds a backtracking-heavy regex on a huge line", () => {
+    const pack = join(customNodes, "Pack");
+    mkdirSync(pack, { recursive: true });
+    // One 400k-character line (under the 1 MiB file cap). `\s*x` is quadratic in
+    // the line length on a backtracking engine: minutes on the whole line,
+    // milliseconds on the capped prefix.
+    writeFileSync(join(pack, "min.js"), " ".repeat(400_000) + "\nhit x\n");
+    const { deps } = makeDeps();
+    const started = Date.now();
+    const res = searchNodePacks({ query: "\\s*x" }, deps);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(res.engine).toBe("builtin");
+    expect(res.matches.map((m) => m.line)).toEqual([2]);
+  });
+
+  it("#3008: builtin scanner tests only the first SEARCH_BUILTIN_TEST_LINE_MAX characters of a line", () => {
+    const pack = join(customNodes, "Pack");
+    mkdirSync(pack, { recursive: true });
+    writeFileSync(
+      join(pack, "a.py"),
+      "a".repeat(SEARCH_BUILTIN_TEST_LINE_MAX - 6) + "needle\n" + "b".repeat(SEARCH_BUILTIN_TEST_LINE_MAX) + "needle\n",
+    );
+    const { deps } = makeDeps();
+    const res = searchNodePacks({ query: "needle" }, deps);
+    expect(res.matches.map((m) => m.line)).toEqual([1]);
+  });
+
+  it("#3008: builtin scanner refuses an over-long query and reports an invalid regex cleanly", () => {
+    mkdirSync(join(customNodes, "Pack"), { recursive: true });
+    const { deps } = makeDeps();
+    expect(() => searchNodePacks({ query: "a".repeat(SEARCH_QUERY_MAX + 1) }, deps)).toThrow(NodeDevError);
+    expect(() => searchNodePacks({ query: "a".repeat(SEARCH_QUERY_MAX + 1) }, deps)).toThrow(/at most 512/);
+    expect(() => searchNodePacks({ query: "(unclosed" }, deps)).toThrow(NodeDevError);
+    expect(() => searchNodePacks({ query: "(unclosed" }, deps)).toThrow(/Invalid regular expression/);
+    // The regex feature itself is intact.
+    expect(() => searchNodePacks({ query: "a".repeat(SEARCH_QUERY_MAX) }, deps)).not.toThrow();
   });
 
   it("routes through the ripgrep seam when rg is present (exact argv)", () => {

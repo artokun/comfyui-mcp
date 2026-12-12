@@ -160,6 +160,12 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 <ParamField path="LOG_LEVEL" type="string" default="info">
   記錄詳細程度：`debug`、`info`、`warn`、`error`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  設為 `1` 後，`upload_image`（`action: "output"`）可以向迴環或私有網路位址（`localhost`、
+  `127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、CGNAT、IPv6 唯一本地位址）上的 `http`
+  目標（例如區域網路儲存桶或本機閘道）執行 PUT。預設關閉。鏈路本地位址（`169.254.0.0/16`、`fe80::/10`）
+  與雲端中繼資料主機一律拒絕。主機解析出的每個位址都會檢查，並在連線時再次檢查。
+</ParamField>
 
 ## 模型下載
 
