@@ -22,6 +22,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  __panelToolsTestHooks,
   buildPanelToolDefs,
   makePanelToolCtx,
   type PanelToolCtx,
@@ -176,5 +177,115 @@ describe("#932: a failed creation is left alone", () => {
     // second round trip would only add noise to a clear error.
     expect(sent.map((c) => c.cmd)).toEqual(["workflow_new"]);
     expect(textOf(res)).not.toContain("WAS created");
+  });
+});
+
+// artokun/comfyui-mcp-panel#2270 — the fence followed the new canvas, but ROUTING
+// did not. workflow_new opens a new tab whose bridge route is its own `tmp:` id.
+// The panel re-advertises under that id only AFTER the reply, and that re-hello
+// retires the previous canvas's id, so the next panel_load_workflow failed with
+// "no connected tab with id <previous>. Connected: <new tmp>".
+describe("panel#2270: routing follows the tab panel_new_workflow created", () => {
+  const OLD_TAB = "wf:route-1:workflows/old.json";
+  const NEW_TAB = "tmp:abc";
+
+  /** A bridge that models the re-hello: `rehello()` retires OLD_TAB for NEW_TAB. */
+  function rehelloBridge() {
+    let live = [OLD_TAB];
+    const routed: Array<{ cmd: string; tabId: string | undefined }> = [];
+    const repins: Array<[string, string]> = [];
+    const tabStamps: Array<[string, string]> = [];
+    const bridge = {
+      send: async (cmd: Record<string, unknown>, opts?: { tabId?: string }) => {
+        sent.push(cmd);
+        routed.push({ cmd: String(cmd.cmd), tabId: opts?.tabId });
+        if (cmd.cmd === "workflow_new") {
+          return { created: true, empty: true, key: NEW_TAB, routing_key: NEW_TAB, workflow_uuid: NEW_UUID };
+        }
+        if (cmd.cmd === "workflow_list") return HEALTHY_LIST;
+        return { ok: true };
+      },
+      push: () => 1,
+      canReach: (id: string) => live.includes(id) || id.startsWith("orchestrator"),
+      isHeadless: () => false,
+      tabs: () => live.map((tab_id) => ({ tab_id, title: "wf", connected_at: 0 })),
+      resolveActiveTabId: () => live[0],
+      workflowUuidFor: () => ({ known: true, uuid: fence }),
+      refreshWorkflowUuid: (tabId: string, uuid: string) => {
+        tabStamps.push([tabId, uuid]);
+        fence = uuid;
+        stamps.push(uuid);
+        return true;
+      },
+      repinScopeToWorkflow: (scope: string, path: string) => {
+        repins.push([scope, path]);
+        return path;
+      },
+      tabGraphMutationCapability: () => ({ known: true, canMutate: true }),
+    } as unknown as PanelToolCtx["bridge"];
+    return {
+      bridge,
+      routed,
+      repins,
+      tabStamps,
+      rehello: () => {
+        live = [NEW_TAB];
+      },
+      liveNever: () => {
+        live = [];
+      },
+    };
+  }
+
+  const tool = (name: string) => buildPanelToolDefs().find((d) => d.name === name)!;
+  const tabOf = (routed: Array<{ cmd: string; tabId: string | undefined }>, cmd: string) =>
+    routed.filter((r) => r.cmd === cmd).map((r) => r.tabId);
+
+  it("routes the next command to the new tmp: tab once the panel re-advertises it", async () => {
+    const h = rehelloBridge();
+    const ctx = makePanelToolCtx(h.bridge, OLD_TAB);
+    const created = await newWorkflow().handler({}, ctx);
+    expect(created.isError).toBeFalsy();
+    h.rehello();
+    await tool("panel_list_workflows").handler({}, ctx);
+    expect(ctx.tabId).toBe(NEW_TAB);
+    expect(tabOf(h.routed, "workflow_list").at(-1)).toBe(NEW_TAB);
+    expect(h.tabStamps).toContainEqual([NEW_TAB, NEW_UUID]);
+  });
+
+  it("re-pins a scope-addressed session onto the new tab instead of moving its address", async () => {
+    const h = rehelloBridge();
+    const scope = "orchestrator::codex";
+    const ctx = makePanelToolCtx(h.bridge, scope);
+    await newWorkflow().handler({}, ctx);
+    h.rehello();
+    await tool("panel_list_workflows").handler({}, ctx);
+    expect(ctx.tabId).toBe(scope);
+    expect(h.repins).toEqual([[scope, NEW_TAB]]);
+    expect(h.tabStamps).toContainEqual([NEW_TAB, NEW_UUID]);
+  });
+
+  it("leaves routing alone while the old route still answers (no re-hello yet)", async () => {
+    const h = rehelloBridge();
+    const ctx = makePanelToolCtx(h.bridge, OLD_TAB);
+    await newWorkflow().handler({}, ctx);
+    await tool("panel_list_workflows").handler({}, ctx);
+    expect(ctx.tabId).toBe(OLD_TAB);
+    expect(tabOf(h.routed, "workflow_list").at(-1)).toBe(OLD_TAB);
+  });
+
+  it("fails closed when the new tab never appears: routing is not guessed", async () => {
+    __panelToolsTestHooks.setNewWorkflowFollowWaitMs(20);
+    try {
+      const h = rehelloBridge();
+      const ctx = makePanelToolCtx(h.bridge, OLD_TAB);
+      await newWorkflow().handler({}, ctx);
+      h.liveNever();
+      await tool("panel_list_workflows").handler({}, ctx);
+      expect(ctx.tabId).toBe(OLD_TAB);
+      expect(h.repins).toEqual([]);
+    } finally {
+      __panelToolsTestHooks.setNewWorkflowFollowWaitMs(null);
+    }
   });
 });

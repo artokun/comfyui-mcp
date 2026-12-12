@@ -1425,6 +1425,10 @@ export const __panelToolsTestHooks = {
   readinessDeadlineWithReconnectReserve,
   /** #404: the hard ceiling on the panel_restart_comfyui confirmation-card wait. */
   RESTART_CONFIRM_TIMEOUT_MS,
+  /** #2270 — shrink the wait for a new workflow's tmp: tab to re-advertise. */
+  setNewWorkflowFollowWaitMs(ms: number | null): void {
+    newWorkflowFollowWaitMsOverride = ms;
+  },
   /** Zero out the post-drop retry settle so retry-once tests don't sleep. */
   setRetrySettleMs(ms: number | null): void {
     retrySettleMsOverride = ms;
@@ -13358,6 +13362,98 @@ function adoptPinnedDestPath(
   ctx.workflowTarget.set(previous, next);
 }
 
+/** #2270 — a panel_new_workflow follow older than this is dropped, not applied. */
+const NEW_WORKFLOW_FOLLOW_TTL_MS = 60_000;
+let newWorkflowFollowWaitMsOverride: number | null = null;
+/** #2270 — how long a call waits for the new canvas's tab once the old route is gone. */
+function newWorkflowFollowWaitMs(): number {
+  return newWorkflowFollowWaitMsOverride ?? 3000;
+}
+
+/**
+ * #2270 — workflow_new opens a NEW tab whose bridge route is its own `tmp:<uuid>`
+ * (the reply's routing_key). The fence is refreshed from the reply, but routing
+ * stayed on the previous canvas's id. When the panel re-advertises the new tab,
+ * that id is retired as a workflow SWITCH, so the next panel_load_workflow failed
+ * with "no connected tab with id <previous>. Connected: <new tmp>".
+ *
+ * The new tab is not live yet when the reply arrives (the panel holds its re-hello
+ * until the command has reported back), so this only ARMS the follow; the next
+ * ctx.call applies it — see followPendingNewWorkflow.
+ */
+function armNewWorkflowFollow(ctx: PanelToolCtx, reply: ToolResult): void {
+  ctx.pendingNewWorkflowFollow = undefined;
+  const parsed = parseToolResultJson(reply);
+  if (!parsed) return;
+  const raw = typeof parsed.routing_key === "string" ? parsed.routing_key : parsed.key;
+  const to = unsavedTmpWorkflowKey(typeof raw === "string" ? raw.trim() : raw);
+  if (!to || to === ctx.tabId) return;
+  ctx.pendingNewWorkflowFollow = {
+    from: ctx.tabId,
+    to,
+    uuid: responseWorkflowUuid(parsed),
+    at: Date.now(),
+  };
+}
+
+/** #2270 — is `tabId` a live, canvas-owning tab right now? */
+function liveInteractiveTab(ctx: PanelToolCtx, tabId: string): boolean {
+  if (typeof ctx.bridge.tabs !== "function") return false;
+  const live = ctx.bridge.tabs.call(ctx.bridge);
+  if (!Array.isArray(live)) return false;
+  if (typeof ctx.bridge.isHeadless === "function" && ctx.bridge.isHeadless(tabId)) return false;
+  return live.some((t) => t.tab_id === tabId);
+}
+
+/**
+ * #2270 — apply an armed panel_new_workflow follow before a command is routed.
+ *
+ *  - the new tab is live → route there (a scope address re-pins its turn onto it)
+ *    and stamp it with the reply's workflow_uuid;
+ *  - the new tab is not live and the old route still answers → the panel has not
+ *    re-advertised yet; send as before (it still reaches the same browser tab);
+ *  - the old route is gone and the new tab is not live yet → wait briefly for it.
+ *
+ * Matching is on the exact tab id the reply named, so this never picks a
+ * different canvas. If it never appears, routing is left alone and the command
+ * surfaces the bridge's own error, exactly as before.
+ */
+async function followPendingNewWorkflow(ctx: PanelToolCtx): Promise<void> {
+  const pending = ctx.pendingNewWorkflowFollow;
+  if (!pending) return;
+  if (ctx.tabId !== pending.from || Date.now() - pending.at > NEW_WORKFLOW_FOLLOW_TTL_MS) {
+    ctx.pendingNewWorkflowFollow = undefined;
+    return;
+  }
+  if (!liveInteractiveTab(ctx, pending.to)) {
+    if (typeof ctx.bridge.canReach !== "function" || ctx.bridge.canReach(ctx.tabId)) return;
+    const deadline = Date.now() + newWorkflowFollowWaitMs();
+    while (!liveInteractiveTab(ctx, pending.to)) {
+      const left = deadline - Date.now();
+      if (left <= 0) return; // still armed; the command reports the bridge's own error
+      await sleep(Math.min(100, left));
+    }
+    if (ctx.pendingNewWorkflowFollow !== pending || ctx.tabId !== pending.from) return;
+  }
+  ctx.pendingNewWorkflowFollow = undefined;
+  if (isScopeAddress(ctx.tabId)) {
+    try {
+      ctx.bridge.repinScopeToWorkflow?.(ctx.tabId, pending.to);
+    } catch {
+      // never worse than before: the command surfaces the bridge's own error
+    }
+  } else {
+    ctx.tabId = pending.to;
+  }
+  if (pending.uuid) {
+    try {
+      ctx.bridge.refreshWorkflowUuid?.(pending.to, pending.uuid);
+    } catch {
+      // best-effort: the fence was already refreshed from the reply
+    }
+  }
+}
+
 /**
  * #2419 — after Save-As (or a first save) mints a new tab id, the command
  * fence is already refreshed from the reply, but session-scoped commands
@@ -15850,6 +15946,8 @@ async function newWorkflowWithVerify(ctx: PanelToolCtx): Promise<ToolResult> {
     return recoverTimedOutNewWorkflow(ctx, res, dispatchedRid);
   }
   if (res.isError) return res;
+  // #2270 — routing follows the new tab once the panel re-advertises it.
+  armNewWorkflowFollow(ctx, res);
   // #932 (recurrence on 0.50.6) — a NEW canvas needs a NEW fence.
   //
   // workflow_new authoritatively re-points the active workflow, exactly as
@@ -17554,6 +17652,14 @@ export interface PanelToolCtx {
    */
   pendingScopeRecoveryConsent?: boolean;
   /**
+   * #2270 — armed by a successful `panel_new_workflow` whose reply names the new
+   * canvas's `tmp:` routing key. The panel re-advertises the new canvas under that
+   * id only AFTER the reply (its re-hello gate holds the route until the command
+   * reports back), and that re-hello retires `from`. The next ctx.call follows it
+   * onto `to` once that tab is live. One-shot; dropped if routing moved meanwhile.
+   */
+  pendingNewWorkflowFollow?: { from: string; to: string; uuid?: string; at: number };
+  /**
    * Best-effort in-place self-heal for the handful of tools that call the bridge
    * DIRECTLY (not via `ctx.call`) — e.g. panel_request_adult_consent's ask_user
    * (#372) and the live-canvas graph_serialize. Silently rebinds an orphaned,
@@ -18006,6 +18112,8 @@ export function makePanelToolCtx(
       // read path (parking + retry-once below) is left exactly as-is. A wait that
       // times out unreached still falls through to sendRouted, whose authoritative
       // dispatched:false surfaces the actionable "nothing applied — rebind" message.
+      // #2270 — follow a just-created workflow's tab before routing anything.
+      await followPendingNewWorkflow(ctx);
       if (isMutatingGraphCmd(cmd)) {
         await awaitReachable();
       }
