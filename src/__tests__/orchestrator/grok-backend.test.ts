@@ -24,6 +24,8 @@ const hoisted = vi.hoisted(() => ({
   procs: [] as Array<Record<string, unknown>>,
   // The argv passed to spawn() for each spawned proc (to assert --model pinning).
   spawnArgs: [] as string[][],
+  // The env passed to spawn() for each spawned proc.
+  spawnEnvs: [] as Array<Record<string, string | undefined> | undefined>,
   // Every JSON-RPC message the client SENT to the server (requests + notifications).
   received: [] as Array<Record<string, unknown>>,
   // Per-test server behavior: "complete" auto-finishes the prompt with end_turn;
@@ -167,8 +169,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 
   return {
     ...actual,
-    spawn: (_cmd: string, args: string[]) => {
+    spawn: (_cmd: string, args: string[], opts?: { env?: Record<string, string | undefined> }) => {
       hoisted.spawnArgs.push(Array.isArray(args) ? args : []);
+      hoisted.spawnEnvs.push(opts?.env);
       return makeFakeProc();
     },
     // killProcessTree calls spawnSync("taskkill", …) on win32 — make it a no-op.
@@ -183,6 +186,7 @@ let GROK_DEFAULT_MODEL: typeof import("../../orchestrator/grok-backend.js").GROK
 beforeEach(async () => {
   hoisted.procs.length = 0;
   hoisted.spawnArgs.length = 0;
+  hoisted.spawnEnvs.length = 0;
   hoisted.received.length = 0;
   hoisted.config.mode = "complete";
   ({ GrokBackend, buildAcpMcpServers, GROK_DEFAULT_MODEL } = await import("../../orchestrator/grok-backend.js"));
@@ -381,6 +385,33 @@ describe("GrokBackend (ACP over stdio)", () => {
     expect(hoisted.spawnArgs[0][hoisted.spawnArgs[0].indexOf("--model") + 1]).toBe("grok-build");
 
     await backend.close();
+  });
+
+  it("spawns the ACP child with vendor MCP discovery disabled, so a stuck user server can't hang session/new (#2902)", async () => {
+    const saved = process.env.GROK_CURSOR_MCPS_ENABLED;
+    process.env.GROK_CURSOR_MCPS_ENABLED = "true"; // an inherited opt-in must not win
+    try {
+      const backend = new GrokBackend({ cwd: process.cwd() });
+      const channel = makeChannel();
+      const events: AgentEvent[] = [];
+      const run = consume(backend.run({ channel: channel.iterable }), events);
+      channel.push({ text: "hi" });
+      await waitFor(() => events.some((e) => e.type === "result"));
+      channel.close();
+      await run;
+
+      expect(hoisted.spawnEnvs).toHaveLength(1);
+      const env = hoisted.spawnEnvs[0]!;
+      expect(env.GROK_CURSOR_MCPS_ENABLED).toBe("false");
+      expect(env.GROK_CLAUDE_MCPS_ENABLED).toBe("false");
+      expect(env.GROK_CODEX_MCPS_ENABLED).toBe("false");
+      // The rest of the agent env is still inherited.
+      expect(env.PATH).toBe(process.env.PATH);
+      await backend.close();
+    } finally {
+      if (saved === undefined) delete process.env.GROK_CURSOR_MCPS_ENABLED;
+      else process.env.GROK_CURSOR_MCPS_ENABLED = saved;
+    }
   });
 
   it("a live setModel() respawns the CLI with the new --model and a fresh session", async () => {
