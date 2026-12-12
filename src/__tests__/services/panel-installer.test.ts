@@ -48,6 +48,7 @@ import {
   gitOwnershipRefusalMessage,
   isGitOwnershipRefusal,
   PanelInstallError,
+  withoutOwnIntegrityManifest,
   PANEL_REGISTRY_ID,
   PANEL_VERSION,
   defaultDeps,
@@ -1209,6 +1210,59 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     const r = await runPanelAction("update", h.deps);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.installedVersion).toBe("0.11.35");
+  });
+
+  // #2916 — our own staged-swap integrity manifest sits untracked at the panel
+  // root. Counting it as a dirty checkout refused every later git-fallback
+  // update, forever: we wrote it, so we refused, so it stayed.
+  const IDLE_V2 = {
+    updateDetails: { total_count: 0, done_count: 1, in_progress_count: 0, pending_count: 0, is_processing: false },
+    dialect: "v2" as const,
+    upstreamRev: REV_B,
+  };
+
+  it("#2916: our own untracked .comfyui-mcp-integrity.json does not make the checkout dirty", async () => {
+    const h = makeDeps({
+      comfyuiPath: COMFY,
+      files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
+      revs: { [dir]: REV_A },
+      ...IDLE_V2,
+      gitStatus: "?? .comfyui-mcp-integrity.json\n",
+      onGitPull: ({ files, revs }) => {
+        files[pyPath] = pyproject(PANEL_REGISTRY_ID, "0.11.35");
+        revs[dir] = REV_B;
+        return "Updating aaaaaaaa..bbbbbbbb\nFast-forward";
+      },
+    });
+    const r = await runPanelAction("update", h.deps);
+    expect(h.gitPulls).toEqual([dir]);
+    expect(r.installedVersion).toBe("0.11.35");
+  });
+
+  it("#2916: any OTHER local change beside the manifest still refuses, and only it is listed", async () => {
+    const h = makeDeps({
+      comfyuiPath: COMFY,
+      files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
+      revs: { [dir]: REV_A },
+      ...IDLE_V2,
+      gitStatus: "?? .comfyui-mcp-integrity.json\n M web/js/comfyui-mcp-panel.js\n",
+      onGitPull: () => "merge output",
+    });
+    const err = await runPanelAction("update", h.deps).catch((e) => e);
+    expect(err).toBeInstanceOf(PanelInstallError);
+    const msg = String(err?.message ?? err);
+    expect(msg).toMatch(/UNCOMMITTED/);
+    expect(msg).toContain("M web/js/comfyui-mcp-panel.js");
+    expect(msg).not.toContain(".comfyui-mcp-integrity.json");
+    expect(h.gitPulls).toEqual([]);
+  });
+
+  it("#2916: only the exact untracked line is dropped", () => {
+    expect(withoutOwnIntegrityManifest("?? .comfyui-mcp-integrity.json").trim()).toBe("");
+    expect(withoutOwnIntegrityManifest("?? .comfyui-mcp-integrity.json\r\n").trim()).toBe("");
+    // A tracked change to that path, or a same-named file elsewhere, still counts.
+    expect(withoutOwnIntegrityManifest(" M .comfyui-mcp-integrity.json").trim()).not.toBe("");
+    expect(withoutOwnIntegrityManifest("?? web/.comfyui-mcp-integrity.json").trim()).not.toBe("");
   });
 
   it("#824: partial-but-idle status (done_count ABSENT, live fields clear) → verifies, and names the status partial, NOT incoherent", async () => {
