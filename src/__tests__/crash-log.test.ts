@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,6 +7,8 @@ import {
   formatCrashNote,
   comfyuiLogCandidates,
   readComfyuiCrashLog,
+  formatNoCrashSignatureNote,
+  PREV_LOG_FRESH_MS,
 } from "../services/crash-log.js";
 
 // The MOTIVATING CASE: a Wan2.2 build crashed ComfyUI with a native access
@@ -462,5 +464,76 @@ describe("readComfyuiCrashLog reports an existing-but-unreadable log", () => {
     expect(formatCrashNote(r)).toBeNull();
 
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+// #2934 — ComfyUI-Manager rotates user/comfyui.log to comfyui.prev.log when the
+// restarted server starts, so after a crash + auto-restart the fatal block is in
+// the PREVIOUS run's log and the fresh log is clean. And a restart with no crash
+// signature anywhere said nothing at all, which the agent read as "clean".
+describe("the previous run's log after an auto-restart (#2934)", () => {
+  const CLEAN_STARTUP = "** ComfyUI startup time: 2026-12-01 10:00:00\n[INFO] Starting server\n";
+
+  function install(files: Record<string, string>): string {
+    const root = mkdtempSync(join(tmpdir(), "cmcp-crashlog-prev-"));
+    mkdirSync(join(root, "user"), { recursive: true });
+    for (const [rel, body] of Object.entries(files)) writeFileSync(join(root, "user", rel), body);
+    return root;
+  }
+
+  it("finds the fatal block in user/comfyui.prev.log when the fresh log is clean", () => {
+    const root = install({ "comfyui.log": CLEAN_STARTUP, "comfyui.prev.log": WAN_CRASH });
+    const r = readComfyuiCrashLog(root);
+    expect(r.fatal).toBe(true);
+    expect(r.fromPreviousRun).toBe(true);
+    expect(r.logPath).toMatch(/comfyui\.prev\.log$/);
+    expect(r.culpritNode).toBe("ComfyUI-WanVideoWrapper");
+    const note = formatCrashNote(r)!;
+    expect(note).toMatch(/PREVIOUS run's log/);
+    expect(note).toContain("comfyui.prev.log");
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("reads the --port-suffixed names ComfyUI-Manager uses", () => {
+    const root = install({ "comfyui_8190.log": CLEAN_STARTUP, "comfyui_8190.prev.log": WAN_CRASH });
+    expect(comfyuiLogCandidates(root, 8190)).toContain(join(root, "user", "comfyui_8190.log"));
+    const r = readComfyuiCrashLog(root, { port: 8190 });
+    expect(r.fatal).toBe(true);
+    expect(r.logPath).toMatch(/comfyui_8190\.prev\.log$/);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("ignores a stale prev log from an earlier restart", () => {
+    const root = install({ "comfyui.log": CLEAN_STARTUP, "comfyui.prev.log": WAN_CRASH });
+    const old = (Date.now() - PREV_LOG_FRESH_MS - 60_000) / 1000;
+    utimesSync(join(root, "user", "comfyui.prev.log"), old, old);
+    const r = readComfyuiCrashLog(root);
+    expect(r.fatal).toBe(false);
+    expect(r.scanned).toEqual([join(root, "user", "comfyui.log")]);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("says explicitly that no crash signature was found, naming what was scanned", () => {
+    const root = install({ "comfyui.log": CLEAN_STARTUP, "comfyui.prev.log": "[INFO] Prompt executed in 3s\n" });
+    const r = readComfyuiCrashLog(root);
+    expect(r.fatal).toBe(false);
+    expect(formatCrashNote(r)).toBeNull();
+    const note = formatNoCrashSignatureNote(r)!;
+    expect(note).toMatch(/NO native crash signature/);
+    expect(note).toContain("comfyui.log");
+    expect(note).toContain("comfyui.prev.log");
+    expect(note).toMatch(/out-of-memory/);
+    // Stable per server run, so the orchestrator injects it once per restart.
+    expect(r.runKey).toBeTruthy();
+    expect(readComfyuiCrashLog(root).runKey).toBe(r.runKey);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("has nothing to say when there was no log to scan, or a crash/unreadable note applies", () => {
+    expect(formatNoCrashSignatureNote({ fatal: false, block: "" })).toBeNull();
+    expect(formatNoCrashSignatureNote({ fatal: true, block: "x", scanned: ["a"] })).toBeNull();
+    expect(
+      formatNoCrashSignatureNote({ fatal: false, block: "", scanned: ["a"], unreadable: { path: "a", reason: "b" } }),
+    ).toBeNull();
   });
 });
