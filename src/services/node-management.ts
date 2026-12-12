@@ -2772,6 +2772,28 @@ function gitCheckoutDir(baseUrl: string): string {
   return basename(clean).replace(/\.git$/i, "");
 }
 
+/** Resolve only a missing shorthand ref to its exact counterpart on origin. */
+function missingRefOnOrigin(nodeDir: string, ref: string, cwd: string): string | undefined {
+  if (ref.startsWith("refs/") || ref.startsWith("origin/")) return undefined;
+
+  try {
+    execFileSync("git", ["-C", nodeDir, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{object}`], {
+      cwd,
+      encoding: "utf-8",
+      timeout: GIT_CLONE_TIMEOUT,
+      env: nonInteractiveGitEnv(),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    // The ref resolves; an unrelated checkout failure must not be hidden by
+    // switching to a potentially different remote branch with the same name.
+    return undefined;
+  } catch (err) {
+    if ((err as { status?: unknown })?.status !== 1) return undefined;
+  }
+
+  return gitRemoteRefFor(nodeDir, ref, cwd);
+}
+
 function runGitCheckout(
   baseUrl: string,
   ref: string,
@@ -2841,12 +2863,23 @@ function runGitCheckout(
     // `--end-of-options` is not a portable `git checkout` argument.
     // checkoutRef has already passed validateGitRef(), which rejects leading
     // dashes and control/whitespace characters before it reaches argv.
-    execFileSync("git", ["-C", nodeDir, "checkout", "--detach", checkoutRef], {
+    const checkout = (target: string) => execFileSync("git", ["-C", nodeDir, "checkout", "--detach", target], {
       cwd: comfyuiBase,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
       env: nonInteractiveGitEnv(),
     });
+    try {
+      checkout(checkoutRef);
+    } catch (err) {
+      // A bare remote-only branch can make checkout guess a new local branch,
+      // which is incompatible with --detach. Only try the exact origin ref
+      // after proving the literal requested ref does not resolve.
+      if ((err as { status?: unknown })?.status !== 128) throw err;
+      const remoteRef = missingRefOnOrigin(nodeDir, checkoutRef, comfyuiBase);
+      if (!remoteRef) throw err;
+      checkout(remoteRef);
+    }
   } catch (err) {
     const e = err as NodeJS.ErrnoException & { stdout?: Buffer | string; stderr?: Buffer | string };
     throw new NodeManagementError(
