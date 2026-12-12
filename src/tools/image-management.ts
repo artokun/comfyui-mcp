@@ -1067,7 +1067,13 @@ export function registerImageManagementTools(server: McpServer): void {
                 {
                   type: "text" as const,
                   text:
-                    `Uploaded via HTTP.\n\nFilename: ${reference}\n\n` +
+                    // #2983 — a source over ComfyUI's upload limit on a proven-local
+                    // server is staged by a filesystem copy, not the HTTP upload.
+                    ("stagedLocally" in result && result.stagedLocally
+                      ? `Staged by a local copy into ComfyUI's input directory (the file is over ` +
+                        `ComfyUI's --max-upload-size request limit, and this ComfyUI runs on this machine).`
+                      : `Uploaded via HTTP.`) +
+                    `\n\nFilename: ${reference}\n\n` +
                     `Use "${reference}" ${nodeHint}.` +
                     selectabilityNote,
                 },

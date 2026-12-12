@@ -979,7 +979,14 @@ export function uploadTooLargeError(args: {
   const message =
     `${url} answered ${reason}: the upload was rejected because the request body exceeded the server's size limit.${sizes}${evidence} ` +
     `This is a file-size limit, not a sign that the configured ComfyUI base URL is pointing at the wrong place. ` +
-    `Trim or compress the media (for video, FFmpeg) and retry.`;
+    // #2983 — the limit is ComfyUI's own `--max-upload-size` launch flag (MB,
+    // default 100), so name the flag and, when the body said how big the request
+    // was, the value that would admit it.
+    `ComfyUI sets this limit with its --max-upload-size launch flag (in MB, default 100): relaunch ComfyUI with ` +
+    (parsed?.actualBytes !== undefined
+      ? `--max-upload-size ${Math.ceil(parsed.actualBytes / (1024 * 1024)) + 1} or larger`
+      : `a larger --max-upload-size`) +
+    ` and retry, or trim or compress the media (for video, FFmpeg).`;
   return new ComfyUIError(message, "UPLOAD_TOO_LARGE", {
     status: 413,
     ...(parsed ?? {}),
@@ -1125,7 +1132,7 @@ export function classifyNonJson(args: {
       ? `This same ComfyUI API root already served ${statsCheck} JSON this session, so the base URL is not newly misconfigured. Treat this as a temporary server outage (crash, restart, or a proxy that cannot reach ComfyUI) and retry after the server is back`
       : `This is a temporary server outage — ComfyUI crashed, is restarting, or a proxy in front of it could not reach it — not evidence that the configured ComfyUI base URL is pointing at the wrong place. Retry after the server is back; if ${statsCheck} then returns JSON, the base URL was fine`
     : requestTooLarge
-      ? `This is a request-size limit (HTTP 413), not evidence that the configured ComfyUI base URL is pointing at the wrong place. Trim or compress the media and retry`
+      ? `This is a request-size limit (HTTP 413), not evidence that the configured ComfyUI base URL is pointing at the wrong place. ComfyUI sets the limit with its --max-upload-size launch flag (in MB, default 100): relaunch with a larger value, or trim or compress the media, and retry`
       : `Confirm the configured ComfyUI base URL really is a ComfyUI API root — a URL that loads the ComfyUI UI in a browser is not proof, because the UI is served by the same catch-all that produced this page. ` +
         `The check is that ${statsCheck} returns JSON with a "system"/"devices" shape; if it returns HTML too, the base URL, its path prefix, or the proxy's route map is wrong`;
   const message =

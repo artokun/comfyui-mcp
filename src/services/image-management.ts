@@ -1,6 +1,12 @@
 import { readFile, copyFile, open, readdir, realpath, stat } from "node:fs/promises";
 import { join, basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { config, getComfyUIBaseUrl, isCloudMode, isRemoteMode } from "../config.js";
+import {
+  config,
+  getComfyUIBaseUrl,
+  isCloudMode,
+  isRemoteMode,
+  isTargetingLocal,
+} from "../config.js";
 import {
   getHistory,
   getObjectInfo,
@@ -586,7 +592,7 @@ async function listOutputImagesFromHistory(
   return images.slice(0, limit);
 }
 
-import { fetchImage, uploadImageHttp } from "../comfyui/client.js";
+import { fetchImage, getSystemStats, uploadImageHttp } from "../comfyui/client.js";
 import { readFile as nodeReadFile } from "node:fs/promises";
 
 /**
@@ -1583,15 +1589,144 @@ function resolveMediaMime(
   return mime;
 }
 
+// ---------------------------------------------------------------------------
+// #2983 — ComfyUI's request-body limit. aiohttp's client_max_size is set from the
+// `--max-upload-size` launch flag (MB, default 100; comfy/cli_args.py, applied in
+// server.py as round(MB * 1024 * 1024)). A source over it always ends in a 413,
+// so check BEFORE reading and sending the file.
+// ---------------------------------------------------------------------------
+
+/** ComfyUI's own default for `--max-upload-size`, in MB. */
+export const COMFY_DEFAULT_MAX_UPLOAD_MB = 100;
+
+/** Multipart framing headroom on top of the file bytes. */
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+/**
+ * The server's upload limit as its launch argv proves it. `unknown` (argv
+ * unreadable, or a flag value that does not parse) is NOT the default: a server
+ * we could not read may well run with a larger limit, so it never refuses.
+ */
+export type ComfyUploadLimit =
+  | { known: true; mb: number; bytes: number; source: "flag" | "default" }
+  | { known: false };
+
+export function parseMaxUploadSizeFromArgv(argv: unknown): ComfyUploadLimit {
+  if (!Array.isArray(argv) || !argv.every((a) => typeof a === "string")) {
+    return { known: false };
+  }
+  let raw: string | undefined;
+  let seen = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (a === "--max-upload-size") {
+      seen = true;
+      raw = argv[i + 1] as string | undefined;
+    } else if (a.startsWith("--max-upload-size=")) {
+      seen = true;
+      raw = a.slice("--max-upload-size=".length);
+    }
+  }
+  if (!seen) {
+    const mb = COMFY_DEFAULT_MAX_UPLOAD_MB;
+    return { known: true, mb, bytes: Math.round(mb * 1024 * 1024), source: "default" };
+  }
+  const mb = raw !== undefined && /^\d+(\.\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
+  if (!Number.isFinite(mb) || mb <= 0) return { known: false };
+  return { known: true, mb, bytes: Math.round(mb * 1024 * 1024), source: "flag" };
+}
+
+async function readComfyUploadLimit(): Promise<ComfyUploadLimit> {
+  if (isCloudMode()) return { known: false };
+  try {
+    const stats = await getSystemStats();
+    const system = stats && typeof stats === "object" ? (stats as { system?: unknown }).system : undefined;
+    const argv = system && typeof system === "object" ? (system as { argv?: unknown }).argv : undefined;
+    return parseMaxUploadSizeFromArgv(argv);
+  } catch {
+    return { known: false };
+  }
+}
+
+/** Smallest whole `--max-upload-size` (MB) that admits a `sizeBytes` upload. */
+export function maxUploadSizeFlagFor(sizeBytes: number): number {
+  return Math.ceil((sizeBytes + MULTIPART_OVERHEAD_BYTES) / (1024 * 1024)) + 1;
+}
+
+/**
+ * The input directory of a ComfyUI that is PROVEN to run on this machine
+ * (loopback target, local mode, and the resolved input dir exists here), or
+ * undefined. Any failed observation answers undefined, so we never copy into a
+ * directory the server cannot see.
+ */
+async function provenLocalInputDir(): Promise<string | undefined> {
+  if (isCloudMode() || isRemoteMode() || !isTargetingLocal()) return undefined;
+  try {
+    const dir = await getInputDir();
+    const st = await stat(dir);
+    return st && st.isDirectory() ? dir : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function formatMiB(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
 /** HTTP multipart upload of a media file to ComfyUI's input/ (works remotely). */
 async function uploadMediaHttp(
   sourcePath: string,
   filename: string | undefined,
   mimeMap: Record<string, string>,
   kind: "video" | "audio",
-): Promise<{ filename: string; subfolder: string }> {
+): Promise<{ filename: string; subfolder: string; stagedLocally?: true }> {
   const resolvedFilename = filename ?? basename(sourcePath);
   const mimeType = resolveMediaMime(resolvedFilename, mimeMap, kind);
+
+  // #2983 — size check before any bytes are read or sent.
+  let sizeBytes: number | undefined;
+  try {
+    sizeBytes = (await stat(sourcePath))?.size;
+  } catch {
+    sizeBytes = undefined; // readFile below reports a missing/unreadable source
+  }
+  if (typeof sizeBytes === "number") {
+    const limit = await readComfyUploadLimit();
+    if (limit.known && sizeBytes + MULTIPART_OVERHEAD_BYTES > limit.bytes) {
+      const bare = !/[\\/]/.test(resolvedFilename);
+      const localDir = bare ? await provenLocalInputDir() : undefined;
+      if (localDir) {
+        logger.info(`Staging ${kind} over the upload limit by local copy`, {
+          sourcePath,
+          sizeBytes,
+          limitBytes: limit.bytes,
+        });
+        const local = await uploadMediaLocal(sourcePath, resolvedFilename, mimeMap, kind);
+        return { filename: local.filename, subfolder: "", stagedLocally: true };
+      }
+      const limitText =
+        limit.source === "flag"
+          ? `its --max-upload-size of ${limit.mb} MB`
+          : `ComfyUI's default ${limit.mb} MB (it was not launched with --max-upload-size)`;
+      throw new ComfyUIError(
+        `The ${kind} "${resolvedFilename}" is ${sizeBytes} bytes (${formatMiB(sizeBytes)}), over this ` +
+          `ComfyUI's upload limit of ${limit.bytes} bytes — ${limitText}. NOTHING was sent: ` +
+          `/upload/image would answer 413. Fix: relaunch ComfyUI with ` +
+          `--max-upload-size ${maxUploadSizeFlagFor(sizeBytes)} (MB) or larger and retry; or compress ` +
+          `the media (for video, FFmpeg) below the limit.` +
+          (bare
+            ? ` A ComfyUI running on THIS machine would have been staged by a local copy instead, ` +
+              `but this target is not proven local (remote/forwarded host, or its input directory ` +
+              `is not visible here).`
+            : ` A local copy cannot stage a subfolder filename; pass a bare filename to allow it ` +
+              `on a ComfyUI running on this machine.`),
+        "UPLOAD_TOO_LARGE",
+        { sizeBytes, limitBytes: limit.bytes, limitSource: limit.source },
+      );
+    }
+  }
+
   const data = await nodeReadFile(sourcePath);
   logger.info(`Uploading ${kind} to ComfyUI via HTTP`, { sourcePath, resolvedFilename });
   const result = await uploadImageHttp(resolvedFilename, data, mimeType);
