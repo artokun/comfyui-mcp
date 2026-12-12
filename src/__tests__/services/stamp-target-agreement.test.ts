@@ -200,8 +200,9 @@ describe("dispatch-time stamp/target agreement gate (#1656)", () => {
     advertised.set(TAB_B, UUID_B);
     received.length = 0;
 
-    // The read the issue reported succeeding on the previous canvas…
-    const readErr = await bridge.send({ cmd: "graph_outline" }, { tabId: SCOPE }).then(
+    // The mutation the issue reported landing on the previous canvas…
+    // (panel#2007 — classified READS now follow the live canvas instead; see below.)
+    const readErr = await bridge.send({ cmd: "graph_add_node" }, { tabId: SCOPE }).then(
       () => null,
       (err) => err as Error,
     );
@@ -282,13 +283,68 @@ describe("dispatch-time stamp/target agreement gate (#1656)", () => {
       expect(received[0].workflow_uuid).toBe(UUID_B);
     }
 
-    // A graph read is still refused: that is the fence doing its job.
-    const readErr = await bridge.send({ cmd: "graph_outline" }, { tabId: SCOPE }).then(
+    // A graph mutation is still refused: that is the fence doing its job.
+    const readErr = await bridge.send({ cmd: "graph_add_node" }, { tabId: SCOPE }).then(
       () => null,
       (err) => err as Error,
     );
     expect(readErr).not.toBeNull();
     expect(readErr!.message).toMatch(/^workflow instance mismatch:/);
+    sock.close();
+  });
+
+  // panel#2007 — after a tab change, graph_outline / graph_query / graph_get_state /
+  // graph_find_nodes / graph_get_errors were refused before dispatch, although the
+  // panel already follows the live canvas for exactly those reads (#2070).
+  it("lets a classified READ follow the live canvas while a mutation stays refused (panel#2007)", async () => {
+    advertised.set(TAB_A, UUID_A);
+    sessionStamp = UUID_A;
+    const sock = await connectPanel(TAB_A);
+    await waitFor(() => expect(bridge.tabs().map((t) => t.tab_id)).toContain(TAB_A));
+    hello(sock, TAB_B);
+    await waitFor(() => expect(bridge.tabs().map((t) => t.tab_id)).toContain(TAB_B));
+    advertised.delete(TAB_A);
+    advertised.set(TAB_B, UUID_B);
+    received.length = 0;
+
+    for (const cmd of ["graph_outline", "graph_query", "graph_get_state", "graph_find_nodes", "graph_get_errors"]) {
+      received.length = 0;
+      const res = (await bridge.send({ cmd }, { tabId: SCOPE })) as Record<string, unknown>;
+      expect(res.cmd).toBe(cmd);
+      // Dispatched, stamped with the routed tab's own proven identity…
+      expect(received.map((f) => f.cmd)).toEqual([cmd]);
+      expect(received[0].workflow_uuid).toBe(UUID_B);
+      // …and the reply says which instance the read was issued for.
+      const follow = res.followed_live_instance as Record<string, unknown>;
+      expect(follow.issued_for).toBe(UUID_A);
+      expect(String(follow.note)).toContain('panel_set_workflow_target({mode:"current"})');
+    }
+
+    received.length = 0;
+    const mutErr = await bridge.send({ cmd: "graph_set_widget" }, { tabId: SCOPE }).then(
+      () => null,
+      (err) => err as Error,
+    );
+    expect(mutErr).not.toBeNull();
+    expect(mutErr!.message).toMatch(/^workflow instance mismatch:/);
+    expect(dispatchOutcomeOf(mutErr)).toBe(false);
+    // An unclassified read-looking command is NOT on the list and stays refused.
+    const serErr = await bridge.send({ cmd: "graph_serialize" }, { tabId: SCOPE }).then(
+      () => null,
+      (err) => err as Error,
+    );
+    expect(serErr).not.toBeNull();
+    expect(received).toEqual([]);
+    sock.close();
+  });
+
+  it("leaves an agreeing read's reply untouched (panel#2007)", async () => {
+    advertised.set(TAB_A, UUID_A);
+    sessionStamp = UUID_A;
+    const sock = await connectPanel(TAB_A);
+    await waitFor(() => expect(bridge.tabs().map((t) => t.tab_id)).toContain(TAB_A));
+    const res = await bridge.send({ cmd: "graph_query" }, { tabId: SCOPE });
+    expect(res).toEqual({ cmd: "graph_query" });
     sock.close();
   });
 });
