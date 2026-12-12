@@ -239,6 +239,7 @@ import {
   assessKitchen,
   assessKitchenGraph,
   extractLoaders,
+  kitchenLiveComposite,
   gatherKitchenStatus,
   kitchenProactiveHint,
   type KitchenFlagApplyOutcome,
@@ -30678,7 +30679,34 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
               `more specific workflow or retry after reducing the number of UNETLoaders.`,
           );
         }
-        const recs = await assessKitchenGraph(status, graph);
+        // #2952 — graph_query sees only the viewed scope. From root, also walk the
+        // serialized workflow's subgraph definitions so loaders nested in subgraph
+        // instances are assessed with each instance's promoted values.
+        const viewing = graph.viewing as { scope?: unknown } | undefined;
+        let assessed: unknown = graph;
+        let subgraphNote: string | undefined;
+        if (viewing?.scope === undefined || viewing.scope === "root") {
+          let workflow: Record<string, unknown> | null = null;
+          try {
+            const serialized = await ctx.call({ cmd: "graph_serialize" }, 8000);
+            workflow = serialized.isError ? null : workflowFromSerializeReply(parseToolResultJson(serialized));
+          } catch {
+            workflow = null;
+          }
+          if (!panelKitchenTargetStillCurrent(ctx, target)) {
+            return fail(
+              "panel_kitchen refused: the ComfyUI target changed while the live graph was being read. No recommendation was applied; retry after the target settles.",
+            );
+          }
+          if (workflow) assessed = kitchenLiveComposite(graph, workflow);
+          else
+            subgraphNote =
+              "Loaders inside subgraph instances were not assessed: the panel did not return a serialized workflow.";
+        } else {
+          subgraphNote =
+            "Assessed the open subgraph only, with its definition (template) values. Return to the root graph to assess every subgraph instance with its promoted values.";
+        }
+        const recs = await assessKitchenGraph(status, assessed);
         if (!panelKitchenTargetStillCurrent(ctx, target)) {
           return fail(
             "panel_kitchen refused: the ComfyUI target changed during assessment. No recommendation was applied; retry after the target settles.",
@@ -30688,9 +30716,10 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           const hint = kitchenProactiveHint(status, recs);
           return ok({
             status,
-            loaders: extractLoaders(graph),
+            loaders: extractLoaders(assessed),
             recommendations: recs,
             target_fence: target.fence,
+            ...(subgraphNote ? { subgraph_note: subgraphNote } : {}),
             ...(hint ? { hint } : {}),
           });
         }
@@ -30704,6 +30733,13 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
         if (!rec) {
           return fail(
             `No recommendation "${args.recommendation_id}" on the live graph. Call panel_kitchen action:"assess" first. Known: ${recs.map((r) => r.id).join(", ") || "(none)"}`,
+          );
+        }
+        if (rec.host_node_id && rec.change.type !== "flag") {
+          return fail(
+            `panel_kitchen will not apply "${rec.id}": UNETLoader ${rec.node_id} is inside subgraph instance ${rec.host_node_id}, ` +
+              `and a write by path from the root would not reach it. Set ${rec.change.widget} to "${rec.change.value}" ` +
+              `on subgraph node ${rec.host_node_id} with panel_set_widget (its promoted widget), or enter the subgraph and edit the inner loader.`,
           );
         }
         let result: Awaited<ReturnType<typeof applyKitchenRecommendation>>;

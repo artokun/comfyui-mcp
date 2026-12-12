@@ -253,6 +253,90 @@ describe("extractLoaders", () => {
   });
 });
 
+// #2952 — a UNETLoader inside a subgraph definition, with the host instance
+// promoting unet_name (INT8 override) and weight_dtype through a subgraph input.
+const SG_ID = "a1b2c3d4-0000-4000-8000-000000000001";
+function nestedWorkflow(hostOver: Record<string, unknown> = {}) {
+  return {
+    nodes: [
+      {
+        id: 261,
+        type: SG_ID,
+        mode: 0,
+        inputs: [{ name: "weight_dtype", type: "COMBO", link: null, widget: { name: "weight_dtype" } }],
+        properties: { proxyWidgets: [["12", "unet_name"], ["-1", "weight_dtype"]] },
+        widgets_values: ["qwen_image_int8.safetensors", "default"],
+        ...hostOver,
+      },
+    ],
+    links: [],
+    definitions: {
+      subgraphs: [
+        {
+          id: SG_ID,
+          name: "Model",
+          inputNode: { id: -10 },
+          outputNode: { id: -20 },
+          inputs: [{ id: "in-0", name: "weight_dtype", type: "COMBO", linkIds: [5] }],
+          outputs: [],
+          nodes: [
+            {
+              id: 12,
+              type: "UNETLoader",
+              inputs: [{ name: "weight_dtype", type: "COMBO", link: 5, widget: { name: "weight_dtype" } }],
+              widgets_values: ["qwen_image_bf16.safetensors", "fp8_e4m3fn"],
+            },
+          ],
+          links: [{ id: 5, origin_id: -10, origin_slot: 0, target_id: 12, target_slot: 0, type: "COMBO" }],
+        },
+      ],
+    },
+  };
+}
+
+describe("extractLoaders in subgraphs (#2952)", () => {
+  it("finds a UNETLoader inside a subgraph instance and applies the instance's promoted values", () => {
+    const loaders = extractLoaders(nestedWorkflow());
+    expect(loaders).toHaveLength(1);
+    expect(loaders[0]).toMatchObject({
+      node_id: "261:12",
+      host_node_id: "261",
+      node_type: "UNETLoader",
+      unet_name: known("qwen_image_int8.safetensors"),
+      weight_dtype: known("default"),
+    });
+  });
+
+  it("reports one loader row per instance of the same definition", () => {
+    const wf = nestedWorkflow();
+    wf.nodes.push({ ...wf.nodes[0], id: 300, widgets_values: ["other.safetensors", "default"] });
+    const loaders = extractLoaders(wf);
+    expect(loaders.map((l) => [l.node_id, (l.unet_name as { value?: string }).value])).toEqual([
+      ["261:12", "qwen_image_int8.safetensors"],
+      ["300:12", "other.safetensors"],
+    ]);
+  });
+
+  it("fails closed when the promoted input is driven by a link on the host", () => {
+    const wf = nestedWorkflow({
+      inputs: [{ name: "weight_dtype", type: "COMBO", link: 99, widget: { name: "weight_dtype" } }],
+    });
+    const [loader] = extractLoaders(wf);
+    expect(loader.weight_dtype.status).toBe("unknown");
+    expect(loader.unet_name).toEqual(known("qwen_image_int8.safetensors"));
+  });
+
+  it("skips loaders inside a bypassed instance", () => {
+    expect(extractLoaders(nestedWorkflow({ mode: 4 }))).toEqual([]);
+  });
+
+  it("tags fp8 recommendations for nested loaders with the host instance", () => {
+    const recs = assessKitchen(status(), nestedWorkflow(), { quantOf: () => known("none") });
+    const rec = recs.find((r) => r.kind === "fp8_unet_fast");
+    expect(rec).toMatchObject({ node_id: "261:12", host_node_id: "261" });
+  });
+});
+
 describe("assessKitchen", () => {
   it("recommends fp8_e4m3fn_fast only when kitchen, fp8 GPU, default dtype, and unquantized file are all known", () => {
     const recs = assessKitchen(status(), UNET_API, {
