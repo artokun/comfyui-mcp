@@ -3010,12 +3010,49 @@ export function restartRefusalHandoffAdvice(args: {
  * and the live tab's actual graph-tool readiness — including `panel_tab_reconnected`
  * so a caller can tell this apart from a real reload.
  */
-function restartRefusedPreservingBinding(ctx: PanelToolCtx, note: string): ToolResult {
+async function restartRefusedPreservingBinding(
+  ctx: PanelToolCtx,
+  note: string,
+): Promise<ToolResult> {
   ctx.ensureReachable?.();
   const tabReady =
     typeof ctx.bridge?.canReach === "function" ? ctx.bridge.canReach(ctx.tabId) === true : true;
-  const graphToolsReady =
+  let graphToolsReady =
     tabReady && (ctx.tabCanMutateGraph ? ctx.tabCanMutateGraph() : true);
+  // #2897 — `tabCanMutateGraph` is a CAPABILITY check (the tab's panel can enforce
+  // the workflow fence). It says nothing about the tab's ComfyUI backend socket,
+  // which can still be "reconnecting" — the state in which panel_graph_outline
+  // reports mutations_ready:false and panel_set_workflow_target refuses with
+  // reconnect-not-ready. A refused restart cycled nothing, so it has no recovery of
+  // its own to lean on: prove readiness with the same read-only probe the rebind
+  // uses before reporting it, and report the panel's typed refusal when it answers.
+  let backendSocketReady: boolean | "unknown" | undefined;
+  let readinessRefusal: WorkflowListReadinessRefusal | null = null;
+  //
+  // Sent straight over the bridge to THIS tab, not through ctx.call: the restart
+  // handler does not use ctx.call (its routing/self-heal is not what a refusal
+  // that must preserve the binding should run), and the bridge's rejection carries
+  // the panel's typed readiness claim directly.
+  if (graphToolsReady && typeof ctx.bridge?.send === "function") {
+    try {
+      await ctx.bridge.send({ cmd: "workflow_list" }, { tabId: ctx.tabId, timeoutMs: 6000 });
+      backendSocketReady = true;
+    } catch (err) {
+      readinessRefusal = workflowListReadinessOf(err);
+      backendSocketReady = readinessRefusal ? false : "unknown";
+      graphToolsReady = false;
+    }
+  }
+  const unready =
+    backendSocketReady === false
+      ? " Graph tools are NOT ready: the panel reports its ComfyUI backend socket is still " +
+        "reconnecting (reconnect-not-ready). The panel tab answering is not the backend " +
+        "being ready — wait, then rebind with panel_set_workflow_target({mode:\"current\"})."
+      : backendSocketReady === "unknown"
+        ? " Graph tools are NOT reported ready: the readiness probe (workflow_list) did not " +
+          "answer, so the backend connection could not be proven. Rebind with " +
+          "panel_set_workflow_target({mode:\"current\"}) before mutating."
+        : "";
   return ok({
     rebooting: false,
     ready: graphToolsReady,
@@ -3023,7 +3060,9 @@ function restartRefusedPreservingBinding(ctx: PanelToolCtx, note: string): ToolR
     confirmed_cycle: false,
     refused: true,
     panel_tab_reconnected: tabReady ? true : ("unknown" as const),
-    note,
+    ...(backendSocketReady !== undefined ? { backend_socket_ready: backendSocketReady } : {}),
+    ...(readinessRefusal ? { graph_tools_readiness: readinessRefusal } : {}),
+    note: note + unready,
   });
 }
 
@@ -28380,7 +28419,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
               panelLocalRestartOrigin == null &&
               panelRemoteRestartOrigin == null
             ) {
-              return restartRefusedPreservingBinding(
+              return await restartRefusedPreservingBinding(
                 ctx,
                 unboundLocalRestartRefusalNote(ctx, identityHealthBase, identityBinding.blocker),
               );
@@ -29233,7 +29272,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           // Identity was proven before the card; landing here means the binding
           // was lost during the confirm wait. Same refusal, and the tab that is
           // still here must stay usable (#1819).
-          return restartRefusedPreservingBinding(
+          return await restartRefusedPreservingBinding(
             ctx,
             unboundLocalRestartRefusalNote(ctx, preflightHealthBase, preflightBinding.blocker),
           );
@@ -29425,7 +29464,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           panelLocalRestartOrigin != null ||
           panelRemoteRestartOrigin != null;
         if (!dispatchBound && !isRemoteMode() && !isCloudMode()) {
-          return restartRefusedPreservingBinding(
+          return await restartRefusedPreservingBinding(
             ctx,
             "Refusing to restart ComfyUI: the panel connection changed while the restart " +
               "was being prepared, and I can no longer confirm which ComfyUI this tab " +

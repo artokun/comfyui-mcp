@@ -953,7 +953,8 @@ describe("panel_restart_comfyui — identity is resolved BEFORE the confirmation
     const out = parse(await restartTool().handler({}, ctx));
 
     expect(confirmCalled).toBe(false);
-    expect(sends).toEqual([]);
+    // #2897 — the refusal's only send is its read-only readiness probe.
+    expect(sends).toEqual([{ cmd: "workflow_list" }]);
     expect(preflight).not.toHaveBeenCalled();
     expect(out.refused).toBe(true);
     expect(out.rebooting).toBe(false);
@@ -1033,7 +1034,8 @@ describe("panel_restart_comfyui — identity is resolved BEFORE the confirmation
     await ctx.bridge.send({ cmd: "graph_get_errors" } as { cmd: string }, {
       tabId: ctx.tabId,
     } as never);
-    expect(sends).toEqual([{ cmd: "graph_get_errors" }]);
+    // #2897 — the refusal probed readiness (read-only) before the next graph call.
+    expect(sends).toEqual([{ cmd: "workflow_list" }, { cmd: "graph_get_errors" }]);
   });
 
   it("panel_get_errors still reaches the live tab after an identity refusal (real ctx)", async () => {
