@@ -1,11 +1,11 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { startHttpServer } from "../../transport/http.js";
+import { parseSessionIdleMs, startHttpServer } from "../../transport/http.js";
 
 function stubServerFactory(): McpServer {
   const server = new McpServer(
@@ -286,5 +286,212 @@ describe("startHttpServer non-loopback safety gate", () => {
       createServer: stubServerFactory,
     });
     expect((httpServer.address() as AddressInfo).port).toBeGreaterThan(0);
+  });
+});
+
+describe("startHttpServer idle-session expiry", () => {
+  const ACCEPT = "application/json, text/event-stream";
+
+  async function startIdleServer(
+    sessionIdleMs: number,
+    createServer = stubServerFactory,
+  ): Promise<number> {
+    httpServer = await startHttpServer({
+      host: "127.0.0.1",
+      port: 0,
+      sessionIdleMs,
+      createServer,
+    });
+    return (httpServer.address() as AddressInfo).port;
+  }
+
+  // Open a session the way a client that never sends DELETE would.
+  async function openSession(port: number): Promise<string> {
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: ACCEPT },
+      body: INIT_BODY,
+    });
+    await res.text();
+    const sid = res.headers.get("mcp-session-id");
+    expect(res.status).toBe(200);
+    expect(sid).toBeTruthy();
+    await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: ACCEPT,
+        "mcp-session-id": sid!,
+        "mcp-protocol-version": "2024-11-05",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    }).then((r) => r.text());
+    return sid!;
+  }
+
+  async function listTools(port: number, sid: string): Promise<number> {
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: ACCEPT,
+        "mcp-session-id": sid,
+        "mcp-protocol-version": "2024-11-05",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    });
+    await res.text();
+    return res.status;
+  }
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("closes a session that has been idle past the window", async () => {
+    const port = await startIdleServer(1_000);
+    const sid = await openSession(port);
+    expect(await listTools(port, sid)).toBe(200);
+    await sleep(2_600);
+    expect(await listTools(port, sid)).toBe(404);
+    const replacementId = await openSession(port);
+    expect(replacementId).not.toBe(sid);
+    expect(await listTools(port, replacementId)).toBe(200);
+  }, 10_000);
+
+  it("keeps a session that keeps making requests", async () => {
+    const port = await startIdleServer(1_000);
+    const sid = await openSession(port);
+    for (let i = 0; i < 8; i++) {
+      await sleep(400);
+      expect(await listTools(port, sid)).toBe(200);
+    }
+  }, 10_000);
+
+  it("does not expire a session while a slow tool request is in flight", async () => {
+    const server = stubServerFactory();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    server.tool("slow", "Waits for the test", {}, async () => {
+      entered.resolve();
+      await release.promise;
+      return { content: [{ type: "text" as const, text: "done" }] };
+    });
+    const port = await startIdleServer(1_000, () => server);
+    const sid = await openSession(port);
+    const response = fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: ACCEPT,
+        "mcp-session-id": sid,
+        "mcp-protocol-version": "2024-11-05",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "slow", arguments: {} },
+      }),
+      signal: AbortSignal.timeout(7_000),
+    });
+    try {
+      await entered.promise;
+      await sleep(2_600);
+    } finally {
+      release.resolve();
+    }
+    const res = await response;
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"text":"done"');
+    expect(await listTools(port, sid)).toBe(200);
+  }, 10_000);
+
+  it("delivers a notification over an active GET stream after the idle window", async () => {
+    const server = stubServerFactory();
+    const port = await startIdleServer(1_000, () => server);
+    const sid = await openSession(port);
+    const ctrl = new AbortController();
+    try {
+      const stream = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "GET",
+        headers: { Accept: "text/event-stream", "mcp-session-id": sid, "mcp-protocol-version": "2024-11-05" },
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(7_000)]),
+      });
+      expect(stream.status).toBe(200);
+      const reader = stream.body!.getReader();
+      const decoder = new TextDecoder();
+      await sleep(2_600);
+      server.sendToolListChanged();
+      let received = "";
+      while (!received.includes("notifications/tools/list_changed")) {
+        const { value, done } = await reader.read();
+        expect(done).toBe(false);
+        received += decoder.decode(value, { stream: true });
+      }
+      expect(await listTools(port, sid)).toBe(200);
+    } finally {
+      ctrl.abort();
+    }
+  }, 10_000);
+
+  it("retires an explicitly deleted session without disrupting other sessions", async () => {
+    const port = await startIdleServer(0);
+    const sid = await openSession(port);
+    const otherSid = await openSession(port);
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "DELETE",
+      headers: { "mcp-session-id": sid, "mcp-protocol-version": "2024-11-05" },
+    });
+    expect(res.ok).toBe(true);
+    await res.text();
+    expect(await listTools(port, sid)).toBe(404);
+    expect(await listTools(port, otherSid)).toBe(200);
+  });
+
+  it("starts no reaper and never expires sessions when sessionIdleMs is unset", async () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    try {
+      httpServer = await startHttpServer({
+        host: "127.0.0.1",
+        port: 0,
+        createServer: stubServerFactory,
+      });
+      expect(setIntervalSpy).not.toHaveBeenCalled();
+    } finally {
+      setIntervalSpy.mockRestore();
+    }
+    const port = (httpServer.address() as AddressInfo).port;
+    const sid = await openSession(port);
+    await sleep(1_500);
+    expect(await listTools(port, sid)).toBe(200);
+  }, 10_000);
+
+  it("starts the reaper only when a window is configured", async () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    try {
+      await startIdleServer(60_000);
+      expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      setIntervalSpy.mockRestore();
+    }
+  });
+
+  it("does not expire sessions when sessionIdleMs is 0", async () => {
+    const port = await startIdleServer(0);
+    const sid = await openSession(port);
+    await sleep(2_600);
+    expect(await listTools(port, sid)).toBe(200);
+  }, 10_000);
+});
+
+describe("parseSessionIdleMs", () => {
+  it("disables expiry (0) when unset or blank", () => {
+    expect(parseSessionIdleMs(undefined)).toBe(0);
+    expect(parseSessionIdleMs("  ")).toBe(0);
+  });
+  it("accepts 0 (disabled) and positive values", () => {
+    expect(parseSessionIdleMs("0")).toBe(0);
+    expect(parseSessionIdleMs("600000")).toBe(600_000);
+    expect(parseSessionIdleMs("1800000")).toBe(1_800_000);
+  });
+  it("keeps expiry disabled on an invalid value", () => {
+    expect(parseSessionIdleMs("abc")).toBe(0);
+    expect(parseSessionIdleMs("-5")).toBe(0);
   });
 });

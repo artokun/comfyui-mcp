@@ -389,6 +389,14 @@ The server speaks **stdio** by default (what Claude Code expects). It can also s
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP bind port (with `--http`). Flag: `--port`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Close an HTTP session after this many milliseconds with no request. Unset or `0` (the default)
+  disables expiry. Each session holds its own server instance, so clients that never send `DELETE`
+  (gateways, health probes, crashed agents) grow memory without bound; for those, set a window such as
+  `1800000` (30 minutes). A session with an open request or `GET` stream is never closed. Expiry is
+  opt-in because a client that does not open a new session after a `404` stops working once its idle
+  session is closed.
+</ParamField>
 
 ```bash Run the HTTP transport
 npx comfyui-mcp@latest --http --host 0.0.0.0 --port 9100 --comfyui-url https://my-comfy.example.com

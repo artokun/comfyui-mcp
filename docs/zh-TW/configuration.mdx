@@ -348,6 +348,13 @@ npx comfyui-mcp@latest
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP 繫結連接埠（配合 `--http`）。旗標：`--port`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  HTTP 工作階段在這麼多毫秒內沒有任何請求時將被關閉。未設定或 `0`（預設）表示停用逾期。每個工作
+  階段都持有自己的伺服器實例，因此從不傳送 `DELETE` 的用戶端（閘道、健康探測、當掉的代理）會讓記憶體無限
+  成長；對這類用戶端，請設定一個時間窗，例如 `1800000`（30 分鐘）。有進行中請求或開啟中 `GET` 串流的工作
+  階段永遠不會被關閉。逾期需要明確開啟，因為收到 `404` 後不會重新建立工作階段的用戶端，會在其閒置工作階段
+  被關閉後停止運作。
+</ParamField>
 
 ```bash Run the HTTP transport
 npx comfyui-mcp@latest --http --host 0.0.0.0 --port 9100 --comfyui-url https://my-comfy.example.com

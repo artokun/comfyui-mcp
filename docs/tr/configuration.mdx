@@ -423,6 +423,14 @@ Sunucu varsayılan olarak **stdio** konuşur (Claude Code'un beklediği). Uzak /
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP bağlanma portu (`--http` ile). Bayrak: `--port`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Bu kadar milisaniye boyunca istek gelmeyen bir HTTP oturumunu kapatır. Ayarlanmamışsa veya `0`
+  ise (varsayılan) süre dolumu kapalıdır. Her oturum kendi sunucu örneğini tutar; bu yüzden hiç `DELETE`
+  göndermeyen istemciler (ağ geçitleri, sağlık yoklamaları, çökmüş ajanlar) belleği sınırsız büyütür; bunlar
+  için `1800000` (30 dakika) gibi bir süre ayarlayın. Açık bir isteği veya `GET` akışı olan oturum asla
+  kapatılmaz. Süre dolumu isteğe bağlıdır, çünkü `404` sonrasında yeni oturum açmayan bir istemci, boştaki
+  oturumu kapatıldığında çalışmayı bırakır.
+</ParamField>
 
 ```bash Run the HTTP transport
 npx comfyui-mcp@latest --http --host 0.0.0.0 --port 9100 --comfyui-url https://my-comfy.example.com

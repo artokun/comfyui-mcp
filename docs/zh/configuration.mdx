@@ -348,6 +348,12 @@ npx comfyui-mcp@latest
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP 绑定端口（配合 `--http`）。标志：`--port`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  HTTP 会话在这么多毫秒内没有任何请求时将被关闭。未设置或 `0`（默认）表示禁用过期。每个会话都持有
+  自己的服务器实例，因此从不发送 `DELETE` 的客户端（网关、健康探针、崩溃的代理）会让内存无限增长；对这类
+  客户端，请设置一个窗口，例如 `1800000`（30 分钟）。有进行中请求或打开的 `GET` 流的会话永远不会被关闭。
+  过期需要显式开启，因为在收到 `404` 后不会重新建立会话的客户端，会在其空闲会话被关闭后停止工作。
+</ParamField>
 
 ```bash Run the HTTP transport
 npx comfyui-mcp@latest --http --host 0.0.0.0 --port 9100 --comfyui-url https://my-comfy.example.com
