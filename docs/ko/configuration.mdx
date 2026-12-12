@@ -377,11 +377,12 @@ npx comfyui-mcp@latest
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP 바인드 포트 (`--http`와 함께). 플래그: `--port`.
 </ParamField>
-<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="1800000">
-  Close an HTTP session after this many milliseconds with no request (default 30 minutes).
-  Each session holds its own server instance, so clients that never send `DELETE`
-  (gateways, health probes, crashed agents) would otherwise grow memory without bound.
-  A session with an open request or `GET` stream is never closed. `0` disables expiry.
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  요청이 없는 상태로 이 밀리초가 지나면 HTTP 세션을 닫습니다. 설정하지 않거나 `0`(기본값)이면
+  만료가 꺼집니다. 각 세션은 자체 서버 인스턴스를 유지하므로 `DELETE`를 보내지 않는 클라이언트(게이트웨이,
+  헬스 프로브, 비정상 종료된 에이전트)는 메모리를 한없이 늘립니다. 이런 경우 `1800000`(30분) 같은 값을
+  설정하세요. 요청이 진행 중이거나 `GET` 스트림이 열린 세션은 닫히지 않습니다. `404` 이후 새 세션을 열지 않는
+  클라이언트는 유휴 세션이 닫히면 동작을 멈추므로 만료는 옵트인입니다.
 </ParamField>
 
 ```bash Run the HTTP transport

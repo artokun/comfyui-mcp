@@ -33,23 +33,30 @@ export interface HttpServerOptions {
    * otherwise kept until the client sends DELETE, and every session holds its
    * own McpServer, so clients that never send DELETE (gateways, health probes,
    * crashed agents) grow memory without bound. A session with a request in
-   * flight or an open GET/SSE stream is never closed. 0 disables expiry.
-   * Default: DEFAULT_SESSION_IDLE_MS (env COMFYUI_MCP_SESSION_IDLE_MS).
+   * flight or an open GET/SSE stream is never closed. Unset or 0 disables
+   * expiry (the default, env COMFYUI_MCP_SESSION_IDLE_MS): expiry is opt-in
+   * because a client that does not re-initialize after a 404 (the pinned
+   * TypeScript MCP client does not) would be stranded once its idle session
+   * is closed.
    */
   sessionIdleMs?: number;
 }
 
-/** Default idle window before an HTTP MCP session is closed: 30 minutes. */
-export const DEFAULT_SESSION_IDLE_MS = 30 * 60 * 1000;
+/** Default idle window: 0, expiry disabled. Operators opt in with a window. */
+export const DEFAULT_SESSION_IDLE_MS = 0;
 
 /**
- * Parse COMFYUI_MCP_SESSION_IDLE_MS. Unset or not a non-negative number →
- * the default (a typo never turns expiry off); "0" disables expiry.
+ * Parse COMFYUI_MCP_SESSION_IDLE_MS. Unset, blank, "0" or anything that is not
+ * a non-negative number → 0 (expiry disabled). An invalid value is logged.
  */
 export function parseSessionIdleMs(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === "") return DEFAULT_SESSION_IDLE_MS;
   const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_SESSION_IDLE_MS;
+  if (Number.isFinite(n) && n >= 0) return n;
+  logger.warn("Ignoring invalid COMFYUI_MCP_SESSION_IDLE_MS; idle session expiry stays disabled", {
+    value: raw,
+  });
+  return DEFAULT_SESSION_IDLE_MS;
 }
 
 // Hostnames that keep traffic on the local machine. Anything else (including

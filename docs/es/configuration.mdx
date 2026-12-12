@@ -459,11 +459,13 @@ configuraciones remotas / de varios clientes.
 <ParamField path="MCP_PORT" type="number" default="9100">
   Puerto de enlace HTTP (con `--http`). Flag: `--port`.
 </ParamField>
-<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="1800000">
-  Close an HTTP session after this many milliseconds with no request (default 30 minutes).
-  Each session holds its own server instance, so clients that never send `DELETE`
-  (gateways, health probes, crashed agents) would otherwise grow memory without bound.
-  A session with an open request or `GET` stream is never closed. `0` disables expiry.
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Cierra una sesión HTTP tras estos milisegundos sin ninguna solicitud. Sin definir o `0` (el valor
+  predeterminado) desactiva la caducidad. Cada sesión mantiene su propia instancia del servidor, así que los
+  clientes que nunca envían `DELETE` (gateways, sondas de salud, agentes caídos) hacen crecer la memoria sin
+  límite; para ellos, define una ventana como `1800000` (30 minutos). Una sesión con una solicitud abierta o un
+  stream `GET` nunca se cierra. La caducidad es opcional porque un cliente que no abre una sesión nueva tras un
+  `404` deja de funcionar cuando se cierra su sesión inactiva.
 </ParamField>
 
 ```bash Run the HTTP transport

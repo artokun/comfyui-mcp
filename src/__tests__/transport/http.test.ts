@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { z } from "zod";
@@ -444,6 +444,34 @@ describe("startHttpServer idle-session expiry", () => {
     expect(await listTools(port, otherSid)).toBe(200);
   });
 
+  it("starts no reaper and never expires sessions when sessionIdleMs is unset", async () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    try {
+      httpServer = await startHttpServer({
+        host: "127.0.0.1",
+        port: 0,
+        createServer: stubServerFactory,
+      });
+      expect(setIntervalSpy).not.toHaveBeenCalled();
+    } finally {
+      setIntervalSpy.mockRestore();
+    }
+    const port = (httpServer.address() as AddressInfo).port;
+    const sid = await openSession(port);
+    await sleep(1_500);
+    expect(await listTools(port, sid)).toBe(200);
+  }, 10_000);
+
+  it("starts the reaper only when a window is configured", async () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    try {
+      await startIdleServer(60_000);
+      expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      setIntervalSpy.mockRestore();
+    }
+  });
+
   it("does not expire sessions when sessionIdleMs is 0", async () => {
     const port = await startIdleServer(0);
     const sid = await openSession(port);
@@ -453,16 +481,17 @@ describe("startHttpServer idle-session expiry", () => {
 });
 
 describe("parseSessionIdleMs", () => {
-  it("defaults to 30 minutes when unset or blank", () => {
-    expect(parseSessionIdleMs(undefined)).toBe(30 * 60 * 1000);
-    expect(parseSessionIdleMs("  ")).toBe(30 * 60 * 1000);
+  it("disables expiry (0) when unset or blank", () => {
+    expect(parseSessionIdleMs(undefined)).toBe(0);
+    expect(parseSessionIdleMs("  ")).toBe(0);
   });
   it("accepts 0 (disabled) and positive values", () => {
     expect(parseSessionIdleMs("0")).toBe(0);
     expect(parseSessionIdleMs("600000")).toBe(600_000);
+    expect(parseSessionIdleMs("1800000")).toBe(1_800_000);
   });
-  it("falls back to the default on an invalid value", () => {
-    expect(parseSessionIdleMs("abc")).toBe(30 * 60 * 1000);
-    expect(parseSessionIdleMs("-5")).toBe(30 * 60 * 1000);
+  it("keeps expiry disabled on an invalid value", () => {
+    expect(parseSessionIdleMs("abc")).toBe(0);
+    expect(parseSessionIdleMs("-5")).toBe(0);
   });
 });

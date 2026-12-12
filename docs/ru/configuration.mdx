@@ -380,11 +380,13 @@ npx comfyui-mcp@latest
 <ParamField path="MCP_PORT" type="number" default="9100">
   Порт привязки HTTP (с `--http`). Флаг: `--port`.
 </ParamField>
-<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="1800000">
-  Close an HTTP session after this many milliseconds with no request (default 30 minutes).
-  Each session holds its own server instance, so clients that never send `DELETE`
-  (gateways, health probes, crashed agents) would otherwise grow memory without bound.
-  A session with an open request or `GET` stream is never closed. `0` disables expiry.
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Закрывает HTTP-сессию после указанного числа миллисекунд без запросов. Если не задано или `0`
+  (по умолчанию), истечение отключено. Каждая сессия держит собственный экземпляр сервера, поэтому клиенты,
+  которые никогда не отправляют `DELETE` (шлюзы, health-пробы, упавшие агенты), неограниченно увеличивают
+  потребление памяти; для них задайте окно, например `1800000` (30 минут). Сессия с открытым запросом или
+  потоком `GET` никогда не закрывается. Истечение включается явно, потому что клиент, который не открывает новую
+  сессию после `404`, перестаёт работать, когда его простаивающая сессия закрыта.
 </ParamField>
 
 ```bash Run the HTTP transport

@@ -410,11 +410,13 @@ pode servir o transporte **streamable-HTTP** para setups remotos/multi-cliente.
 <ParamField path="MCP_PORT" type="number" default="9100">
   Porta de bind HTTP (com `--http`). Flag: `--port`.
 </ParamField>
-<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="1800000">
-  Close an HTTP session after this many milliseconds with no request (default 30 minutes).
-  Each session holds its own server instance, so clients that never send `DELETE`
-  (gateways, health probes, crashed agents) would otherwise grow memory without bound.
-  A session with an open request or `GET` stream is never closed. `0` disables expiry.
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Fecha uma sessão HTTP após esta quantidade de milissegundos sem nenhuma requisição. Não definido ou
+  `0` (o padrão) desativa a expiração. Cada sessão mantém sua própria instância do servidor, então clientes que
+  nunca enviam `DELETE` (gateways, health probes, agentes travados) fazem a memória crescer sem limite; para eles,
+  defina uma janela como `1800000` (30 minutos). Uma sessão com uma requisição aberta ou um stream `GET` nunca é
+  fechada. A expiração é opcional porque um cliente que não abre uma nova sessão após um `404` para de funcionar
+  quando sua sessão ociosa é fechada.
 </ParamField>
 
 ```bash Run the HTTP transport
