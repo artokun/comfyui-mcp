@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { extname, basename, dirname, join } from "node:path";
+import { extname, basename, dirname, join, resolve } from "node:path";
 import {
   downloadModel,
   liveListingHasEntry,
@@ -163,6 +163,9 @@ export interface DownloadJob {
    *  the stat failed (deleted or unreadable between the rename and the check), in
    *  which case no renderer may claim "verified on disk" for `job.path`. */
   disk_verified?: boolean;
+  /** #2900 — where the file REALLY lives when `path` (the path we wrote, as the
+   *  server walks it) goes through a symlink. Absent when they are the same. */
+  real_path?: string;
   /** A persisted in-flight record missed its owner heartbeat. It stays visible
    *  because this is not proof the physical transfer stopped (#761). */
   staleInflight?: boolean;
@@ -868,7 +871,15 @@ export async function startDownloadJob(
             // tri-state's third state maps onto the `undefined` it expects.
             listedBefore: listedBefore === "unknown" ? undefined : listedBefore,
           });
-          if (verdict.verifiedPath) job.path = verdict.verifiedPath;
+          // #2900 — REPORT the path we wrote (the one the server walks, and the
+          // one the user asked for), and disclose the symlink target beside it.
+          // Reporting only the realpath made a write into the connected server's
+          // tree, through a linked subfolder, read as a write into another tree.
+          if (verdict.verifiedPath) {
+            job.path = path;
+            const followed = verdict.verifiedPath !== path && verdict.verifiedPath !== resolve(path);
+            job.real_path = followed ? verdict.verifiedPath : undefined;
+          }
           job.verified_root = verdict.verifiedAgainstRoot;
           // No verifiedPath means the on-disk stat did NOT succeed — the file was
           // removed or became unreadable between the rename and this check. Record
@@ -1112,6 +1123,7 @@ function persistJobRecord(job: DownloadJob, owner = PERSIST_OWNER): boolean {
     verify_note: job.verify_note,
     disk_verified: job.disk_verified,
     verified_root: job.verified_root,
+    real_path: job.real_path,
     reclaimed_dead: job.reclaimedDead,
   }, owner);
 }
@@ -1175,6 +1187,7 @@ function jobFromPersisted(rec: PersistedDownloadJob): DownloadJob {
     verify_note: rec.verify_note,
     disk_verified: rec.disk_verified,
     verified_root: rec.verified_root,
+    real_path: rec.real_path,
     staleInflight: rec.staleInflight,
     staleForMs: rec.staleForMs,
     // #1479 — the cancel path already probed this and status never asked, so the two
@@ -1252,7 +1265,15 @@ function sameRoot(a: string | undefined, b: string | undefined): boolean {
 }
 
 function diskQualifier(job: DownloadJob): string {
-  return job.disk_verified === false ? " (NOT found on disk when checked)" : " (verified on disk)";
+  if (job.disk_verified === false) return " (NOT found on disk when checked)";
+  // #2900 — the written path goes through a symlink: name where the bytes live too.
+  return job.real_path ? ` (verified on disk; symlink → ${job.real_path})` : " (verified on disk)";
+}
+
+/** #2900 — a verification note that already ends in a full stop must not get a
+ *  second one from the sentence it is spliced into ("location.. Check …"). */
+function noteClause(note: string | undefined): string {
+  return note ? ` — ${note.replace(/[\s.]+$/, "")}` : "";
 }
 
 export function describePlacement(
@@ -1428,7 +1449,9 @@ export function describePlacement(
         confirmed: true,
         wrongPlace: false,
         pathLabel: "landed at",
-        pathQualifier: " (verified on disk, and the connected ComfyUI lists it)",
+        pathQualifier: job.real_path
+          ? ` (verified on disk; symlink → ${job.real_path}; and the connected ComfyUI lists it)`
+          : " (verified on disk, and the connected ComfyUI lists it)",
       };
     case "not-visible":
       return {
@@ -1446,7 +1469,7 @@ export function describePlacement(
         pathLabel: "written to",
         pathQualifier: diskQualifier(job),
         warning:
-          `visibility to the connected ComfyUI is UNCONFIRMED${job.verify_note ? ` — ${job.verify_note}` : ""}. Check list_local_models before relying on it.`,
+          `visibility to the connected ComfyUI is UNCONFIRMED${noteClause(job.verify_note)}. Check list_local_models before relying on it.`,
       };
     default:
       // "pending" and undefined (pre-fix record) alike: the file landed, the check

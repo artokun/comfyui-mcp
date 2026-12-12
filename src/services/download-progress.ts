@@ -904,6 +904,9 @@ export interface PersistedDownloadJob {
   /** The live models root the placement verdict was made against, so a reconnect can
    *  tell a still-current verdict from one made against a DIFFERENT server. */
   verified_root?: string;
+  /** #2900 — where the file REALLY lives when the written path goes through a
+   *  symlink (realpath differs). Absent when they are the same. */
+  real_path?: string;
   /** Epoch ms of this snapshot (set on write). */
   updated: number;
   /** Set on a terminal record MIGRATED from a dead orchestrator's channel dir
