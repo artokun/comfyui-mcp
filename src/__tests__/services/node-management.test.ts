@@ -2466,6 +2466,40 @@ describe("node-management service", () => {
       expect(mockedExec.mock.calls[2][1]).not.toContain("--end-of-options");
     });
 
+    it.each([true, false])("#2919 falls back only for an unresolved literal ref (literal missing: %s)", async (missing) => {
+      const gitCalls: string[][] = [];
+      const checkoutError = Object.assign(new Error("git checkout failed"), { status: 128 });
+      mockedExec.mockImplementation(((bin: string, args: string[]) => {
+        if (bin !== "git") return cliEnvelope({ message: "installed ok" });
+        gitCalls.push(args);
+        if (args[2] === "checkout" && args.at(-1) === "feature/dev") throw checkoutError;
+        if (args[2] === "rev-parse") {
+          if (missing) throw Object.assign(new Error("no exact ref"), { status: 1 });
+          return "f".repeat(40);
+        }
+        if (args[2] === "for-each-ref") {
+          return "refs/remotes/upstream/feature/dev\nrefs/remotes/origin/other/feature/dev\nrefs/remotes/origin/feature/dev";
+        }
+        return "";
+      }) as never);
+
+      const invoke = () => installCustomNode({
+        id: "https://github.com/foo/bar",
+        ref: "feature/dev",
+        useCmCli: true,
+      });
+      if (missing) {
+        expect((await invoke()).mechanism).toBe("comfy-cli");
+        expect(gitCalls.filter((args) => args[2] === "checkout").map((args) => args.at(-1)))
+          .toEqual(["feature/dev", "refs/remotes/origin/feature/dev"]);
+      } else {
+        await expect(invoke()).rejects.toThrow("git checkout failed");
+        expect(gitCalls.filter((args) => args[2] === "checkout").map((args) => args.at(-1)))
+          .toEqual(["feature/dev"]);
+        expect(gitCalls.some((args) => args[2] === "for-each-ref")).toBe(false);
+      }
+    });
+
     it("does not use a SAVED DEFAULT workspace for cm-cli when COMFYUI_PATH is unset", async () => {
       // A saved default is not proof of the panel-connected target. Without
       // live root evidence, cm-cli must fall back to Manager rather than run
