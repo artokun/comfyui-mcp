@@ -208,6 +208,9 @@ type Pending = {
   /** Command name of the in-flight request (for actionable disconnect errors). */
   cmd: string;
   ctx: SendCtx;
+  /** #2798 — the dispatch connection's ADVERTISED panel version, captured at send:
+   *  the conn is gone by the time its close handler reports a mid-command drop. */
+  panelVersion?: string;
 };
 
 /**
@@ -7345,6 +7348,7 @@ export class UiBridge {
       sock: conn.sock,
       cmd: cmd.cmd,
       ctx,
+      panelVersion: connPanelVersionReading(conn).version,
     };
     this.pending.set(rid, pending);
     try {
@@ -7597,7 +7601,7 @@ export class UiBridge {
               // #952 — the remedy depends on WHAT was interrupted. An interactive
               // card cannot be checked with queue/get_image, and a retry after a
               // reconnect duplicates it in front of a human.
-              midCommandDisconnectMessage({ short, cmd }),
+              midCommandDisconnectMessage({ short, cmd, panelVersion: pend.panelVersion }),
             ),
             true,
           ),

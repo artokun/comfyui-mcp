@@ -23,6 +23,8 @@ import {
   isInteractiveCommand,
   midCommandDisconnectMessage,
   midCommandVerifyClause,
+  ASK_CARD_RECONNECT_REPLAY_PANEL_VERSION,
+  panelReplaysAskAcrossReconnect,
 } from "../../services/mid-command-remedy.js";
 
 const ASK = { short: "wf:728f6", cmd: "ask_user" };
@@ -154,7 +156,9 @@ describe("WIRING: the bridge uses it (#952)", () => {
     const { readFile } = await import("node:fs/promises");
     const src = await readFile(new URL("../../services/ui-bridge.ts", import.meta.url), "utf-8");
     expect(src).toContain('import { midCommandDisconnectMessage } from "./mid-command-remedy.js"');
-    expect(src).toContain("midCommandDisconnectMessage({ short, cmd })");
+    expect(src).toContain("midCommandDisconnectMessage({ short, cmd, panelVersion: pend.panelVersion })");
+    // #2798 — the version is the DISPATCH connection's advertised one, captured at send.
+    expect(src).toContain("panelVersion: connPanelVersionReading(conn).version,");
     // …and the old hardcoded remedy is gone from the mutating branch.
     expect(src).not.toMatch(
       /OUTCOME UNKNOWN: the command was already sent, so the panel may have applied it/,
@@ -467,5 +471,58 @@ describe("#1217 show_media gets a remedy that can actually settle it", () => {
     const ask = midCommandVerifyClause("ask_user");
     expect(media).not.toBe(ask);
     expect(media).not.toMatch(/will NOT reach you/);
+  });
+});
+
+
+// ===========================================================================
+// #2798 — panel#2218 / panel PR #2293 (v0.15.182) keeps an ask_user card live
+// across a SAME-SESSION reconnect and replays its answer, which the bridge then
+// journals as a late answer. "The answer will NOT reach you" is no longer true
+// there, and telling the agent to re-ask put a second card in front of the user.
+// It stays true on older panels and across a replaced session.
+// ===========================================================================
+describe("#2798 the ask remedy follows the panel version", () => {
+  it("panelReplaysAskAcrossReconnect gates on 0.15.182", () => {
+    expect(ASK_CARD_RECONNECT_REPLAY_PANEL_VERSION).toBe("0.15.182");
+    expect(panelReplaysAskAcrossReconnect("0.15.182")).toBe(true);
+    expect(panelReplaysAskAcrossReconnect("v0.16.0")).toBe(true);
+    expect(panelReplaysAskAcrossReconnect("0.15.181")).toBe(false);
+    expect(panelReplaysAskAcrossReconnect("0.9.999")).toBe(false);
+    expect(panelReplaysAskAcrossReconnect(undefined)).toBeUndefined();
+    expect(panelReplaysAskAcrossReconnect("dev")).toBeUndefined();
+  });
+
+  it("a new panel: the answer can still arrive, so do not blindly re-ask", () => {
+    const msg = midCommandDisconnectMessage({ ...ASK, panelVersion: "0.15.190" });
+    expect(msg).toMatch(/OUTCOME UNKNOWN/);
+    expect(msg).toMatch(/still delivered to you as a late answer/);
+    expect(msg).toMatch(/do NOT re-issue it\s+blindly/);
+    expect(msg).not.toMatch(/deliberately does not replay/);
+    // …but the replaced-session case keeps its fail-closed remedy.
+    expect(msg).toMatch(/orchestrator restart/);
+    expect(msg).toMatch(/will NOT reach you/);
+    expect(msg).toMatch(/re-issue the question on the current connection/);
+  });
+
+  it("an old panel keeps the original, accurate wording", () => {
+    const msg = midCommandDisconnectMessage({ ...ASK, panelVersion: "0.15.155" });
+    expect(msg).toMatch(/deliberately does not replay a reply of this kind/);
+    expect(msg).toMatch(/will NOT reach you/);
+    expect(msg).not.toMatch(/late answer/);
+  });
+
+  it("an unknown version is phrased conditionally, not as a flat claim", () => {
+    const msg = midCommandDisconnectMessage(ASK);
+    expect(msg).not.toMatch(/deliberately does not replay/);
+    expect(msg).toMatch(/from panel 0\.15\.182/);
+    expect(msg).toMatch(/advertised no version/);
+  });
+
+  it("request_secret is unchanged by the panel version (never journaled, #1352)", () => {
+    const old = midCommandDisconnectMessage({ short: "wf:1", cmd: "request_secret" });
+    const recent = midCommandDisconnectMessage({ short: "wf:1", cmd: "request_secret", panelVersion: "0.15.190" });
+    expect(recent).toBe(old);
+    expect(recent).toMatch(/Re-issue panel_request_secret/);
   });
 });
