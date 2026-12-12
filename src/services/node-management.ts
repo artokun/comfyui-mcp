@@ -7402,17 +7402,20 @@ interface ManagerModelListEntry {
 
 /**
  * #2922 — the `base` Manager's own model list records for `url`, so the
- * install-model request matches the whitelist entry exactly. Soft: any failure
- * (route absent, unreachable, malformed) answers undefined and the dispatch
- * proceeds as before. Prefers an entry whose filename and save_path also match.
+ * install-model request matches the whitelist entry exactly. The list read is
+ * soft: any failure (route absent, unreachable, malformed) answers undefined and
+ * the dispatch proceeds as before. Prefers an entry whose filename and save_path also match.
  */
 async function managerModelListBase(
   params: Pick<InstallModelParams, "url" | "filename">,
   save_path: string,
   base: string,
 ): Promise<string | undefined> {
+  // Detection is NOT soft: it is the same probe the enqueue needs next (and caches),
+  // and a detection that refuses (a restart storm) must refuse the dispatch too,
+  // not be retried by the enqueue as a second round of probes.
+  const api = await detectManagerApi(base);
   try {
-    const api = await detectManagerApi(base);
     const list = await managerFetch<{ models?: unknown }>(
       `${managerApiPrefixFor(api)}/externalmodel/getlist?mode=cache`,
       { base, soft: true },
