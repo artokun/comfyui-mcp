@@ -21,6 +21,7 @@ import { resolveLocale, trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { attachPanelAnswered, inheritPanelAnswered } from "./panel-answered.js";
 import { attachPanelRefusal, hasOwnField, readPanelRefusal } from "./panel-refusal.js";
+import { attachPanelFetchImageCode, readPanelFetchImageCode } from "./panel-fetch-image-code.js";
 import {
   attachWorkflowListReadiness,
   inheritWorkflowListReadiness,
@@ -5967,6 +5968,12 @@ export class UiBridge {
     let rejected = refusal ? attachPanelRefusal(err, refusal) : err;
     if (workflowListReadiness) {
       rejected = attachWorkflowListReadiness(rejected, workflowListReadiness);
+    }
+    // comfyui-mcp-panel#2217 — the image relay's typed reason (too_large, …),
+    // read from its own field and never from `msg.error`.
+    if (p.cmd === "fetch_image") {
+      const fetchImageCode = readPanelFetchImageCode(msg);
+      if (fetchImageCode) attachPanelFetchImageCode(rejected, fetchImageCode);
     }
     p.reject(rejected);
   }
