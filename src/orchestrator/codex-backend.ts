@@ -273,20 +273,10 @@ class AppServerClient {
 
   /** Spawn `codex app-server`, perform the initialize handshake, and return. */
   async initialize(clientInfo: { title: string; name: string; version: string }): Promise<void> {
-    // On Windows the bundled bin is a node launcher script; spawn it via the
-    // current node so we don't depend on a `codex` shim being on PATH. When `bin`
-    // is a plain "codex" (PATH fallback) we still spawn it directly.
-    const isJs = /\.(c|m)?js$/i.test(this.bin);
-    const cmd = isJs ? process.execPath : this.bin;
-    // `-c` overrides go AFTER the `app-server` subcommand (they're app-server
+    // planCodexSpawn picks node-for-.js, direct-for-.exe, or a quoted cmd.exe
+    // launch for a Windows .cmd shim (#2903). `-c` overrides go AFTER the `app-server` subcommand (they're app-server
     // flags). They declare the comfyui (stdio) + panel (http) MCP servers.
-    const baseArgs = isJs ? [this.bin, "app-server"] : ["app-server"];
-    const args = [...baseArgs, ...this.extraArgs];
-    // When falling back to a `codex` on PATH on Windows, the resolvable entry is a
-    // `.cmd`/`.ps1` shim — spawn without a shell can't find it (ENOENT). Use a
-    // shell in that case (mirrors the plugin's client). The bundled-dep lane runs
-    // the `.js` launcher via node directly, so it never needs a shell.
-    const useShell = !isJs && process.platform === "win32";
+    const { cmd, args, shell: useShell } = planCodexSpawn(this.bin, ["app-server", ...this.extraArgs]);
     this.proc = spawn(cmd, args, {
       cwd: this.cwd,
       env: this.env,
@@ -1064,6 +1054,72 @@ export function ensureStableCodexVendor(
   }
 }
 
+// ---- Windows launch planning (#2903) ----
+// cmd.exe metacharacters, caret-escaped the way cross-spawn does it.
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+
+/** Quote one argv entry for a `cmd.exe /d /s /c "…"` command line (what Node
+ *  builds for `shell: true`): MSVCRT quoting first, so the target's argv parser
+ *  sees the original string, then caret-escape cmd's metacharacters. A `.cmd`/
+ *  `.bat` shim re-parses its `%*` through cmd once more, so batch targets get a
+ *  second escape pass. Without this, the JSON-array `-c mcp_servers.X.args=[…]`
+ *  values lost their quotes and Codex refused them ("expected a sequence"). */
+export function quoteCmdArg(arg: string, batch: boolean): string {
+  let a = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1");
+  a = `"${a}"`.replace(CMD_META, "^$1");
+  return batch ? a.replace(CMD_META, "^$1") : a;
+}
+
+/** Resolve a bare command name (`codex`) against PATH × PATHEXT, the way
+ *  cmd.exe would. A name that already has a directory or an extension is
+ *  returned as-is; null when nothing matches. */
+export function resolveWindowsCommand(
+  bin: string,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (p: string) => boolean = existsSync,
+): string | null {
+  if (/[\\/]/.test(bin) || path.win32.extname(bin)) return bin;
+  const exts = (env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  for (const dir of (env.PATH || env.Path || "").split(";").filter(Boolean)) {
+    for (const ext of exts) {
+      const candidate = path.win32.join(dir, bin + ext.toLowerCase());
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/** How to spawn the resolved Codex launcher with `args` (#2903).
+ *  - `.js` launcher (bundled dep): run it with this node, no shell.
+ *  - Windows native `.exe`/`.com`: spawn it DIRECTLY. Going through cmd.exe
+ *    mangled the JSON-array `-c` overrides.
+ *  - Windows `.cmd`/`.bat` shim (or an unresolvable bare name): only cmd.exe can
+ *    run it, so use a shell, with every argument quoted for cmd.
+ *  - POSIX: spawn directly. */
+export function planCodexSpawn(
+  bin: string,
+  args: string[],
+  opts: {
+    platform?: NodeJS.Platform;
+    execPath?: string;
+    resolve?: (bin: string) => string | null;
+  } = {},
+): { cmd: string; args: string[]; shell: boolean } {
+  if (/\.(c|m)?js$/i.test(bin)) {
+    return { cmd: opts.execPath ?? process.execPath, args: [bin, ...args], shell: false };
+  }
+  if ((opts.platform ?? process.platform) !== "win32") return { cmd: bin, args, shell: false };
+  const resolved = (opts.resolve ?? ((b: string) => resolveWindowsCommand(b)))(bin) ?? bin;
+  if (/\.(exe|com)$/i.test(resolved)) return { cmd: resolved, args, shell: false };
+  // Unresolved bare names are assumed to be npm's `.cmd` shim (the usual PATH
+  // install); escape the command path itself too, since it may contain spaces.
+  return {
+    cmd: resolved.replace(CMD_META, "^$1"),
+    args: args.map((a) => quoteCmdArg(a, true)),
+    shell: true,
+  };
+}
+
 export function resolveCodexLaunchBin(
   opts: {
     resolveJs?: () => string | null;
@@ -1147,7 +1203,7 @@ export class CodexBackend implements AgentBackend {
    * `runtimeStatus: connected` row, but it still opens only one recovery episode.
    * The control-plane reload below never replays the failed tool call. */
   private mcpTransportRecovery = new Set<string>();
-  /** The model requested for new turns (mutable for a future live setModel). */
+  /** The model requested for new turns (updated live by setModel). */
   private model: string | undefined;
   /** The Codex reasoning effort for new turns, already mapped to a valid Codex
    *  level (null = let the app-server choose). Captured from run(opts.effort). */
@@ -2750,6 +2806,25 @@ export class CodexBackend implements AgentBackend {
       logger.debug(`[codex-backend] model/list unavailable (older CLI?): ${msgOf(err)} — using static fallback`);
     }
     return CODEX_FALLBACK_MODELS;
+  }
+
+  /** Live model switch (AgentBackend.setModel). PanelAgent treats setModel as
+   *  live and never restarts the session for it, so without this a picker
+   *  change was a silent no-op and every later turn stayed on the old model
+   *  (#2903). Every `turn/start` already sends `model: resolveTurnModel()`, and
+   *  the app-server applies a turn-level model to that turn and the ones after
+   *  it, so recording the pick is enough. Uses the same acceptance rule as
+   *  run(): live-catalog membership when the catalog is known, otherwise the
+   *  Codex name check, so another provider's id never lands here. */
+  async setModel(model: string): Promise<void> {
+    const accepted = this.liveCatalog
+      ? this.liveCatalog.some((m) => m.id === model)
+      : isCodexModel(model);
+    if (!accepted) {
+      logger.warn(`[codex-backend] setModel: ignoring ${model} (not in the account's Codex catalog)`);
+      return;
+    }
+    this.model = model;
   }
 
   /** The model to pass to thread/start|resume, CLAMPED to the live catalog.

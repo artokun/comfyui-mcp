@@ -207,14 +207,15 @@ const INTERRUPT_RELEASE_FALLBACK_MS =
 /** Reasoning effort levels. This is the PROVIDER-NEUTRAL union of every backend's
  *  scale so a value chosen for one provider survives a switch to another:
  *    • Claude scale: low | medium | high | xhigh | max
- *    • Codex scale:  none | minimal | low | medium | high | xhigh
- *  The shared levels (low/medium/high/xhigh) map 1:1; the off-scale ones (Claude
- *  "max", Codex "none"/"minimal") are mapped to the nearest valid level by the
+ *    • Codex scale:  none | minimal | low | medium | high | xhigh | max | ultra
+ *      (max/ultra only on models whose catalog entry advertises them)
+ *  The shared levels (low/medium/high/xhigh) map 1:1; the off-scale ones (Codex
+ *  "none"/"minimal"/"ultra", "max" on older Codex models) are mapped to the nearest valid level by the
  *  TARGET backend (ClaudeBackend / CodexBackend), so PanelAgent stores the user's
  *  intent verbatim and never has to drop it on a provider switch. */
-export type Effort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type Effort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 /** The full neutral set, ordered low→high (for nearest-level mapping). */
-export const EFFORTS: Effort[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+export const EFFORTS: Effort[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 export function isEffort(v: unknown): v is Effort {
   return typeof v === "string" && (EFFORTS as string[]).includes(v);
 }

@@ -51,13 +51,14 @@ import type { Effort, ImageRef } from "./panel-agent.js";
 // Effort is now a provider-neutral union (it must survive a provider switch — see
 // panel-agent.ts Effort). The Agent SDK only accepts the Claude scale
 // (low|medium|high|xhigh|max), so map any off-scale neutral value (Codex's
-// "none"/"minimal") to the nearest valid Claude level. Shared levels pass through.
+// "none"/"minimal"/"ultra") to the nearest valid Claude level. Shared levels pass through.
 const CLAUDE_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 function toClaudeEffort(effort: string | undefined): Effort | undefined {
   if (!effort) return undefined;
   const e = effort.toLowerCase();
   if (CLAUDE_EFFORTS.has(e)) return e as Effort;
   if (e === "none" || e === "minimal") return "low"; // Codex's sub-low → Claude's floor
+  if (e === "ultra") return "max"; // Codex's above-max → Claude's ceiling
   return undefined; // unknown → SDK default
 }
 
