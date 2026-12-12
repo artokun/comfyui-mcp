@@ -18112,8 +18112,9 @@ export function makePanelToolCtx(
       // read path (parking + retry-once below) is left exactly as-is. A wait that
       // times out unreached still falls through to sendRouted, whose authoritative
       // dispatched:false surfaces the actionable "nothing applied — rebind" message.
-      // #2270 — follow a just-created workflow's tab before routing anything.
-      await followPendingNewWorkflow(ctx);
+      // #2270 — follow a just-created workflow's tab before routing anything. Only
+      // awaited while a follow is armed, so ordinary calls dispatch on the same tick.
+      if (ctx.pendingNewWorkflowFollow) await followPendingNewWorkflow(ctx);
       if (isMutatingGraphCmd(cmd)) {
         await awaitReachable();
       }
