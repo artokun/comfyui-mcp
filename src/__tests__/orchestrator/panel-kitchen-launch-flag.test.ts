@@ -157,6 +157,20 @@ const widgetRecommendation = {
   },
 };
 
+describe("panel_kitchen nested loader apply (#2952)", () => {
+  it("refuses a widget rec for a loader inside a subgraph instance without dispatching a write", async () => {
+    kitchenFixture.rec = { ...widgetRecommendation, id: "fp8_unet_fast:261:12", node_id: "261:12", host_node_id: "261" };
+    const { ctx, def, sent } = panelKitchenHarness();
+    const res = await def.handler(
+      { action: "apply", recommendation_id: "fp8_unet_fast:261:12", confirm: true } as never,
+      ctx,
+    );
+    expect(res.isError).toBe(true);
+    expect(textOf(res)).toMatch(/inside subgraph instance 261/);
+    expect(sent.some((cmd) => cmd.cmd === "graph_set_widget")).toBe(false);
+  });
+});
+
 describe("panel_kitchen flag apply (#2277)", () => {
   it("reports applied only when the owned relaunch and serving argv prove the flag", async () => {
     restartMock.mockResolvedValue({

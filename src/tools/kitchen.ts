@@ -101,6 +101,15 @@ export async function kitchenApplyAction(args: {
       recommendations: recs.map((r) => r.id),
     };
   }
+  if (rec.host_node_id && rec.change.type !== "flag") {
+    return {
+      applied: false,
+      error:
+        `UNETLoader ${rec.node_id} is inside subgraph instance ${rec.host_node_id}. Set ${rec.change.widget} to "${rec.change.value}" ` +
+        `on subgraph node ${rec.host_node_id} (its promoted widget) or on the inner loader in the subgraph definition, then re-assess.`,
+      recommendation: rec,
+    };
+  }
   if (rec.change.type === "widget" && rec.node_id && rec.change.widget && rec.change.value !== undefined && graph) {
     const result = await applyKitchenRecommendation({
       rec,
