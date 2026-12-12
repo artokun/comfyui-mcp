@@ -106,9 +106,15 @@ export function isImageCapable(def: ComfyUINodeDef): { ok: boolean; imageInput?:
   return { ok: true, imageInput: images[0].name };
 }
 
-/** Preferred class_types per mode, best-supported first. */
+/**
+ * Preferred class_types per mode, best-supported first. Deprecated nodes
+ * (`def.deprecated`, e.g. ComfyUI's "Tripo: … (Legacy)" V1 nodes) are never
+ * auto-picked while a non-deprecated candidate exists, so listing a V1 class
+ * here only matters on older servers that lack its V2 replacement.
+ */
 const PREFERRED: Record<Generate3dMode, string[]> = {
   text: [
+    "TripoTextToModelNodeV2",
     "TripoTextToModelNode",
     "MeshyTextToModelNode",
     "TencentTextToModelNode",
@@ -116,6 +122,7 @@ const PREFERRED: Record<Generate3dMode, string[]> = {
     "TripoP1TextToModelNode",
   ],
   image: [
+    "TripoImageToModelNodeV2",
     "TripoImageToModelNode",
     "MeshyImageToModelNode",
     "TencentImageToModelNode",
@@ -134,6 +141,8 @@ export interface ThreeDNodeCandidate {
   formats: string[];
   /** Name of the required IMAGE input (image-capable nodes only). */
   image_input?: string;
+  /** ComfyUI marks this node deprecated (e.g. "(Legacy)"); never auto-picked over a live one. */
+  deprecated?: boolean;
 }
 
 function formatsOf(def: ComfyUINodeDef): string[] {
@@ -161,6 +170,7 @@ export function find3dApiNodes(
         display_name: def.display_name || classType,
         category: def.category ?? "",
         formats: formatsOf(def),
+        ...(def.deprecated === true ? { deprecated: true } : {}),
       });
     } else {
       const cap = isImageCapable(def);
@@ -171,10 +181,16 @@ export function find3dApiNodes(
         category: def.category ?? "",
         formats: formatsOf(def),
         image_input: cap.imageInput,
+        ...(def.deprecated === true ? { deprecated: true } : {}),
       });
     }
   }
-  out.sort((a, b) => a.class_type.localeCompare(b.class_type));
+  // Live nodes first, deprecated ones last; alphabetical within each group.
+  out.sort(
+    (a, b) =>
+      Number(a.deprecated === true) - Number(b.deprecated === true) ||
+      a.class_type.localeCompare(b.class_type),
+  );
   return out;
 }
 
@@ -182,11 +198,14 @@ function pickCandidate(
   candidates: ThreeDNodeCandidate[],
   mode: Generate3dMode,
 ): ThreeDNodeCandidate {
+  // Only fall back to a deprecated node when the server has nothing else.
+  const live = candidates.filter((c) => c.deprecated !== true);
+  const pool = live.length > 0 ? live : candidates;
   for (const preferred of PREFERRED[mode]) {
-    const hit = candidates.find((c) => c.class_type === preferred);
+    const hit = pool.find((c) => c.class_type === preferred);
     if (hit) return hit;
   }
-  return candidates[0];
+  return pool[0];
 }
 
 function noBackendError(mode: Generate3dMode): ValidationError {
