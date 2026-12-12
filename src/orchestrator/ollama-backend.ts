@@ -15,6 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { freshEnvValue } from "../env-file.js";
 import { logger } from "../utils/logger.js";
 import { errorText } from "./error-text.js";
 import type {
@@ -95,6 +96,9 @@ export interface OllamaBackendDeps {
    *  other source; mostly a test seam. Callers that want the panel's live
    *  choice pass `contextSetting` instead. */
   numCtx?: number;
+  /** Custom endpoint lane: context is an explicit local history budget, not a
+   * native Ollama request option or inferred from a model name. */
+  customContext?: boolean;
   /** The panel's "Context window" choice, read FRESH each turn so a Settings
    *  change applies on the next message without reconnecting. See
    *  OllamaContextSetting and effectiveNumCtx for what each value means. */
@@ -1008,6 +1012,25 @@ export class OllamaBackend implements AgentBackend {
     return this.model.includes("gemma4-comfyui-mcp");
   }
 
+  /** Custom endpoints do not expose a standard context-length discovery API.
+   * Resolve the panel setting, then the dedicated env key, then the legacy key.
+   * Read canonical dotenv fresh to recover from blank inherited/stale values. */
+  private customContextWindow(): { tokens: number; source: string } {
+    const valid = (value: unknown): value is number =>
+      typeof value === "number" && Number.isSafeInteger(value) && value >= 2048;
+    if (valid(this.deps.numCtx)) return { tokens: this.deps.numCtx, source: "constructor" };
+    const setting = this.deps.contextSetting?.();
+    if (valid(setting)) return { tokens: setting, source: "custom panel setting" };
+    for (const key of ["COMFYUI_MCP_CUSTOM_NUM_CTX", "COMFYUI_MCP_OLLAMA_NUM_CTX"]) {
+      const raw = freshEnvValue(key)?.trim();
+      const tokens = raw && /^\d+$/.test(raw) ? Number(raw) : NaN;
+      if (valid(tokens)) return { tokens, source: key };
+    }
+    return { tokens: FALLBACK_NUM_CTX, source: "fallback" };
+  }
+
+  private lastCustomContextLog: string | undefined;
+
   /** num_ctx to SEND (0 = omit and let the Modelfile govern). Precedence:
    *  deps.numCtx → the panel's Context window setting (unless "auto") →
    *  COMFYUI_MCP_OLLAMA_NUM_CTX env → auto. Auto is the model's native window
@@ -1017,6 +1040,15 @@ export class OllamaBackend implements AgentBackend {
    *  window when known: tokens past what the model was trained on buy nothing
    *  but KV cache. */
   private effectiveNumCtx(): number {
+    if (this.api === "openai" && this.deps.customContext) {
+      const { tokens, source } = this.customContextWindow();
+      const diagnostic = `history context window ${tokens} tokens (source: ${source})`;
+      if (diagnostic !== this.lastCustomContextLog) {
+        logger.info(`[ollama-backend] custom endpoint ${diagnostic}`);
+        this.lastCustomContextLog = diagnostic;
+      }
+      return tokens;
+    }
     if (this.deps.numCtx) return this.deps.numCtx;
     const native = this.nativeCtx?.model === this.model ? this.nativeCtx.tokens : null;
     const clamp = (n: number) => (native ? Math.min(n, native) : n);
@@ -1228,6 +1260,7 @@ export class OllamaBackend implements AgentBackend {
   private announcePreparedToolSurface(version: string): void {
     const comfy = this.comfyTools.length;
     const panel = this.panelTools.length;
+    if (this.api === "openai" && this.deps.customContext) this.contextWindow();
     const summary =
       `${this.api === "openai" ? `openai-compatible @ ${this.host}` : `ollama ${version}`}, model ${this.model}, ${comfy} comfyui tools, ${panel} panel tools behind the router` +
       (this.toolModeDecision ? ` — ${this.toolModeDecision.explain}` : "");

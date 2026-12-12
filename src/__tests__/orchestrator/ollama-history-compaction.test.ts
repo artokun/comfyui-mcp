@@ -16,6 +16,11 @@
 // whatever else compaction does, `messages[0]` is still the system prompt.
 // That is the message front-truncation would have eaten.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadEnvFileIntoProcess, resetEnvFileProvenanceForTests } from "../../env-file.js";
+import { logger } from "../../utils/logger.js";
 import { OllamaBackend, type McpToolClient } from "../../orchestrator/ollama-backend.js";
 import type { AgentEvent, NeutralTurn } from "../../orchestrator/agent-backend.js";
 
@@ -58,7 +63,7 @@ function fakeComfyClient(): McpToolClient {
   };
 }
 
-function backend() {
+function backend(overrides: ConstructorParameters<typeof OllamaBackend>[0] = {}) {
   return new OllamaBackend({
     api: "openai",
     host: "http://127.0.0.1:9999/v1",
@@ -66,6 +71,7 @@ function backend() {
     model: "xiaomi/mimo-v2.5",
     comfyuiUrl: "http://127.0.0.1:8188",
     connectToolClients: async () => ({ comfyui: fakeComfyClient() }),
+    ...overrides,
   });
 }
 
@@ -166,5 +172,126 @@ describe("#2231 — the text history is bounded so the window cannot eat the sys
     const events = await collect(backend(), turnsOf({ text: "hello" }, { text: "and again" }));
     expect(textsOf(openaiChatRequests[1]).some((t) => t.includes("hello"))).toBe(true);
     expect(assistantTexts(events).some((t) => t.includes("condensed"))).toBe(false);
+  });
+});
+
+
+describe("#3023 — OpenAI-compatible history uses the canonical context setting", () => {
+  const KEY = "COMFYUI_MCP_OLLAMA_NUM_CTX";
+  const CUSTOM = "COMFYUI_MCP_CUSTOM_NUM_CTX";
+  let dir: string;
+  let envPath: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "cmcp-context-"));
+    envPath = join(dir, ".env");
+    vi.stubEnv("COMFYUI_MCP_ENV_FILE", envPath);
+    vi.stubEnv("COMFYUI_MCP_MANAGED_SECRET_KEYS", "");
+    vi.stubEnv("COMFYUI_MCP_OLLAMA_HISTORY_BUDGET", "0.75");
+    vi.stubEnv(KEY, "");
+    vi.stubEnv(CUSTOM, "");
+    resetEnvFileProvenanceForTests();
+  });
+
+  afterEach(() => {
+    resetEnvFileProvenanceForTests();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // Eight ~2.6K-token user messages plus the prompt/tool schema cross 12,288,
+  // but fit comfortably under 196,608. Inspect the actual outgoing history.
+  async function oldestAfterLongChat(overrides: ConstructorParameters<typeof OllamaBackend>[0] = {}) {
+    const turns = Array.from({ length: 8 }, (_, i) => bigTurn(`CTX_MARKER_${i}`));
+    await collect(backend({ customContext: true, ...overrides }), turnsOf(...turns));
+    expect(openaiChatRequests).toHaveLength(turns.length);
+    const last = openaiChatRequests.at(-1)!;
+    expect(last.messages[0].role).toBe("system");
+    expect(last).not.toHaveProperty("options");
+    expect(last).not.toHaveProperty("num_ctx");
+    const oldest = textsOf(last).find((t) => t.includes("CTX_MARKER_0"));
+    expect(oldest).toBeDefined();
+    return oldest;
+  }
+
+  it.each(["unset", "blank"])("honors a 256K file setting when process env is %s", async (state) => {
+    if (state === "unset") delete process.env[KEY];
+    writeFileSync(envPath, `${KEY}=262144\n`);
+    // Blank values block boot dotenv injection; an unset value here models a
+    // consumer that has not run the boot loader. Neither should force 16K.
+    if (state === "blank") expect(loadEnvFileIntoProcess()).not.toContain(KEY);
+    const info = vi.spyOn(logger, "info");
+    try {
+      expect(await oldestAfterLongChat()).toBe(bigTurn("CTX_MARKER_0").text);
+      expect(info).toHaveBeenCalledWith(expect.stringContaining("history context window 262144 tokens"));
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it("uses the current file value rather than a stale boot-seeded 16K value", async () => {
+    delete process.env[KEY];
+    writeFileSync(envPath, `${KEY}=16384\n`);
+    expect(loadEnvFileIntoProcess()).toContain(KEY);
+    writeFileSync(envPath, `${KEY}=262144\n`);
+    expect(process.env[KEY]).toBe("16384");
+    expect(await oldestAfterLongChat()).toBe(bigTurn("CTX_MARKER_0").text);
+  });
+
+  it("still honors a real process override ahead of the canonical file", async () => {
+    vi.stubEnv(KEY, "16384");
+    writeFileSync(envPath, `${KEY}=262144\n`);
+    expect(loadEnvFileIntoProcess()).not.toContain(KEY);
+    expect(await oldestAfterLongChat()).toMatch(/archived as h\d+/);
+  });
+
+  it("does not resurrect a deleted file-derived context override", async () => {
+    delete process.env[KEY];
+    writeFileSync(envPath, `${KEY}=262144\n`);
+    expect(loadEnvFileIntoProcess()).toContain(KEY);
+    writeFileSync(envPath, "# context override removed\n");
+    expect(await oldestAfterLongChat()).toMatch(/archived as h\d+/);
+  });
+
+  it.each(["", "not-a-number", "Infinity", "-1", "16384.5"])(
+    "falls back safely for an absent or invalid context override (%s)", async (value) => {
+      delete process.env[KEY];
+      writeFileSync(envPath, `${KEY}=${value}\n`);
+      loadEnvFileIntoProcess();
+      expect(await oldestAfterLongChat()).toMatch(/archived as h\d+/);
+    },
+  );
+
+  it("dedicated custom env wins over legacy env", async () => {
+    vi.stubEnv(KEY, "16384");
+    writeFileSync(envPath, `${CUSTOM}=262144\n`);
+    expect(await oldestAfterLongChat()).toBe(bigTurn("CTX_MARKER_0").text);
+  });
+
+  it("invalid custom env falls through to valid legacy env", async () => {
+    writeFileSync(envPath, `${CUSTOM}=Infinity\n${KEY}=262144\n`);
+    expect(await oldestAfterLongChat()).toBe(bigTurn("CTX_MARKER_0").text);
+  });
+
+  it("a live panel context change affects the next turn", async () => {
+    let setting: "auto" | number = 262144;
+    const b = backend({ customContext: true, contextSetting: () => setting });
+    const turns = (async function* () {
+      for (let i = 0; i < 7; i++) yield bigTurn(`LIVE_${i}`);
+      setting = 16384;
+      yield bigTurn("LIVE_7");
+    })();
+    await collect(b, turns);
+    expect(textsOf(openaiChatRequests[6]).find((t) => t.includes("LIVE_0"))).toBe(bigTurn("LIVE_0").text);
+    expect(textsOf(openaiChatRequests[7]).find((t) => t.includes("LIVE_0"))).toMatch(/archived as h\d+/);
+  });
+
+  it("keeps an explicit panel choice ahead of the file", async () => {
+    writeFileSync(envPath, `${KEY}=262144\n`);
+    expect(await oldestAfterLongChat({ contextSetting: () => 16384 })).toMatch(/archived as h\d+/);
+  });
+
+  it("keeps the constructor override ahead of panel and file", async () => {
+    writeFileSync(envPath, `${KEY}=262144\n`);
+    expect(await oldestAfterLongChat({ numCtx: 16384, contextSetting: () => 262144 })).toMatch(/archived as h\d+/);
   });
 });
