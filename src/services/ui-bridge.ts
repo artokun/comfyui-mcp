@@ -5969,12 +5969,8 @@ export class UiBridge {
     if (workflowListReadiness) {
       rejected = attachWorkflowListReadiness(rejected, workflowListReadiness);
     }
-    // comfyui-mcp-panel#2217 — the image relay's typed reason (too_large, …),
-    // read from its own field and never from `msg.error`.
-    if (p.cmd === "fetch_image") {
-      const fetchImageCode = readPanelFetchImageCode(msg);
-      if (fetchImageCode) attachPanelFetchImageCode(rejected, fetchImageCode);
-    }
+    const fetchImageCode = p.cmd === "fetch_image" ? readPanelFetchImageCode(msg) : null; // panel#2217
+    if (fetchImageCode) attachPanelFetchImageCode(rejected, fetchImageCode);
     p.reject(rejected);
   }
 
