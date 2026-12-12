@@ -185,6 +185,13 @@ originalmente contribuídos por
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Verbosidade do log: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Defina `1` para permitir que `upload_image` (`action: "output"`) faça PUT em um destino `http` com
+  endereço de loopback ou de rede privada (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 unique-local), como um bucket na LAN ou um gateway local. Desativado por
+  padrão. Endereços link-local (`169.254.0.0/16`, `fe80::/10`) e hosts de metadados de nuvem são sempre
+  recusados. Cada endereço para o qual o host resolve é verificado, e de novo no momento da conexão.
+</ParamField>
 
 ## Downloads de modelos
 

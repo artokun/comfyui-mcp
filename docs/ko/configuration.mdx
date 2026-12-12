@@ -168,6 +168,13 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 <ParamField path="LOG_LEVEL" type="string" default="info">
   로깅 상세도: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  `1`로 설정하면 `upload_image`(`action: "output"`)가 루프백 또는 사설 네트워크 주소(`localhost`,
+  `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, CGNAT, IPv6 고유 로컬)에 있는 `http`
+  대상(LAN 버킷이나 로컬 게이트웨이 등)으로 PUT할 수 있습니다. 기본값은 꺼짐입니다. 링크 로컬
+  (`169.254.0.0/16`, `fe80::/10`)과 클라우드 메타데이터 호스트는 항상 거부됩니다. 호스트가 해석되는
+  모든 주소를 검사하며, 연결 시점에도 다시 검사합니다.
+</ParamField>
 
 ## 모델 다운로드
 

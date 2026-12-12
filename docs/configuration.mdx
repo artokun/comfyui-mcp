@@ -177,6 +177,13 @@ error. Architecture and `cloud-client` dispatcher originally contributed by
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Logging verbosity: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Set to `1` to let `upload_image` (`action: "output"`) PUT to an `http` destination on a loopback or
+  private-network address (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+  CGNAT, IPv6 unique-local), such as a LAN bucket or a local gateway. Off by default. Link-local
+  (`169.254.0.0/16`, `fe80::/10`) and cloud-metadata hosts are always refused. Every address the host
+  resolves to is checked, and again at connect time.
+</ParamField>
 
 ## Model downloads
 

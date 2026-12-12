@@ -129,6 +129,17 @@ export const LIST_DEFAULT_ENTRIES = 500;
 export const LIST_MAX_ENTRIES = 2_000;
 export const SEARCH_DEFAULT_RESULTS = 50;
 export const SEARCH_MAX_RESULTS = 100;
+/**
+ * #3008 — bounds for the builtin (non-ripgrep) scanner, which runs the caller's
+ * regex on JavaScript's backtracking engine on the event loop. ripgrep's engine
+ * is linear-time; this one is not, so a pathological pattern's cost grows with
+ * the input. The query is capped, and each line is tested only up to
+ * SEARCH_BUILTIN_TEST_LINE_MAX characters, which bounds that growth per line (a
+ * quadratic pattern on a 1 MiB minified line drops from minutes to
+ * milliseconds). Matches past that column are not found by the builtin scanner.
+ */
+export const SEARCH_QUERY_MAX = 512;
+export const SEARCH_BUILTIN_TEST_LINE_MAX = 2_000;
 /** Skip files larger than this in the builtin search walker. */
 const SEARCH_MAX_FILE_BYTES = 1024 * 1024;
 /** Hard cap on files the builtin walker will open in one search. */
@@ -952,7 +963,18 @@ function searchBuiltin(
   deps: NodeDevDeps,
   relPrefix: string,
 ): SearchResult {
-  const re = new RegExp(query, options.caseSensitive ? "" : "i");
+  if (query.length > SEARCH_QUERY_MAX) {
+    throw new NodeDevError(
+      `Search query is ${query.length} characters; the built-in scanner accepts at most ` +
+        `${SEARCH_QUERY_MAX}. Shorten the pattern, or install ripgrep (rg) on PATH.`,
+    );
+  }
+  let re: RegExp;
+  try {
+    re = new RegExp(query, options.caseSensitive ? "" : "i");
+  } catch (err) {
+    throw new NodeDevError(`Invalid regular expression: ${(err as Error).message}`);
+  }
   const globMatcher = options.glob ? globToRegExp(options.glob) : null;
   const matches: SearchMatch[] = [];
   let truncated = false;
@@ -1004,7 +1026,10 @@ function searchBuiltin(
       if (buf.includes(0)) continue; // binary — skip
       const lines = buf.toString("utf-8").split(/\r\n|\n/);
       for (let i = 0; i < lines.length; i++) {
-        if (re.test(lines[i])) {
+        const line = lines[i];
+        const tested =
+          line.length > SEARCH_BUILTIN_TEST_LINE_MAX ? line.slice(0, SEARCH_BUILTIN_TEST_LINE_MAX) : line;
+        if (re.test(tested)) {
           // #809 (codex gate): stopping AT the cap cannot distinguish "exactly cap
           // matches" from "capped". Reaching a (cap+1)-th match is the proof.
           if (matches.length >= cap) {

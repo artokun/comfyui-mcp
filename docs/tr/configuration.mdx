@@ -187,6 +187,14 @@ olarak [@picoSols](https://github.com/picoSols) tarafından katkılandı.
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Günlük ayrıntı düzeyi: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  `upload_image` (`action: "output"`) aracının loopback veya özel ağ adresindeki (`localhost`,
+  `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, CGNAT, IPv6 unique-local) bir `http`
+  hedefine (ör. LAN'daki bir bucket veya yerel bir ağ geçidi) PUT yapmasına izin vermek için `1` yapın.
+  Varsayılan olarak kapalıdır. Link-local (`169.254.0.0/16`, `fe80::/10`) ve bulut meta veri sunucuları
+  her zaman reddedilir. Sunucu adının çözümlendiği her adres kontrol edilir ve bağlantı anında yeniden
+  kontrol edilir.
+</ParamField>
 
 ## Model indirmeleri
 

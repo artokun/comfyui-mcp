@@ -202,6 +202,14 @@ local lanzan un error `CLOUD_UNSUPPORTED` claro. Arquitectura y despachador
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Verbosidad de registro: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Pon `1` para permitir que `upload_image` (`action: "output"`) haga PUT a un destino `http` en una
+  dirección de loopback o de red privada (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 de ámbito local único), como un bucket en la LAN o un gateway local.
+  Desactivado por defecto. Las direcciones link-local (`169.254.0.0/16`, `fe80::/10`) y los hosts de
+  metadatos de la nube se rechazan siempre. Se comprueba cada dirección a la que resuelve el host, y de
+  nuevo al conectar.
+</ParamField>
 
 ## Descargas de modelos
 
