@@ -123,12 +123,24 @@ function sendJsonError(res: http.ServerResponse, status: number, message: string
 export async function startHttpServer(opts: HttpServerOptions): Promise<http.Server> {
   const path = opts.path ?? "/mcp";
   const token = opts.token?.trim() || undefined;
-  const transports = new Map<string, StreamableHTTPServerTransport>();
+  type HttpSession = {
+    transport: StreamableHTTPServerTransport;
+    lastSeen: number;
+    openRequests: number;
+  };
+  const sessions = new Map<string, HttpSession>();
   const idleMs = opts.sessionIdleMs ?? DEFAULT_SESSION_IDLE_MS;
-  // Per session: when its last request ended, and how many are still open
-  // (an open GET/SSE stream counts until it closes).
-  const lastSeen = new Map<string, number>();
-  const openRequests = new Map<string, number>();
+
+  function trackResponse(sid: string, session: HttpSession, res: http.ServerResponse): void {
+    session.openRequests++;
+    res.once("close", () => {
+      // DELETE and transport shutdown can remove the session before the HTTP
+      // response closes. Do not restore bookkeeping for a closed session.
+      if (sessions.get(sid) !== session) return;
+      session.openRequests--;
+      session.lastSeen = Date.now();
+    });
+  }
 
   if (!token && !LOOPBACK_HOSTS.has(opts.host.toLowerCase())) {
     if (!opts.allowUnauthenticated) {
@@ -166,15 +178,9 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
       }
 
       const sessionId = req.headers["mcp-session-id"] as string | undefined;
-      let transport = sessionId ? transports.get(sessionId) : undefined;
-      if (sessionId && transport) {
-        lastSeen.set(sessionId, Date.now());
-        openRequests.set(sessionId, (openRequests.get(sessionId) ?? 0) + 1);
-        res.on("close", () => {
-          lastSeen.set(sessionId, Date.now());
-          openRequests.set(sessionId, Math.max(0, (openRequests.get(sessionId) ?? 1) - 1));
-        });
-      }
+      const session = sessionId ? sessions.get(sessionId) : undefined;
+      let transport = session?.transport;
+      if (sessionId && session) trackResponse(sessionId, session, res);
 
       // A session id this process does not know is a SESSION problem, and the
       // status code is the only place the protocol says so: 404 tells a client
@@ -190,7 +196,7 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
         sendJsonError(
           res,
           404,
-          "Session not found: this session id is not known to this server (it may have restarted). " +
+          "Session not found: this session id is not known to this server (it may have restarted or expired). " +
             "Open a new session with an initialize request.",
         );
         return;
@@ -203,21 +209,23 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
             sendJsonError(res, 400, "No valid session: first request must be an initialize request");
             return;
           }
-          transport = new StreamableHTTPServerTransport({
+          const newTransport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (sid) => {
-              transports.set(sid, transport!);
-              lastSeen.set(sid, Date.now());
+              sessions.set(sid, newSession);
+              trackResponse(sid, newSession, res);
               logger.info("HTTP MCP session initialized", { session: sid });
             },
           });
+          const newSession: HttpSession = {
+            transport: newTransport,
+            lastSeen: Date.now(),
+            openRequests: 0,
+          };
+          transport = newTransport;
           transport.onclose = () => {
-            const sid = transport!.sessionId;
-            if (sid) {
-              transports.delete(sid);
-              lastSeen.delete(sid);
-              openRequests.delete(sid);
-            }
+            const sid = newTransport.sessionId;
+            if (sid && sessions.get(sid) === newSession) sessions.delete(sid);
           };
           const server = await opts.createServer();
           await server.connect(transport);
@@ -246,13 +254,15 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
     reaper = setInterval(
       () => {
         const now = Date.now();
-        for (const [sid, t] of transports) {
-          if ((openRequests.get(sid) ?? 0) > 0) continue;
-          if (now - (lastSeen.get(sid) ?? now) > idleMs) {
-            logger.info("HTTP MCP session expired (idle)", { session: sid });
-            // transport.onclose removes it from the maps.
-            t.close().catch(() => {});
-          }
+        for (const [sid, session] of sessions) {
+          if (session.openRequests > 0 || now - session.lastSeen <= idleMs) continue;
+          // Retire the ID before closing the transport so nothing can be
+          // routed to a session whose asynchronous shutdown has started.
+          sessions.delete(sid);
+          logger.info("HTTP MCP session expired (idle)", { session: sid });
+          session.transport.close().catch((error) => {
+            logger.warn("HTTP MCP session close failed", { session: sid, error });
+          });
         }
       },
       Math.min(60_000, Math.max(1_000, Math.floor(idleMs / 2))),

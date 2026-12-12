@@ -292,12 +292,15 @@ describe("startHttpServer non-loopback safety gate", () => {
 describe("startHttpServer idle-session expiry", () => {
   const ACCEPT = "application/json, text/event-stream";
 
-  async function startIdleServer(sessionIdleMs: number): Promise<number> {
+  async function startIdleServer(
+    sessionIdleMs: number,
+    createServer = stubServerFactory,
+  ): Promise<number> {
     httpServer = await startHttpServer({
       host: "127.0.0.1",
       port: 0,
       sessionIdleMs,
-      createServer: stubServerFactory,
+      createServer,
     });
     return (httpServer.address() as AddressInfo).port;
   }
@@ -348,10 +351,10 @@ describe("startHttpServer idle-session expiry", () => {
     const sid = await openSession(port);
     expect(await listTools(port, sid)).toBe(200);
     await sleep(2_600);
-    // Unknown session after expiry → the transport's existing 400.
-    expect(await listTools(port, sid)).toBe(400);
-    // The server still accepts new sessions.
-    expect(await listTools(port, await openSession(port))).toBe(200);
+    expect(await listTools(port, sid)).toBe(404);
+    const replacementId = await openSession(port);
+    expect(replacementId).not.toBe(sid);
+    expect(await listTools(port, replacementId)).toBe(200);
   }, 10_000);
 
   it("keeps a session that keeps making requests", async () => {
@@ -363,21 +366,83 @@ describe("startHttpServer idle-session expiry", () => {
     }
   }, 10_000);
 
-  it("never closes a session with an open GET stream", async () => {
-    const port = await startIdleServer(1_000);
-    const sid = await openSession(port);
-    const ctrl = new AbortController();
-    const stream = await fetch(`http://127.0.0.1:${port}/mcp`, {
-      method: "GET",
-      headers: { Accept: "text/event-stream", "mcp-session-id": sid, "mcp-protocol-version": "2024-11-05" },
-      signal: ctrl.signal,
+  it("does not expire a session while a slow tool request is in flight", async () => {
+    const server = stubServerFactory();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    server.tool("slow", "Waits for the test", {}, async () => {
+      entered.resolve();
+      await release.promise;
+      return { content: [{ type: "text" as const, text: "done" }] };
     });
-    expect(stream.status).toBe(200);
-    await sleep(3_000);
-    ctrl.abort();
-    await sleep(50);
+    const port = await startIdleServer(1_000, () => server);
+    const sid = await openSession(port);
+    const response = fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: ACCEPT,
+        "mcp-session-id": sid,
+        "mcp-protocol-version": "2024-11-05",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "slow", arguments: {} },
+      }),
+      signal: AbortSignal.timeout(7_000),
+    });
+    try {
+      await entered.promise;
+      await sleep(2_600);
+    } finally {
+      release.resolve();
+    }
+    const res = await response;
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"text":"done"');
     expect(await listTools(port, sid)).toBe(200);
   }, 10_000);
+
+  it("delivers a notification over an active GET stream after the idle window", async () => {
+    const server = stubServerFactory();
+    const port = await startIdleServer(1_000, () => server);
+    const sid = await openSession(port);
+    const ctrl = new AbortController();
+    try {
+      const stream = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "GET",
+        headers: { Accept: "text/event-stream", "mcp-session-id": sid, "mcp-protocol-version": "2024-11-05" },
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(7_000)]),
+      });
+      expect(stream.status).toBe(200);
+      const reader = stream.body!.getReader();
+      const decoder = new TextDecoder();
+      await sleep(2_600);
+      server.sendToolListChanged();
+      let received = "";
+      while (!received.includes("notifications/tools/list_changed")) {
+        const { value, done } = await reader.read();
+        expect(done).toBe(false);
+        received += decoder.decode(value, { stream: true });
+      }
+      expect(await listTools(port, sid)).toBe(200);
+    } finally {
+      ctrl.abort();
+    }
+  }, 10_000);
+
+  it("retires an explicitly deleted session without disrupting other sessions", async () => {
+    const port = await startIdleServer(0);
+    const sid = await openSession(port);
+    const otherSid = await openSession(port);
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "DELETE",
+      headers: { "mcp-session-id": sid, "mcp-protocol-version": "2024-11-05" },
+    });
+    expect(res.ok).toBe(true);
+    await res.text();
+    expect(await listTools(port, sid)).toBe(404);
+    expect(await listTools(port, otherSid)).toBe(200);
+  });
 
   it("does not expire sessions when sessionIdleMs is 0", async () => {
     const port = await startIdleServer(0);
