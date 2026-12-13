@@ -443,6 +443,34 @@ describe('enqueue_workflow (action:"run_template")', () => {
     }
   });
 
+  it("surfaces ambiguity without claiming the template does not exist", async () => {
+    resolvePackWorkflowFileMock.mockReturnValue(null);
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/workflow_templates")) {
+        return new Response(
+          JSON.stringify({ "pack-a": ["shared"], "pack-b": ["shared"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const handler = getHandler();
+      const res = await handler({ action: "run_template", template: "shared" });
+      expect(res.isError).toBe(true);
+      const text = res.content[0].text;
+      expect(text).toContain("Could not resolve template");
+      expect(text).not.toContain("No template named");
+      expect(text).toContain("pack-a/shared");
+      expect(text).toContain("pack-b/shared");
+      expect(enqueueWorkflowMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("wait:true polls to completion and returns outputs", async () => {
     getJobStatusMock
       .mockResolvedValueOnce({ running: true, pending: false, done: false })

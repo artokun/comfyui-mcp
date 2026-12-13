@@ -146,6 +146,18 @@ export async function runTemplateAction(args: {
   } else {
     const serverRes = await loadServerTemplate(templateName);
     if ("error" in serverRes) {
+      const isAmbiguous = serverRes.error.includes("provided by multiple sources");
+      const isServerFetchOrHttpError =
+        serverRes.error.includes("template index could not be read") ||
+        serverRes.error.includes("workflow JSON could not be fetched");
+      if (isAmbiguous || isServerFetchOrHttpError) {
+        const candidates = serverRes.available.length
+          ? ` Candidates: ${serverRes.available.join(", ")}.`
+          : "";
+        throw new ValidationError(
+          `Could not resolve template "${args.template}": ${serverRes.error}${candidates}`,
+        );
+      }
       const known = enumeratePacks()
         .filter((p) => p.has_workflow)
         .map((p) => String(p.name));
