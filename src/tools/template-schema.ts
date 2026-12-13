@@ -378,7 +378,7 @@ export function resolveTemplateFromIndex(
 }
 
 /** Fetch an official workflow template's graph from the live ComfyUI. */
-async function loadServerTemplate(
+export async function loadServerTemplate(
   name: string,
 ): Promise<
   | { graph: unknown; source: string }

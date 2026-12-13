@@ -378,6 +378,71 @@ describe('enqueue_workflow (action:"run_template")', () => {
     expect(enqueueWorkflowMock).not.toHaveBeenCalled();
   });
 
+  it("resolves and runs a custom-node-contributed server template when not a bundled pack", async () => {
+    resolvePackWorkflowFileMock.mockReturnValue(null);
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/workflow_templates")) {
+        return new Response(
+          JSON.stringify({ "ComfyUI-HSWQ-Loader-and-Tools": ["moss t2i"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/workflow_templates/ComfyUI-HSWQ-Loader-and-Tools/moss%20t2i.json")) {
+        return new Response(JSON.stringify(TEMPLATE_GRAPH), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const handler = getHandler();
+      const res = await handler({
+        action: "run_template",
+        template: "moss t2i",
+        overrides: { "6.text": "three rabbits", "3.steps": 25 },
+      });
+
+      expect(res.isError).toBeFalsy();
+      expect(enqueueWorkflowMock).toHaveBeenCalledTimes(1);
+      const enqueued = enqueueWorkflowMock.mock.calls[0][0] as typeof TEMPLATE_GRAPH;
+      expect(enqueued["6"].inputs.text).toBe("three rabbits");
+      expect(enqueued["3"].inputs.steps).toBe(25);
+      const out = JSON.parse(res.content[0].text);
+      expect(out.status).toBe("enqueued");
+      expect(out.source).toBe("server-template:ComfyUI-HSWQ-Loader-and-Tools");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("includes near-matches from server templates when neither pack nor server resolves", async () => {
+    resolvePackWorkflowFileMock.mockReturnValue(null);
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/workflow_templates")) {
+        return new Response(
+          JSON.stringify({ "ComfyUI-HSWQ-Loader-and-Tools": ["moss t2i"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const handler = getHandler();
+      const res = await handler({ action: "run_template", template: "moss" });
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toMatch(/No template named .{0,2}moss/);
+      expect(res.content[0].text).toContain("ComfyUI-HSWQ-Loader-and-Tools/moss t2i");
+      expect(enqueueWorkflowMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("wait:true polls to completion and returns outputs", async () => {
     getJobStatusMock
       .mockResolvedValueOnce({ running: true, pending: false, done: false })

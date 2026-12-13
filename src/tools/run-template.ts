@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolvePackWorkflowFile, enumeratePacks } from "./skills-access.js";
+import { loadServerTemplate } from "./template-schema.js";
 import { enqueueWorkflow } from "../services/workflow-executor.js";
 import { modifyWorkflow, type ModifyOperation } from "../services/workflow-composer.js";
 import {
@@ -91,16 +92,8 @@ function overridesToOps(
   return ops;
 }
 
-/** Load a template's graph and normalize it to API format for enqueue. */
-async function loadTemplateApiGraph(wfFile: string): Promise<WorkflowJSON> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(wfFile, "utf8"));
-  } catch (err) {
-    throw new ValidationError(
-      `Template workflow file is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+/** Normalize a parsed template graph (UI or API format) to API format for enqueue. */
+async function normalizeTemplateApiGraph(parsed: unknown): Promise<WorkflowJSON> {
   if (isApiFormat(parsed)) return parsed;
   if (isUiFormat(parsed)) {
     const objectInfo = await getObjectInfo();
@@ -135,25 +128,45 @@ export async function runTemplateAction(args: {
   timeout_s?: number;
   disable_random_seed?: boolean;
 }): Promise<{ isError?: true; content: Array<{ type: "text"; text: string }> }> {
-  // 1. Resolve the template (same resolution as list_packs action:"read_workflow").
-  const wfFile = resolvePackWorkflowFile(args.template);
-  if (!wfFile) {
-    const known = enumeratePacks()
-      .filter((p) => p.has_workflow)
-      .map((p) => String(p.name));
-    const near = nearMatches(args.template, known);
-    throw new ValidationError(
-      `No template named "${args.template}".` +
-        (near.length
-          ? ` Did you mean: ${near.join(", ")}?`
-          : ` Available templates: ${known.join(", ") || "(none bundled)"}.`) +
-        " Use list_packs to browse all templates.",
-    );
+  // 1. Resolve the template (same resolution order as template_schema: bundled pack first,
+  //    then custom-node-contributed workflow templates from /api/workflow_templates).
+  const templateName = args.template.trim();
+  const wfFile = resolvePackWorkflowFile(templateName);
+  let parsed: unknown;
+  let source: string;
+  if (wfFile) {
+    try {
+      parsed = JSON.parse(readFileSync(wfFile, "utf8"));
+    } catch (err) {
+      throw new ValidationError(
+        `Template workflow file is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    source = `pack:${templateName}`;
+  } else {
+    const serverRes = await loadServerTemplate(templateName);
+    if ("error" in serverRes) {
+      const known = enumeratePacks()
+        .filter((p) => p.has_workflow)
+        .map((p) => String(p.name));
+      const nearPacks = nearMatches(args.template, known);
+      const nearServer = nearMatches(args.template, serverRes.available);
+      const near = [...new Set([...nearPacks, ...nearServer])].slice(0, 8);
+      throw new ValidationError(
+        `No template named "${args.template}".` +
+          (near.length
+            ? ` Did you mean: ${near.join(", ")}?`
+            : ` Available templates: ${known.join(", ") || "(none bundled)"}.`) +
+          ` (${serverRes.error}) Use list_packs to browse all templates.`,
+      );
+    }
+    parsed = serverRes.graph;
+    source = serverRes.source;
   }
 
-  // 2. Load + normalize to API format, then apply overrides via the
+  // 2. Normalize to API format, then apply overrides via the
   //    shared modifyWorkflow (set_input) service.
-  let workflow = await loadTemplateApiGraph(wfFile);
+  let workflow = await normalizeTemplateApiGraph(parsed);
   const overrides = args.overrides ?? {};
   const ops = overridesToOps(workflow, overrides);
   if (ops.length) {
@@ -168,6 +181,7 @@ export async function runTemplateAction(args: {
   const base = {
     status: "enqueued",
     template: args.template,
+    source,
     prompt_id: result.prompt_id,
     queue_remaining: result.queue_remaining,
     // #1037 — a 200 from /prompt does not mean every output was accepted;
