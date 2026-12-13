@@ -37,6 +37,16 @@ export interface OllamaAgentConfig {
   numCtx?: "auto" | "max" | number;
 }
 
+/** llama.cpp backend config. `unloadUrl` / `loadUrl` are optional overrides for
+ *  the render-time VRAM handoff (services/llamacpp-vram.ts): full URLs that accept
+ *  POST {"model": id}, for OpenAI-compatible servers that implement llama-server
+ *  router mode's /models/unload and /models/load at other paths. Unset = the
+ *  router paths are derived from the base URL and probed. */
+export interface LlamacppAgentConfig extends OllamaAgentConfig {
+  unloadUrl?: string;
+  loadUrl?: string;
+}
+
 export interface AgentSettings {
   /** User-curated model ids pinned to the top of the panel's model picker. */
   preferredModels?: string[];
@@ -44,8 +54,9 @@ export interface AgentSettings {
   /** LM Studio provider (issue #160) — same shape; api/baseUrl unused today
    *  (fixed openai dialect + COMFYUI_MCP_LMSTUDIO_HOST) but kept for #162. */
   lmstudio?: OllamaAgentConfig;
-  /** llama.cpp provider (issue #161) — same shape as lmstudio. */
-  llamacpp?: OllamaAgentConfig;
+  /** llama.cpp provider (issue #161) — same shape as lmstudio, plus the
+   *  optional unload/load URL overrides for the render VRAM handoff. */
+  llamacpp?: LlamacppAgentConfig;
   /** Custom OpenAI-compatible endpoint (issue #162): baseUrl + model, both
    *  user-supplied. The API key stays in the 0600 secrets store
    *  (COMFYUI_MCP_CUSTOM_API_KEY), never here. */

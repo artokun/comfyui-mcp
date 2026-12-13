@@ -8,6 +8,9 @@ All notable changes to this project are documented here. This project adheres to
 
 ### MCP
 
+#### Added
+- The llama.cpp panel backend now frees VRAM during a ComfyUI render when llama-server runs in router mode (multi-model): the loaded model is unloaded with `POST /models/unload` before the render and warmed back with `POST /models/load` after, like Ollama and LM Studio. Router support is probed with `GET /models`; a single-model server (404/405, or a listing without per-model status) keeps the hold-only handoff, logged once. Optional `llamacpp.unloadUrl` / `llamacpp.loadUrl` settings point a custom OpenAI-compatible server at its own endpoints. Remote `COMFYUI_MCP_LLAMACPP_HOST` servers are still never touched.
+
 #### Fixed
 - The panel chat no longer reports the user's own MCP servers. Servers inherited from `~/.claude.json` (a personal server that is down, or one waiting on a sign-in) were narrated as "⚠️ MCP server … is unavailable to the agent" at every session start and again after every turn's reconnect attempt, although they have nothing to do with ComfyUI. The health watch now covers only the servers the panel provides itself (`comfyui` and the live-graph `panel` server, #1524 / #2742); inherited ones are logged instead of shown, are not reconnected, and are still listed by `panel_list_mcp`.
 - `get_image` (action:"get") on a video/audio output that exceeds the 32 MB /view cap no longer prescribes `max_preview_dimension` and action:"convert" (image-only remedies that cannot act on an .mp4); the refusal now names the file's on-disk path when the server is local and the direct /view URL for a no-limit download. A /view body that stalls past the HTTP ceiling (`COMFYUI_MCP_HTTP_TIMEOUT_S`, default 120 s) now reports a structured `VIEW_READ_TIMEOUT` naming the file and the remedy instead of the bare "The operation was aborted due to timeout". (#3002)
