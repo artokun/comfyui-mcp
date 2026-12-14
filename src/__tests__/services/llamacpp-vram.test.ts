@@ -95,6 +95,27 @@ describe("router mode supported: unload before, load after", () => {
     expect(load).toMatchObject({ method: "POST", body: { model: "gemma-a" } });
   });
 
+  it("a load of a model that is already running (router 400) counts as warm", async () => {
+    // Measured on llama-server b12973 router mode: POST /models/load for a loaded model answers
+    // 400 {"error":{"message":"model is already running"}}. The reload after every render
+    // (also when chats were held) hits this whenever a held chat already loaded the model.
+    mockFetch({
+      [`POST ${ROOT}/models/load`]: () =>
+        jsonResponse(400, {
+          error: { code: 400, message: "model is already running", type: "invalid_request_error" },
+        }),
+    });
+    expect(await warmLlamacpp(HOST, "gemma-a")).toBe(true);
+  });
+
+  it("any other 400 on load is still a failed warm", async () => {
+    mockFetch({
+      [`POST ${ROOT}/models/load`]: () =>
+        jsonResponse(400, { error: { code: 400, message: "model not found" } }),
+    });
+    expect(await warmLlamacpp(HOST, "gemma-a")).toBe(false);
+  });
+
   it("skips (nothing to warm) when the router reports no model loaded", async () => {
     const calls = mockFetch({
       [`GET ${ROOT}/models`]: () => routerListing([], ["gemma-a"]),

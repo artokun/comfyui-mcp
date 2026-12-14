@@ -147,7 +147,7 @@ async function postModel(
   url: string,
   model: string,
   timeoutMs: number,
-): Promise<{ ok: boolean; status?: number; error?: string }> {
+): Promise<{ ok: boolean; status?: number; error?: string; alreadyRunning?: boolean }> {
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -155,7 +155,13 @@ async function postModel(
       body: JSON.stringify({ model }),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return { ok: false, status: res.status };
+    if (!res.ok) {
+      // The router refuses a load of a model that is already resident with
+      // 400 {"error":{"message":"model is already running"}} (llama-server
+      // b12973). For a warm that is the goal state, so callers may treat it as done.
+      const text = res.status === 400 ? await res.text().catch(() => "") : "";
+      return { ok: false, status: res.status, alreadyRunning: /already (running|loaded)/i.test(text) };
+    }
     // The router answers {"success": true}; a custom server may answer an empty
     // 200. Only an explicit success:false is a refusal.
     // unknown-ok: the 2xx status already observed acceptance; an unreadable body
@@ -249,7 +255,7 @@ export async function warmLlamacpp(
     const url = overrideLoad ?? `${llamacppServerRoot(host)}/models/load`;
     // A cold load of a big GGUF can take a while.
     const r = await postModel(url, model, 120000);
-    if (r.ok) {
+    if (r.ok || r.alreadyRunning) {
       logger.info(`[llamacpp-vram] warmed ${model} back into VRAM`);
       return true;
     }
