@@ -145,6 +145,27 @@ describe("#1045: a save-as re-anchors the fence", () => {
     expect(stamps).toEqual([NEW_UUID]);
   });
 
+  // panel#2139/#2284 — the explicit stranded-transaction recovery is forwarded to
+  // both save commands only when the caller asked for it.
+  it("forwards close_stranded_transaction only when explicitly true", async () => {
+    await saveWorkflow().handler({ close_stranded_transaction: true }, ctxWith(HEALTHY_LIST));
+    expect(sent[0]).toEqual({ cmd: "workflow_save", close_stranded_transaction: true });
+    sent = [];
+    await saveWorkflow().handler({ name: "new-name", close_stranded_transaction: true }, ctxWith(HEALTHY_LIST));
+    expect(sent[0]).toEqual({ cmd: "workflow_save_as", name: "new-name", close_stranded_transaction: true });
+    sent = [];
+    await saveWorkflow().handler({ close_stranded_transaction: false }, ctxWith(HEALTHY_LIST));
+    expect(sent[0]).toEqual({ cmd: "workflow_save" });
+  });
+
+  it("declares close_stranded_transaction as an optional boolean in the tool schema", () => {
+    const schema = saveWorkflow().schema as Record<string, { safeParse: (v: unknown) => { success: boolean } }>;
+    expect(schema.close_stranded_transaction).toBeDefined();
+    expect(schema.close_stranded_transaction.safeParse(true).success).toBe(true);
+    expect(schema.close_stranded_transaction.safeParse(undefined).success).toBe(true);
+    expect(schema.close_stranded_transaction.safeParse("yes").success).toBe(false);
+  });
+
   // An IN-PLACE save (no name) re-anchors too. Its identity normally follows the
   // workflow across the save, so this usually re-derives the same value and
   // changes nothing — but "normally" is exactly what failed in #1045, and one

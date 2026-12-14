@@ -10,6 +10,14 @@
 // key. See design/panel-orchestrator.md.
 
 import {
+  EXECUTION_TOOLS,
+  MUTATING_TOOLS,
+  READONLY_TOOLS,
+  resolveToolSurfacePolicy,
+  toolAllowed,
+  type ToolSurfacePolicy,
+} from "../tools/tool-surface-filter.js";
+import {
   existsSync,
   mkdirSync,
   writeFileSync,
@@ -64,6 +72,7 @@ import { startQuickTunnel } from "../services/tunnel.js";
 import { advertisedWebSocketOrigin } from "../services/advertised-origin.js";
 import { detectInstallMode } from "../services/self-update.js";
 import { performPanelSync, reassessPanelAfterSyncFailure } from "../services/panel-sync.js";
+import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
 import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
@@ -148,6 +157,9 @@ import { buildPanelToolDefs } from "./panel-tools.js";
  *  It also bounds itself: a process sees one or two panel builds, so the set holds one
  *  or two entries where the per-tab map grew with every id ever minted. */
 const loggedVocabularySkew = new Set<string>();
+// One per process: a panel-sync outcome is said in the chat once, then again only
+// when it changes (panel-sync-announce.ts).
+const panelSyncAnnouncer = createPanelSyncAnnouncer();
 
 /** A cap anyway (codex round 1, P2). Nothing legitimate mints hashes — a panel
  *  advertises one per build — but this reads a value off the wire, and a broken or
@@ -276,7 +288,7 @@ import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
 import type { AgentBackend, BackendId } from "./agent-backend.js";
-import { readComfyuiCrashLog, formatCrashNote } from "../services/crash-log.js";
+import { readComfyuiCrashLog, formatCrashNote, formatNoCrashSignatureNote } from "../services/crash-log.js";
 import { QueueMonitor } from "../services/queue-monitor.js";
 import { formatQueueNote } from "./queue-note.js";
 import {
@@ -540,7 +552,65 @@ The panel tools cannot come back during this session — the tool set was fixed 
  * test, which a mutation run confirmed.
  */
 export function resolvePanelPersona(): string {
-  return withDeferredPanelToolsNote(resolvePrompt("panel.persona", PANEL_SYSTEM_APPEND));
+  const persona = withDeferredPanelToolsNote(resolvePrompt("panel.persona", PANEL_SYSTEM_APPEND));
+  return persona + withheldToolsNote(persona);
+}
+
+/** Every headless tool the surface filter classifies — the ledger a test keeps complete. */
+const HEADLESS_TOOL_LEDGER = [...MUTATING_TOOLS, ...EXECUTION_TOOLS, ...READONLY_TOOLS];
+
+/**
+ * Does `text` name `tool` as a tool? Snake-case names are distinctive enough to
+ * match as whole words. A single-word name (`queue`, `batch`, `apps`) is also an
+ * ordinary English word, so it counts only in a tool-shaped form: `queue (action:`
+ * or backticked.
+ */
+function mentionsTool(text: string, tool: string): boolean {
+  if (tool.includes("_")) return new RegExp(`(?<![A-Za-z0-9_])${tool}(?![A-Za-z0-9_])`).test(text);
+  return new RegExp(`(?<![A-Za-z0-9_])${tool} \\(action:|\`${tool}\``).test(text);
+}
+
+/**
+ * #2875 — the headless tools the persona NAMES that the operator's tool-surface
+ * policy withholds, in ledger order. Derived from the filter's own predicate
+ * (`toolAllowed`) against the persona text the agent actually receives, so it
+ * cannot drift from either: a new mention, a locale translation, a user persona
+ * override, or a changed preset all flow through.
+ */
+export function withheldToolMentions(text: string, policy: ToolSurfacePolicy): string[] {
+  if (!policy.active) return [];
+  return HEADLESS_TOOL_LEDGER.filter((tool) => !toolAllowed(tool, policy) && mentionsTool(text, tool));
+}
+
+/**
+ * #2875 — appended to the persona when it names headless tools the policy
+ * withheld. The filter keeps those tools out of the registry so the model never
+ * learns they exist; the persona naming them undid that. This lists ONLY the
+ * named-and-withheld tools — the surface is partially withheld, so a wholesale
+ * retraction would be a new false claim. Empty when nothing applies.
+ */
+export function withheldToolsNote(persona: string, policy?: ToolSurfacePolicy): string {
+  let resolved = policy;
+  if (!resolved) {
+    try {
+      resolved = resolveToolSurfacePolicy();
+    } catch {
+      // A misconfigured policy refuses at boot; say nothing rather than guess.
+      return "";
+    }
+  }
+  const withheld = withheldToolMentions(persona, resolved);
+  if (withheld.length === 0) return "";
+  const source = resolved.preset
+    ? `COMFYUI_MCP_TOOL_PRESET=${resolved.preset}`
+    : "COMFYUI_MCP_TOOL_ALLOW / COMFYUI_MCP_TOOL_DENY";
+  return (
+    `\n\n=== TOOLS NOT AVAILABLE IN THIS DEPLOYMENT ===\n` +
+    `The operator's tool-surface policy (${source}) withholds these tools named above: ` +
+    `${withheld.join(", ")}. They are not registered and are absent from the deferred tool catalog, ` +
+    `so do not call or search for them. Skip any step above that depends on one, and if the user's ` +
+    `request needs one, say that this deployment does not allow it.`
+  );
 }
 
 /**
@@ -1797,6 +1867,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     process.env.COMFYUI_MCP_CUSTOM_BASE_URL ?? persistedAgent.custom?.baseUrl ?? ""
   ).replace(/[/]$/, "");
   let customModel = process.env.COMFYUI_MCP_CUSTOM_MODEL ?? persistedAgent.custom?.model ?? "";
+  let customNumCtx: OllamaContextSetting = parseOllamaContextSetting(persistedAgent.custom?.numCtx) ?? "auto";
   // Key read FRESH each call (not a startup const) so a key set later via the
   // panel — setAgentSecret hydrates it into env — applies on the next backend
   // build without an orchestrator restart.
@@ -1806,6 +1877,8 @@ export async function runPanelOrchestrator(): Promise<void> {
     return {
       api: "openai" as const,
       host: customBaseUrl,
+      customContext: true,
+      contextSetting: () => customNumCtx,
       ...(key ? { apiKey: key } : {}),
     };
   };
@@ -4263,12 +4336,21 @@ export async function runPanelOrchestrator(): Promise<void> {
             // (#806 renamed this decision from `up-to-date` — the suppression is
             // unchanged, but the value now says what it actually proved: the
             // floor was cleared, NOT that a newer panel does not exist.)
-            if (sync.decision === "meets-floor" || sync.decision === "not-applicable") return;
+            //
+            // …and an actionable one is said ONCE, not on every hello. The panel
+            // re-hellos on each workflow switch, first save and reconnect, so the
+            // same verdict used to be pushed a dozen times a session (see
+            // panel-sync-announce.ts). It is still logged below every time.
+            const announce = panelSyncAnnouncer.shouldAnnounce(sync);
+            if (sync.decision !== "meets-floor" && sync.decision !== "not-applicable") {
+              logger.info(
+                `[panel-orchestrator] panel sync on hello for ${panelTab.slice(0, 8)}: ` +
+                  `${sync.decision}${sync.synced ? ` (verified ${sync.verifiedVersion ?? "unknown"})` : ""}` +
+                  `${announce ? "" : " (already reported — not repeated in chat)"}`,
+              );
+            }
+            if (!announce) return;
             bridge.push({ type: "say", text: `⚠️ ${sync.message}` }, panelTab);
-            logger.info(
-              `[panel-orchestrator] panel sync on hello for ${panelTab.slice(0, 8)}: ` +
-                `${sync.decision}${sync.synced ? ` (verified ${sync.verifiedVersion ?? "unknown"})` : ""}`,
-            );
           })
           .catch((err) => {
             // Never translate a Manager queue/verification failure into success.
@@ -4736,7 +4818,7 @@ export async function runPanelOrchestrator(): Promise<void> {
               bridge.tabLocale(panelTab),
               "say.pi_no_credential",
               "pi has no usable provider credential — the connection would greet ready and then fail on your first message. " +
-                "Configure a provider: set a provider API key (e.g. ANTHROPIC_API_KEY / OPENAI_API_KEY / CEREBRAS_API_KEY) and restart the orchestrator, " +
+                "Configure a provider: set a provider API key (e.g. OPENAI_API_KEY / CEREBRAS_API_KEY) and restart the orchestrator, " +
                 "or run `pi` once and `/login` (stored in ~/.pi/agent/auth.json), then Disconnect → Connect. " +
                 "If you already did one of those, check the entry is complete — an ~/.pi/agent/auth.json record with no `key`, " +
                 "a models.json provider with no `apiKey`, or GOOGLE_APPLICATION_CREDENTIALS pointing at a missing file cannot authenticate. https://pi.dev",
@@ -5212,8 +5294,8 @@ export async function runPanelOrchestrator(): Promise<void> {
       // the new target, and re-pushes readiness so the picker flips live.
       const cucfg = (event as { custom?: unknown }).custom;
       if (cucfg && typeof cucfg === "object") {
-        const o = cucfg as { model?: unknown; base_url?: unknown };
-        const patch: { model?: string; baseUrl?: string } = {};
+        const o = cucfg as { model?: unknown; base_url?: unknown; num_ctx?: unknown };
+        const patch: { model?: string; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
         // Change-guard (see preferred_models above): pushReadiness on every heartbeat
         // config is what drives the panel↔orchestrator feedback loop, so only fire on
         // an actual change; an env override wins and never counts as changed.
@@ -5226,8 +5308,19 @@ export async function runPanelOrchestrator(): Promise<void> {
           patch.baseUrl = o.base_url.trim().replace(/[/]$/, "");
           if (!process.env.COMFYUI_MCP_CUSTOM_BASE_URL && patch.baseUrl !== customBaseUrl) { changed = true; customBaseUrl = patch.baseUrl; }
         }
-        if (Object.keys(patch).length && changed) {
-          setAgentSettings({ custom: patch });
+        // Context-only edits do not evict probes or reset live sessions. Both
+        // constructors use customDeps' getter; the next history pass sees it.
+        const nc = parseOllamaContextSetting(o.num_ctx);
+        if (nc === "auto" || (typeof nc === "number" && Number.isSafeInteger(nc))) {
+          if (nc !== customNumCtx) {
+            patch.numCtx = nc;
+            customNumCtx = nc;
+          }
+        }
+        if (Object.keys(patch).length && (changed || patch.numCtx !== undefined)) {
+          setAgentSettings({ custom: changed ? patch : { numCtx: patch.numCtx } });
+        }
+        if (changed) {
           const pb = probeBackends.get("custom");
           if (pb?.close) void pb.close().catch(() => {});
           probeBackends.delete("custom");
@@ -6170,9 +6263,27 @@ export async function runPanelOrchestrator(): Promise<void> {
       // forget; it never blocks the turn and its probes are all timed out.
       void refreshEnvCapabilities();
       try {
-        const crash = readComfyuiCrashLog(comfyuiPath);
+        // ComfyUI-Manager names the log comfyui_<port>.log under --port (#2934).
+        let port: number | undefined;
+        try {
+          port = Number(new URL(getComfyUIBaseUrl()).port) || undefined;
+        } catch {
+          port = undefined;
+        }
+        const crash = readComfyuiCrashLog(comfyuiPath, { port });
         const note = formatCrashNote(crash);
         const key = crash.fingerprint ? `${event.tab_id}:${crash.fingerprint}` : null;
+        // #2934 — a restart with NO crash signature in any scanned log used to say
+        // nothing, which reads as "clean". Say what was checked, once per server run.
+        const quiet = note ? null : formatNoCrashSignatureNote(crash);
+        const quietKey = quiet && crash.runKey ? `${event.tab_id}:nocrash:${crash.runKey}` : null;
+        if (quiet && quietKey && !injectedCrashes.has(quietKey)) {
+          injectedCrashes.add(quietKey);
+          outText = `${quiet}\n\n${event.text}`;
+          logger.info(
+            `[panel-orchestrator] tab ${event.tab_id.slice(0, 8)} no-crash-signature note injected on resume (scanned=${(crash.scanned ?? []).join(", ")})`,
+          );
+        }
         if (note && key && !injectedCrashes.has(key)) {
           injectedCrashes.add(key);
           outText = `${note}\n\n${event.text}`;

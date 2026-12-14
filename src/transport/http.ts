@@ -28,6 +28,35 @@ export interface HttpServerOptions {
    * downgrade the failure to a warning and start anyway.
    */
   allowUnauthenticated?: boolean;
+  /**
+   * Close a session after this many milliseconds with no request. A session is
+   * otherwise kept until the client sends DELETE, and every session holds its
+   * own McpServer, so clients that never send DELETE (gateways, health probes,
+   * crashed agents) grow memory without bound. A session with a request in
+   * flight or an open GET/SSE stream is never closed. Unset or 0 disables
+   * expiry (the default, env COMFYUI_MCP_SESSION_IDLE_MS): expiry is opt-in
+   * because a client that does not re-initialize after a 404 (the pinned
+   * TypeScript MCP client does not) would be stranded once its idle session
+   * is closed.
+   */
+  sessionIdleMs?: number;
+}
+
+/** Default idle window: 0, expiry disabled. Operators opt in with a window. */
+export const DEFAULT_SESSION_IDLE_MS = 0;
+
+/**
+ * Parse COMFYUI_MCP_SESSION_IDLE_MS. Unset, blank, "0" or anything that is not
+ * a non-negative number → 0 (expiry disabled). An invalid value is logged.
+ */
+export function parseSessionIdleMs(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === "") return DEFAULT_SESSION_IDLE_MS;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n >= 0) return n;
+  logger.warn("Ignoring invalid COMFYUI_MCP_SESSION_IDLE_MS; idle session expiry stays disabled", {
+    value: raw,
+  });
+  return DEFAULT_SESSION_IDLE_MS;
 }
 
 // Hostnames that keep traffic on the local machine. Anything else (including
@@ -101,7 +130,24 @@ function sendJsonError(res: http.ServerResponse, status: number, message: string
 export async function startHttpServer(opts: HttpServerOptions): Promise<http.Server> {
   const path = opts.path ?? "/mcp";
   const token = opts.token?.trim() || undefined;
-  const transports = new Map<string, StreamableHTTPServerTransport>();
+  type HttpSession = {
+    transport: StreamableHTTPServerTransport;
+    lastSeen: number;
+    openRequests: number;
+  };
+  const sessions = new Map<string, HttpSession>();
+  const idleMs = opts.sessionIdleMs ?? DEFAULT_SESSION_IDLE_MS;
+
+  function trackResponse(sid: string, session: HttpSession, res: http.ServerResponse): void {
+    session.openRequests++;
+    res.once("close", () => {
+      // DELETE and transport shutdown can remove the session before the HTTP
+      // response closes. Do not restore bookkeeping for a closed session.
+      if (sessions.get(sid) !== session) return;
+      session.openRequests--;
+      session.lastSeen = Date.now();
+    });
+  }
 
   if (!token && !LOOPBACK_HOSTS.has(opts.host.toLowerCase())) {
     if (!opts.allowUnauthenticated) {
@@ -139,7 +185,29 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
       }
 
       const sessionId = req.headers["mcp-session-id"] as string | undefined;
-      let transport = sessionId ? transports.get(sessionId) : undefined;
+      const session = sessionId ? sessions.get(sessionId) : undefined;
+      let transport = session?.transport;
+      if (sessionId && session) trackResponse(sessionId, session, res);
+
+      // A session id this process does not know is a SESSION problem, and the
+      // status code is the only place the protocol says so: 404 tells a client
+      // "that session is gone, start a new one with an InitializeRequest", which
+      // it then does on its own; 400 says "your request was malformed", which no
+      // client recovers from. Every session here is process-local, so this is
+      // what a client sees after the server restarts — and it answered 400, so
+      // the client kept sending the dead id and every tool call failed until
+      // someone reconnected it by hand. Same rule as the panel's own MCP
+      // endpoint (orchestrator/panel-mcp-http.ts, #1524). A request with NO id
+      // keeps its 400 below: there is no session to recover.
+      if (sessionId && !transport) {
+        sendJsonError(
+          res,
+          404,
+          "Session not found: this session id is not known to this server (it may have restarted or expired). " +
+            "Open a new session with an initialize request.",
+        );
+        return;
+      }
 
       if (req.method === "POST") {
         const body = await readBody(req);
@@ -148,16 +216,23 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
             sendJsonError(res, 400, "No valid session: first request must be an initialize request");
             return;
           }
-          transport = new StreamableHTTPServerTransport({
+          const newTransport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (sid) => {
-              transports.set(sid, transport!);
+              sessions.set(sid, newSession);
+              trackResponse(sid, newSession, res);
               logger.info("HTTP MCP session initialized", { session: sid });
             },
           });
+          const newSession: HttpSession = {
+            transport: newTransport,
+            lastSeen: Date.now(),
+            openRequests: 0,
+          };
+          transport = newTransport;
           transport.onclose = () => {
-            const sid = transport!.sessionId;
-            if (sid) transports.delete(sid);
+            const sid = newTransport.sessionId;
+            if (sid && sessions.get(sid) === newSession) sessions.delete(sid);
           };
           const server = await opts.createServer();
           await server.connect(transport);
@@ -178,6 +253,32 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
       });
       if (!res.headersSent) sendJsonError(res, 500, "Internal server error");
     }
+  });
+
+  // Started only once the server is going to run (after the safety gate).
+  let reaper: NodeJS.Timeout | undefined;
+  if (idleMs > 0) {
+    reaper = setInterval(
+      () => {
+        const now = Date.now();
+        for (const [sid, session] of sessions) {
+          if (session.openRequests > 0 || now - session.lastSeen <= idleMs) continue;
+          // Retire the ID before closing the transport so nothing can be
+          // routed to a session whose asynchronous shutdown has started.
+          sessions.delete(sid);
+          logger.info("HTTP MCP session expired (idle)", { session: sid });
+          session.transport.close().catch((error) => {
+            logger.warn("HTTP MCP session close failed", { session: sid, error });
+          });
+        }
+      },
+      Math.min(60_000, Math.max(1_000, Math.floor(idleMs / 2))),
+    );
+    reaper.unref();
+  }
+
+  httpServer.on("close", () => {
+    if (reaper) clearInterval(reaper);
   });
 
   await new Promise<void>((resolve) => httpServer.listen(opts.port, opts.host, resolve));

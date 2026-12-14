@@ -160,6 +160,75 @@ describe("3D API-node detection", () => {
   });
 });
 
+/**
+ * The current ComfyUI catalog (#3032): Tripo V1 nodes are deprecated
+ * "(Legacy)" and V2 replacements exist. Meshy sorts before Tripo
+ * alphabetically, so the V2 pick must come from PREFERRED, not sort order.
+ */
+function objectInfoWithLegacyTripo(): ObjectInfo {
+  const base = objectInfoWith3d();
+  const textV1 = base.TripoTextToModelNode;
+  const imageV1 = base.TripoImageToModelNode;
+  return {
+    ...base,
+    TripoTextToModelNode: {
+      ...textV1,
+      deprecated: true,
+      display_name: "Tripo: Text to Model (Legacy)",
+    },
+    TripoImageToModelNode: {
+      ...imageV1,
+      deprecated: true,
+      display_name: "Tripo: Image to Model (Legacy)",
+    },
+    TripoTextToModelNodeV2: { ...textV1, display_name: "Tripo: Text to Model" },
+    TripoImageToModelNodeV2: { ...imageV1, display_name: "Tripo: Image to Model" },
+    // A deprecated node that sorts first alphabetically must not win the fallback.
+    AaaLegacy3dNode: { ...textV1, deprecated: true, display_name: "Aaa (Legacy)" },
+  };
+}
+
+describe("generate3d — deprecated nodes (#3032)", () => {
+  it("auto-picks the Tripo V2 nodes, not the deprecated (Legacy) V1 nodes", async () => {
+    const info = objectInfoWithLegacyTripo();
+    const text = depsFor(info);
+    const t = await generate3d({ mode: "text", prompt: "a teapot" }, text.deps);
+    expect(t.class_type).toBe("TripoTextToModelNodeV2");
+
+    const image = depsFor(info);
+    const i = await generate3d({ mode: "image", image: "in.png" }, image.deps);
+    expect(i.class_type).toBe("TripoImageToModelNodeV2");
+  });
+
+  it("lists deprecated candidates last and never falls back to one while a live node exists", async () => {
+    const info = objectInfoWithLegacyTripo();
+    delete info.TripoTextToModelNodeV2;
+    info.ZetaTextTo3dNode = { ...info.TripoTextToModelNode, deprecated: undefined };
+    const text = find3dApiNodes(info, "text");
+    expect(text.at(-1)?.deprecated).toBe(true);
+    expect(text[0].class_type).toBe("ZetaTextTo3dNode");
+    const { deps } = depsFor(info);
+    const r = await generate3d({ mode: "text", prompt: "a teapot" }, deps);
+    expect(r.class_type).toBe("ZetaTextTo3dNode");
+  });
+
+  it("still resolves when only deprecated nodes exist, and honors an explicit deprecated node", async () => {
+    const info = objectInfoWith3d();
+    info.TripoTextToModelNode = { ...info.TripoTextToModelNode, deprecated: true };
+    const a = depsFor(info);
+    const r = await generate3d({ mode: "text", prompt: "a teapot" }, a.deps);
+    expect(r.class_type).toBe("TripoTextToModelNode");
+
+    const legacy = objectInfoWithLegacyTripo();
+    const b = depsFor(legacy);
+    const explicit = await generate3d(
+      { mode: "text", prompt: "a teapot", node: "TripoTextToModelNode" },
+      b.deps,
+    );
+    expect(explicit.class_type).toBe("TripoTextToModelNode");
+  });
+});
+
 describe("generate3d — happy paths", () => {
   it("text mode enqueues a single partner 3D node with the prompt", async () => {
     const { deps, enqueued } = depsFor(objectInfoWith3d());

@@ -198,6 +198,14 @@ lèvent une erreur `CLOUD_UNSUPPORTED` claire. Architecture et dispatcher
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Verbosité des logs : `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Mettez `1` pour autoriser `upload_image` (`action: "output"`) à faire un PUT vers une destination `http`
+  sur une adresse de loopback ou de réseau privé (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 unique-local), comme un bucket sur le LAN ou une passerelle locale.
+  Désactivé par défaut. Les adresses link-local (`169.254.0.0/16`, `fe80::/10`) et les hôtes de
+  métadonnées cloud sont toujours refusés. Chaque adresse résolue pour l'hôte est vérifiée, puis de
+  nouveau à la connexion.
+</ParamField>
 
 ## Téléchargements de modèles
 
@@ -452,6 +460,14 @@ distantes / multi-clients.
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   Port de liaison HTTP (avec `--http`). Drapeau : `--port`.
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Ferme une session HTTP après ce nombre de millisecondes sans requête. Non défini ou `0` (la valeur
+  par défaut) désactive l'expiration. Chaque session conserve sa propre instance du serveur : les clients qui
+  n'envoient jamais `DELETE` (passerelles, sondes de santé, agents plantés) font croître la mémoire sans limite ;
+  pour eux, définissez une fenêtre comme `1800000` (30 minutes). Une session avec une requête ouverte ou un flux
+  `GET` n'est jamais fermée. L'expiration est à activer explicitement, car un client qui n'ouvre pas de nouvelle
+  session après un `404` cesse de fonctionner une fois sa session inactive fermée.
 </ParamField>
 
 ```bash Run the HTTP transport

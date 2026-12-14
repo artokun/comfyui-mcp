@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getComfyUIBaseUrl } from "../config.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
+import { withManagerJsonContentType } from "./manager-content-type.js";
 import {
   resolveEffectiveComfyUICodeBase,
   resolveLocalMutationTarget,
@@ -97,7 +98,10 @@ async function managerFetch(
 
   let res: Response;
   try {
-    res = await comfyuiFetch(url, init);
+    // Manager >=3.45 / >=4.6 refuses any POST without a JSON Content-Type, body or
+    // not (see manager-content-type.ts) -- queue/reset, snapshot/save and friends
+    // are body-less and were going out with no header at all.
+    res = await comfyuiFetch(url, withManagerJsonContentType(init));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new NodeSnapshotError(

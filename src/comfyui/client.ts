@@ -428,6 +428,18 @@ async function panelImageFallback(
           `This is a transport diagnostic: the headless target was unreachable, and the panel image relay was not given a usable API base.`,
         "PANEL_API_BASE_UNAVAILABLE",
       );
+    } else if (error instanceof PanelImageRelayError && error.code === "PANEL_IMAGE_TOO_LARGE") {
+      // comfyui-mcp-panel#2217 — a typed size refusal, not the PANEL_FETCH_FAILED
+      // family. Say what the limit is and what would get the image through.
+      throw new ComfyUIError(
+        `${primary} The connected panel refused "${filename}" because it is larger than the panel ` +
+          `image relay's per-image limit (32 MB on current panels), and this server could not reach ` +
+          `ComfyUI's /view route directly. Make the ComfyUI URL reachable from this server (a direct ` +
+          `read accepts larger stills and applies max_preview_dimension), or save a smaller output ` +
+          `(JPEG/WebP, or a lower resolution).`,
+        "PANEL_IMAGE_TOO_LARGE",
+        { filename },
+      );
     } else if (error instanceof PanelImageRelayError) {
       throw new Error(
         `${primary} The connected panel image relay failed safely (${error.code}).` +

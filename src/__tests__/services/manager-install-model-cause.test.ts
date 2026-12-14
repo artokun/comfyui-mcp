@@ -22,6 +22,15 @@
 // body and 3.x validates it. Refusing every install-model on 3.x would therefore break
 // the whitelisted case that works today, which is the over-broad direction of a blocking
 // guard: invisible in its own output, and it un-ships a working feature.
+//
+// THE SENTENCE ITSELF WAS WRONG, TOO. "Arbitrary-URL model installs REQUIRE Manager
+// v4+", with the 3.x -> v4 migration as the recovery, was true of Manager 4.0-4.3
+// only. Manager's `check_whitelist_for_model` passes an install only when its save
+// path, base, filename and URL match an entry of Manager's own model list, and the v4
+// line applies it from 4.4 on — so `pip install -U comfyui_manager` lands on a build
+// that refuses the same URL. A model-install failure is now told that, and pointed at
+// the route that does take an arbitrary URL: the comfyui-mcp-panel pack's downloader.
+// The three-state attribution this file pins is unchanged; what each state SAYS is not.
 
 import { describe, expect, it } from "vitest";
 
@@ -39,51 +48,63 @@ function managerHttpError(status: number, body: string, url = "http://pod:8188/m
 }
 
 describe("an install-model failure only claims a cause it can support (#1326)", () => {
-  it("PROVEN whitelist rejection: still says exactly what it always said", () => {
-    // The common case must not regress — when Manager names the model list, the
-    // definite answer and its migration path are correct and stay.
+  it("PROVEN model-list rejection: says so definitely, and does NOT send the reader to migrate Manager", () => {
+    // When Manager names the model list the answer is definite. What it must not do
+    // any more is offer the 3.x -> v4 migration as the fix: a current v4 applies the
+    // same check, so that is a Manager swap and a restart for nothing.
     const msg = annotateLegacyError(
       managerHttpError(500, '{"error": "not found in the model list"}'),
       "install-model",
     ).message;
 
-    expect(msg).toContain("REQUIRE Manager v4+");
-    expect(msg).toContain("pip install -U comfyui_manager"); // the migration hint
-    expect(msg).not.toContain("did NOT say why");
+    expect(msg).toContain("This is Manager's model-list check");
+    expect(msg).toMatch(/Do NOT re-dispatch/);
+    expect(msg).not.toContain("REQUIRE Manager v4+");
+    expect(msg).not.toContain("pip install -U comfyui_manager");
+    // The correction, stated: both Manager lines enforce it, and no setting lifts it.
+    expect(msg).toMatch(/Every released Manager 3\.x enforces that, and so does v4 from 4\.4 on/);
+    expect(msg).toMatch(/does NOT make an unlisted URL installable/);
+    expect(msg).toMatch(/does not read security_level or network_mode/);
+    // …and the route that works instead, with the one thing its operator must do.
+    expect(msg).toMatch(/comfyui-mcp-panel pack's own download route/);
+    expect(msg).toContain("COMFYUI_MCP_MODEL_DOWNLOAD=1");
+    expect(msg).not.toContain("did NOT say so explicitly");
   });
 
   it("UNDETERMINED cause: keeps the likely diagnosis, drops only the certainty", () => {
     // The reporter's actual response: a 500 with nothing in it.
     //
-    // My first version of this hedged the whole thing away — "this did NOT say why …
-    // do not migrate Manager on the strength of this line alone". The pre-existing #553
-    // test caught it, correctly: on 3.x the whitelist IS the usual cause and that
-    // migration IS the fix, so burying it under a disclaimer trades a probably-right
+    // My first version of this hedged the whole thing away — "this did NOT say why …".
+    // The pre-existing #553 test caught it, correctly: on a legacy Manager the model
+    // list IS the usual cause, so burying it under a disclaimer trades a probably-right
     // answer for a definitely-useless one. Precision is not the defect; false certainty
     // and the discarded evidence are.
     const msg = annotateLegacyError(managerHttpError(500, ""), "install-model").message;
 
-    // The actionable diagnosis survives, in full.
-    expect(msg).toMatch(/REQUIRE Manager v4\+/);
-    expect(msg).toMatch(/usual cause is its model-list whitelist/);
-    expect(msg).toContain("pip install -U comfyui_manager");
-    // …now stated as likely rather than established, with the alternatives it hid.
+    // The likely diagnosis survives, and so does a route that actually works.
+    expect(msg).toMatch(/usual cause is its model-list check/);
+    expect(msg).toMatch(/comfyui-mcp-panel pack's own download route/);
+    // The migration is gone: it does not lift the check it was offered for.
+    expect(msg).not.toMatch(/REQUIRE Manager v4\+/);
+    expect(msg).not.toContain("pip install -U comfyui_manager");
+    // …stated as likely rather than established, with the alternatives it hid.
     expect(msg).toMatch(/did NOT say so explicitly/);
     expect(msg).toMatch(/security_level/);
     expect(msg).toMatch(/unreachable URL|no space/);
   });
 
-  it("a 403 is a security refusal — the whitelist is EXCLUDED, not offered", () => {
-    // Adding "you need Manager v4+" beside the security_level explanation would give
-    // two causes for one failure, one of them wrong, and the wrong one is the expensive
-    // one to act on.
+  it("a 403 is a security refusal — the model list is EXCLUDED, not offered", () => {
+    // Adding the model-list explanation beside the security_level one would give two
+    // causes for one failure, one of them wrong.
     const msg = annotateLegacyError(
       managerHttpError(403, '{"error": "security_level"}'),
       "install-model",
     ).message;
 
     expect(msg).not.toContain("REQUIRE Manager v4+");
-    expect(msg).not.toContain("did NOT say why");
+    expect(msg).not.toContain("model-list check");
+    expect(msg).not.toContain("fetches a model only when");
+    expect(msg).not.toContain("did NOT say so explicitly");
   });
 
   it("shows Manager's OWN words — the evidence that was being discarded", () => {
@@ -170,11 +191,17 @@ describe("an install-model failure only claims a cause it can support (#1326)", 
   });
 
   it("a NON-install failure is untouched — the scope did not widen", () => {
-    // Only install-model ever carried this sentence; nothing else should gain it.
+    // Only install-model ever carried a cause sentence; nothing else should gain one.
     const msg = annotateLegacyError(managerHttpError(500, "boom"), "install").message;
     expect(msg).not.toContain("REQUIRE Manager v4+");
-    expect(msg).not.toContain("did NOT say why");
+    expect(msg).not.toContain("model-list check");
+    expect(msg).not.toContain("did NOT say so explicitly");
     expect(msg).not.toContain("ComfyUI-Manager said:");
+    // A custom-node operation on 3.x still gets the migration hint — that part of
+    // the advice was never about models, and it no longer claims to be.
+    expect(msg).toContain("pip install -U comfyui_manager");
+    expect(msg).not.toMatch(/model downloads/);
+    expect(msg).not.toContain("comfyui-mcp-panel");
   });
 
   it("survives an error carrying no details at all", () => {

@@ -160,6 +160,12 @@ WebSocket 和本地 FS / 进程工具会抛出明确的 `CLOUD_UNSUPPORTED` 错�
 <ParamField path="LOG_LEVEL" type="string" default="info">
   日志详细程度：`debug`、`info`、`warn`、`error`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  设为 `1` 后，`upload_image`（`action: "output"`）可以向回环或私有网络地址（`localhost`、
+  `127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、CGNAT、IPv6 唯一本地地址）上的 `http`
+  目标（例如局域网存储桶或本地网关）执行 PUT。默认关闭。链路本地地址（`169.254.0.0/16`、`fe80::/10`）
+  和云元数据主机始终会被拒绝。主机解析出的每个地址都会被检查，并在连接时再次检查。
+</ParamField>
 
 ## 模型下载
 
@@ -347,6 +353,12 @@ npx comfyui-mcp@latest
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP 绑定端口（配合 `--http`）。标志：`--port`。
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  HTTP 会话在这么多毫秒内没有任何请求时将被关闭。未设置或 `0`（默认）表示禁用过期。每个会话都持有
+  自己的服务器实例，因此从不发送 `DELETE` 的客户端（网关、健康探针、崩溃的代理）会让内存无限增长；对这类
+  客户端，请设置一个窗口，例如 `1800000`（30 分钟）。有进行中请求或打开的 `GET` 流的会话永远不会被关闭。
+  过期需要显式开启，因为在收到 `404` 后不会重新建立会话的客户端，会在其空闲会话被关闭后停止工作。
 </ParamField>
 
 ```bash Run the HTTP transport

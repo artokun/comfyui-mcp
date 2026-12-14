@@ -649,6 +649,24 @@ export function gitStatusPorcelain(dir: string): string {
 }
 
 /**
+ * #2916 — drop the UNTRACKED-file line for comfyui-mcp's own integrity manifest
+ * (`.comfyui-mcp-integrity.json`, written at the panel root by the staged-swap
+ * installer) from `git status --porcelain` output. It is our regenerable cache,
+ * not user state, and counting it as "dirty" wedged every later git-fallback
+ * update: we wrote it, so we refused, so it stayed. Only the exact `?? <name>`
+ * line goes; a TRACKED change to that path (should the panel repo ever track
+ * it) still counts, and so does every other line. Applied to EVERY porcelain
+ * read of the fallback (cleanliness gate, pre-merge CAS, post-merge checks), so
+ * the later "the tree changed under us" gates agree with the first one.
+ */
+export function withoutOwnIntegrityManifest(porcelain: string): string {
+  return porcelain
+    .split("\n")
+    .filter((line) => line.replace(/\r$/, "") !== `?? ${PANEL_MANIFEST_NAME}`)
+    .join("\n");
+}
+
+/**
  * `git fetch --quiet` — refresh the tracked remote ref without touching the
  * worktree. THROWS a PanelInstallError with git's stderr on any failure.
  */
@@ -3137,7 +3155,7 @@ async function updateViaGitCheckoutFallbackInner(opts: {
   // "cannot prove clean", which refuses exactly like a dirty one.
   let porcelain: string;
   try {
-    porcelain = deps.gitStatusPorcelain(dir).trim();
+    porcelain = withoutOwnIntegrityManifest(deps.gitStatusPorcelain(dir)).trim();
   } catch (err) {
     throw new PanelInstallError(
       `Panel update did NOT apply: ${managerReason}, and the git fallback is ` +
@@ -3265,7 +3283,7 @@ async function updateViaGitCheckoutFallbackInner(opts: {
   let casPorcelain: string;
   try {
     casRev = deps.gitRevision(dir);
-    casPorcelain = deps.gitStatusPorcelain(dir).trim();
+    casPorcelain = withoutOwnIntegrityManifest(deps.gitStatusPorcelain(dir)).trim();
   } catch (err) {
     throw new PanelInstallError(
       `Panel update did NOT apply: ${managerReason}, and the git fallback is ` +
@@ -3345,7 +3363,7 @@ async function updateViaGitCheckoutFallbackInner(opts: {
     let treeNote: string;
     try {
       const afterRev = deps.gitRevision(dir);
-      const afterPorcelain = deps.gitStatusPorcelain(dir).trim();
+      const afterPorcelain = withoutOwnIntegrityManifest(deps.gitStatusPorcelain(dir)).trim();
       if (afterPorcelain === "" && !afterRev) {
         // `gitRevision` answers an unresolvable HEAD with undefined, not by
         // throwing. "Could not read HEAD" is the same answer as a failed
@@ -3411,7 +3429,7 @@ async function updateViaGitCheckoutFallbackInner(opts: {
   let postMergePorcelain: string;
   try {
     postMergeRev = deps.gitRevision(dir);
-    postMergePorcelain = deps.gitStatusPorcelain(dir).trim();
+    postMergePorcelain = withoutOwnIntegrityManifest(deps.gitStatusPorcelain(dir)).trim();
   } catch (err) {
     throw new PanelInstallError(
       `Could not verify the panel update: the pinned fast-forward ALREADY RAN in ` +

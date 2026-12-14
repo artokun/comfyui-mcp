@@ -62,6 +62,7 @@ import {
 import { ComfyUIError, ProcessControlError, ValidationError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { managerBodyClause } from "./manager-error-body.js";
+import { isManagerContentTypeRejection } from "./manager-content-type.js";
 import { MANAGER_VERSION_ROUTES, parseManagerMajor } from "./manager-version.js";
 
 // ---------------------------------------------------------------------------
@@ -366,7 +367,13 @@ async function managerFetch<T>(
   logger.debug("Manager API request", { url, method });
 
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // EVERY mutation declares JSON, body or not. Manager >=3.45 / >=4.6 refuses a
+  // POST without it (HTTP 400 "Invalid Content-Type for this endpoint") before the
+  // handler runs — and this used to be set only alongside a body, so the body-less
+  // control routes (queue/start above all) went out with no header at all. Tasks
+  // were accepted by queue/task and then sat pending forever behind a start that
+  // could never succeed. See manager-content-type.ts.
+  if (method !== "GET") headers["Content-Type"] = "application/json";
   if (options.textBody !== undefined) headers["Content-Type"] = "application/octet-stream";
 
   // Mint the ceiling HERE and race only the body reads. Do NOT pass it into
@@ -1145,11 +1152,14 @@ export function managerApiPrefixFor(api: ManagerApi): string {
 }
 
 /** Appended to every legacy-Manager operation failure so users know they're on
- *  the partial feature set and how to get off it. */
+ *  the partial feature set and how to get off it.
+ *
+ *  Says nothing about model downloads, on purpose. It used to name them as the
+ *  headline thing a migration unlocks, and that was wrong: see
+ *  MANAGER_MODEL_LIST_HINT, which is what a failed model install gets instead. */
 const MANAGER_UPGRADE_HINT =
   "NOTE: this ComfyUI runs the LEGACY ComfyUI-Manager 3.x. comfyui-mcp is optimized " +
-  "for Manager v4+ — on 3.x some operations degrade or are unavailable (notably " +
-  "arbitrary-URL model downloads, which 3.x whitelist-gates). RECOVERY — migrate to " +
+  "for Manager v4+ — on 3.x some operations degrade or are unavailable. RECOVERY — migrate to " +
   "Manager v4 (one time, on the ComfyUI host): " +
   "1) in ComfyUI's python env run `pip install -U comfyui_manager`; " +
   "2) disable the old custom_nodes/ComfyUI-Manager clone so it no longer shadows the " +
@@ -1161,19 +1171,48 @@ const MANAGER_UPGRADE_HINT =
 const MANAGER_LEGACY_UI_HINT =
   "NOTE: this ComfyUI runs Manager v4 (pip comfyui_manager) in LEGACY-UI mode " +
   "(--enable-manager-legacy-ui), which serves the older 3.x API — some operations " +
-  "degrade (notably arbitrary-URL model downloads, which the 3.x code whitelist-gates). " +
+  "degrade. " +
   "For the full v4 API, start ComfyUI without --enable-manager-legacy-ui (for " +
   "yanwk/comfyui-boot images that flag is hardcoded in the entrypoint). " +
   "See https://comfyui-mcp.artokun.io/docs/troubleshooting";
 
 /**
+ * What a failed MODEL install on a legacy Manager is told instead of the migration.
+ *
+ * This module used to say arbitrary-URL model installs "REQUIRE Manager v4+" and
+ * offer the 3.x -> v4 migration as the fix. That was true of Manager 4.0-4.3 only.
+ * Read from Manager's source: `check_whitelist_for_model` passes an install only
+ * when (save_path, base, filename, url) match an entry of Manager's own
+ * model-list.json exactly; every released 3.x applies it at the route, and the v4
+ * line applies it in the worker from 4.4 on. `pip install -U comfyui_manager`
+ * lands on a build that enforces it — so the migration cost the reader a Manager
+ * swap and a restart and left the same URL just as uninstallable.
+ *
+ * The route that does take an arbitrary URL is not Manager at all: it is the panel
+ * pack's own downloader (pack-model-download.ts), so that is what this points at.
+ */
+const MANAGER_MODEL_LIST_HINT =
+  "NOTE: ComfyUI-Manager fetches a model only when its save path, base, filename and URL " +
+  "match an entry of Manager's own model list exactly. Every released Manager 3.x enforces " +
+  "that, and so does v4 from 4.4 on (only 4.0-4.3 took any URL) — so migrating or upgrading " +
+  "Manager does NOT make an unlisted URL installable, and the check does not read " +
+  "security_level or network_mode, so no Manager setting does either. To put an arbitrary " +
+  "model URL on this host, use the comfyui-mcp-panel pack's own download route instead: " +
+  "install or update the comfyui-mcp-panel custom-node pack on the ComfyUI host (a host that " +
+  "listens beyond loopback must also set COMFYUI_MCP_MODEL_DOWNLOAD=1 in ComfyUI's " +
+  "environment), restart ComfyUI, and retry download_model — it takes that route by itself " +
+  "whenever the host's pack advertises it. " +
+  "See https://comfyui-mcp.artokun.io/docs/troubleshooting";
+
+/**
  * #1326 — what an install-model failure on legacy Manager is allowed to CLAIM.
  *
- * The sentence below used to be appended to every `install-model` failure on 3.x,
- * unconditionally: "Arbitrary-URL model installs REQUIRE Manager v4+". For the URL
- * whitelist that is right, and it is the common case. For a security_level refusal, a
- * 404 URL, a full disk or a Manager bug it is a confident answer to a question nobody
- * asked — and it sends the reader through a Manager migration that will not fix it.
+ * A sentence used to be appended to every `install-model` failure on 3.x,
+ * unconditionally: "Arbitrary-URL model installs REQUIRE Manager v4+". For a
+ * security_level refusal, a 404 URL, a full disk or a Manager bug it was a confident
+ * answer to a question nobody asked. (It was also wrong about the model-list check
+ * itself — v4 enforces the same one from 4.4 on — which MANAGER_MODEL_LIST_HINT now
+ * corrects. The three-state attribution below is unchanged by that.)
  *
  * The reporter of #1326 saw exactly the ambiguous form: a bare
  * `ComfyUI-Manager API 500 Internal Server Error for /manager/queue/install_model`,
@@ -1316,34 +1355,39 @@ function annotateLegacyError(
   const base = err instanceof Error ? err.message : String(err);
   const details = err instanceof NodeManagementError ? err.details : undefined;
   let extra = "";
+  let closing = hint;
   if (kind === "install-model") {
     switch (whitelistVerdict(details)) {
       case "proven":
         extra =
-          " Arbitrary-URL model installs REQUIRE Manager v4+ (3.x only accepts whitelisted catalog models).";
+          " This is Manager's model-list check: the request is not an entry of Manager's own" +
+          " model list, so Manager will not fetch it. Do NOT re-dispatch it — the answer will" +
+          " be the same.";
+        // Not the migration: a current v4 applies the same check, so sending the
+        // reader through a Manager swap would cost them a restart for nothing.
+        closing = MANAGER_MODEL_LIST_HINT;
         break;
       case "excluded":
         // Deliberately silent: the 403 explanation is the answer, and adding the
-        // whitelist sentence beside it would offer a second, wrong cause.
+        // model-list sentence beside it would offer a second, wrong cause.
         break;
       case "unknown":
-        // Still LEADS with the whitelist and keeps the upgrade path: on 3.x that is the
-        // usual cause and the migration below is the fix, which is real value (#553) and
-        // must not be hedged away. What changes is only the certainty — Manager did not
-        // say so here, and three other faults fail identically. Naming them costs a
-        // sentence; omitting them cost the reporter of #1326 a diagnosis.
+        // Still LEADS with the model-list check: on a legacy Manager it is the usual
+        // cause, and saying so is real value (#553) that must not be hedged away. What
+        // is hedged is only the certainty — Manager did not say so here, and three
+        // other faults fail identically. Naming them costs a sentence; omitting them
+        // cost the reporter of #1326 a diagnosis.
         extra =
-          " On Manager 3.x the usual cause is its model-list whitelist: arbitrary-URL model" +
-          " installs REQUIRE Manager v4+ (3.x only accepts whitelisted catalog models), and" +
-          " the recovery below is that upgrade. Manager did NOT say so explicitly here," +
-          " though — a security_level refusal, an unreachable URL, or no space on the host" +
-          " fail the same way. If the upgrade does not resolve it, the ComfyUI server log" +
-          " names which.";
+          " On a legacy Manager the usual cause is its model-list check (Manager only" +
+          " installs models that match an entry of its own list). Manager did NOT say so" +
+          " explicitly here, though — a security_level refusal, an unreachable URL, or no" +
+          " space on the host fail the same way, and the ComfyUI server log names which.";
+        closing = MANAGER_MODEL_LIST_HINT;
         break;
     }
     extra += managerBodyExcerpt(details);
   }
-  return new NodeManagementError(`${base}${extra}\n${hint}`, details);
+  return new NodeManagementError(`${base}${extra}\n${closing}`, details);
 }
 
 /** #1326 — the cause-attribution above is the whole user-visible product of a failed
@@ -2728,6 +2772,28 @@ function gitCheckoutDir(baseUrl: string): string {
   return basename(clean).replace(/\.git$/i, "");
 }
 
+/** Resolve only a missing shorthand ref to its exact counterpart on origin. */
+function missingRefOnOrigin(nodeDir: string, ref: string, cwd: string): string | undefined {
+  if (ref.startsWith("refs/") || ref.startsWith("origin/")) return undefined;
+
+  try {
+    execFileSync("git", ["-C", nodeDir, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{object}`], {
+      cwd,
+      encoding: "utf-8",
+      timeout: GIT_CLONE_TIMEOUT,
+      env: nonInteractiveGitEnv(),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    // The ref resolves; an unrelated checkout failure must not be hidden by
+    // switching to a potentially different remote branch with the same name.
+    return undefined;
+  } catch (err) {
+    if ((err as { status?: unknown })?.status !== 1) return undefined;
+  }
+
+  return gitRemoteRefFor(nodeDir, ref, cwd);
+}
+
 function runGitCheckout(
   baseUrl: string,
   ref: string,
@@ -2797,12 +2863,23 @@ function runGitCheckout(
     // `--end-of-options` is not a portable `git checkout` argument.
     // checkoutRef has already passed validateGitRef(), which rejects leading
     // dashes and control/whitespace characters before it reaches argv.
-    execFileSync("git", ["-C", nodeDir, "checkout", "--detach", checkoutRef], {
+    const checkout = (target: string) => execFileSync("git", ["-C", nodeDir, "checkout", "--detach", target], {
       cwd: comfyuiBase,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
       env: nonInteractiveGitEnv(),
     });
+    try {
+      checkout(checkoutRef);
+    } catch (err) {
+      // A bare remote-only branch can make checkout guess a new local branch,
+      // which is incompatible with --detach. Only try the exact origin ref
+      // after proving the literal requested ref does not resolve.
+      if ((err as { status?: unknown })?.status !== 128) throw err;
+      const remoteRef = missingRefOnOrigin(nodeDir, checkoutRef, comfyuiBase);
+      if (!remoteRef) throw err;
+      checkout(remoteRef);
+    }
   } catch (err) {
     const e = err as NodeJS.ErrnoException & { stdout?: Buffer | string; stderr?: Buffer | string };
     throw new NodeManagementError(
@@ -4643,10 +4720,29 @@ async function installCustomNodeImpl(
       const path = "/customnode/install/git_url";
       let emptyHttpStatus: number | undefined;
       try {
-        const response = await managerFetch(path, {
-          method: "POST", base: managerBase, textBody: gitId,
-          onEmptyResponse: (status) => { emptyHttpStatus = status; },
-        });
+        const onEmptyResponse = (status: number): void => { emptyHttpStatus = status; };
+        let response: unknown;
+        try {
+          // Pre-3.45 handlers read the raw request text as the URL.
+          response = await managerFetch(path, {
+            method: "POST", base: managerBase, textBody: gitId, onEmptyResponse,
+          });
+        } catch (err) {
+          // Manager 3.45 changed this route's contract: it gates on a JSON
+          // Content-Type and reads `{"url": …}`. Its gate is the handler's first
+          // statement, so this specific 400 PROVES nothing was submitted — the one
+          // case where re-sending a mutation is safe. Any other failure keeps the
+          // "outcome UNKNOWN, no replay" rule below.
+          const rejectedBody = (err instanceof NodeManagementError
+            ? (err.details as { body?: unknown } | undefined)?.body
+            : undefined);
+          if (!isManagerContentTypeRejection(errorStatus(err), rejectedBody)) throw err;
+          logger.debug("Manager git-URL route requires JSON; re-sending as { url }", { path });
+          emptyHttpStatus = undefined;
+          response = await managerFetch(path, {
+            method: "POST", base: managerBase, body: { url: gitId }, onEmptyResponse,
+          });
+        }
         if (response !== undefined || emptyHttpStatus !== 200) {
           throw new NodeManagementError(
             "The git-URL endpoint returned an unrecognized success response.",
@@ -7284,6 +7380,63 @@ export interface InstallModelParams {
    * listing (in-progress files are hidden there, so "listed" = landed).
    */
   trayCategory?: string;
+  /**
+   * #2922 — Manager model-list `base` (e.g. "SDXL", "SD1.5", "FLUX.1"). Manager's
+   * `check_whitelist_for_model` compares `x['base'] == item['base']` for every list
+   * entry whose save_path matches, so a request WITHOUT this key raises
+   * `KeyError: 'base'` (HTTP 500) on the legacy routes instead of installing the
+   * whitelisted model. When omitted, installModelViaManager looks it up in
+   * Manager's own model list by URL; a guessed value would only make the
+   * whitelist match fail, so nothing is sent when no entry matches.
+   */
+  base?: string;
+}
+
+/** One entry of Manager's model-list.json, as `/externalmodel/getlist` serves it. */
+interface ManagerModelListEntry {
+  url?: unknown;
+  filename?: unknown;
+  save_path?: unknown;
+  base?: unknown;
+}
+
+/**
+ * #2922 — the `base` Manager's own model list records for `url`, so the
+ * install-model request matches the whitelist entry exactly. The list read is
+ * soft: any failure (route absent, unreachable, malformed) answers undefined and
+ * the dispatch proceeds as before. Prefers an entry whose filename and save_path also match.
+ */
+async function managerModelListBase(
+  params: Pick<InstallModelParams, "url" | "filename">,
+  save_path: string,
+  base: string,
+): Promise<string | undefined> {
+  // Detection is NOT soft: it is the same probe the enqueue needs next (and caches),
+  // and a detection that refuses (a restart storm) must refuse the dispatch too,
+  // not be retried by the enqueue as a second round of probes.
+  const api = await detectManagerApi(base);
+  try {
+    const list = await managerFetch<{ models?: unknown }>(
+      `${managerApiPrefixFor(api)}/externalmodel/getlist?mode=cache`,
+      { base, soft: true },
+    );
+    const models = list && typeof list === "object" && Array.isArray(list.models)
+      ? (list.models as ManagerModelListEntry[])
+      : [];
+    const byUrl = models.filter(
+      (m) => m && typeof m === "object" && m.url === params.url && typeof m.base === "string",
+    );
+    const best =
+      byUrl.find((m) => m.filename === params.filename && m.save_path === save_path) ??
+      byUrl.find((m) => m.filename === params.filename) ??
+      byUrl[0];
+    return best ? (best.base as string) : undefined;
+  } catch (err) {
+    logger.debug("Manager model-list base lookup failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return undefined;
+  }
 }
 
 // Remote (Manager-dispatched) downloads run server-side: the queue reports
@@ -7354,6 +7507,50 @@ export function watchRemoteModelLanding(
   timer.unref?.();
 }
 
+/** Manager's own words when a model install is not an entry of its model list. */
+const MANAGER_MODEL_NOT_LISTED = /Invalid model install request is detected/i;
+
+/**
+ * Say what Manager's "Invalid model install request is detected" MEANS, and what
+ * does and does not fix it.
+ *
+ * Read from Manager's source, not inferred: `check_whitelist_for_model` passes an
+ * install only when (save_path, base, filename, url) match an entry of Manager's
+ * own model-list.json EXACTLY. On the v4 line it sits in the worker's
+ * `do_install_model` from 4.4 onward, so both queue/task and queue/install_model
+ * reach it (4.0-4.3 accepted any URL); released 3.x applies the same check at its
+ * route. It is unconditional in both — it does not read security_level or
+ * network_mode.
+ *
+ * That last part is why this exists. Without it the only guidance a reader had was
+ * this module's own "confirm Manager runs with network_mode=personal_cloud and a
+ * permissive security level", and an agent relayed exactly that to a user whose
+ * Manager 4.6 had refused a ModelScope LoRA — advice to weaken a security setting
+ * that could not have changed the outcome.
+ *
+ * Keyed on Manager's literal, so it speaks only when Manager said so.
+ */
+function explainManagerModelNotListed(
+  managerResult: string,
+  params: Pick<InstallModelParams, "filename" | "type">,
+): string {
+  if (!MANAGER_MODEL_NOT_LISTED.test(managerResult)) return "";
+  return (
+    ` CAUSE: this is ComfyUI-Manager's model-list check, not a transient failure — do NOT ` +
+    `re-dispatch it. Manager (3.x, and 4.4 or newer) downloads a model only when its save ` +
+    `path, base, filename and URL match an entry of Manager's own model list exactly; this ` +
+    `URL is not such an entry. The check does not read security_level or network_mode, so ` +
+    `no Manager setting makes this URL installable and lowering security will not help. ` +
+    `Manager cannot fetch this file. The route that can is the comfyui-mcp-panel pack's own ` +
+    `downloader: download_model takes it by itself whenever the host's pack advertises it, so ` +
+    `install or update comfyui-mcp-panel on the ComfyUI host (a host that listens beyond ` +
+    `loopback must also set COMFYUI_MCP_MODEL_DOWNLOAD=1 in ComfyUI's environment), restart ` +
+    `ComfyUI and re-issue the download. Failing that, download it ON THE COMFYUI HOST (a shell ` +
+    `on that machine) into the models folder for type "${params.type}", saved as ` +
+    `${params.filename}, then refresh the model list.`
+  );
+}
+
 /**
  * Install a model on the connected ComfyUI host via ComfyUI-Manager's unified
  * task queue (`install-model` kind). Wraps the same queue task + drain
@@ -7385,6 +7582,13 @@ export async function installModelViaManager(
   // retry/drain, AND the landing watcher (the file lands on the server the task
   // was dispatched to, so that is the only server worth polling).
   const base = managerBaseUrl();
+  // #2922 — Manager's whitelist check reads item['base'] unconditionally; without
+  // it a whitelisted model 500s with KeyError: 'base' on the legacy routes.
+  const modelBase =
+    params.base && params.base.trim().length > 0
+      ? params.base.trim()
+      : await managerModelListBase(params, save_path, base);
+  if (modelBase !== undefined) taskParams.base = modelBase;
   const queued = await queueManagerTaskTracked("install-model", taskParams, base);
   const status = queued.status;
   let taskRecord: ManagerTaskHistoryEntry | null | undefined;
@@ -7400,7 +7604,8 @@ export async function installModelViaManager(
       `ComfyUI-Manager recorded the server-side model download task as ${taskStatus}. ` +
         `The queue drained, but that only proves the task finished running; it does not prove ` +
         `the model file landed or is valid.` +
-        (excerpt ? ` Manager result: ${excerpt}` : ""),
+        (excerpt ? ` Manager result: ${excerpt}` : "") +
+        explainManagerModelNotListed(excerpt, params),
       { queueStatus: status, managerTask: safeManagerTaskDetails(taskRecord, excerpt), uiId: queued.uiId },
     );
   }
@@ -7412,9 +7617,10 @@ export async function installModelViaManager(
   // phrase the result as "dispatched", not "installed", and leave final
   // verification to a list on the pod.
   //
-  // DEPLOYMENT: remote model install requires the pod's ComfyUI-Manager to be
-  // in network_mode=personal_cloud (or loopback) with permissive security; a
-  // stricter security_level rejects the server-side download.
+  // WHAT MANAGER WILL FETCH: only a model whose save_path/base/filename/url match
+  // an entry of its own model list (3.x, and v4 from 4.4). That check reads no
+  // setting, so "nothing landed" is not a network_mode or security_level problem
+  // and this message must not send the reader to loosen either.
   if (params.trayCategory) {
     watchRemoteModelLanding(params.trayCategory, params.filename, params.url, base);
   }
@@ -7433,9 +7639,12 @@ export async function installModelViaManager(
       `text_encoders — an empty canonical folder mid-download is NORMAL, not a ` +
       `failure. Wait and re-check before re-dispatching (duplicates waste ` +
       `bandwidth); a restart may be required for loaders to see the file. If ` +
-      `nothing ever lands, confirm Manager runs with ` +
-      `network_mode=personal_cloud (or loopback) and a permissive security ` +
-      `level so server-side downloads aren't blocked.`,
+      `nothing ever lands, the usual cause is Manager's model-list check: Manager ` +
+      `(3.x, and v4 from 4.4) fetches only models whose save path, base, filename ` +
+      `and URL match an entry of its own model list, and no Manager setting ` +
+      `(network_mode, security_level) changes that. For any other URL the route ` +
+      `is the comfyui-mcp-panel pack's own downloader, which download_model takes ` +
+      `by itself when the host's pack advertises it.`,
     details: status,
   };
 }

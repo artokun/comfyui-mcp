@@ -211,9 +211,13 @@ function requireLimitInRange(tool: string, action: string, limit: number | undef
  *
  * Unknown therefore gets its OWN answer, and it is the cautious one.
  */
-type DownloadRoute = "manager" | "local" | "unknown";
+type DownloadRoute = "pack" | "manager" | "local" | "unknown";
 
-function downloadRoute(j: { viaManager?: boolean }): DownloadRoute {
+function downloadRoute(j: { viaManager?: boolean; viaPack?: boolean }): DownloadRoute {
+  // The panel-pack route records `viaManager: false` (it is not a Manager dispatch),
+  // so it has to be asked for FIRST or it reads as a local stream — and a local
+  // stream's advice is about a `.partial` on this machine that does not exist.
+  if (j.viaPack === true) return "pack";
   if (j.viaManager === true) return "manager";
   if (j.viaManager === false) return "local";
   return "unknown";
@@ -222,6 +226,8 @@ function downloadRoute(j: { viaManager?: boolean }): DownloadRoute {
 /** Why re-issuing RIGHT NOW is unsafe — the thing that may still be writing. */
 function stillWritingClause(route: DownloadRoute): string {
   switch (route) {
+    case "pack":
+      return "the ComfyUI host is fetching this itself (panel pack route) and the session that started it may still be watching";
     case "manager":
       return "the ComfyUI host may still be fetching this server-side";
     case "local":
@@ -236,7 +242,7 @@ interface ProgressView {
   note: string;
 }
 
-function formatProgressBytes(p: DownloadProgress | null): string {
+function formatProgressBytes(p: Pick<DownloadProgress, "downloaded" | "total"> | null): string {
   return p && p.total > 0
     ? `  ${(p.downloaded / 1024 ** 3).toFixed(2)}/${(p.total / 1024 ** 3).toFixed(2)} GB (${Math.floor((p.downloaded / p.total) * 100)}%)`
     : p && p.downloaded > 0
@@ -364,6 +370,13 @@ async function progressViewForJob(
   if (job.status === "done" || job.viaManager === true) {
     return { bytes: formatProgressBytes(p), note: "" };
   }
+  // The pack route has no local staging file either, and its byte counts are the
+  // HOST's own: nothing here to reconcile them against. The tray row carries them
+  // where a tray exists; `hostProgress` is the same reading kept on the job, which
+  // is all a plain MCP session (no progress channel) has.
+  if (job.viaPack === true) {
+    return { bytes: formatProgressBytes(p ?? job.hostProgress ?? null), note: "" };
+  }
   const partial = await observeStagedPartialAtPath(job.partialPath);
   const scratch = await observeSegmentScratchAtPath(job.partialPath);
   return reconcileProgress(p, partial, scratch);
@@ -464,12 +477,19 @@ async function afterCancelAdvice(
   job: {
     url?: string;
     viaManager?: boolean;
+    viaPack?: boolean;
     partialPath?: string;
     partialIdentity?: DownloadJob["partialIdentity"];
   },
 ): Promise<string> {
   const route = downloadRoute(job);
   switch (route) {
+    case "pack":
+      // One text for every caller, so it has to be true whether the transfer was
+      // really stopped (the owning session cancelled) or only its record was closed
+      // (a dead session's row reclaimed). It names both, and then the one fact that
+      // makes the difference harmless on this route.
+      return `This was fetched ON THE COMFYUI HOST by the comfyui-mcp-panel pack, so there is no local .partial. A cancel from the session that started it asks the host to stop and the host keeps its own partial file; closing a DEAD session's record does not reach the host, whose fetch may still be running. Either way, re-issuing the same download_model action:"download" (same URL, folder and filename) is safe on this route: the host attaches to a fetch it still has running, resumes its partial where the source allows, or — if the file already finished — refuses to overwrite it, which means it landed (confirm with list_local_models). It never writes a second copy. To actually stop a fetch that an earlier session left running, re-issue to attach to it and then cancel that.`;
     case "manager":
       return `Do NOT re-issue: this is a ComfyUI-Manager dispatch, so there is no local .partial to resume and the HOST may still be fetching it server-side (a restart here does not touch that, and Manager has no recall API). A re-issue is a duplicate dispatch to the same destination, not a resume, and it CORRUPTS the file. Check list_local_models — or the destination on disk — to see whether it landed before deciding anything.`;
     case "local":
@@ -483,13 +503,13 @@ export function registerModelManagementTools(server: McpServer): void {
   server.tool(
     "download_model",
     "Find model weights and get them onto the connected ComfyUI, and track the transfers. Driven by the `action` parameter:\n" +
-      '- action:"download" — Download a model file to the connected ComfyUI\'s models directory from a URL (HuggingFace, direct HTTP(S), s3://, or Azure Blob). Requires `url` + `target_subfolder`. PREFER this over a raw shell download (curl/wget) for model weights: it lands the file in the right models/ subfolder. LOCAL ComfyUI: streams to disk and surfaces live progress in the panel download tray. REMOTE ComfyUI: dispatches the fetch to the ComfyUI host via the ComfyUI-Manager install-model HTTP API (downloaded server-side; a per-request `auth` header can\'t be forwarded). This requires the host\'s Manager to run with network_mode=personal_cloud (or loopback) and a permissive security level — a stricter gate silently rejects the download, and Manager reports the queue task \'done\' even on failure, so a remote dispatch does not guarantee the file landed. target_subfolder accepts any relative subfolder (incl. nested, e.g. \'loras/<subdir>\'). Optional `model_root` is an absolute directory already listed by list_local_models action:"list_paths" (or the resolver\'s known extra/primary roots) — use it when the live server is unreachable so the file lands in a configured extra-model root instead of <COMFYUI_PATH>/models; invented paths are refused.\n' +
+      '- action:"download" — Download a model file to the connected ComfyUI\'s models directory from a URL (HuggingFace, direct HTTP(S), s3://, or Azure Blob). Requires `url` + `target_subfolder`. PREFER this over a raw shell download (curl/wget) for model weights: it lands the file in the right models/ subfolder. LOCAL ComfyUI: streams to disk and surfaces live progress in the panel download tray. REMOTE ComfyUI (or no local models directory): the ComfyUI HOST fetches it itself. Preferred route — the comfyui-mcp-panel pack\'s own downloader, when the host\'s pack advertises it: any https URL to a .safetensors/.sft/.gguf file, with real byte progress, a working cancel, resume, HuggingFace/CivitAI credentials (and a per-request `auth` header) forwarded for that one transfer, and a truthful end state — it refuses to overwrite an existing file and reports the path the host saved. On a host that is not loopback-only the operator must opt in (COMFYUI_MCP_MODEL_DOWNLOAD=1 in ComfyUI\'s environment); a refusal says so. Fallback — ComfyUI-Manager\'s install-model task, used when the pack is absent, too old, switched off, or cannot take the request (other file types, non-https, cloud-storage URLs): Manager only installs entries that match its own model list exactly (every released 3.x, and v4 from 4.4 on — migrating Manager does not change this), cannot carry a per-request `auth` header, and reports its queue task \'done\' even when nothing was fetched, so a Manager dispatch does not guarantee the file landed. target_subfolder accepts any relative subfolder (incl. nested, e.g. \'loras/<subdir>\'). Optional `model_root` is an absolute directory already listed by list_local_models action:"list_paths" (or the resolver\'s known extra/primary roots) — use it when the live server is unreachable so the file lands in a configured extra-model root instead of <COMFYUI_PATH>/models; invented paths are refused.\n' +
       '- action:"status" — Check downloads started by action:"download" / action:"download_civitai". Reports each state, destination, and byte progress when available. Use this after a download reports it is still running — that means the transfer is in flight, NOT that it failed. Across an AGENT/sidebar reconnect, a local stream normally remains resolvable by `id` or `url`; an ORCHESTRATOR RESTART instead reports only that this MCP STOPPED WATCHING, not that the bytes stopped. READ THE ROUTE-AWARE NOTE ON THAT RECORD before acting: a local re-issue is authorized only when the writer persisted the exact staged partial path and matching identity proof, the observed partial state permits it, and any required credential is available. ComfyUI-Manager/host dispatches run on the ComfyUI host and have no local partial; re-issuing one can duplicate the server-side write and CORRUPT the destination. Manager, unknown/legacy, missing-proof, mismatched-proof, and unreadable/absent partial records are not resume authorization. NOT FOUND NEVER MEANS STOPPED: records and carry-over are best-effort. Omit `id` and `url` to list every tracked download. A stale-heartbeat NOTE explains how to cancel after the writer is proven gone; cancellation alone never proves resumability. Read-only.\n' +
       '- action:"cancel" — Cancel ONE in-flight download by its `id` (from action:"status" or from the download that started it) — REQUIRED, and it must be the id of the download you mean, since a wrong id stops someone else\'s transfer. Aborts only that download\'s transfer; other downloads keep running. An id that names no tracked download is reported as such, not silently treated as success. Cancellation reports the exact route, persisted writer identity, and observed partial state when those facts are available; it never infers that bytes are resumable from `status === "cancelled"` alone. Idempotent: cancelling an already-finished, failed, or already-cancelled download just reports its current state. A download whose AbortController lives in ANOTHER live session cannot be aborted from here (stop it from the panel download tray) — but a download left \'downloading\' by a session that is PROVEN gone (heartbeat stale AND its process no longer exists) CAN be closed as cancelled from here. Read the route-aware recovery note before any re-issue: Manager/unknown routes and missing or mismatched identity proof are not resume authorization, and a Manager host may still be fetching with no recall API. While the writer cannot be proven gone, the cancel refuses rather than risk two writers on one file.\n' +
       '- action:"search" — Search HuggingFace Hub for models usable in ComfyUI (checkpoints, LoRAs, VAEs, ControlNets, etc.); `query` is required. Read-only and network-only: queries HuggingFace over HTTP, does NOT require a running ComfyUI or COMFYUI_PATH and does not download anything. Returns a ranked list with modelId, author, downloads, likes, and tags. Pick a result\'s download URL and pass it to action:"download". For CIVITAI searches (\'find a Flux LoRA on Civitai\') use action:"search_civitai" instead — it filters by type + base model and returns ids for action:"download_civitai". For packs of custom nodes (not models) use search_custom_nodes.\n' +
       '- action:"search_civitai" — Search CivitAI by keyword for checkpoints, LoRAs, embeddings, VAEs, and ControlNets — THE action for \'find me a <base model> LoRA on Civitai\'. Read-only and network-only (public CivitAI REST API; no token or running ComfyUI required; CIVITAI_API_TOKEN unlocks gated results). Filter by `types` (LORA, Checkpoint, TextualInversion, VAE, Controlnet, …) and `base_models` (CivitAI labels: \'Flux.1 D\', \'SDXL 1.0\', \'SD 1.5\', \'Pony\', \'Illustrious\', \'Wan Video\') — ALWAYS pass base_models when the user\'s checkpoint family is known, so results actually fit their setup. Each hit returns the model_id and version_id that action:"download_civitai" takes directly, plus trigger words to use in the prompt after installing. Flow: action:"search_civitai" → pick a hit → action:"download_civitai" {model_version_id, target_subfolder} → wire/prompt with the trained words. Pass `creator` (exact username, e.g. from action:"search_creators") to list ONE creator\'s models — with or without a `query`; at least one of the two is required. SFW-only by default. For HuggingFace search use action:"search".\n' +
       '- action:"search_creators" — Find CivitAI CREATORS — THE action for \'who are the top creators on Civitai\' and \'find creator <name>\'. Read-only and network-only (no token or running ComfyUI required). Two modes: with NO `query` it returns the site\'s creator LEADERBOARD (civitai.com/leaderboard — rank, score, downloads, likes; pick a `board`: \'overall\' [default], \'overall_90\' [last 90 days], \'overall_nsfw\' [mature], \'new_creators\' [first model <30 days ago]); with a `query` it searches usernames (public /api/v1/creators; partial match, returns model counts, NOT ranked). Each hit\'s username feeds action:"search_civitai" {creator: <username>} directly. SCOPE CAVEAT: the /api/v1/creators index only lists creators who have published MODELS. A creator who posts only images/videos (no models) legitimately returns 0 hits here — that is a gap in this endpoint, NOT proof the creator doesn\'t exist. For a media-only creator, browse their images via the panel CivitAI browser (panel_open_civitai {creator}) or the logged-in browser session instead.\n' +
-      '- action:"download_civitai" — Download a model from CivitAI into the connected ComfyUI\'s models/ directory. Requires `target_subfolder` plus at least one of `model_id` / `model_version_id`. Resolves a CivitAI model id (latest version) or a model-version id to a download URL via the CivitAI REST API. LOCAL ComfyUI (COMFYUI_PATH set): streams the file to disk under <COMFYUI_PATH>/models/<target_subfolder>/ (or under optional `model_root` when that absolute directory is already listed by list_local_models action:"list_paths") and returns the saved absolute path. REMOTE ComfyUI: dispatches the download to the ComfyUI host via the ComfyUI-Manager install-model HTTP API (fetched server-side). Gated/early-access models require CIVITAI_API_TOKEN locally (sent as a bearer header, never in the URL) — or pass a per-request `auth`, which overrides the configured token for that download; remote Manager-side fetches rely on tokens configured on the ComfyUI host. NOTE (remote): the server-side install requires the host\'s ComfyUI-Manager to run with network_mode=personal_cloud (or loopback) and a permissive security level; a stricter gate silently rejects the download, and Manager reports the queue task \'done\' even on failure — so a remote dispatch does not guarantee the file landed.\n' +
+      '- action:"download_civitai" — Download a model from CivitAI into the connected ComfyUI\'s models/ directory. Requires `target_subfolder` plus at least one of `model_id` / `model_version_id`. Resolves a CivitAI model id (latest version) or a model-version id to a download URL via the CivitAI REST API. LOCAL ComfyUI (COMFYUI_PATH set): streams the file to disk under <COMFYUI_PATH>/models/<target_subfolder>/ (or under optional `model_root` when that absolute directory is already listed by list_local_models action:"list_paths") and returns the saved absolute path. REMOTE ComfyUI: the ComfyUI host fetches it itself — through the comfyui-mcp-panel pack\'s downloader when the host advertises it (see action:"download"; the configured CIVITAI_API_TOKEN or a per-request `auth` is forwarded as a header for that one transfer), otherwise through ComfyUI-Manager\'s install-model task. Gated/early-access models require CIVITAI_API_TOKEN (sent as a bearer header, never in the URL) — or pass a per-request `auth`, which overrides the configured token for that download; a Manager-side fetch cannot carry either and relies on tokens configured on the ComfyUI host. NOTE (Manager fallback): Manager only installs entries that match its own model list exactly, and reports the queue task \'done\' even on failure — so a Manager dispatch does not guarantee the file landed.\n' +
       '- action:"resolve_missing" — Find the model files a `workflow` needs but this ComfyUI does NOT have, and search CivitAI + HuggingFace for installable candidates. THE action for \'this Template says a model is missing — go get it\'. Detects by comparing each model widget against the option list the server actually publishes, so it covers checkpoints, LoRAs, VAEs, ControlNets, UNets, CLIP and custom-pack model types without any per-node mapping. Each candidate reports size, source, precision/quantisation (fp16 / fp8 / GGUF Q4_K_M …) and whether it FITS this GPU\'s VRAM — so when the exact file is too big you can see the quantised variant that isn\'t. Read-only: it downloads nothing. Pass a chosen candidate to action:"download" (url) or action:"download_civitai" (id), using the reported directory as target_subfolder. For missing custom NODE PACKS (not models) use list_packs (action:"install_deps") instead.',
     {
       action: z
@@ -1141,7 +1161,9 @@ async function downloadAction(args: {
                 `Download STARTED and is still running${progress.bytes} — id \`${job.id}\`.` +
                 `${progress.note}\n\n` +
                 `This is NOT a failure and you must not describe it as one. The file is ` +
-                `streaming to disk in the background and will land on its own.\n\n` +
+                (job.viaPack
+                  ? `being fetched by the ComfyUI host itself (comfyui-mcp-panel pack route) and will land there on its own.\n\n`
+                  : `streaming to disk in the background and will land on its own.\n\n`) +
                 `Tell the user it is downloading, then check download_model \`action:"status"\` with this id ` +
                 `when they ask. Do NOT call action:"download" again for this URL — a repeat ` +
                 `request adopts the same job rather than starting a second copy, but saying ` +
@@ -1274,7 +1296,7 @@ async function statusAction(args: {
           // resolves by position, so the token has to change too. A fix confined
           // to the message body never reaches them.
           const statusToken =
-            j.status === "error" && j.interruptedByRestart && j.viaManager
+            j.status === "error" && j.interruptedByRestart && (j.viaManager || j.viaPack)
               ? "unwatched (host may still be fetching)"
               : j.status;
           const targetLabel = j.target ? `  target: \`${j.target}\`` : "";
@@ -1307,7 +1329,7 @@ async function statusAction(args: {
                     // #1197 — and for a Manager dispatch the transfer itself is
                     // very likely still going, on the ComfyUI host. "INTERRUPTED"
                     // asserts the opposite, so that label is local-route only.
-                    j.viaManager
+                    j.viaManager || j.viaPack
                       ? `\n    NO LONGER WATCHED — ${j.error}`
                       : `\n    INTERRUPTED — ${j.error}`
                   : `\n    failed: ${j.error}`
@@ -1329,10 +1351,14 @@ async function statusAction(args: {
                     // reader takes at a glance, and leaving it would have this reply
                     // contradict itself in consecutive sentences.
                     j.writerProvenGone === true
-                    ? (j.viaManager
+                    ? (j.viaPack
+                        ? `\n    local owner gone — the ComfyUI host was fetching this itself (panel pack route) and may still be; started ${Math.round((Date.now() - j.started_at) / 1000)}s ago`
+                        : j.viaManager
                         ? `\n    local owner gone — this was a ComfyUI-Manager dispatch, so the server-side fetch may still be running; started ${Math.round((Date.now() - j.started_at) / 1000)}s ago`
                         : `\n    NOT running — the owning process is gone; started ${Math.round((Date.now() - j.started_at) / 1000)}s ago`)
-                    : `\n    still streaming — started ${Math.round((Date.now() - j.started_at) / 1000)}s ago`;
+                    : j.viaPack
+                      ? `\n    still downloading ON THE COMFYUI HOST (comfyui-mcp-panel pack route) — started ${Math.round((Date.now() - j.started_at) / 1000)}s ago`
+                      : `\n    still streaming — started ${Math.round((Date.now() - j.started_at) / 1000)}s ago`;
           const route = downloadRoute(j);
           // #1479 — a PROVEN-dead writer must not be reported as "still streaming".
           // The pid probe that settles it was already being run on the cancel path;
@@ -1346,7 +1372,7 @@ async function statusAction(args: {
           });
           const staleNote =
             noteKind === "proven-dead"
-              ? provenDeadStatusNote({ staleForMs: j.staleForMs, viaManager: j.viaManager })
+              ? provenDeadStatusNote({ staleForMs: j.staleForMs, viaManager: j.viaManager, viaPack: j.viaPack })
               : noteKind === "stale"
               ? `\n    NOTE: heartbeat stale for ${Math.round((j.staleForMs ?? 0) / 1000)}s. The owning session may have reconnected, and the transfer may still be running. Do NOT re-issue download_model action:"download" while this warning remains: ${stillWritingClause(route)}. To recover, call download_model \`action:"cancel"\` with this id and tray_id — it closes the stale record once the writer is PROVEN gone (its process no longer exists) and refuses while that cannot be proven. ONCE THAT CANCEL SUCCEEDS: ${recoveryAdvices.get(`${j.id}\n${j.trayId}\n${j.target ?? ""}`) ?? "the exact route and partial identity were not observed; do not infer resumability."} Do not report this download as failed or missing.`
               : "";
@@ -1497,11 +1523,15 @@ async function cancelAction(args: { id: string; tray_id?: string }): Promise<Cal
             // the data was unavailable.
             const unwatchedManager =
               res.status === "error" && res.job?.interruptedByRestart && res.job?.viaManager;
+            const unwatchedPack =
+              res.status === "error" && res.job?.interruptedByRestart && res.job?.viaPack;
             return {
               content: [
                 {
                   type: "text",
-                  text: unwatchedManager
+                  text: unwatchedPack
+                    ? `Download \`${args.id}\` is no longer TRACKED here, so there is nothing for this MCP to cancel — but that is NOT the same as stopped. The ComfyUI HOST was fetching it through the comfyui-mcp-panel pack, and a restart here did not touch that. To stop it for real: re-issue the same download_model action:"download" (same URL, folder and filename) — on this route that attaches to the host's running fetch instead of starting a second one — and then cancel THAT download.`
+                    : unwatchedManager
                     ? `Download \`${args.id}\` is no longer TRACKED here, so there is nothing for this MCP to cancel — but that is NOT the same as stopped. It was dispatched to ComfyUI-Manager, so the ComfyUI HOST may still be fetching it, and there is no Manager recall API, so cancelling could not have stopped it either. Do not read this as a cancellation, and do not re-issue on the strength of it: a second dispatch writes another copy to the same destination and corrupts the model.`
                     : `Download \`${args.id}\` is already **${res.status}** — nothing to cancel.`,
                 },

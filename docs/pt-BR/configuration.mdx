@@ -185,6 +185,13 @@ originalmente contribuídos por
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Verbosidade do log: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Defina `1` para permitir que `upload_image` (`action: "output"`) faça PUT em um destino `http` com
+  endereço de loopback ou de rede privada (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 unique-local), como um bucket na LAN ou um gateway local. Desativado por
+  padrão. Endereços link-local (`169.254.0.0/16`, `fe80::/10`) e hosts de metadados de nuvem são sempre
+  recusados. Cada endereço para o qual o host resolve é verificado, e de novo no momento da conexão.
+</ParamField>
 
 ## Downloads de modelos
 
@@ -409,6 +416,14 @@ pode servir o transporte **streamable-HTTP** para setups remotos/multi-cliente.
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   Porta de bind HTTP (com `--http`). Flag: `--port`.
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Fecha uma sessão HTTP após esta quantidade de milissegundos sem nenhuma requisição. Não definido ou
+  `0` (o padrão) desativa a expiração. Cada sessão mantém sua própria instância do servidor, então clientes que
+  nunca enviam `DELETE` (gateways, health probes, agentes travados) fazem a memória crescer sem limite; para eles,
+  defina uma janela como `1800000` (30 minutos). Uma sessão com uma requisição aberta ou um stream `GET` nunca é
+  fechada. A expiração é opcional porque um cliente que não abre uma nova sessão após um `404` para de funcionar
+  quando sua sessão ociosa é fechada.
 </ParamField>
 
 ```bash Run the HTTP transport

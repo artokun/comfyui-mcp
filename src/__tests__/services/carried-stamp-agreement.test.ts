@@ -153,7 +153,7 @@ describe("#1656 recurrence — a CARRIED stamp is not the routed tab's advertise
     expect(sessionStamp).toBe(UUID_UNTITLED);
     expect(carried.has(TAB_SAVED)).toBe(true);
 
-    for (const cmd of ["graph_connect", "graph_set_widget", "graph_outline", "workflow_save"]) {
+    for (const cmd of ["graph_connect", "graph_set_widget", "workflow_save"]) {
       const err = await bridge.send({ cmd }, { tabId: SCOPE }).then(
         () => null,
         (e) => e as Error,
@@ -167,6 +167,15 @@ describe("#1656 recurrence — a CARRIED stamp is not the routed tab's advertise
     }
     // NOTHING reached the panel — the six "successful" mutations of the report.
     expect(received).toEqual([]);
+
+    // panel#2007 — a classified READ is dispatched instead and follows the live
+    // canvas panel-side. The carried uuid is not proof, so it is not restamped:
+    // the frame keeps the caller's stamp, and the reply says what happened.
+    const read = (await bridge.send({ cmd: "graph_outline" }, { tabId: SCOPE })) as Record<string, unknown>;
+    expect(received.map((f) => f.cmd)).toEqual(["graph_outline"]);
+    expect(received[0].workflow_uuid).toBe(UUID_UNTITLED);
+    const follow = read.followed_live_instance as Record<string, unknown>;
+    expect(String(follow.note)).toContain("has not re-established its workflow identity");
     sock.close();
   });
 
@@ -264,7 +273,8 @@ describe("#1656 recurrence — a CARRIED stamp is not the routed tab's advertise
     orchestratorHello(TAB_UNSAVED, TAB_SAVED, UUID_SAVED);
     received.length = 0;
 
-    const err = await bridge.send({ cmd: "graph_outline" }, { tabId: SCOPE }).then(
+    // panel#2007 — a mutation: classified reads now follow the live canvas.
+    const err = await bridge.send({ cmd: "graph_connect" }, { tabId: SCOPE }).then(
       () => null,
       (e) => e as Error,
     );

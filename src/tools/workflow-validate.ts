@@ -2,6 +2,16 @@ import type { WorkflowJSON } from "../comfyui/types.js";
 import { validateWorkflow } from "../services/workflow-validator.js";
 import { ValidationError } from "../utils/errors.js";
 
+/**
+ * #2950 — what a clean static pass does NOT prove. The validator checks node
+ * types, connections, output indices, models and combo values; it never runs a
+ * custom node's VALIDATE_INPUTS callback or checks runtime requirements (VRAM,
+ * API credentials). ComfyUI runs those when the prompt is queued.
+ */
+const STATIC_ONLY_CAVEAT =
+  "Custom-node VALIDATE_INPUTS callbacks and runtime requirements were NOT verified " +
+  "(ComfyUI runs those only when the prompt is queued), so this is not a guarantee the workflow will execute.";
+
 function parseWorkflow(input: unknown): WorkflowJSON {
   if (typeof input === "string") {
     try {
@@ -75,8 +85,8 @@ export async function validateWorkflowAction(args: {
     lines.push(
       result.valid
         ? healthWarnings > 0
-          ? `Nothing here blocks execution, but ${healthWarnings} graph-health warning(s) below flag a graph that may not produce what you intend — read them before running.`
-          : "No issues found. The workflow is ready to execute."
+          ? `The static checks found nothing that blocks execution, but ${healthWarnings} graph-health warning(s) below flag a graph that may not produce what you intend — read them before running. ${STATIC_ONLY_CAVEAT}`
+          : `No issues found by the static checks. ${STATIC_ONLY_CAVEAT}`
         : "No errors were surfaced, but the workflow is NOT valid — see the header and graph-health section below.",
     );
   } else {

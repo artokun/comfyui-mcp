@@ -843,7 +843,8 @@ export function makeScopeRepinHandler(opts: {
       .filter((t) => opts.bridge.isHeadless?.(t) !== true && opts.backendForTab(t) === backend);
     const namedDest = (path: string | undefined): string | undefined => {
       if (!path) return undefined;
-      const matches = eligible.filter((t) => tabRouteCarriesPath(t, path));
+      // #2270 — an unsaved canvas has no path: its exact `tmp:` route id names it.
+      const matches = eligible.filter((t) => t === path || tabRouteCarriesPath(t, path));
       return matches.length === 1 ? matches[0] : undefined;
     };
     // RECOVERY ONLY: a pin that still reaches a live tab OF THIS conversation
@@ -910,7 +911,9 @@ export function makeScopeRepinHandler(opts: {
     // A named tab that is NOT eligible REFUSES rather than falling back to the
     // active tab. Silently re-aiming an explicit request at a different
     // workflow is the precise hazard this fence exists for (#884 gate 3, P0).
-    const matches = preferredWorkflowPath ? eligible.filter((t) => tabRouteCarriesPath(t, preferredWorkflowPath)) : [];
+    const matches = preferredWorkflowPath
+      ? eligible.filter((t) => t === preferredWorkflowPath || tabRouteCarriesPath(t, preferredWorkflowPath))
+      : [];
     const named = matches.length === 1 ? matches[0] : undefined;
     if (preferredWorkflowPath && !named) {
       return {

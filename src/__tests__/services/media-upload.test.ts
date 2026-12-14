@@ -7,10 +7,14 @@ import { resolve } from "node:path";
 // install perfectly well, and the bare env-var check made one look pathless.
 const cfgRef = vi.hoisted(() => ({
   config: { comfyuiPath: "/comfy" as string | undefined },
+  remote: false,
+  loopback: true,
 }));
 vi.mock("../../config.js", () => ({
   config: cfgRef.config,
-  isRemoteMode: () => false,
+  isRemoteMode: () => cfgRef.remote,
+  isCloudMode: () => false,
+  isTargetingLocal: () => cfgRef.loopback,
 }));
 
 // The input/output dir fallbacks now resolve through the shared workspace
@@ -31,18 +35,21 @@ vi.mock("../../services/output-dir.js", () => ({
 
 const copyFileMock = vi.fn();
 const readFileMock = vi.fn();
+const statMock = vi.fn();
 vi.mock("node:fs/promises", () => ({
   readFile: (...a: unknown[]) => readFileMock(...a),
   copyFile: (...a: unknown[]) => copyFileMock(...a),
   readdir: vi.fn(),
-  stat: vi.fn(),
+  stat: (...a: unknown[]) => statMock(...a),
 }));
 
 const uploadImageHttpMock = vi.fn();
 const fetchImageMock = vi.fn();
 const getObjectInfoMock = vi.fn();
 const resetObjectInfoCacheMock = vi.fn();
+const getSystemStatsMock = vi.fn();
 vi.mock("../../comfyui/client.js", () => ({
+  getSystemStats: (...a: unknown[]) => getSystemStatsMock(...a),
   uploadImageHttp: (...a: unknown[]) => uploadImageHttpMock(...a),
   fetchImage: (...a: unknown[]) => fetchImageMock(...a),
   getObjectInfo: (...a: unknown[]) => getObjectInfoMock(...a),
@@ -60,12 +67,18 @@ import {
   stageOutputAsInput,
   inferMediaKind,
   stagedLoaderWidgetValue,
+  parseMaxUploadSizeFromArgv,
 } from "../../services/image-management.js";
 import { ValidationError } from "../../utils/errors.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
   (config as { comfyuiPath?: string }).comfyuiPath = "/comfy";
+  cfgRef.remote = false;
+  cfgRef.loopback = true;
+  // Small sources by default; the #2983 tests override this.
+  statMock.mockResolvedValue({ size: 4, isDirectory: () => true });
+  getSystemStatsMock.mockResolvedValue({ system: { argv: ["main.py"] } });
   readFileMock.mockResolvedValue(Buffer.from("data"));
   uploadImageHttpMock.mockResolvedValue({ name: "x" });
   getObjectInfoMock.mockResolvedValue({});
@@ -109,6 +122,90 @@ describe("uploadVideoAuto (HTTP)", () => {
     await expect(uploadVideoAuto("/src/notes.txt")).rejects.toBeInstanceOf(
       ValidationError,
     );
+    expect(uploadImageHttpMock).not.toHaveBeenCalled();
+  });
+});
+
+// #2983 — a source over ComfyUI's request-body limit (--max-upload-size, MB,
+// default 100) always 413s. Check before sending; stage locally when proven local.
+describe("upload size limit (#2983)", () => {
+  const MiB = 1024 * 1024;
+  function bigSource(bytes = 150 * MiB) {
+    statMock.mockImplementation(async (p: string) =>
+      p.endsWith(".mp4") || p.endsWith(".wav")
+        ? { size: bytes, isDirectory: () => false }
+        : { size: 0, isDirectory: () => true },
+    );
+  }
+
+  it("parses --max-upload-size from argv, defaults to 100 MB, and is unknown when argv is unreadable", () => {
+    expect(parseMaxUploadSizeFromArgv(["main.py"])).toMatchObject({ known: true, mb: 100, source: "default", bytes: 104857600 });
+    expect(parseMaxUploadSizeFromArgv(["main.py", "--max-upload-size", "2048"])).toMatchObject({ known: true, mb: 2048, source: "flag" });
+    expect(parseMaxUploadSizeFromArgv(["main.py", "--max-upload-size=512.5"])).toMatchObject({ known: true, mb: 512.5 });
+    expect(parseMaxUploadSizeFromArgv(undefined)).toEqual({ known: false });
+    expect(parseMaxUploadSizeFromArgv(["main.py", "--max-upload-size", "lots"])).toEqual({ known: false });
+  });
+
+  it("remote target: refuses BEFORE sending any bytes and names --max-upload-size", async () => {
+    cfgRef.remote = true;
+    cfgRef.loopback = false;
+    bigSource();
+    const err = await uploadVideoAuto("/src/clip.mp4").then(() => null, (e: unknown) => e);
+    expect((err as { code?: string }).code).toBe("UPLOAD_TOO_LARGE");
+    const msg = (err as Error).message;
+    expect(msg).toContain("--max-upload-size 152");
+    expect(msg).toContain("NOTHING was sent");
+    expect(msg).toMatch(/default 100 MB/);
+    expect(readFileMock).not.toHaveBeenCalled();
+    expect(uploadImageHttpMock).not.toHaveBeenCalled();
+    expect(copyFileMock).not.toHaveBeenCalled();
+  });
+
+  it("proven-local target: copies into the input dir instead of POSTing", async () => {
+    bigSource();
+    const r = await uploadVideoAuto("/src/clip.mp4");
+    expect(r).toMatchObject({ filename: "clip.mp4", subfolder: "", stagedLocally: true });
+    expect(copyFileMock).toHaveBeenCalledWith("/src/clip.mp4", resolve("/comfy", "input", "clip.mp4"));
+    expect(uploadImageHttpMock).not.toHaveBeenCalled();
+    expect(readFileMock).not.toHaveBeenCalled();
+  });
+
+  it("audio follows the same path", async () => {
+    bigSource();
+    const r = await uploadAudioAuto("/src/take.wav");
+    expect(r).toMatchObject({ filename: "take.wav", stagedLocally: true });
+    expect(uploadImageHttpMock).not.toHaveBeenCalled();
+  });
+
+  it("a server launched with a larger --max-upload-size still gets the HTTP upload", async () => {
+    cfgRef.remote = true;
+    cfgRef.loopback = false;
+    bigSource();
+    getSystemStatsMock.mockResolvedValue({ system: { argv: ["main.py", "--max-upload-size", "2048"] } });
+    uploadImageHttpMock.mockResolvedValueOnce({ name: "clip.mp4" });
+    await uploadVideoAuto("/src/clip.mp4");
+    expect(uploadImageHttpMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unreadable limit is unknown, not the default: it never refuses", async () => {
+    cfgRef.remote = true;
+    cfgRef.loopback = false;
+    bigSource();
+    getSystemStatsMock.mockRejectedValue(new Error("unreachable"));
+    uploadImageHttpMock.mockResolvedValueOnce({ name: "clip.mp4" });
+    await uploadVideoAuto("/src/clip.mp4");
+    expect(uploadImageHttpMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a loopback target whose input dir is not visible here is not proven local", async () => {
+    bigSource();
+    statMock.mockImplementation(async (p: string) => {
+      if (p.endsWith(".mp4")) return { size: 150 * MiB, isDirectory: () => false };
+      throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    });
+    const err = await uploadVideoAuto("/src/clip.mp4").then(() => null, (e: unknown) => e);
+    expect((err as { code?: string }).code).toBe("UPLOAD_TOO_LARGE");
+    expect(copyFileMock).not.toHaveBeenCalled();
     expect(uploadImageHttpMock).not.toHaveBeenCalled();
   });
 });

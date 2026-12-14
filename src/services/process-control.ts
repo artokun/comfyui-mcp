@@ -66,6 +66,7 @@ import {
 import { isLoopbackServerUrl } from "./local-vram.js";
 import { resetManagerApiCache } from "./manager-api-cache.js";
 import { MANAGER_VERSION_ROUTES, parseManagerMajor } from "./manager-version.js";
+import { withManagerJsonContentType } from "./manager-content-type.js";
 import {
   parseListenerPidFromNetstat,
   findPidByPort,
@@ -5454,7 +5455,11 @@ async function rebootViaManager(base: string): Promise<RebootResult> {
   for (const { path, method } of REBOOT_ROUTES) {
     const url = `${base}${path}`;
     try {
-      const res = await comfyuiFetch(url, { method });
+      // A POST reboot must declare JSON: Manager >=3.45 / >=4.6 refuses it otherwise
+      // (HTTP 400 "Invalid Content-Type for this endpoint") before the handler runs,
+      // which made every POST candidate below a guaranteed failure and left the
+      // restart to fall through to routes that do not exist on that build.
+      const res = await comfyuiFetch(url, withManagerJsonContentType({ method }));
       if (res.ok) {
         // GUARD (codex P1): ComfyUI's frontend catchall answers an UNKNOWN GET
         // with the SPA index — HTTP 200 text/html — so a 200 here does NOT prove

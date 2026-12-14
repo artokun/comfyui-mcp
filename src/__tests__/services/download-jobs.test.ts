@@ -43,6 +43,10 @@ vi.mock("../../config.js", async () => {
 // blank/path-ful rejection) are covered against the real code in
 // model-resolver.test.ts.
 vi.mock("../../services/model-resolver.js", () => ({
+  // The other server-side route (the panel pack's downloader, pack-model-download.ts).
+  // These cases are about a ComfyUI-Manager dispatch, so the host's pack is "could
+  // not be asked" here; download-jobs-pack-route.test.ts covers the pack arm.
+  resolveServerSideRoute: vi.fn(async () => ({ via: "manager" as const, packNote: "" })),
   // The single routing decision startDownloadJob now consults to choose the job
   // identity: manager-dispatch (remote OR #420 reconnect-fallback) skips local
   // target resolution; local streams key by the resolved targetPath. `dispatchQueue`
@@ -124,7 +128,7 @@ import {
 import { mkdtempSync, rmSync } from "node:fs";
 import { setProgressDir, PERSIST_OWNER, __resetStableRecordsDir } from "../../services/download-progress.js";
 import * as progressModule from "../../services/download-progress.js";
-import { downloadModel, resolveDownloadTarget } from "../../services/model-resolver.js";
+import { downloadModel, resolveDownloadTarget, verifyLandedModel } from "../../services/model-resolver.js";
 import { reconcileDownloadDoneBatch } from "../../orchestrator/download-done-loop.js";
 import { mkdtemp, mkdir, symlink, writeFile, readFile, rm as fsRm } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
@@ -422,6 +426,26 @@ describe("download job registry", () => {
     expect(bAgain.job).toBe(a.job); // still the SAME writer, via B's re-indexed request key
     expect(hoisted.calls).toBe(1); // ONE writer for one file — no double-write
     expect(listDownloadJobs()).toHaveLength(1);
+  });
+
+  it("#2900: reports the path it WROTE, and names the symlink target beside it", async () => {
+    // ~/ComfyUI-clean/models/SEEDVR2 -> ~/ComfyUI/models/SEEDVR2: the write went
+    // into the connected server's tree, through a linked subfolder.
+    vi.mocked(verifyLandedModel).mockResolvedValueOnce({
+      verifiedPath: "/home/u/ComfyUI/models/SEEDVR2/m.safetensors",
+      liveVisible: "unknown",
+      note: "did not answer for the \"SEEDVR2\" model folder, so it could not be confirmed that it reads from this location.",
+    });
+    const x = await startDownloadJob(URL_A, "SEEDVR2", "m.safetensors");
+    hoisted.resolvers[0].resolve("/home/u/ComfyUI-clean/models/SEEDVR2/m.safetensors");
+    await x.settled;
+    expect(x.job.path).toBe("/home/u/ComfyUI-clean/models/SEEDVR2/m.safetensors");
+    expect(x.job.real_path).toBe("/home/u/ComfyUI/models/SEEDVR2/m.safetensors");
+    const r = describePlacement(x.job);
+    expect(r.pathQualifier).toBe(" (verified on disk; symlink → /home/u/ComfyUI/models/SEEDVR2/m.safetensors)");
+    // …and the note's own full stop is not doubled by the sentence it sits in.
+    expect(r.warning).toContain("reads from this location. Check list_local_models");
+    expect(r.warning).not.toContain("..");
   });
 
   it("#420 rule 3: a FINISHED entry is not adopted and never shadows a live writer on the same destination", async () => {

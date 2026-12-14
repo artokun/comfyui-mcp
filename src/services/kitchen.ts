@@ -100,8 +100,11 @@ export interface KitchenStatus {
 }
 
 export interface KitchenLoader {
+  /** Root id, or a subgraph-qualified execution path (`261:12`) for a loader inside a subgraph instance. */
   node_id: string;
   node_type: string;
+  /** #2952 — the root subgraph instance that contains this loader (nested loaders only). */
+  host_node_id?: string;
   unet_name: Fact<string>;
   weight_dtype: Fact<string>;
   quant: Fact<KitchenQuant>;
@@ -112,6 +115,8 @@ export interface KitchenRecommendation {
   kind: KitchenRecKind;
   node_id?: string;
   node_type?: string;
+  /** #2952 — set when the loader is inside a subgraph instance; apply refuses these. */
+  host_node_id?: string;
   why: string;
   safe: string;
   restart: boolean;
@@ -625,6 +630,200 @@ function isUnetLoaderType(type: string): boolean {
   return type === "UNETLoader" || /UNETLoader$/i.test(type);
 }
 
+// ---------------------------------------------------------------------------
+// #2952 — loaders inside subgraph instances
+// ---------------------------------------------------------------------------
+
+/** Marker for the panel's composite live read: current-scope graph_query rows
+ *  plus the serialized root workflow whose subgraph definitions are walked. */
+export interface KitchenLiveComposite {
+  kitchen_live_composite: true;
+  rows: unknown;
+  workflow: unknown;
+}
+
+export function kitchenLiveComposite(rows: unknown, workflow: unknown): KitchenLiveComposite {
+  return { kitchen_live_composite: true, rows, workflow };
+}
+
+function isKitchenLiveComposite(v: unknown): v is KitchenLiveComposite {
+  return asRecord(v)?.kitchen_live_composite === true;
+}
+
+type WidgetOverrides = Map<string, Map<string, Fact<unknown>>>;
+
+const MAX_SUBGRAPH_DEPTH = 10;
+
+function setOverride(out: WidgetOverrides, nodeId: string, widget: string, value: Fact<unknown>): void {
+  let m = out.get(nodeId);
+  if (!m) out.set(nodeId, (m = new Map()));
+  m.set(widget, value);
+}
+
+/**
+ * The per-instance values a subgraph host pushes onto its definition's inner
+ * widgets. `properties.proxyWidgets` is `[innerId, widget]` parallel to the
+ * host's `widgets_values` (or a name-keyed capture). An inner id that is not a
+ * node in the definition (`"-1"`) promotes a subgraph INPUT slot: the value goes
+ * to every inner widget input wired from that slot. A missing value is not an
+ * override — the inner widget is what the host displays. `inherited` carries an
+ * enclosing instance's overrides for this host, which win over its own values.
+ */
+function instanceOverrides(
+  host: Record<string, unknown>,
+  def: Record<string, unknown>,
+  inherited: Map<string, Fact<unknown>> | undefined,
+): WidgetOverrides {
+  const out: WidgetOverrides = new Map();
+  const props = asRecord(host.properties);
+  const proxy = Array.isArray(props?.proxyWidgets) ? (props!.proxyWidgets as unknown[]) : [];
+  const raw = host.capturedWidgetValues ?? host.widgets_values;
+  const byName = asRecord(raw);
+  const positional = Array.isArray(raw) ? (raw as unknown[]) : [];
+  const claims = new Map<string, number>();
+  for (const e of proxy) {
+    if (Array.isArray(e) && typeof e[1] === "string") claims.set(e[1], (claims.get(e[1]) ?? 0) + 1);
+  }
+  const innerNodes = Array.isArray(def.nodes) ? (def.nodes as unknown[]) : [];
+  const innerIds = new Set(innerNodes.map((n) => String(asRecord(n)?.id)));
+  const defInputs = Array.isArray(def.inputs) ? (def.inputs as unknown[]) : [];
+  const defLinks = Array.isArray(def.links) ? (def.links as unknown[]) : [];
+  const inputNodeId = asRecord(def.inputNode)?.id;
+  const hostInputs = Array.isArray(host.inputs) ? (host.inputs as unknown[]) : [];
+
+  for (let i = 0; i < proxy.length; i++) {
+    const entry = proxy[i];
+    if (!Array.isArray(entry) || entry.length < 2 || typeof entry[1] !== "string") continue;
+    const innerId = String(entry[0]);
+    const widget = entry[1];
+    let value: Fact<unknown> | undefined;
+    if (inherited?.has(widget)) {
+      value = inherited.get(widget);
+    } else if (byName) {
+      if ((claims.get(widget) ?? 0) > 1) {
+        value = unknown(`promoted widget "${widget}" is claimed by more than one promotion on host ${String(host.id)}`);
+      } else if (byName[widget] !== undefined && byName[widget] !== null) {
+        value = known(byName[widget]);
+      }
+    } else if (i < positional.length && positional[i] !== undefined && positional[i] !== null) {
+      value = known(positional[i]);
+    }
+    if (value === undefined) continue;
+
+    if (innerIds.has(innerId)) {
+      setOverride(out, innerId, widget, value);
+      continue;
+    }
+    // Subgraph-input promotion: a link on the host slot supplies the value at runtime.
+    const hostSlot = hostInputs.map(asRecord).find((inp) => inp?.name === widget);
+    if (hostSlot && hostSlot.link !== null && hostSlot.link !== undefined) {
+      value = unknown(`promoted input "${widget}" on host ${String(host.id)} is driven by a link`);
+    }
+    const slotIndex = defInputs.findIndex((inp) => asRecord(inp)?.name === widget);
+    if (slotIndex < 0) continue;
+    for (const l of defLinks) {
+      const link = asRecord(l);
+      if (!link || link.origin_id !== inputNodeId || link.origin_slot !== slotIndex) continue;
+      const target = innerNodes.map(asRecord).find((n) => String(n?.id) === String(link.target_id));
+      const targetInputs = Array.isArray(target?.inputs) ? (target!.inputs as unknown[]) : [];
+      const inp = asRecord(targetInputs[Number(link.target_slot)]);
+      const name = asRecord(inp?.widget)?.name ?? inp?.name;
+      if (typeof name === "string") setOverride(out, String(link.target_id), name, value);
+    }
+  }
+  return out;
+}
+
+function hasWidgetInputLink(node: Record<string, unknown>, widget: string): boolean {
+  const inputs = Array.isArray(node.inputs) ? (node.inputs as unknown[]) : [];
+  return inputs.some((raw) => {
+    const inp = asRecord(raw);
+    if (!inp || inp.link === null || inp.link === undefined) return false;
+    return (asRecord(inp.widget)?.name ?? inp.name) === widget;
+  });
+}
+
+/**
+ * Loaders inside subgraph instances of a UI-format workflow, one row per
+ * instance, with each instance's promoted overrides applied. `node_id` is the
+ * execution path (`host:inner`). A value that cannot be resolved (driven by a
+ * link, ambiguous promotion) is `unknown`, never the definition's template value.
+ */
+function extractSubgraphLoaders(
+  workflow: unknown,
+  push: (loader: Omit<KitchenLoader, "quant">) => void,
+): void {
+  const wf = asRecord(workflow);
+  const defsRaw = asRecord(wf?.definitions)?.subgraphs;
+  if (!wf || !Array.isArray(defsRaw) || defsRaw.length === 0 || !Array.isArray(wf.nodes)) return;
+  const defs = new Map<string, Record<string, unknown>>();
+  for (const d of defsRaw) {
+    const rec = asRecord(d);
+    if (rec && typeof rec.id === "string") defs.set(rec.id, rec);
+  }
+
+  const walkInstance = (
+    host: Record<string, unknown>,
+    path: string,
+    rootHostId: string,
+    inherited: Map<string, Fact<unknown>> | undefined,
+    stack: string[],
+  ): void => {
+    const def = defs.get(String(host.type));
+    if (!def || stack.includes(String(host.type)) || stack.length >= MAX_SUBGRAPH_DEPTH) return;
+    // Muted / bypassed instances do not execute their inner nodes.
+    if (host.mode === 2 || host.mode === 4) return;
+    const overrides = instanceOverrides(host, def, inherited);
+    for (const n of Array.isArray(def.nodes) ? (def.nodes as unknown[]) : []) {
+      const node = asRecord(n);
+      if (!node) continue;
+      const id = String(node.id);
+      const nodePath = `${path}:${id}`;
+      if (defs.has(String(node.type))) {
+        walkInstance(node, nodePath, rootHostId, overrides.get(id), [...stack, String(host.type)]);
+        continue;
+      }
+      const type = typeof node.type === "string" ? node.type : "";
+      if (!isUnetLoaderType(type)) continue;
+      const named = namedWidgets(node);
+      const wv = node.widgets_values;
+      const positional =
+        type === "UNETLoader" && Array.isArray(wv) && wv.length === 2 && typeof wv[0] === "string" && typeof wv[1] === "string"
+          ? { unet_name: wv[0], weight_dtype: wv[1] }
+          : undefined;
+      const read = (widget: "unet_name" | "weight_dtype"): Fact<string> => {
+        const override = overrides.get(id)?.get(widget);
+        if (override) {
+          if (!isKnown(override)) return override as Fact<string>;
+          return typeof override.value === "string"
+            ? known(override.value)
+            : unknown(`promoted ${widget} on host ${rootHostId} is not a string`);
+        }
+        if (hasWidgetInputLink(node, widget)) {
+          return unknown(`${type}.${widget} inside subgraph instance ${path} is wired from a link`);
+        }
+        const own = typeof named[widget] === "string" ? (named[widget] as string) : positional?.[widget];
+        return own !== undefined
+          ? known(own)
+          : unknown(`${type}.${widget} is not a named widget on subgraph node ${nodePath}`);
+      };
+      push({
+        node_id: nodePath,
+        node_type: type,
+        host_node_id: rootHostId,
+        unet_name: read("unet_name"),
+        weight_dtype: read("weight_dtype"),
+      });
+    }
+  };
+
+  for (const n of wf.nodes as unknown[]) {
+    const node = asRecord(n);
+    if (!node || !defs.has(String(node.type))) continue;
+    walkInstance(node, String(node.id), String(node.id), undefined, []);
+  }
+}
+
 /**
  * Loaders we can name-read. Positional widgets_values are used ONLY for the
  * stock UNETLoader (unet_name, weight_dtype) — any other packing is unknown.
@@ -639,6 +838,7 @@ export function extractLoaders(
     node_type: string,
     unet_name: Fact<string>,
     weight_dtype: Fact<string>,
+    host_node_id?: string,
   ) => {
     const quant =
       isKnown(unet_name) && quantOf
@@ -648,8 +848,16 @@ export function extractLoaders(
               ? "model.quant was not probed (remote, or no local path)"
               : "loader filename unknown, so quant is unknown",
           );
-    out.push({ node_id, node_type, unet_name, weight_dtype, quant });
+    out.push({ node_id, node_type, ...(host_node_id ? { host_node_id } : {}), unet_name, weight_dtype, quant });
   };
+  const pushNested = (l: Omit<KitchenLoader, "quant">) =>
+    push(l.node_id, l.node_type, l.unet_name, l.weight_dtype, l.host_node_id);
+
+  if (isKitchenLiveComposite(graph)) {
+    out.push(...extractLoaders(graph.rows, quantOf));
+    extractSubgraphLoaders(graph.workflow, pushNested);
+    return out;
+  }
 
   if (isApiFormat(graph)) {
     for (const [id, node] of Object.entries(graph)) {
@@ -693,6 +901,7 @@ export function extractLoaders(
       }
       push(String(node.id), type, name, dtype);
     }
+    extractSubgraphLoaders(graph, pushNested);
     return out;
   }
 
@@ -747,6 +956,7 @@ export function assessKitchen(
         kind: "fp8_unet_fast",
         node_id: loader.node_id,
         node_type: loader.node_type,
+        ...(loader.host_node_id ? { host_node_id: loader.host_node_id } : {}),
         why: `UNETLoader ${loader.node_id} is on weight_dtype=default with an unquantized (bf16) file, this GPU has fp8 compute, and kitchen is present.`,
         safe: "Reversible widget edit. No restart. fp8_e4m3fn_fast turns on ComfyUI's fp8_optimizations.",
         restart: false,
@@ -798,6 +1008,7 @@ export function assessKitchen(
         kind: "nvfp4_swap",
         node_id: loader.node_id,
         node_type: loader.node_type,
+        ...(loader.host_node_id ? { host_node_id: loader.host_node_id } : {}),
         why: `Blackwell GPU and an NVFP4 sibling of ${loader.unet_name.value} is already on disk (${variant}).`,
         safe: "Widget swap to the local NVFP4 file. Download is not required because the variant is already listed.",
         restart: false,

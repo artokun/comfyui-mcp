@@ -170,6 +170,13 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Подробность логов: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Установите `1`, чтобы разрешить `upload_image` (`action: "output"`) выполнять PUT в `http`-назначение
+  с loopback- или частным адресом (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 unique-local), например в бакет в локальной сети или локальный шлюз.
+  По умолчанию выключено. Link-local-адреса (`169.254.0.0/16`, `fe80::/10`) и хосты облачных метаданных
+  запрещены всегда. Проверяется каждый адрес, в который разрешается хост, и повторно при подключении.
+</ParamField>
 
 ## Скачивание моделей
 
@@ -379,6 +386,14 @@ npx comfyui-mcp@latest
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   Порт привязки HTTP (с `--http`). Флаг: `--port`.
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Закрывает HTTP-сессию после указанного числа миллисекунд без запросов. Если не задано или `0`
+  (по умолчанию), истечение отключено. Каждая сессия держит собственный экземпляр сервера, поэтому клиенты,
+  которые никогда не отправляют `DELETE` (шлюзы, health-пробы, упавшие агенты), неограниченно увеличивают
+  потребление памяти; для них задайте окно, например `1800000` (30 минут). Сессия с открытым запросом или
+  потоком `GET` никогда не закрывается. Истечение включается явно, потому что клиент, который не открывает новую
+  сессию после `404`, перестаёт работать, когда его простаивающая сессия закрыта.
 </ParamField>
 
 ```bash Run the HTTP transport

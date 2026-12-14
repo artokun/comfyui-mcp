@@ -143,10 +143,11 @@ describe("download_model tool", () => {
   // -------------------------------------------------------------------------
   // #369 — success is only ever claimed for a destination that was VERIFIED.
   // -------------------------------------------------------------------------
-  it("reports the VERIFIED on-disk path when the connected ComfyUI lists the file", async () => {
+  it("reports the WRITTEN path, plus the verified symlink target, when the connected ComfyUI lists the file (#2900)", async () => {
     downloadModelMock.mockResolvedValueOnce("/m/checkpoints/x.safetensors");
     verifyLandedModelMock.mockResolvedValueOnce({
-      // A symlinked models tree: the real location is what must be reported.
+      // A symlinked models tree: the path written (the one the server walks) is
+      // reported, and the real location is disclosed beside it (#2900).
       verifiedPath: "/mnt/models/checkpoints/x.safetensors",
       liveVisible: "visible",
       // Confirmation requires the RENDERER to re-establish the verdict, so the
@@ -163,7 +164,8 @@ describe("download_model tool", () => {
     });
 
     const text = res.content[0].text;
-    expect(text).toContain("/mnt/models/checkpoints/x.safetensors");
+    expect(text).toContain("\n/m/checkpoints/x.safetensors");
+    expect(text).toContain("symlink → /mnt/models/checkpoints/x.safetensors");
     expect(text).toContain("verified on disk");
     expect(text).toContain("the connected ComfyUI lists it");
   });

@@ -25,9 +25,12 @@ npm test           # vitest
 - `npm run dev` runs the server from source via `tsx`.
 - `npm run docs:gen` rebuilds the docs tool reference from the live schemas (see [Docs](#documentation)).
 
-> pnpm 10 blocks dependency build scripts unless they are allow-listed. The native deps are
-> already declared in `package.json` `pnpm.onlyBuiltDependencies` (`better-sqlite3`, `sharp`). If you
-> add a dependency that needs a build step at runtime, add it there too.
+> pnpm 10 blocks dependency build scripts unless they are allow-listed in `package.json`
+> `pnpm.onlyBuiltDependencies`. If you add a dependency that needs a build step at runtime, add it
+> there. `better-sqlite3` is deliberately in `pnpm.ignoredBuiltDependencies` instead: since 13.x it
+> ships prebuilt binaries for every supported platform and declares `"gypfile": false`, but pnpm
+> still runs `node-gyp rebuild` for any allow-listed package with a `binding.gyp`, which fails on
+> machines without a C++ toolchain (Glama's build image, for one).
 
 Before opening a PR, make sure `npm run build` and `npm test` both pass.
 

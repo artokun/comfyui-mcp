@@ -173,6 +173,13 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 <ParamField path="LOG_LEVEL" type="string" default="info">
   إسهاب التسجيل: `debug`، `info`، `warn`، `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  اضبطه على `1` للسماح لـ `upload_image` (`action: "output"`) بتنفيذ PUT إلى وجهة `http` على عنوان
+  loopback أو عنوان شبكة خاصة (`localhost` و`127.0.0.0/8` و`10.0.0.0/8` و`172.16.0.0/12`
+  و`192.168.0.0/16` وCGNAT وعناوين IPv6 المحلية الفريدة)، مثل حاوية تخزين على الشبكة المحلية أو بوابة محلية.
+  معطّل افتراضيًا. تُرفض دائمًا عناوين link-local (`169.254.0.0/16` و`fe80::/10`) ومضيفات البيانات الوصفية
+  السحابية. يُفحص كل عنوان يُحلّ إليه اسم المضيف، ثم يُفحص مجددًا عند الاتصال.
+</ParamField>
 
 ## تنزيلات النماذج
 
@@ -383,6 +390,13 @@ npx comfyui-mcp@latest
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   منفذ ربط HTTP (مع `--http`). الراية: `--port`.
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  يغلق جلسة HTTP بعد هذا العدد من المللي ثانية دون أي طلب. عدم التعيين أو `0` (الافتراضي) يعطّل
+  انتهاء الصلاحية. تحتفظ كل جلسة بنسخة خادم خاصة بها، لذا فإن العملاء الذين لا يرسلون `DELETE` أبدًا
+  (البوابات، فحوصات الصحة، الوكلاء المتعطلون) يزيدون استهلاك الذاكرة بلا حد؛ لهؤلاء، عيّن نافذة مثل
+  `1800000` (30 دقيقة). لا تُغلق أبدًا جلسة لديها طلب مفتوح أو تدفق `GET`. انتهاء الصلاحية اختياري لأن
+  العميل الذي لا يفتح جلسة جديدة بعد `404` يتوقف عن العمل عند إغلاق جلسته الخاملة.
 </ParamField>
 
 ```bash Run the HTTP transport

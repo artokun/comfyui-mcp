@@ -202,6 +202,14 @@ local lanzan un error `CLOUD_UNSUPPORTED` claro. Arquitectura y despachador
 <ParamField path="LOG_LEVEL" type="string" default="info">
   Verbosidad de registro: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  Pon `1` para permitir que `upload_image` (`action: "output"`) haga PUT a un destino `http` en una
+  dirección de loopback o de red privada (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, CGNAT, IPv6 de ámbito local único), como un bucket en la LAN o un gateway local.
+  Desactivado por defecto. Las direcciones link-local (`169.254.0.0/16`, `fe80::/10`) y los hosts de
+  metadatos de la nube se rechazan siempre. Se comprueba cada dirección a la que resuelve el host, y de
+  nuevo al conectar.
+</ParamField>
 
 ## Descargas de modelos
 
@@ -458,6 +466,14 @@ configuraciones remotas / de varios clientes.
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   Puerto de enlace HTTP (con `--http`). Flag: `--port`.
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  Cierra una sesión HTTP tras estos milisegundos sin ninguna solicitud. Sin definir o `0` (el valor
+  predeterminado) desactiva la caducidad. Cada sesión mantiene su propia instancia del servidor, así que los
+  clientes que nunca envían `DELETE` (gateways, sondas de salud, agentes caídos) hacen crecer la memoria sin
+  límite; para ellos, define una ventana como `1800000` (30 minutos). Una sesión con una solicitud abierta o un
+  stream `GET` nunca se cierra. La caducidad es opcional porque un cliente que no abre una sesión nueva tras un
+  `404` deja de funcionar cuando se cierra su sesión inactiva.
 </ParamField>
 
 ```bash Run the HTTP transport

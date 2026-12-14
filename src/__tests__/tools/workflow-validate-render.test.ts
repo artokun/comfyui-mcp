@@ -49,13 +49,13 @@ describe("create_workflow action:\"validate\" render — verdict is derived from
     expect(text).toContain('Missing required input "model"');
   });
 
-  it("a genuinely-valid workflow says ready to execute with no error section", async () => {
+  it("a genuinely-valid workflow says the static checks passed with no error section", async () => {
     const text = await run({
       valid: true,
-      summary: "Workflow is valid",
+      summary: "Static workflow checks passed",
       issues: [],
     });
-    expect(text).toContain("ready to execute");
+    expect(text).toContain("No issues found by the static checks.");
     expect(text).not.toContain("### Errors");
   });
 });
@@ -107,7 +107,7 @@ describe("create_workflow action:\"validate\" render — authoritative combo err
   it("keeps graph-health findings (health:true) out of Errors but still shows the health section", async () => {
     const text = await run({
       valid: true,
-      summary: "Workflow is valid",
+      summary: "Static workflow checks passed",
       issues: [
         {
           severity: "info",
@@ -134,7 +134,7 @@ describe("create_workflow action:\"validate\" render — authoritative combo err
     });
     // Health issue is NOT surfaced as an error, and the valid verdict holds.
     expect(text).not.toContain("### Errors");
-    expect(text).toContain("ready to execute");
+    expect(text).toContain("No issues found by the static checks.");
     expect(text).toContain("### Graph health");
   });
 });
@@ -147,7 +147,7 @@ describe('create_workflow action:"validate" render -- a health WARNING is not "N
   const withHealthWarning = (severity: "warning" | "info"): ValidationResult =>
     ({
       valid: true,
-      summary: `Workflow is valid with ${severity === "warning" ? 1 : 0} warning(s)`,
+      summary: `Static workflow checks passed with ${severity === "warning" ? 1 : 0} warning(s)`,
       issues: [
         {
           severity,
@@ -178,7 +178,8 @@ describe('create_workflow action:"validate" render -- a health WARNING is not "N
     expect(text).not.toContain("No issues found");
     expect(text).not.toContain("ready to execute");
     // It must still be honest that ComfyUI will accept and run the graph...
-    expect(text).toContain("Nothing here blocks execution");
+    expect(text).toContain("The static checks found nothing that blocks execution");
+    expect(text).toContain("VALIDATE_INPUTS callbacks and runtime requirements were NOT verified");
     // ...and point at the section that explains why that is not the same as correct.
     expect(text).toMatch(/1 graph-health warning/);
     expect(text).toContain("### Graph health");
@@ -192,7 +193,7 @@ describe('create_workflow action:"validate" render -- a health WARNING is not "N
     // "No issues found" and bury it.
     const text = await run({
       valid: true,
-      summary: "Workflow is valid with 1 warning(s)",
+      summary: "Static workflow checks passed with 1 warning(s)",
       issues: [
         {
           severity: "warning",
@@ -206,23 +207,27 @@ describe('create_workflow action:"validate" render -- a health WARNING is not "N
       health: { summary: "5 nodes, 5 types", findings: [] },
     } as never);
     expect(text).not.toContain("No issues found");
-    expect(text).toContain("Nothing here blocks execution");
+    expect(text).toContain("The static checks found nothing that blocks execution");
     expect(text).toMatch(/1 graph-health warning/);
   });
 
-  it("leaves the plain ready-to-execute wording alone for an INFO-level finding", async () => {
+  it("leaves the plain static-pass wording alone for an INFO-level finding", async () => {
     const text = await run(withHealthWarning("info"));
-    expect(text).toContain("No issues found. The workflow is ready to execute.");
+    expect(text).toContain("No issues found by the static checks.");
     expect(text).toContain("### Graph health");
   });
 
-  it("still says ready to execute for a genuinely clean graph with no health findings", async () => {
+  it("a clean graph with no health findings passes the static checks, without claiming readiness (#2950)", async () => {
     const text = await run({
       valid: true,
-      summary: "Workflow is valid",
+      summary: "Static workflow checks passed",
       issues: [],
       health: { summary: "3 nodes, 3 types", findings: [] } as never,
     });
-    expect(text).toContain("No issues found. The workflow is ready to execute.");
+    expect(text).toContain("No issues found by the static checks.");
+    // A custom node's VALIDATE_INPUTS can still reject the prompt at queue time.
+    expect(text).toContain("VALIDATE_INPUTS callbacks and runtime requirements were NOT verified");
+    expect(text).not.toContain("ready to execute");
+    expect(text).not.toMatch(/Workflow is valid/);
   });
 });

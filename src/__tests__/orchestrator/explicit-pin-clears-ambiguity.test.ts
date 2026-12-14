@@ -279,3 +279,24 @@ describe("#888 mode:'current' is unchanged", () => {
 // panel_set_workflow_target handler through the real repin handler and asserts
 // the pin lands on a tab the bridge actually holds. It fails against the broken
 // derivation, three different ways.
+
+// artokun/comfyui-mcp-panel#2270 — panel_new_workflow follows the new canvas by
+// naming its exact `tmp:` route id. An unsaved canvas has no saved path, so the
+// path match alone could never find it.
+describe("panel#2270 an exact tmp: route id names its tab", () => {
+  const OLD = "wf:route-1:workflows/old.json";
+  const NEW = "tmp:abc";
+
+  it("re-pins a dead pin onto the named tmp: tab", () => {
+    const { handler, repinTo } = harness({ pin: OLD, tabs: [NEW, "tmp:other"], reachable: [NEW, "tmp:other"] });
+    expect(handler("orchestrator::codex", NEW)).toBe(NEW);
+    expect(repinTo).toHaveBeenCalledWith(KEY, NEW);
+  });
+
+  it("refuses when no live tab carries that tmp: id", () => {
+    const { handler, repinTo } = harness({ pin: OLD, tabs: ["tmp:other"], reachable: ["tmp:other"] });
+    const out = handler("orchestrator::codex", NEW);
+    expect(typeof out === "object" && out?.repinned === false).toBe(true);
+    expect(repinTo).not.toHaveBeenCalled();
+  });
+});

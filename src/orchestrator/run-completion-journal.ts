@@ -278,6 +278,11 @@ const MAX_DELIVERED_MEMO = 512;
 /** Stable panel completion keys remembered after acknowledgement so a lost ack
  * can be retried without creating a second agent turn. */
 const MAX_COMPLETION_KEY_MEMO = 512;
+/** #2946 — recovered-from-history completions remembered by their EXECUTION
+ *  identity (owner, prompt id, the history record's own finish time). Unlike the
+ *  generation memo this needs no ticket, so it survives ticket eviction; it is
+ *  bounded but sized for a whole session's worth of recoveries. */
+const MAX_DELIVERED_RECOVERY_MEMO = 4096;
 /** Tabs whose evicted-completion counter is retained. */
 const MAX_DROPPED_KEYS = 64;
 /** Prompt ids whose ticket THIS party opened and which have since been evicted
@@ -326,6 +331,22 @@ const IDLESS_REPEAT_HINT_MS = 10 * 60_000;
  */
 function deliveredKey(owner: string, promptId: string, gen: number): string {
   return `${owner}|${promptId}|${gen}`;
+}
+
+/**
+ * #2946 — the identity of a completion RECOVERED FROM HISTORY: owner + prompt id
+ * + the finish time the history record itself carries (`finishedAt`, set by the
+ * panel only on reconciled frames). That pair names one execution: a re-queued
+ * prompt id finishes at a different time, so this can never make one run's
+ * delivery suppress another's — unlike a bare prompt id, which ComfyUI reuses.
+ * Undefined when any part is missing; such a frame keeps the generation rules.
+ */
+function recoveryIdentity(owner: string, payload: CompletionPayload): string | undefined {
+  if (payload.reconciled !== true) return undefined;
+  const promptId = typeof payload.prompt_id === "string" ? payload.prompt_id.trim() : "";
+  const finishedAt = typeof payload.finishedAt === "string" ? payload.finishedAt.trim() : "";
+  if (!promptId || !finishedAt) return undefined;
+  return `${owner}|${promptId}|${finishedAt}`;
 }
 
 /** The party a run's bookkeeping is filed under — the conversation when there is
@@ -383,6 +404,8 @@ export class RunCompletionJournalImpl {
   /** Route/session-scoped completion keys already acknowledged. The route/session
    * identity is part of the opaque key supplied by the panel. */
   private completionReceipts = new Map<string, CompletionReceiptIdentity>();
+  /** #2946 — recovered completions already acked, by recoveryIdentity(). */
+  private deliveredRecoveries = new Set<string>();
   /** Content fingerprint → delivery time, for ID-LESS completions (which have no
    *  run identity to memoize). Bounded FIFO + a time window, so an identical
    *  re-send is suppressed but a later genuinely-different render is not. */
@@ -909,6 +932,30 @@ export class RunCompletionJournalImpl {
       ticket.completionKey = completionKey;
     }
     const correlation = this.correlate(key, payload, conversation);
+    // #2946 — a recovered completion carries its own execution identity, which
+    // needs no ticket. One still pending collapses onto its twin (nobody has seen
+    // either); one already carried by a turn or acked is flagged for the
+    // scheduling fence. Bounded memos and evicted tickets cannot defeat this.
+    const recovery = recoveryIdentity(ownerOf(key, conversation), payload);
+    let recoveryDelivered = false;
+    if (recovery) {
+      for (const entry of this.entries.values()) {
+        if (recoveryIdentity(ownerOf(entry.key, entry.conversation), entry.payload) !== recovery) continue;
+        if (entry.state === "pending") {
+          // Only a same-tab twin is merged; another tab's pending copy is left alone.
+          if (entry.key !== key) continue;
+          entry.payload = payload;
+          return entry;
+        }
+        recoveryDelivered = true;
+      }
+      if (this.deliveredRecoveries.has(recovery)) recoveryDelivered = true;
+      if (recoveryDelivered) {
+        logger.info(
+          `[run-completions] recovered completion for prompt ${String(payload.prompt_id)} (finished ${String(payload.finishedAt)}) was already delivered to tab ${key.slice(0, 8)} — forwarding this one FLAGGED for the scheduling fence`,
+        );
+      }
+    }
     let idlessRepeat = false;
     /** This id already stands for more than one run (see RunTicket.reused). */
     let idReused = false;
@@ -919,7 +966,7 @@ export class RunCompletionJournalImpl {
      *  ticket, i.e. a run this tab never queued). */
     let gen = 0;
     /** A completion for this run was already delivered. A LABEL, not a veto. */
-    let alreadyDelivered = false;
+    let alreadyDelivered = recoveryDelivered;
     if (correlation.status !== "unidentified") {
       // Already DELIVERED once (its carrying turn ended, so the entry is gone).
       // A panel that re-sends the frame must not produce a second delivery — the
@@ -1317,6 +1364,18 @@ export class RunCompletionJournalImpl {
     const entry = this.entries.get(token);
     if (!entry) return;
     this.entries.delete(token);
+    // #2946 — an execution identity is exact even for a superseded or foreign
+    // entry, so it is memoized before any of the generation rules below.
+    const recovery = recoveryIdentity(ownerOf(entry.key, entry.conversation), entry.payload);
+    if (recovery) {
+      this.deliveredRecoveries.delete(recovery);
+      this.deliveredRecoveries.add(recovery);
+      while (this.deliveredRecoveries.size > MAX_DELIVERED_RECOVERY_MEMO) {
+        const oldest = this.deliveredRecoveries.values().next().value;
+        if (oldest === undefined) break;
+        this.deliveredRecoveries.delete(oldest);
+      }
+    }
     // The turn that carried it ended, so any eviction disclosure it was carrying
     // has now actually reached the agent — only here is it spent. (An entry
     // evicted while still holding one passes it on; see trimEntries.)
@@ -1491,6 +1550,11 @@ export class RunCompletionJournalImpl {
       this.delivered.delete(memo);
       this.delivered.add(`${to}|${memo.slice(from.length + 1)}`);
     }
+    for (const memo of [...this.deliveredRecoveries]) {
+      if (!memo.startsWith(`${from}|`)) continue;
+      this.deliveredRecoveries.delete(memo);
+      this.deliveredRecoveries.add(`${to}|${memo.slice(from.length + 1)}`);
+    }
     const lost = this.dropped.get(from);
     if (lost !== undefined) {
       this.dropped.delete(from);
@@ -1548,6 +1612,9 @@ export class RunCompletionJournalImpl {
     this.dropped.delete(key);
     for (const memo of [...this.delivered]) {
       if (memo.startsWith(`${key}|`)) this.delivered.delete(memo);
+    }
+    for (const memo of [...this.deliveredRecoveries]) {
+      if (memo.startsWith(`${key}|`)) this.deliveredRecoveries.delete(memo);
     }
     for (const print of [...this.idlessSeen.keys()]) {
       if (print.startsWith(`${key}|~idless~|`)) this.idlessSeen.delete(print);
@@ -1722,6 +1789,7 @@ export class RunCompletionJournalImpl {
     this.suppressedDuringDelivery.clear();
     this.dropped.clear();
     this.delivered.clear();
+    this.deliveredRecoveries.clear();
     this.completionReceipts.clear();
     this.idlessSeen.clear();
     this.forgottenOwnRuns.clear();

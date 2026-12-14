@@ -198,7 +198,8 @@ describe("panel_restart_comfyui bound remote origin (#2804)", () => {
     const out = parse(await restartTool().handler({ already_authorized: true }, ctx));
 
     expect(out.refused).toBe(true);
-    expect(sends).toEqual([]);
+    // #2897 — the refusal's only send is its read-only readiness probe.
+    expect(sends).toEqual([{ cmd: "workflow_list" }]);
     expect(hoisted.restart).not.toHaveBeenCalled();
     expect(String(out.note)).toMatch(/could not confirm that this panel's ComfyUI is/);
   });
@@ -213,7 +214,8 @@ describe("panel_restart_comfyui bound remote origin (#2804)", () => {
     const out = parse(await restartTool().handler({ already_authorized: true }, ctx));
 
     expect(out.refused).toBe(true);
-    expect(sends).toEqual([]);
+    // #2897 — the refusal's only send is its read-only readiness probe.
+    expect(sends).toEqual([{ cmd: "workflow_list" }]);
     expect(hoisted.restart).not.toHaveBeenCalled();
     expect(String(out.note)).toMatch(/did not arrive on the local loopback listener/);
   });
@@ -225,7 +227,8 @@ describe("panel_restart_comfyui bound remote origin (#2804)", () => {
     const out = parse(await restartTool().handler({ already_authorized: true }, ctx));
 
     expect(out.refused).toBe(true);
-    expect(sends).toEqual([]);
+    // #2897 — the refusal's only send is its read-only readiness probe.
+    expect(sends).toEqual([{ cmd: "workflow_list" }]);
     expect(hoisted.restart).not.toHaveBeenCalled();
   });
 });

@@ -239,6 +239,7 @@ import {
   assessKitchen,
   assessKitchenGraph,
   extractLoaders,
+  kitchenLiveComposite,
   gatherKitchenStatus,
   kitchenProactiveHint,
   type KitchenFlagApplyOutcome,
@@ -1425,6 +1426,10 @@ export const __panelToolsTestHooks = {
   readinessDeadlineWithReconnectReserve,
   /** #404: the hard ceiling on the panel_restart_comfyui confirmation-card wait. */
   RESTART_CONFIRM_TIMEOUT_MS,
+  /** #2270 — shrink the wait for a new workflow's tmp: tab to re-advertise. */
+  setNewWorkflowFollowWaitMs(ms: number | null): void {
+    newWorkflowFollowWaitMsOverride = ms;
+  },
   /** Zero out the post-drop retry settle so retry-once tests don't sleep. */
   setRetrySettleMs(ms: number | null): void {
     retrySettleMsOverride = ms;
@@ -3010,12 +3015,49 @@ export function restartRefusalHandoffAdvice(args: {
  * and the live tab's actual graph-tool readiness — including `panel_tab_reconnected`
  * so a caller can tell this apart from a real reload.
  */
-function restartRefusedPreservingBinding(ctx: PanelToolCtx, note: string): ToolResult {
+async function restartRefusedPreservingBinding(
+  ctx: PanelToolCtx,
+  note: string,
+): Promise<ToolResult> {
   ctx.ensureReachable?.();
   const tabReady =
     typeof ctx.bridge?.canReach === "function" ? ctx.bridge.canReach(ctx.tabId) === true : true;
-  const graphToolsReady =
+  let graphToolsReady =
     tabReady && (ctx.tabCanMutateGraph ? ctx.tabCanMutateGraph() : true);
+  // #2897 — `tabCanMutateGraph` is a CAPABILITY check (the tab's panel can enforce
+  // the workflow fence). It says nothing about the tab's ComfyUI backend socket,
+  // which can still be "reconnecting" — the state in which panel_graph_outline
+  // reports mutations_ready:false and panel_set_workflow_target refuses with
+  // reconnect-not-ready. A refused restart cycled nothing, so it has no recovery of
+  // its own to lean on: prove readiness with the same read-only probe the rebind
+  // uses before reporting it, and report the panel's typed refusal when it answers.
+  let backendSocketReady: boolean | "unknown" | undefined;
+  let readinessRefusal: WorkflowListReadinessRefusal | null = null;
+  //
+  // Sent straight over the bridge to THIS tab, not through ctx.call: the restart
+  // handler does not use ctx.call (its routing/self-heal is not what a refusal
+  // that must preserve the binding should run), and the bridge's rejection carries
+  // the panel's typed readiness claim directly.
+  if (graphToolsReady && typeof ctx.bridge?.send === "function") {
+    try {
+      await ctx.bridge.send({ cmd: "workflow_list" }, { tabId: ctx.tabId, timeoutMs: 6000 });
+      backendSocketReady = true;
+    } catch (err) {
+      readinessRefusal = workflowListReadinessOf(err);
+      backendSocketReady = readinessRefusal ? false : "unknown";
+      graphToolsReady = false;
+    }
+  }
+  const unready =
+    backendSocketReady === false
+      ? " Graph tools are NOT ready: the panel reports its ComfyUI backend socket is still " +
+        "reconnecting (reconnect-not-ready). The panel tab answering is not the backend " +
+        "being ready — wait, then rebind with panel_set_workflow_target({mode:\"current\"})."
+      : backendSocketReady === "unknown"
+        ? " Graph tools are NOT reported ready: the readiness probe (workflow_list) did not " +
+          "answer, so the backend connection could not be proven. Rebind with " +
+          "panel_set_workflow_target({mode:\"current\"}) before mutating."
+        : "";
   return ok({
     rebooting: false,
     ready: graphToolsReady,
@@ -3023,7 +3065,9 @@ function restartRefusedPreservingBinding(ctx: PanelToolCtx, note: string): ToolR
     confirmed_cycle: false,
     refused: true,
     panel_tab_reconnected: tabReady ? true : ("unknown" as const),
-    note,
+    ...(backendSocketReady !== undefined ? { backend_socket_ready: backendSocketReady } : {}),
+    ...(readinessRefusal ? { graph_tools_readiness: readinessRefusal } : {}),
+    note: note + unready,
   });
 }
 
@@ -8997,6 +9041,9 @@ type PromotedTargetProbe = {
   scope: QueriedNodeScope | null;
   rootGraphIdentity: string | null;
   hostNode: Record<string, unknown> | null;
+  /** #2942 — the probe itself failed (no answer), as opposed to an answer whose
+   *  scope was unverifiable. Only a failed read is worth one re-read. */
+  readFailed?: boolean;
 };
 
 function matchingQueriedHostNode(
@@ -9024,7 +9071,7 @@ async function readPromotedTargetScope(
     fields: "detail",
     limit: 1,
   }, undefined, undefined, undefined, options);
-  if (probe.isError) return { scope: null, rootGraphIdentity: null, hostNode: null };
+  if (probe.isError) return { scope: null, rootGraphIdentity: null, hostNode: null, readFailed: true };
   const payload = parseToolResultJson(probe);
   if (parseViewingScope(payload?.viewing)?.scope === "root") {
     rememberLiveRootViewing(ctx, payload?.viewing);
@@ -9707,6 +9754,21 @@ async function preparePromotedWidgetWrite(
     nodeId,
     PROMOTED_PREFLIGHT_READ_OPTIONS,
   );
+  // #2942 — this probe runs with retries off, so one transient miss on a busy
+  // bridge (a long render holding the panel) yields scope:null and sends an
+  // ordinary root node down the graph_get_subgraph path, where it is refused as an
+  // "unresolved promoted container". Every later branch re-probes at most once;
+  // give the initial probe the same single re-read when the READ failed (an
+  // answered-but-unverifiable scope is deterministic and keeps its old path). A
+  // second miss stays fail-closed, and the ordinary fast path below still
+  // re-checks binding drift.
+  if (targetProbe.readFailed === true) {
+    targetProbe = await readPromotedTargetScope(
+      ctx,
+      nodeId,
+      PROMOTED_PREFLIGHT_READ_OPTIONS,
+    );
+  }
   let targetScope = targetProbe.scope;
   let hostNode = targetProbe.hostNode;
   const rootGraphIdentity = targetProbe.rootGraphIdentity;
@@ -13358,6 +13420,98 @@ function adoptPinnedDestPath(
   ctx.workflowTarget.set(previous, next);
 }
 
+/** #2270 — a panel_new_workflow follow older than this is dropped, not applied. */
+const NEW_WORKFLOW_FOLLOW_TTL_MS = 60_000;
+let newWorkflowFollowWaitMsOverride: number | null = null;
+/** #2270 — how long a call waits for the new canvas's tab once the old route is gone. */
+function newWorkflowFollowWaitMs(): number {
+  return newWorkflowFollowWaitMsOverride ?? 3000;
+}
+
+/**
+ * #2270 — workflow_new opens a NEW tab whose bridge route is its own `tmp:<uuid>`
+ * (the reply's routing_key). The fence is refreshed from the reply, but routing
+ * stayed on the previous canvas's id. When the panel re-advertises the new tab,
+ * that id is retired as a workflow SWITCH, so the next panel_load_workflow failed
+ * with "no connected tab with id <previous>. Connected: <new tmp>".
+ *
+ * The new tab is not live yet when the reply arrives (the panel holds its re-hello
+ * until the command has reported back), so this only ARMS the follow; the next
+ * ctx.call applies it — see followPendingNewWorkflow.
+ */
+function armNewWorkflowFollow(ctx: PanelToolCtx, reply: ToolResult): void {
+  ctx.pendingNewWorkflowFollow = undefined;
+  const parsed = parseToolResultJson(reply);
+  if (!parsed) return;
+  const raw = typeof parsed.routing_key === "string" ? parsed.routing_key : parsed.key;
+  const to = unsavedTmpWorkflowKey(typeof raw === "string" ? raw.trim() : raw);
+  if (!to || to === ctx.tabId) return;
+  ctx.pendingNewWorkflowFollow = {
+    from: ctx.tabId,
+    to,
+    uuid: responseWorkflowUuid(parsed),
+    at: Date.now(),
+  };
+}
+
+/** #2270 — is `tabId` a live, canvas-owning tab right now? */
+function liveInteractiveTab(ctx: PanelToolCtx, tabId: string): boolean {
+  if (typeof ctx.bridge.tabs !== "function") return false;
+  const live = ctx.bridge.tabs.call(ctx.bridge);
+  if (!Array.isArray(live)) return false;
+  if (typeof ctx.bridge.isHeadless === "function" && ctx.bridge.isHeadless(tabId)) return false;
+  return live.some((t) => t.tab_id === tabId);
+}
+
+/**
+ * #2270 — apply an armed panel_new_workflow follow before a command is routed.
+ *
+ *  - the new tab is live → route there (a scope address re-pins its turn onto it)
+ *    and stamp it with the reply's workflow_uuid;
+ *  - the new tab is not live and the old route still answers → the panel has not
+ *    re-advertised yet; send as before (it still reaches the same browser tab);
+ *  - the old route is gone and the new tab is not live yet → wait briefly for it.
+ *
+ * Matching is on the exact tab id the reply named, so this never picks a
+ * different canvas. If it never appears, routing is left alone and the command
+ * surfaces the bridge's own error, exactly as before.
+ */
+async function followPendingNewWorkflow(ctx: PanelToolCtx): Promise<void> {
+  const pending = ctx.pendingNewWorkflowFollow;
+  if (!pending) return;
+  if (ctx.tabId !== pending.from || Date.now() - pending.at > NEW_WORKFLOW_FOLLOW_TTL_MS) {
+    ctx.pendingNewWorkflowFollow = undefined;
+    return;
+  }
+  if (!liveInteractiveTab(ctx, pending.to)) {
+    if (typeof ctx.bridge.canReach !== "function" || ctx.bridge.canReach(ctx.tabId)) return;
+    const deadline = Date.now() + newWorkflowFollowWaitMs();
+    while (!liveInteractiveTab(ctx, pending.to)) {
+      const left = deadline - Date.now();
+      if (left <= 0) return; // still armed; the command reports the bridge's own error
+      await sleep(Math.min(100, left));
+    }
+    if (ctx.pendingNewWorkflowFollow !== pending || ctx.tabId !== pending.from) return;
+  }
+  ctx.pendingNewWorkflowFollow = undefined;
+  if (isScopeAddress(ctx.tabId)) {
+    try {
+      ctx.bridge.repinScopeToWorkflow?.(ctx.tabId, pending.to);
+    } catch {
+      // never worse than before: the command surfaces the bridge's own error
+    }
+  } else {
+    ctx.tabId = pending.to;
+  }
+  if (pending.uuid) {
+    try {
+      ctx.bridge.refreshWorkflowUuid?.(pending.to, pending.uuid);
+    } catch {
+      // best-effort: the fence was already refreshed from the reply
+    }
+  }
+}
+
 /**
  * #2419 — after Save-As (or a first save) mints a new tab id, the command
  * fence is already refreshed from the reply, but session-scoped commands
@@ -15850,6 +16004,8 @@ async function newWorkflowWithVerify(ctx: PanelToolCtx): Promise<ToolResult> {
     return recoverTimedOutNewWorkflow(ctx, res, dispatchedRid);
   }
   if (res.isError) return res;
+  // #2270 — routing follows the new tab once the panel re-advertises it.
+  armNewWorkflowFollow(ctx, res);
   // #932 (recurrence on 0.50.6) — a NEW canvas needs a NEW fence.
   //
   // workflow_new authoritatively re-points the active workflow, exactly as
@@ -17554,6 +17710,14 @@ export interface PanelToolCtx {
    */
   pendingScopeRecoveryConsent?: boolean;
   /**
+   * #2270 — armed by a successful `panel_new_workflow` whose reply names the new
+   * canvas's `tmp:` routing key. The panel re-advertises the new canvas under that
+   * id only AFTER the reply (its re-hello gate holds the route until the command
+   * reports back), and that re-hello retires `from`. The next ctx.call follows it
+   * onto `to` once that tab is live. One-shot; dropped if routing moved meanwhile.
+   */
+  pendingNewWorkflowFollow?: { from: string; to: string; uuid?: string; at: number };
+  /**
    * Best-effort in-place self-heal for the handful of tools that call the bridge
    * DIRECTLY (not via `ctx.call`) — e.g. panel_request_adult_consent's ask_user
    * (#372) and the live-canvas graph_serialize. Silently rebinds an orphaned,
@@ -18006,6 +18170,9 @@ export function makePanelToolCtx(
       // read path (parking + retry-once below) is left exactly as-is. A wait that
       // times out unreached still falls through to sendRouted, whose authoritative
       // dispatched:false surfaces the actionable "nothing applied — rebind" message.
+      // #2270 — follow a just-created workflow's tab before routing anything. Only
+      // awaited while a follow is armed, so ordinary calls dispatch on the same tick.
+      if (ctx.pendingNewWorkflowFollow) await followPendingNewWorkflow(ctx);
       if (isMutatingGraphCmd(cmd)) {
         await awaitReachable();
       }
@@ -24691,7 +24858,8 @@ export function buildPanelToolDefs(): PanelToolDef[] {
       "Automatically arrange the user's open graph (or a subset of nodes) into a clean left-to-right / top-to-bottom / grid layout based on the real link topology. Group boxes move with their members and are re-fit. Use dry_run:true to preview proposed positions without touching the canvas. Undoable (one Ctrl+Z).",
       {
         node_ids: z
-          .array(z.number().int())
+          // #2855 — same id contract as the single-id tools (nodeId()).
+          .array(nodeId())
           .optional()
           .describe("Node ids to arrange (default: every node in the active graph)."),
         mode: z
@@ -26729,6 +26897,12 @@ export function buildPanelToolDefs(): PanelToolDef[] {
       {
         name: z.string().optional().describe("Name for the workflow (no .json needed). If the workflow is already saved under a different name, this writes a NEW file (Save-As COPY) and leaves the original in place — it never renames/moves/destroys it. An existing target name 409s; do not invent a third name — use panel_rename_workflow to free the original then rename the active copy onto it. Omit to save in place / auto-name an unsaved workflow."),
         subfolder: z.string().optional().describe("Optional Save-As subfolder, passed verbatim to Panel for validation."),
+        close_stranded_transaction: z
+          .boolean()
+          .optional()
+          .describe(
+            "Explicit recovery, never automatic (panel#2139/#2284). Pass true ONLY after a save was REFUSED as BEHIND the live canvas and waiting/nudging did not clear it: ComfyUI's ChangeTracker is stuck inside a change transaction that never closed. The panel then closes that transaction (clamped, so a late close cannot drive the depth negative), captures the LIVE canvas and saves it, discarding nothing; the reply's `stranded_transaction` says what it closed. It does nothing when no transaction is stuck, and refuses without writing when the depth is unreadable or already negative. Panels without support ignore it.",
+          ),
       },
       async (args: A, ctx) => {
         // #402: await a stable tab binding before dispatching the (mutating) save, so
@@ -26741,6 +26915,9 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           return noReachableTabFail(args.name ? "workflow_save_as" : "workflow_save", ctx);
         }
         let saveRid: string | undefined;
+        // panel#2139 — forwarded only when explicitly true; absent otherwise so the
+        // default save command is byte-identical to before.
+        const strandedOptIn = args.close_stranded_transaction === true ? { close_stranded_transaction: true } : {};
         const saveOnce = () =>
           args.name
             ? ctx.call(
@@ -26748,6 +26925,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
                   cmd: "workflow_save_as",
                   name: args.name,
                   ...(args.subfolder !== undefined ? { subfolder: args.subfolder } : {}),
+                  ...strandedOptIn,
                 },
                 15000,
               )
@@ -26755,6 +26933,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
                 {
                   cmd: "workflow_save",
                   ...(args.subfolder !== undefined ? { subfolder: args.subfolder } : {}),
+                  ...strandedOptIn,
                 },
                 15000,
                 (rid) => {
@@ -27626,7 +27805,8 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
       "Copy nodes from the user's open graph to the clipboard. Pass node_ids to copy those nodes (they're selected first), or omit to copy the current canvas selection. The clipboard PERSISTS across workflow switches, so this is how you MERGE one workflow into another: copy here, then panel_open_workflow/panel_new_workflow to the destination, then panel_paste_nodes. Returns {copied: count}.",
       {
         node_ids: z
-          .array(z.number().int())
+          // #2855 — same id contract as the single-id tools (nodeId()).
+          .array(nodeId())
           .optional()
           .describe("Node ids to copy. Omit to copy the current selection."),
       },
@@ -27699,7 +27879,8 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
       {
         title: z.string().optional().describe("Group label shown on the box header."),
         node_ids: z
-          .array(z.number().int())
+          // #2855 — same id contract as the single-id tools (nodeId()).
+          .array(nodeId())
           .optional()
           .describe("Wrap these nodes — the box is auto-sized (with padding) around them."),
         bounds: rect()
@@ -28377,7 +28558,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
               panelLocalRestartOrigin == null &&
               panelRemoteRestartOrigin == null
             ) {
-              return restartRefusedPreservingBinding(
+              return await restartRefusedPreservingBinding(
                 ctx,
                 unboundLocalRestartRefusalNote(ctx, identityHealthBase, identityBinding.blocker),
               );
@@ -29230,7 +29411,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           // Identity was proven before the card; landing here means the binding
           // was lost during the confirm wait. Same refusal, and the tab that is
           // still here must stay usable (#1819).
-          return restartRefusedPreservingBinding(
+          return await restartRefusedPreservingBinding(
             ctx,
             unboundLocalRestartRefusalNote(ctx, preflightHealthBase, preflightBinding.blocker),
           );
@@ -29422,7 +29603,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           panelLocalRestartOrigin != null ||
           panelRemoteRestartOrigin != null;
         if (!dispatchBound && !isRemoteMode() && !isCloudMode()) {
-          return restartRefusedPreservingBinding(
+          return await restartRefusedPreservingBinding(
             ctx,
             "Refusing to restart ComfyUI: the panel connection changed while the restart " +
               "was being prepared, and I can no longer confirm which ComfyUI this tab " +
@@ -30636,7 +30817,34 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
               `more specific workflow or retry after reducing the number of UNETLoaders.`,
           );
         }
-        const recs = await assessKitchenGraph(status, graph);
+        // #2952 — graph_query sees only the viewed scope. From root, also walk the
+        // serialized workflow's subgraph definitions so loaders nested in subgraph
+        // instances are assessed with each instance's promoted values.
+        const viewing = graph.viewing as { scope?: unknown } | undefined;
+        let assessed: unknown = graph;
+        let subgraphNote: string | undefined;
+        if (viewing?.scope === undefined || viewing.scope === "root") {
+          let workflow: Record<string, unknown> | null = null;
+          try {
+            const serialized = await ctx.call({ cmd: "graph_serialize" }, 8000);
+            workflow = serialized.isError ? null : workflowFromSerializeReply(parseToolResultJson(serialized));
+          } catch {
+            workflow = null;
+          }
+          if (!panelKitchenTargetStillCurrent(ctx, target)) {
+            return fail(
+              "panel_kitchen refused: the ComfyUI target changed while the live graph was being read. No recommendation was applied; retry after the target settles.",
+            );
+          }
+          if (workflow) assessed = kitchenLiveComposite(graph, workflow);
+          else
+            subgraphNote =
+              "Loaders inside subgraph instances were not assessed: the panel did not return a serialized workflow.";
+        } else {
+          subgraphNote =
+            "Assessed the open subgraph only, with its definition (template) values. Return to the root graph to assess every subgraph instance with its promoted values.";
+        }
+        const recs = await assessKitchenGraph(status, assessed);
         if (!panelKitchenTargetStillCurrent(ctx, target)) {
           return fail(
             "panel_kitchen refused: the ComfyUI target changed during assessment. No recommendation was applied; retry after the target settles.",
@@ -30646,9 +30854,10 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           const hint = kitchenProactiveHint(status, recs);
           return ok({
             status,
-            loaders: extractLoaders(graph),
+            loaders: extractLoaders(assessed),
             recommendations: recs,
             target_fence: target.fence,
+            ...(subgraphNote ? { subgraph_note: subgraphNote } : {}),
             ...(hint ? { hint } : {}),
           });
         }
@@ -30662,6 +30871,13 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
         if (!rec) {
           return fail(
             `No recommendation "${args.recommendation_id}" on the live graph. Call panel_kitchen action:"assess" first. Known: ${recs.map((r) => r.id).join(", ") || "(none)"}`,
+          );
+        }
+        if (rec.host_node_id && rec.change.type !== "flag") {
+          return fail(
+            `panel_kitchen will not apply "${rec.id}": UNETLoader ${rec.node_id} is inside subgraph instance ${rec.host_node_id}, ` +
+              `and a write by path from the root would not reach it. Set ${rec.change.widget} to "${rec.change.value}" ` +
+              `on subgraph node ${rec.host_node_id} with panel_set_widget (its promoted widget), or enter the subgraph and edit the inner loader.`,
           );
         }
         let result: Awaited<ReturnType<typeof applyKitchenRecommendation>>;

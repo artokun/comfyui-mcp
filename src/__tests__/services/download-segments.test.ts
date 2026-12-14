@@ -14,7 +14,7 @@
 
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -664,10 +664,38 @@ describe("cancelling a segmented download through downloadWithCache (#1697)", ()
       targetPath: dest,
       signal: ac.signal,
     });
-    // Late enough that at least one 1 MiB batch has certainly flushed; earlier
-    // than that the honest answer is "nothing durable yet", which is covered by
-    // the measurement in the comment above rather than by an assertion here.
-    await new Promise((r) => setTimeout(r, 900));
+    // The poll below awaits other things first; a run that failed early must
+    // surface through the `rejects` assertion, not as an unhandled rejection.
+    run.catch(() => {});
+    // Abort once segment 0's first 1 MiB batch is ON DISK, observed in the scratch
+    // file rather than assumed from elapsed time. Earlier than that the honest
+    // answer is "nothing durable yet", which is covered by the measurement in the
+    // comment above rather than by an assertion here. This used to be a fixed
+    // 900 ms sleep, which a loaded CI runner can outlast without a single flush —
+    // the staged file then does not exist and the read below fails.
+    const scratch = segmentScratchPath(staged);
+    const firstBatch = body.subarray(0, 1024 * 1024);
+    const firstBatchOnDisk = async (): Promise<boolean> => {
+      try {
+        const fh = await open(scratch, "r");
+        try {
+          const buf = Buffer.alloc(firstBatch.length);
+          const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+          return bytesRead === buf.length && buf.equals(firstBatch);
+        } finally {
+          await fh.close();
+        }
+      } catch {
+        return false; // not created yet
+      }
+    };
+    const deadline = Date.now() + 20_000;
+    while (!(await firstBatchOnDisk())) {
+      if (Date.now() > deadline) {
+        throw new Error("segment 0 never wrote its first batch to the scratch file");
+      }
+      await new Promise((r) => setTimeout(r, 15));
+    }
     ac.abort();
     await expect(run).rejects.toThrow();
 

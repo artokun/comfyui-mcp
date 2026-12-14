@@ -10,6 +10,7 @@ import { getObjectInfo } from "../comfyui/client.js";
 import { enqueueWorkflow } from "./workflow-executor.js";
 import { config, getComfyUIBaseUrl } from "../config.js";
 import { ValidationError } from "../utils/errors.js";
+import { isIP } from "node:net";
 
 /**
  * API / partner-node support, mirroring `comfy-cli generate` (list / schema / run).
@@ -469,6 +470,109 @@ export function extractWorkflowClassTypes(graph: unknown): string[] {
   return [...out];
 }
 
+/**
+ * #2898 — a host that is not a public service: loopback, RFC1918 / CGNAT-free
+ * private IPv4, IPv6 ULA / link-local, IPv4 link-local, or a local DNS form
+ * (single-label name, `.local`, `.lan`, `.internal`, `.home.arpa`). Numeric
+ * ranges apply only to IP literals, so `10.example.com` is NOT private.
+ */
+export function isPrivateEndpointHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!h) return false;
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  const ipVersion = isIP(h);
+  if (ipVersion === 0) {
+    if (!h.includes(".")) return true; // single-label LAN / container name
+    return /\.(local|lan|internal|home\.arpa)$/.test(h);
+  }
+  if (ipVersion === 4) {
+    return (
+      h.startsWith("127.") ||
+      h.startsWith("10.") ||
+      h.startsWith("192.168.") ||
+      h.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    );
+  }
+  return (
+    h === "::1" ||
+    /^f[cd]/.test(h) || // ULA fc00::/7
+    /^fe[89ab][0-9a-f]:/.test(h) || // link-local fe80::/10
+    /^::ffff:(127|10|192\.168)\./.test(h)
+  );
+}
+
+/** Input names that carry a service endpoint (API format). */
+const ENDPOINT_INPUT_NAME =
+  /^(endpoint|base_?url|api_?base(_?url)?|api_?url|api_?endpoint|server_?url|url|host)$/i;
+
+function endpointHostOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const v = value.trim();
+  if (!/^https?:\/\//i.test(v)) return null;
+  try {
+    return new URL(v).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * #2898 — the endpoint hosts configured on each instance of `classType` in the
+ * graph. One entry per instance: the hosts found on it (empty when none could be
+ * read — an unset endpoint means the node's default, i.e. the public service).
+ * API format reads endpoint-named inputs; UI format reads URL-shaped widget values.
+ */
+function endpointHostsPerInstance(graph: unknown, classType: string): string[][] {
+  const out: string[][] = [];
+  if (!graph || typeof graph !== "object") return out;
+  const g = graph as Record<string, unknown>;
+  if (Array.isArray(g.nodes)) {
+    const walk = (nodes: unknown) => {
+      if (!Array.isArray(nodes)) return;
+      for (const n of nodes) {
+        const node = n as Record<string, unknown> | null;
+        if (node?.type !== classType) continue;
+        const wv = node.widgets_values;
+        const values = Array.isArray(wv) ? wv : wv && typeof wv === "object" ? Object.values(wv) : [];
+        out.push(values.map(endpointHostOf).filter((h): h is string => h !== null));
+      }
+    };
+    walk(g.nodes);
+    for (const sg of subgraphDefMap(g).values()) walk(sg.nodes);
+    return out;
+  }
+  for (const v of Object.values(g)) {
+    const node = v as Record<string, unknown> | null;
+    if (node?.class_type !== classType) continue;
+    const inputs = node.inputs && typeof node.inputs === "object" ? (node.inputs as Record<string, unknown>) : {};
+    const hosts: string[] = [];
+    for (const [name, value] of Object.entries(inputs)) {
+      if (!ENDPOINT_INPUT_NAME.test(name)) continue;
+      const host = endpointHostOf(value);
+      if (host) hosts.push(host);
+    }
+    out.push(hosts);
+  }
+  return out;
+}
+
+/**
+ * #2898 — the private endpoint hosts when EVERY instance of `classType` is
+ * configured with one, else null (any instance with no readable endpoint, or a
+ * public one, keeps the paid verdict).
+ */
+function privateEndpointHostsFor(graph: unknown, classType: string): string[] | null {
+  const perInstance = endpointHostsPerInstance(graph, classType);
+  if (perInstance.length === 0) return null;
+  const hosts: string[] = [];
+  for (const instance of perInstance) {
+    if (instance.length === 0 || !instance.every(isPrivateEndpointHost)) return null;
+    for (const h of instance) if (!hosts.includes(h)) hosts.push(h);
+  }
+  return hosts;
+}
+
 export interface WorkflowRuntime {
   /** "local" = every node was classified and runs on the user's GPU (free);
    *  "api" = every real node is a hosted API node (paid credits); "mixed" = some
@@ -494,6 +598,15 @@ export interface WorkflowRuntime {
    *  Omitted when nothing recognised a provider — a node caught only by its credential
    *  input proves it authenticates somewhere, not to whom. */
   externalProviders?: string[];
+  /** #2898 — external-service class_types whose EVERY instance in this graph is
+   *  configured with a user-provided endpoint on a loopback / private-LAN /
+   *  link-local / `.local` address (e.g. AV_OpenAIApi pointed at a LAN llama.cpp).
+   *  Their billing is UNDETERMINED: such an endpoint is usually a self-hosted server,
+   *  but could be a paid proxy, so they are NOT counted as paid and NOT reported
+   *  free either. Omitted when there are none. */
+  billingUndeterminedNodes?: string[];
+  /** #2898 — the configured endpoint hosts behind `billingUndeterminedNodes`. */
+  userEndpointHosts?: string[];
   /** All class_types found in the workflow. */
   classTypes: string[];
   /** class_types not present in the connected server's /object_info (can't be
@@ -548,6 +661,8 @@ export async function checkWorkflowRuntime(
   const apiNodes: string[] = [];
   const externalApiNodes: string[] = [];
   const externalProviders: string[] = [];
+  const billingUndeterminedNodes: string[] = [];
+  const userEndpointHosts: string[] = [];
   const unknownNodes: string[] = [];
   for (const ct of classTypes) {
     // A FRONTEND-ONLY NODE IS NOT AN UNKNOWN ONE (#1372). MarkdownNote, Note, Reroute and
@@ -587,6 +702,16 @@ export async function checkWorkflowRuntime(
     // #1483 — a paid third-party node is not a partner node, but it spends the user's
     // money just the same, so it must reach the same verdict.
     else if (isExternalServiceNode(def)) {
+      // #2898 — a third-party node pointed at a user-provided LOCAL endpoint (a LAN
+      // llama.cpp behind AV_OpenAIApi) is not proven to bill anyone. Classified by
+      // type alone it was reported as a paid service as fact. Keep it out of the
+      // paid list, but never call it free: it lands in its own undetermined bucket.
+      const privateHosts = privateEndpointHostsFor(graph, ct);
+      if (privateHosts) {
+        billingUndeterminedNodes.push(ct);
+        for (const h of privateHosts) if (!userEndpointHosts.includes(h)) userEndpointHosts.push(h);
+        continue;
+      }
       externalApiNodes.push(ct);
       for (const provider of externalServiceProviders(def)) {
         if (!externalProviders.includes(provider)) externalProviders.push(provider);
@@ -608,6 +733,11 @@ export async function checkWorkflowRuntime(
   if (hasApiNodes) {
     runtime = paidNodes.length >= classifiable && classifiable > 0 ? "api" : "mixed";
     usesApiNodes = true;
+  } else if (billingUndeterminedNodes.length > 0) {
+    // #2898 — a node calling a user-provided endpoint whose billing we cannot
+    // establish: neither paid nor free.
+    runtime = "unknown";
+    usesApiNodes = null;
   } else if (unknownNodes.length > 0 && !opts.bundledLocalPack) {
     // No recognized API nodes, but some class_types aren't in /object_info — they
     // COULD be paid API/partner nodes the server doesn't expose. Don't claim free.
@@ -626,6 +756,7 @@ export async function checkWorkflowRuntime(
     apiNodes,
     externalApiNodes,
     ...(externalProviders.length > 0 ? { externalProviders } : {}),
+    ...(billingUndeterminedNodes.length > 0 ? { billingUndeterminedNodes, userEndpointHosts } : {}),
     classTypes,
     unknownNodes,
     subgraphCount: countSubgraphs(graph),

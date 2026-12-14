@@ -25,6 +25,41 @@
 // across a reconnect for the reason above. Both of those are open design
 // questions on the issue and this does not pre-empt them.
 
+/**
+ * #2798 — the first panel release that keeps a command-backed `ask_user` card live
+ * across a SAME-SESSION reconnect and replays its answer to that proven session
+ * (panel#2218 → panel PR #2293, shipped in v0.15.182). Before it, the card was
+ * retired with the socket that painted it and the answer could never arrive.
+ *
+ * The replay is fenced to the same bridge URL + server session epoch: across an
+ * orchestrator restart (a new epoch) the panel still withdraws the card, so the
+ * fail-closed wording stays true for that case on every panel.
+ */
+export const ASK_CARD_RECONNECT_REPLAY_PANEL_VERSION = "0.15.182";
+
+/** Parse `x.y.z` (optional `v`, prerelease/build ignored); undefined when it is not one. */
+function parseCore(v: string): [number, number, number] | undefined {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(v.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
+}
+
+/**
+ * Does this panel keep an ask card across a same-session reconnect?
+ * `true`/`false` only when the version is known and parseable; `undefined`
+ * when the panel advertised nothing usable, so the caller can phrase the
+ * remedy conditionally instead of guessing.
+ */
+export function panelReplaysAskAcrossReconnect(panelVersion: string | undefined): boolean | undefined {
+  if (typeof panelVersion !== "string") return undefined;
+  const have = parseCore(panelVersion);
+  const need = parseCore(ASK_CARD_RECONNECT_REPLAY_PANEL_VERSION)!;
+  if (!have) return undefined;
+  for (let i = 0; i < 3; i++) {
+    if (have[i] !== need[i]) return have[i] > need[i];
+  }
+  return true;
+}
+
 /** Panel commands that put something in front of a HUMAN and wait. */
 const INTERACTIVE_COMMANDS = new Set(["ask_user", "request_secret"]);
 
@@ -149,7 +184,45 @@ const WORKFLOW_MUTATORS = new Set<string>([
  *  rule that comes with it. */
 const WORKFLOW_NAVIGATION = new Set<string>(["workflow_open", "workflow_new"]);
 
-export function midCommandVerifyClause(cmd: string): string {
+export function midCommandVerifyClause(
+  cmd: string,
+  opts: { panelVersion?: string } = {},
+): string {
+  if (cmd === "ask_user") {
+    // #2798 — panel >= 0.15.182 keeps the card and replays its answer across a
+    // SAME-SESSION reconnect, so "the answer will NOT reach you" stopped being
+    // true there. It is still true across a replaced session (orchestrator
+    // restart / different bridge URL), and on older panels. request_secret is
+    // left alone below: its late value is deliberately never journaled (#1352),
+    // so it cannot be pushed to the conversation the way a panel_ask answer is.
+    const replays = panelReplaysAskAcrossReconnect(opts.panelVersion);
+    if (replays === true) {
+      return (
+        `Nothing in the tool surface can check that — there is no pending-card query. This ` +
+        `panel (${opts.panelVersion!.trim()}) keeps the card live across a reconnect within the same ` +
+        `session, so if the tab came back to this same orchestrator session the user's answer to the ` +
+        `card already on screen is still delivered to you as a late answer — do NOT re-issue it ` +
+        `blindly, which would put a second card in front of them. If the session was replaced ` +
+        `instead (an orchestrator restart or a different bridge URL), the panel withdraws the card ` +
+        `and its answer will NOT reach you: then re-issue the question on the current connection, ` +
+        `or simply ask it in conversation.`
+      );
+    }
+    if (replays === undefined) {
+      return (
+        `Nothing in the tool surface can check that — there is no pending-card query. Whether the ` +
+        `answer to the card already on screen can still reach you depends on the panel: from ` +
+        `panel ${ASK_CARD_RECONNECT_REPLAY_PANEL_VERSION} a card survives a reconnect within the ` +
+        `same orchestrator session and its answer arrives as a late answer; on an older panel, or ` +
+        `across a replaced session (an orchestrator restart), it will NOT reach you. This panel ` +
+        `advertised no version, so neither can be assumed. Re-issue the question on the current ` +
+        `connection, or simply ask it in conversation. Expect the stale card to remain on screen: ` +
+        `retry suppression is keyed to the socket that dropped, so this counts as a new command and ` +
+        `the user may see two. Tell them which one to answer.`
+      );
+    }
+    // Known-older panel: the original wording is exactly right.
+  }
   if (isInteractiveCommand(cmd)) {
     // WAITING IS NOT A RECOVERY, and an earlier draft of this said it was
     // (codex). Checked against the panel: `redactSensitiveReply` replaces an
@@ -174,7 +247,11 @@ export function midCommandVerifyClause(cmd: string): string {
       `deliberately does not replay a reply of this kind across a reconnect (nothing was applied ` +
       `and nothing was stored). ${reissue} Expect the stale card to remain on screen: retry ` +
       `suppression is keyed to the socket that dropped, so this counts as a new command and the ` +
-      `user may see two. Tell them which one to answer.`
+      `user may see two. Tell them which one to answer.` +
+      (cmd === "ask_user"
+        ? ` Panel ${ASK_CARD_RECONNECT_REPLAY_PANEL_VERSION} or newer keeps the card across a ` +
+          `same-session reconnect instead.`
+        : "")
     );
   }
   if (cmd === RUN_COMMAND) {
@@ -253,7 +330,12 @@ export function midCommandVerifyClause(cmd: string): string {
 }
 
 /** The full OUTCOME UNKNOWN sentence for a mid-command disconnect. */
-export function midCommandDisconnectMessage(opts: { short: string; cmd: string }): string {
+export function midCommandDisconnectMessage(opts: {
+  short: string;
+  cmd: string;
+  /** The ADVERTISED panel version of the connection that dropped (#2798). */
+  panelVersion?: string;
+}): string {
   const interactive = isInteractiveCommand(opts.cmd);
   const media = MEDIA_COMMANDS.has(opts.cmd);
   const applied = interactive
@@ -263,6 +345,6 @@ export function midCommandDisconnectMessage(opts: { short: string; cmd: string }
       : `the command was already sent, so the panel may have applied it (for a run, ComfyUI may already be rendering)`;
   return (
     `panel tab ${opts.short} disconnected mid-command ("${opts.cmd}") — OUTCOME UNKNOWN: ` +
-    `${applied}. ${midCommandVerifyClause(opts.cmd)}`
+    `${applied}. ${midCommandVerifyClause(opts.cmd, { panelVersion: opts.panelVersion })}`
   );
 }

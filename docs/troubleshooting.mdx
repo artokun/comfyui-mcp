@@ -18,9 +18,8 @@ queue under different routes.
 **Fix:** update to `comfyui-mcp` ≥ **0.24.3** — it auto-detects the Manager
 generation per target and speaks both dialects. No Manager change needed.
 
-**Optional but recommended — upgrade to Manager v4** for the features 3.x
-can't do remotely (notably **arbitrary-URL model downloads**, which 3.x
-whitelist-gates):
+**Optional but recommended — upgrade to Manager v4** for the full `/v2` API
+(some operations degrade on 3.x):
 
 ```bash
 # in your ComfyUI python environment
@@ -29,6 +28,19 @@ pip install -U comfyui_manager
 ```
 
 The [RunPod image](./cloud-deployment) already ships Manager v4.
+
+**A Manager upgrade does not unlock arbitrary-URL model downloads.** Manager
+fetches a model only when its save path, base, filename and URL match an entry
+of Manager's own model list — on every released 3.x, and on v4 from 4.4 on
+(only 4.0–4.3 took any URL). That check reads no setting, so neither
+`security_level` nor `network_mode` changes it. For any other URL,
+`download_model` uses the **comfyui-mcp-panel pack's own download route**
+whenever the ComfyUI host's pack advertises it: the host fetches the file
+itself, with progress, cancel and resume. Install or update the pack on the
+host; on a host that listens beyond loopback, also set
+`COMFYUI_MCP_MODEL_DOWNLOAD=1` in ComfyUI's environment and restart. It takes
+`https` URLs to `.safetensors`, `.sft` and `.gguf` files; anything else still
+goes to Manager.
 
 **Note on `useCmCli: true`:** the cm-cli fallback runs Manager's CLI as a
 subprocess, so it needs the **local filesystem** — it can't work against a

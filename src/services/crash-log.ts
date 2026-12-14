@@ -72,6 +72,14 @@ export interface CrashParseResult {
 export interface CrashLogReadResult extends CrashParseResult {
   /** The log file actually read (the most-recently-modified candidate), if any. */
   logPath?: string;
+  /** #2934 — the crash was found in the PREVIOUS run's log (ComfyUI-Manager rotates
+   *  `user/comfyui.log` to `comfyui.prev.log` when the restarted server starts). */
+  fromPreviousRun?: boolean;
+  /** #2934 — every log file whose tail was actually scanned (current, then prev). */
+  scanned?: string[];
+  /** #2934 — stable per server run (current log path + its first bytes), so a
+   *  "no crash signature" note can be injected once per restart, not per resume. */
+  runKey?: string;
 }
 
 /** Signatures that mark a NATIVE/fatal crash (not an ordinary node exec error). */
@@ -377,9 +385,77 @@ export function parseCrashBlock(text: string): CrashParseResult {
   };
 }
 
-/** Candidate log paths under a ComfyUI install, most-likely first. */
-export function comfyuiLogCandidates(comfyPath: string): string[] {
-  return [join(comfyPath, "logs", "comfyui.log"), join(comfyPath, "user", "comfyui.log")];
+/** Candidate log paths under a ComfyUI install, most-likely first. ComfyUI-Manager
+ *  names the log `comfyui_<port>.log` when ComfyUI was launched with `--port`. */
+export function comfyuiLogCandidates(comfyPath: string, port?: number): string[] {
+  return [
+    join(comfyPath, "logs", "comfyui.log"),
+    ...(port ? [join(comfyPath, "user", `comfyui_${port}.log`)] : []),
+    join(comfyPath, "user", "comfyui.log"),
+  ];
+}
+
+/**
+ * #2934 — the PREVIOUS run's log. ComfyUI-Manager's prestartup_script renames
+ * `user/comfyui[_<port>].log` to `comfyui[_<port>].prev.log` every time ComfyUI
+ * starts, so after a crash and an auto-restart the fatal block is there, and the
+ * fresh `comfyui.log` holds only the clean startup.
+ */
+export function comfyuiPrevLogCandidates(comfyPath: string, port?: number): string[] {
+  return [
+    ...(port ? [join(comfyPath, "user", `comfyui_${port}.prev.log`)] : []),
+    join(comfyPath, "user", "comfyui.prev.log"),
+  ];
+}
+
+/** A previous-run log older than this did not end in THIS restart. */
+export const PREV_LOG_FRESH_MS = 15 * 60 * 1000;
+
+type LogTail = { ok: true; text: string; head: string } | { ok: false; unreadable: { path: string; reason: string } };
+
+function readLogTail(path: string): LogTail {
+  try {
+    const { size } = statSync(path);
+    const buf = readFileSync(path);
+    return {
+      ok: true,
+      text:
+        size > MAX_TAIL_BYTES
+          ? buf.subarray(size - MAX_TAIL_BYTES).toString("utf8")
+          : buf.toString("utf8"),
+      head: buf.subarray(0, 256).toString("utf8"),
+    };
+  } catch (err) {
+    return { ok: false, unreadable: { path, reason: err instanceof Error ? err.message : String(err) } };
+  }
+}
+
+/**
+ * #2934 — scan the previous run's log when the current one shows no crash.
+ * Only a prev log modified within PREV_LOG_FRESH_MS counts (its last write is the
+ * moment the old process stopped); an older one belongs to an earlier restart.
+ */
+function readPrevRunCrash(
+  comfyPath: string,
+  port: number | undefined,
+  now: number,
+): { path: string; tail: LogTail } | undefined {
+  let chosen: string | undefined;
+  let chosenMtime = -Infinity;
+  for (const p of comfyuiPrevLogCandidates(comfyPath, port)) {
+    if (!existsSync(p)) continue;
+    try {
+      const m = statSync(p).mtimeMs;
+      if (m > chosenMtime) {
+        chosenMtime = m;
+        chosen = p;
+      }
+    } catch {
+      // An unstat-able prev log is skipped; the current log's result stands.
+    }
+  }
+  if (!chosen || now - chosenMtime > PREV_LOG_FRESH_MS) return undefined;
+  return { path: chosen, tail: readLogTail(chosen) };
 }
 
 /**
@@ -388,9 +464,34 @@ export function comfyuiLogCandidates(comfyPath: string): string[] {
  * { fatal:false } on a clean log, a missing path, or any read error — so the
  * caller injects a crash note ONLY when there's a real, recent crash signature.
  */
-export function readComfyuiCrashLog(comfyPath: string | undefined): CrashLogReadResult {
+export function readComfyuiCrashLog(
+  comfyPath: string | undefined,
+  opts: { port?: number; now?: number } = {},
+): CrashLogReadResult {
   if (!comfyPath) return { fatal: false, block: "" };
-  const candidates = comfyuiLogCandidates(comfyPath).filter((p) => existsSync(p));
+  const current = readCurrentComfyuiCrashLog(comfyPath, opts.port);
+  if (current.fatal || current.unreadable) return current;
+  // #2934 — no crash in the current log: after an auto-restart the fatal block is
+  // in the previous run's log, which the fresh log does not contain.
+  const prev = readPrevRunCrash(comfyPath, opts.port, opts.now ?? Date.now());
+  if (!prev) return current;
+  if (!prev.tail.ok) {
+    return {
+      ...current,
+      fatal: false,
+      block: "",
+      unreadable: prev.tail.unreadable,
+      fingerprint: unreadableFingerprint(prev.tail.unreadable),
+    };
+  }
+  const scanned = [...(current.scanned ?? []), prev.path];
+  const parsed = parseCrashBlock(prev.tail.text);
+  if (parsed.fatal) return { ...parsed, logPath: prev.path, fromPreviousRun: true, scanned };
+  return { ...current, scanned };
+}
+
+function readCurrentComfyuiCrashLog(comfyPath: string, port: number | undefined): CrashLogReadResult {
+  const candidates = comfyuiLogCandidates(comfyPath, port).filter((p) => existsSync(p));
   if (candidates.length === 0) return { fatal: false, block: "" };
   // Most-recently-modified candidate (the live log after a crash+restart).
   let chosen: string | undefined;
@@ -416,32 +517,49 @@ export function readComfyuiCrashLog(comfyPath: string | undefined): CrashLogRead
       : { fatal: false, block: "" };
   }
 
-  let text: string;
-  try {
-    const { size } = statSync(chosen);
-    const buf = readFileSync(chosen);
-    text =
-      size > MAX_TAIL_BYTES
-        ? buf.subarray(size - MAX_TAIL_BYTES).toString("utf8")
-        : buf.toString("utf8");
-  } catch (err) {
-    const unreadable = { path: chosen, reason: err instanceof Error ? err.message : String(err) };
+  const tail = readLogTail(chosen);
+  if (!tail.ok) {
     return {
       fatal: false,
       block: "",
       logPath: chosen,
-      unreadable,
-      fingerprint: unreadableFingerprint(unreadable),
+      unreadable: tail.unreadable,
+      fingerprint: unreadableFingerprint(tail.unreadable),
     };
   }
-  return { ...parseCrashBlock(text), logPath: chosen };
+  const runKey = createHash("sha1").update(`${chosen}|${tail.head}`).digest("hex").slice(0, 16);
+  return { ...parseCrashBlock(tail.text), logPath: chosen, scanned: [chosen], runKey };
+}
+
+/**
+ * #2934 — the note for a restart that left NO crash signature in any log we
+ * scanned. Silence used to be the answer here, and the agent read it as "clean".
+ * Returns null when nothing was scanned (no log to consult) or a crash/unreadable
+ * note applies instead.
+ */
+export function formatNoCrashSignatureNote(result: CrashLogReadResult): string | null {
+  if (result.fatal || result.unreadable || !result.scanned?.length) return null;
+  return (
+    "ℹ️ ComfyUI restarted. Crash-log check: NO native crash signature (segfault / access violation / " +
+    `Fatal Python error) was found in ${result.scanned.join(" or ")}. If you did not request this ` +
+    "restart, its cause was not captured in ComfyUI's log — an out-of-memory kill (GPU VRAM or system " +
+    "RAM) or an external process kill leaves no trace there. Check whether the last render's prompt is " +
+    "still in get_history, and reduce its memory load (smaller resolution or batch, lower-precision " +
+    "models, fewer models loaded at once) before re-running it."
+  );
+}
+
+function prevRunSuffix(result: CrashLogReadResult): string {
+  return result.fromPreviousRun && result.logPath
+    ? `It was found in the PREVIOUS run's log (${result.logPath}), rotated there when ComfyUI restarted. `
+    : "";
 }
 
 /**
  * Format the crash parse into the note the agent sees FIRST on resume. Returns
  * null when there's nothing to inject (clean restart). Kept small + capped.
  */
-export function formatCrashNote(result: CrashParseResult): string | null {
+export function formatCrashNote(result: CrashLogReadResult): string | null {
   // A log we could not open is NOT a clean restart (#796). Say so plainly, and
   // say what it does and does not establish — the agent's next move after a
   // resume is usually to re-run what it was doing, which is the one thing a
@@ -465,6 +583,7 @@ export function formatCrashNote(result: CrashParseResult): string | null {
   if (result.culpritNode && result.faultFrame) {
     return (
       "⚠️ ComfyUI crashed during your last action (a native fault captured in its log). " +
+      prevRunSuffix(result) +
       "Fatal log:\n" +
       "```\n" +
       result.block +
@@ -487,6 +606,7 @@ export function formatCrashNote(result: CrashParseResult): string | null {
       : "Could not pinpoint a single culprit node from the trace.";
   return (
     "⚠️ ComfyUI crashed during your last action (a native fault captured in its log). " +
+    prevRunSuffix(result) +
     "Fatal log:\n" +
     "```\n" +
     result.block +

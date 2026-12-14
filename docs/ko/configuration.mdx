@@ -168,6 +168,13 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 <ParamField path="LOG_LEVEL" type="string" default="info">
   로깅 상세도: `debug`, `info`, `warn`, `error`.
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  `1`로 설정하면 `upload_image`(`action: "output"`)가 루프백 또는 사설 네트워크 주소(`localhost`,
+  `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, CGNAT, IPv6 고유 로컬)에 있는 `http`
+  대상(LAN 버킷이나 로컬 게이트웨이 등)으로 PUT할 수 있습니다. 기본값은 꺼짐입니다. 링크 로컬
+  (`169.254.0.0/16`, `fe80::/10`)과 클라우드 메타데이터 호스트는 항상 거부됩니다. 호스트가 해석되는
+  모든 주소를 검사하며, 연결 시점에도 다시 검사합니다.
+</ParamField>
 
 ## 모델 다운로드
 
@@ -376,6 +383,13 @@ npx comfyui-mcp@latest
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP 바인드 포트 (`--http`와 함께). 플래그: `--port`.
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  요청이 없는 상태로 이 밀리초가 지나면 HTTP 세션을 닫습니다. 설정하지 않거나 `0`(기본값)이면
+  만료가 꺼집니다. 각 세션은 자체 서버 인스턴스를 유지하므로 `DELETE`를 보내지 않는 클라이언트(게이트웨이,
+  헬스 프로브, 비정상 종료된 에이전트)는 메모리를 한없이 늘립니다. 이런 경우 `1800000`(30분) 같은 값을
+  설정하세요. 요청이 진행 중이거나 `GET` 스트림이 열린 세션은 닫히지 않습니다. `404` 이후 새 세션을 열지 않는
+  클라이언트는 유휴 세션이 닫히면 동작을 멈추므로 만료는 옵트인입니다.
 </ParamField>
 
 ```bash Run the HTTP transport

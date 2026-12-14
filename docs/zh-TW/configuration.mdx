@@ -160,6 +160,12 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 <ParamField path="LOG_LEVEL" type="string" default="info">
   記錄詳細程度：`debug`、`info`、`warn`、`error`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  設為 `1` 後，`upload_image`（`action: "output"`）可以向迴環或私有網路位址（`localhost`、
+  `127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、CGNAT、IPv6 唯一本地位址）上的 `http`
+  目標（例如區域網路儲存桶或本機閘道）執行 PUT。預設關閉。鏈路本地位址（`169.254.0.0/16`、`fe80::/10`）
+  與雲端中繼資料主機一律拒絕。主機解析出的每個位址都會檢查，並在連線時再次檢查。
+</ParamField>
 
 ## 模型下載
 
@@ -347,6 +353,13 @@ npx comfyui-mcp@latest
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP 繫結連接埠（配合 `--http`）。旗標：`--port`。
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  HTTP 工作階段在這麼多毫秒內沒有任何請求時將被關閉。未設定或 `0`（預設）表示停用逾期。每個工作
+  階段都持有自己的伺服器實例，因此從不傳送 `DELETE` 的用戶端（閘道、健康探測、當掉的代理）會讓記憶體無限
+  成長；對這類用戶端，請設定一個時間窗，例如 `1800000`（30 分鐘）。有進行中請求或開啟中 `GET` 串流的工作
+  階段永遠不會被關閉。逾期需要明確開啟，因為收到 `404` 後不會重新建立工作階段的用戶端，會在其閒置工作階段
+  被關閉後停止運作。
 </ParamField>
 
 ```bash Run the HTTP transport

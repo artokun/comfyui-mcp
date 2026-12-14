@@ -291,6 +291,8 @@ function stubFetch(opts: {
   registryDetails?: unknown;
   /** Body for v4 per-task queue history lookups. */
   managerTaskHistory?: unknown | ((uiId: string) => unknown);
+  /** #2922 — body for Manager's `/externalmodel/getlist` model list. */
+  modelList?: unknown;
   /** Shape of both Manager queue/status dialect probes for fallback tests. */
   managerQueueStatus?:
     | "absent"
@@ -319,6 +321,12 @@ function stubFetch(opts: {
 
       if (parsed.hostname === "api.comfy.org") {
         return jsonResponse(opts.registryDetails ?? {});
+      }
+      if (
+        opts.modelList !== undefined &&
+        (path.startsWith("/v2/externalmodel/getlist") || path.startsWith("/externalmodel/getlist"))
+      ) {
+        return jsonResponse(opts.modelList);
       }
       if (path.startsWith("/v2/customnode/installed")) {
         const installedBody = typeof opts.installedBody === "function"
@@ -2464,6 +2472,40 @@ describe("node-management service", () => {
         "abc123",
       ]);
       expect(mockedExec.mock.calls[2][1]).not.toContain("--end-of-options");
+    });
+
+    it.each([true, false])("#2919 falls back only for an unresolved literal ref (literal missing: %s)", async (missing) => {
+      const gitCalls: string[][] = [];
+      const checkoutError = Object.assign(new Error("git checkout failed"), { status: 128 });
+      mockedExec.mockImplementation(((bin: string, args: string[]) => {
+        if (bin !== "git") return cliEnvelope({ message: "installed ok" });
+        gitCalls.push(args);
+        if (args[2] === "checkout" && args.at(-1) === "feature/dev") throw checkoutError;
+        if (args[2] === "rev-parse") {
+          if (missing) throw Object.assign(new Error("no exact ref"), { status: 1 });
+          return "f".repeat(40);
+        }
+        if (args[2] === "for-each-ref") {
+          return "refs/remotes/upstream/feature/dev\nrefs/remotes/origin/other/feature/dev\nrefs/remotes/origin/feature/dev";
+        }
+        return "";
+      }) as never);
+
+      const invoke = () => installCustomNode({
+        id: "https://github.com/foo/bar",
+        ref: "feature/dev",
+        useCmCli: true,
+      });
+      if (missing) {
+        expect((await invoke()).mechanism).toBe("comfy-cli");
+        expect(gitCalls.filter((args) => args[2] === "checkout").map((args) => args.at(-1)))
+          .toEqual(["feature/dev", "refs/remotes/origin/feature/dev"]);
+      } else {
+        await expect(invoke()).rejects.toThrow("git checkout failed");
+        expect(gitCalls.filter((args) => args[2] === "checkout").map((args) => args.at(-1)))
+          .toEqual(["feature/dev"]);
+        expect(gitCalls.some((args) => args[2] === "for-each-ref")).toBe(false);
+      }
     });
 
     it("does not use a SAVED DEFAULT workspace for cm-cli when COMFYUI_PATH is unset", async () => {
@@ -4612,6 +4654,75 @@ describe("node-management service", () => {
       ).toBe(true);
     });
 
+    // #2922 — Manager's check_whitelist_for_model reads item['base'] for every
+    // list entry whose save_path matches; a request without it is KeyError: 'base'.
+    describe("base (#2922)", () => {
+      const url = "https://huggingface.co/h94/IP-Adapter/resolve/main/sdxl_models/ip-adapter_sdxl.safetensors";
+      const listEntry = {
+        name: "IP-Adapter SDXL",
+        type: "IP-Adapter",
+        base: "SDXL",
+        save_path: "ipadapter",
+        filename: "ip-adapter_sdxl.safetensors",
+        url,
+      };
+
+      it("forwards a caller-supplied base into the queued task params", async () => {
+        const { calls } = stubFetch();
+        await installModelViaManager({
+          name: "m.safetensors",
+          url: "https://example.com/m.safetensors",
+          filename: "m.safetensors",
+          type: "checkpoints",
+          base: "SDXL",
+        });
+        expect(taskOf(calls, "install-model").params.base).toBe("SDXL");
+      });
+
+      it("looks the base up in Manager's model list when the URL is a whitelisted entry", async () => {
+        const { calls } = stubFetch({
+          modelList: {
+            models: [
+              { ...listEntry, base: "SD1.5", url: "https://example.com/other.safetensors" },
+              listEntry,
+            ],
+          },
+        });
+        await installModelViaManager({
+          name: listEntry.filename,
+          url,
+          filename: listEntry.filename,
+          type: "ipadapter",
+          save_path: "ipadapter",
+        });
+        expect(taskOf(calls, "install-model").params.base).toBe("SDXL");
+        expect(calls.some((c) => c.url.includes("/externalmodel/getlist"))).toBe(true);
+      });
+
+      it("sends no base key when the URL is not in the model list (a guess would only break the match)", async () => {
+        const { calls } = stubFetch({ modelList: { models: [listEntry] } });
+        await installModelViaManager({
+          name: "x.safetensors",
+          url: "https://example.com/x.safetensors",
+          filename: "x.safetensors",
+          type: "checkpoints",
+        });
+        expect("base" in taskOf(calls, "install-model").params).toBe(false);
+      });
+
+      it("still dispatches when the model list cannot be read", async () => {
+        const { calls } = stubFetch({ modelList: "not json-shaped" });
+        const res = await installModelViaManager({
+          name: listEntry.filename,
+          url,
+          filename: listEntry.filename,
+          type: "ipadapter",
+        });
+        expect(res.mechanism).toBe("manager-http");
+        expect("base" in taskOf(calls, "install-model").params).toBe(false);
+      });
+    });
+
     it("includes save_path when provided", async () => {
       const { calls } = stubFetch();
       await installModelViaManager({
@@ -5768,8 +5879,14 @@ describe("node-management service", () => {
       expect(res.message).not.toMatch(/pip install -U comfyui_manager/i);
     });
 
-    // ---- #553: actionable v3→v4 recovery on a legacy install-model failure ----
-    it("surfaces a precise v3→v4 migration recovery when a legacy 3.x model install fails (#553)", async () => {
+    // ---- #553: an ACTIONABLE recovery on a legacy install-model failure -------
+    //
+    // This used to pin "REQUIRE Manager v4+" and the numbered 3.x -> v4 migration.
+    // The recovery it pinned did not recover anything: Manager v4 enforces the same
+    // model-list check from 4.4 on, so the migrated host refuses the same URL. The
+    // requirement #553 set — a failure must end in something the reader can DO —
+    // stands; what they can do is use the panel pack's download route.
+    it("surfaces a recovery that works when a legacy 3.x model install fails (#553)", async () => {
       const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<Response> => {
         const method = init?.method ?? "GET";
         const path = new URL(url).pathname;
@@ -5778,7 +5895,7 @@ describe("node-management service", () => {
         if (path === "/manager/queue/status") {
           return jsonResponse({ total_count: 0, done_count: 0, in_progress_count: 0, is_processing: false });
         }
-        // Arbitrary-URL model install is whitelist-gated on 3.x → 500.
+        // A URL that is not in Manager's model list is refused → 500.
         if (path === "/manager/queue/install_model" && method === "POST") {
           return new Response("500: Internal Server Error", { status: 500 });
         }
@@ -5795,12 +5912,16 @@ describe("node-management service", () => {
 
       expect(err).toBeInstanceOf(NodeManagementError);
       const msg = (err as Error).message;
-      // Precise diagnosis …
-      expect(msg).toMatch(/REQUIRE Manager v4\+/i);
-      // … plus the actionable, numbered recovery path.
-      expect(msg).toMatch(/pip install -U comfyui_manager/i);
-      expect(msg).toMatch(/disable the old custom_nodes\/ComfyUI-Manager clone/i);
-      expect(msg).toMatch(/--enable-manager/i);
+      // The likely diagnosis …
+      expect(msg).toMatch(/usual cause is its model-list check/i);
+      // … the correction of what this used to claim …
+      expect(msg).not.toMatch(/REQUIRE Manager v4\+/i);
+      expect(msg).not.toMatch(/pip install -U comfyui_manager/i);
+      expect(msg).toMatch(/migrating or upgrading Manager does NOT make an unlisted URL installable/i);
+      // … and the actionable recovery path.
+      expect(msg).toMatch(/comfyui-mcp-panel pack's own download route/i);
+      expect(msg).toMatch(/install or update the comfyui-mcp-panel custom-node pack/i);
+      expect(msg).toMatch(/retry download_model/i);
     });
 
     // ---- #817: a model download is not a node install ----------------------

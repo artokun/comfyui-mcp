@@ -12,6 +12,8 @@ import { join, delimiter } from "node:path";
 import {
   backendReadiness,
   allBackendReadiness,
+  claudeLoginPresent,
+  CLAUDE_KEYCHAIN_SERVICE,
   discoverBackendAvailability,
 } from "../../orchestrator/backend-readiness.js";
 
@@ -459,7 +461,10 @@ describe("live backend discovery", () => {
 describe("automatic-selection availability", () => {
   it("does not claim a Claude login when its credential file is absent", () => {
     const home = tmp;
-    expect(allBackendReadiness(["claude"], { home }).backends[0]).toMatchObject({
+    // `env: {}` — a CI runner may carry ANTHROPIC_API_KEY, which is a login.
+    expect(
+      allBackendReadiness(["claude"], { home, claudeLogin: { env: {} } }).backends[0],
+    ).toMatchObject({
       ready: true,
       available: false,
     });
@@ -473,5 +478,90 @@ describe("automatic-selection availability", () => {
       JSON.stringify({ claudeAiOauth: { accessToken: "oauth-token" } }),
     );
     expect(allBackendReadiness(["claude"], { home }).backends[0]?.available).toBe(true);
+  });
+});
+
+// The credentials file is one of several places a Claude login lives. Checking it
+// alone reported `available: false` for the Claude that was serving the session on
+// every macOS install (the login is in the Keychain), so the panel's provider
+// chooser dropped Claude from its list and re-opened on every page load.
+describe("a Claude login outside ~/.claude/.credentials.json", () => {
+  const none = { env: {}, platform: "linux" as const, keychainHasItem: () => false };
+
+  it("is absent when no source has one", () => {
+    expect(claudeLoginPresent(tmp, none)).toBe(false);
+  });
+
+  it("is found in the macOS Keychain, under Claude Code's service name", () => {
+    const asked: string[] = [];
+    const present = claudeLoginPresent(tmp, {
+      env: {},
+      platform: "darwin",
+      keychainHasItem: (service) => {
+        asked.push(service);
+        return service === CLAUDE_KEYCHAIN_SERVICE;
+      },
+    });
+    expect(present).toBe(true);
+    expect(asked).toEqual(["Claude Code-credentials"]);
+  });
+
+  it("does not consult the Keychain off macOS, or for a home that is not this user's", () => {
+    let asked = 0;
+    const keychainHasItem = () => {
+      asked += 1;
+      return true;
+    };
+    expect(claudeLoginPresent(tmp, { env: {}, platform: "linux", keychainHasItem })).toBe(false);
+    expect(
+      claudeLoginPresent(tmp, { env: {}, platform: "darwin", keychainHasItem, homeIsOwn: false }),
+    ).toBe(false);
+    expect(asked).toBe(0);
+  });
+
+  it("a Keychain probe that throws is no signal, not a crash", () => {
+    expect(
+      claudeLoginPresent(tmp, {
+        env: {},
+        platform: "darwin",
+        keychainHasItem: () => {
+          throw new Error("keychain locked");
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it.each(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"])(
+    "is found in %s",
+    (name) => {
+      expect(claudeLoginPresent(tmp, { ...none, env: { [name]: "value" } })).toBe(true);
+      expect(claudeLoginPresent(tmp, { ...none, env: { [name]: "   " } })).toBe(false);
+    },
+  );
+
+  it.each(["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"])(
+    "needs none when %s is on",
+    (name) => {
+      expect(claudeLoginPresent(tmp, { ...none, env: { [name]: "1" } })).toBe(true);
+      expect(claudeLoginPresent(tmp, { ...none, env: { [name]: "0" } })).toBe(false);
+    },
+  );
+
+  it("reaches the readiness frame: a Keychain login makes Claude available", () => {
+    // No `home` override here on purpose — that is what marks the Keychain as this user's.
+    const withKeychain = allBackendReadiness(["claude"], {
+      claudeLogin: { env: {}, platform: "darwin", keychainHasItem: () => true },
+    }).backends[0];
+    expect(withKeychain).toMatchObject({ backend: "claude", ready: true });
+    // The real home may or may not hold a credentials file; either way it is available.
+    expect(withKeychain?.available).toBe(true);
+  });
+
+  it("an overridden home never borrows this user's Keychain", () => {
+    const other = allBackendReadiness(["claude"], {
+      home: tmp,
+      claudeLogin: { env: {}, platform: "darwin", keychainHasItem: () => true },
+    }).backends[0];
+    expect(other?.available).toBe(false);
   });
 });

@@ -21,6 +21,7 @@ import { resolveLocale, trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { attachPanelAnswered, inheritPanelAnswered } from "./panel-answered.js";
 import { attachPanelRefusal, hasOwnField, readPanelRefusal } from "./panel-refusal.js";
+import { attachPanelFetchImageCode, readPanelFetchImageCode } from "./panel-fetch-image-code.js";
 import {
   attachWorkflowListReadiness,
   inheritWorkflowListReadiness,
@@ -208,6 +209,9 @@ type Pending = {
   /** Command name of the in-flight request (for actionable disconnect errors). */
   cmd: string;
   ctx: SendCtx;
+  /** #2798 — the dispatch connection's ADVERTISED panel version, captured at send:
+   *  the conn is gone by the time its close handler reports a mid-command drop. */
+  panelVersion?: string;
 };
 
 /**
@@ -1677,6 +1681,50 @@ export function commandStampAddress(
   routedTabId: string,
 ): string {
   return requiresStampTargetAgreement(cmd) ? (callerTabId ?? routedTabId) : routedTabId;
+}
+
+/**
+ * panel#2007 — graph READS that follow the routed tab's live canvas when the
+ * session's stamp names a previous instance, instead of being refused before
+ * dispatch. A read only ever inspects the canvas the tab is showing, and the
+ * panel already follows the live canvas for exactly these (#2070,
+ * `staleReadMayFollowLiveCanvas`); refusing them here withheld the live graph
+ * and demanded a rebind for no write safety. Mutations stay fail-closed.
+ *
+ * Deliberately an enumeration of verified reads, never a pattern: a read on the
+ * wrong canvas returns wrong data, a write there corrupts a graph.
+ */
+export const STAMP_FOLLOWING_GRAPH_READS: ReadonlySet<string> = new Set([
+  "graph_outline",
+  "graph_query",
+  "graph_get_state",
+  "graph_find_nodes",
+  "graph_get_errors",
+]);
+
+/** panel#2007 — say on the reply which instance a followed read was issued for. */
+function annotateFollowedLiveInstance(
+  reply: unknown,
+  follow: { issuedFor: string; kind: "disagrees" | "carried"; routedTabId: string },
+): unknown {
+  if (!reply || typeof reply !== "object" || Array.isArray(reply)) return reply;
+  return {
+    ...(reply as Record<string, unknown>),
+    followed_live_instance: {
+      issued_for: follow.issuedFor,
+      routed_tab: follow.routedTabId,
+      note:
+        follow.kind === "disagrees"
+          ? `This read was issued for workflow instance ${follow.issuedFor}, but the tab it routed to ` +
+            `has since reported a different active workflow, so it read the LIVE canvas instead ` +
+            `(see viewing.workflow_uuid). Mutations stay refused until you re-target with ` +
+            `panel_set_workflow_target({mode:"current"}).`
+          : `This read was issued for workflow instance ${follow.issuedFor}, and the tab it routed to ` +
+            `has not re-established its workflow identity since it re-registered, so it read the ` +
+            `LIVE canvas (see viewing.workflow_uuid). Mutations stay refused until you re-target ` +
+            `with panel_set_workflow_target({mode:"current"}).`,
+    },
+  };
 }
 
 /**
@@ -5968,6 +6016,8 @@ export class UiBridge {
     if (workflowListReadiness) {
       rejected = attachWorkflowListReadiness(rejected, workflowListReadiness);
     }
+    const fetchImageCode = p.cmd === "fetch_image" ? readPanelFetchImageCode(msg) : null; // panel#2217
+    if (fetchImageCode) attachPanelFetchImageCode(rejected, fetchImageCode);
     p.reject(rejected);
   }
 
@@ -6921,6 +6971,9 @@ export class UiBridge {
     // identity for the tab's CURRENT id), and only while the carry is unproven — the
     // instant any hello or validated reply establishes an identity for this tab id, the
     // provenance flips to proven and nothing about the pre-#1656 behaviour changes.
+    let followedRead:
+      | { issuedFor: string; kind: "disagrees" | "carried"; routedTabId: string }
+      | undefined;
     if (opts.tabId && opts.tabId !== conn.tabId && requiresStampTargetAgreement(cmd)) {
       // #1494 — ONE implementation of the question, asked here and by
       // `tabGraphMutationCapability`. The recovery this refusal names used to answer
@@ -6930,7 +6983,13 @@ export class UiBridge {
       // the session stamp against the LIVE canvas. Sharing the predicate is what
       // stops them contradicting each other again.
       const verdict = this.stampTargetVerdict(opts.tabId, conn.tabId);
-      if (verdict.refuses && verdict.kind === "disagrees") {
+      // panel#2007 — a classified READ follows the live canvas rather than being
+      // refused: it is dispatched stamped with the routed tab's own PROVEN
+      // advertisement when there is one, and its reply says which instance it was
+      // issued for. Everything else below is unchanged.
+      if (verdict.refuses && STAMP_FOLLOWING_GRAPH_READS.has(cmd.cmd)) {
+        followedRead = { issuedFor: verdict.issuedFor, kind: verdict.kind, routedTabId: conn.tabId };
+      } else if (verdict.refuses && verdict.kind === "disagrees") {
         return Promise.reject(
           markDispatched(
             new Error(
@@ -6942,8 +7001,7 @@ export class UiBridge {
             false,
           ),
         );
-      }
-      if (verdict.refuses && verdict.kind === "carried") {
+      } else if (verdict.refuses && verdict.kind === "carried") {
         return Promise.reject(
           markDispatched(
             new Error(
@@ -7100,7 +7158,12 @@ export class UiBridge {
           // workflow. They take the routed tab's advertised identity so a stale
           // conversation stamp cannot refuse a search, an install, a reboot, or the
           // workflow_list the documented rebind needs.
+          //
+          // panel#2007 — a followed read carries the routed tab's own advertised
+          // identity when that tab PROVED it (never a carried one); otherwise it keeps
+          // the caller's stamp and the panel follows the live canvas itself.
           workflowUuid:
+            (followedRead ? this.provenAdvertisedWorkflowUuid(live.tabId) : undefined) ??
             this.resolveTabWorkflowUuid?.(commandStampAddress(cmd, opts.tabId, live.tabId)) ??
             undefined,
           onDispatchedRid: (rid) => {
@@ -7111,10 +7174,24 @@ export class UiBridge {
         this.dispatch(live, ctx);
       });
     };
-    if (usesGraphCommandLane(cmd.cmd)) {
-      return this.enqueueGraphLane(conn.tabId, launch, graphLaneWaitsForReply(cmd.cmd));
+    const sent = usesGraphCommandLane(cmd.cmd)
+      ? this.enqueueGraphLane(conn.tabId, launch, graphLaneWaitsForReply(cmd.cmd))
+      : launch(() => {});
+    if (!followedRead) return sent;
+    const follow = followedRead;
+    return sent.then((reply) => annotateFollowedLiveInstance(reply, follow));
+  }
+
+  /** panel#2007 — the routed tab's own advertised workflow identity, only when it
+   *  was proven for this tab id (not carried across a re-hello). */
+  private provenAdvertisedWorkflowUuid(routedTabId: string): string | undefined {
+    try {
+      if (this.isCarriedTabStamp?.(routedTabId) === true) return undefined;
+      const uuid = this.resolveTabWorkflowUuid?.(routedTabId);
+      return typeof uuid === "string" && uuid ? uuid : undefined;
+    } catch {
+      return undefined;
     }
-    return launch(() => {});
   }
 
   /** Serialize `graph_*` dispatches per tab so concurrent reads cannot occupy
@@ -7345,6 +7422,7 @@ export class UiBridge {
       sock: conn.sock,
       cmd: cmd.cmd,
       ctx,
+      panelVersion: connPanelVersionReading(conn).version,
     };
     this.pending.set(rid, pending);
     try {
@@ -7597,7 +7675,7 @@ export class UiBridge {
               // #952 — the remedy depends on WHAT was interrupted. An interactive
               // card cannot be checked with queue/get_image, and a retry after a
               // reconnect duplicates it in front of a human.
-              midCommandDisconnectMessage({ short, cmd }),
+              midCommandDisconnectMessage({ short, cmd, panelVersion: pend.panelVersion }),
             ),
             true,
           ),

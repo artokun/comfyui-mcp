@@ -29,12 +29,13 @@ function textOf(res: ToolResult): string {
   return res.content.map((c) => ("text" in c ? c.text : "")).join("\n");
 }
 
-function panelKitchenHarness(graphQueryReply: unknown) {
+function panelKitchenHarness(graphQueryReply: unknown, serializeReply: unknown = {}) {
   const sent: Array<Record<string, unknown>> = [];
   const bridge = {
     send: async (cmd: Record<string, unknown>) => {
       sent.push(cmd);
       if (cmd.cmd === "graph_query") return graphQueryReply;
+      if (cmd.cmd === "graph_serialize") return serializeReply;
       return {};
     },
     push: () => 1,
@@ -148,6 +149,63 @@ describe("panel_kitchen", () => {
       limit: 200,
       max_chars: 60000,
     });
+  });
+
+  // #2952 — loaders nested in a subgraph instance are invisible to a root graph_query.
+  const SG = "a1b2c3d4-0000-4000-8000-000000000002";
+  const nestedWorkflow = {
+    nodes: [
+      {
+        id: 261,
+        type: SG,
+        mode: 0,
+        inputs: [],
+        properties: { proxyWidgets: [["12", "unet_name"]] },
+        widgets_values: ["qwen_image_int8.safetensors"],
+      },
+    ],
+    links: [],
+    definitions: {
+      subgraphs: [
+        {
+          id: SG,
+          name: "Model",
+          inputNode: { id: -10 },
+          outputNode: { id: -20 },
+          inputs: [],
+          outputs: [],
+          nodes: [{ id: 12, type: "UNETLoader", widgets_values: ["qwen_image_bf16.safetensors", "default"] }],
+          links: [],
+        },
+      ],
+    },
+  };
+
+  it("assess from root walks subgraph instances via graph_serialize with promoted values", async () => {
+    resetKitchenHintSession();
+    const harness = panelKitchenHarness(
+      { nodes: [], viewing: { scope: "root" } },
+      { workflow: nestedWorkflow, node_count: 1 },
+    );
+    const res = await harness.def.handler({ action: "assess" } as never, harness.ctx);
+    expect(res.isError).toBeFalsy();
+    expect(harness.sent.some((c) => c.cmd === "graph_serialize")).toBe(true);
+    const body = JSON.parse(textOf(res)) as { loaders: Array<Record<string, unknown>> };
+    expect(body.loaders).toHaveLength(1);
+    expect(body.loaders[0]).toMatchObject({
+      node_id: "261:12",
+      host_node_id: "261",
+      unet_name: { status: "known", value: "qwen_image_int8.safetensors" },
+    });
+  });
+
+  it("assess inside a subgraph discloses that only the open subgraph was assessed", async () => {
+    resetKitchenHintSession();
+    const harness = panelKitchenHarness({ nodes: [unetRow(12)], viewing: { scope: "subgraph", owner_node_id: 261 } });
+    const res = await harness.def.handler({ action: "assess" } as never, harness.ctx);
+    expect(harness.sent.some((c) => c.cmd === "graph_serialize")).toBe(false);
+    const body = JSON.parse(textOf(res)) as { subgraph_note?: string };
+    expect(body.subgraph_note).toMatch(/open subgraph only/);
   });
 
   it("apply of an unknown id names the assess ids rather than guessing", async () => {

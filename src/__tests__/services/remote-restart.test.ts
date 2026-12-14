@@ -136,6 +136,41 @@ describe("restartComfyUI — remote (Manager reboot)", () => {
     expect(findCall((p) => p === "/manager/reboot")).toBeUndefined();
   });
 
+  it("gated Manager (3.45 / 4.6): the reboot POST declares JSON, so the gate lets it fire", async () => {
+    // Manager's CSRF gate refuses any POST without a JSON Content-Type before the
+    // handler runs. The reboot POST is body-less and used to carry no header, so
+    // on a current Manager every POST candidate was a guaranteed 400 and the
+    // restart fell through to routes that build does not serve.
+    __processControlTestHooks.setRemoteRebootTimingForTests({
+      settleMs: 0,
+      budgetMs: 100,
+      intervalMs: 5,
+    });
+    hoisted.fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const path = pathOf(url);
+      if (init?.method === "POST" && new Headers(init.headers).get("content-type") !== "application/json") {
+        return new Response("Invalid Content-Type for this endpoint. Use application/json.", { status: 400 });
+      }
+      if (path === "/v2/manager/reboot" && init?.method === "POST") return new Response("", { status: 200 });
+      if (path === "/system_stats") return new Response("{}", { status: 200 });
+      return new Response("", { status: 404 });
+    });
+
+    const res = await restartComfyUI();
+
+    expect(res.stopped).toBe(true);
+    expect(res.message).toMatch(/reboot request was acknowledged/i);
+    // Accepted on the first candidate — nothing was refused and retried.
+    const rebootCalls = (hoisted.fetchMock.mock.calls as Array<[string, RequestInit?]>).filter(([u]) =>
+      pathOf(u).endsWith("/manager/reboot"),
+    );
+    expect(rebootCalls).toHaveLength(1);
+    expect(rebootCalls[0][1]).toMatchObject({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
   it("Manager returns 403 → not started, manager-security note, does NOT throw", async () => {
     __processControlTestHooks.setRemoteRebootTimingForTests({
       settleMs: 0,

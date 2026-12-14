@@ -246,10 +246,13 @@ export async function validateWorkflow(
   const warnings = issues.filter((i) => i.severity === "warning");
   const valid = errors.length === 0;
 
+  // #2950 — "valid" overstated it: these are STATIC checks. Custom-node
+  // VALIDATE_INPUTS callbacks and runtime requirements run only when ComfyUI
+  // receives the prompt, so a clean pass here is not proof it will execute.
   const summary = valid
     ? warnings.length > 0
-      ? `Workflow is valid with ${warnings.length} warning(s)`
-      : "Workflow is valid"
+      ? `Static workflow checks passed with ${warnings.length} warning(s)`
+      : "Static workflow checks passed"
     : `Workflow has ${errors.length} error(s) and ${warnings.length} warning(s)`;
 
   return { valid, issues, summary, health };

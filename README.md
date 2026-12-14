@@ -2,15 +2,15 @@
 
 <p align="center">
   <a href="https://comfyui-mcp.artokun.io/docs">
-    <img src="docs/images/demo-poster.jpg" width="760"
-         alt="The Agent panel driving ComfyUI end to end. Click to watch the demo">
+    <img src="docs/images/demo-clip.gif" width="760"
+         alt="Ten-second clip of the Agent panel building a ComfyUI workflow from one prompt: it adds the nodes, wires the graph, sets the widgets, runs the render, and shows the finished image. Click to watch the full demo">
   </a>
 </p>
 
 <p align="center">
-  <em>The Agent panel driving ComfyUI end to end. It reads what is installed locally,
+  <em>The Agent panel driving ComfyUI end to end, sped up. It reads what is installed locally,
   wires the graph, frees VRAM, and runs the render.<br>
-  <a href="https://comfyui-mcp.artokun.io/docs">Watch the 76s demo &rarr;</a></em>
+  <a href="https://comfyui-mcp.artokun.io/docs">Watch the full 76s demo &rarr;</a></em>
 </p>
 
 **The local-first, agent-native control plane for [ComfyUI](https://github.com/comfyanonymous/ComfyUI).** An MCP server plus a live sidebar agent that generates images, video and audio, authors and runs workflows, manages models and custom nodes, and **edits your live ComfyUI graph in natural language**. Bring whatever model you have: **Claude or ChatGPT on your subscription, Gemini on your Google login, a free local model via Ollama (fully offline), or any hosted model over one API key** (DeepSeek, GLM, MiMo, Kimi, GPT, Claude via OpenRouter). The tools and the panel are the same on every tier, and the built-in [LLM Arena](https://comfyui-mcp.artokun.io/docs/arena) scores each model on real ComfyUI tasks so you know what yours can do. One config targets local installs, LAN, VPS, or Comfy Cloud.

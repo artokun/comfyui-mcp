@@ -170,6 +170,13 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 <ParamField path="LOG_LEVEL" type="string" default="info">
   ログの詳細度: `debug`、`info`、`warn`、`error`。
 </ParamField>
+<ParamField path="COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD" type="string">
+  `1` にすると、`upload_image`（`action: "output"`）がループバックまたはプライベートネットワークの
+  アドレス（`localhost`、`127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、CGNAT、IPv6
+  ユニークローカル）にある `http` 宛先（LAN 上のバケットやローカルゲートウェイなど）へ PUT できるように
+  なります。デフォルトは無効です。リンクローカル（`169.254.0.0/16`、`fe80::/10`）とクラウドメタデータの
+  ホストは常に拒否されます。ホストが解決されるすべてのアドレスを検査し、接続時にも再検査します。
+</ParamField>
 
 ## モデルのダウンロード
 
@@ -376,6 +383,14 @@ npx comfyui-mcp@latest
 </ParamField>
 <ParamField path="MCP_PORT" type="number" default="9100">
   HTTP バインドポート（`--http` 時）。フラグ: `--port`。
+</ParamField>
+<ParamField path="COMFYUI_MCP_SESSION_IDLE_MS" type="number" default="0">
+  リクエストがないまま指定ミリ秒が経過した HTTP セッションを閉じます。未設定または `0`（デフォルト）で
+  期限切れは無効です。各セッションは独自のサーバーインスタンスを保持するため、`DELETE` を送らないクライアント
+  （ゲートウェイ、ヘルスプローブ、クラッシュしたエージェント）はメモリを際限なく増やします。そうした場合は
+  `1800000`（30 分）などを設定してください。リクエスト処理中や `GET` ストリームが開いているセッションは閉じられ
+  ません。`404` の後に新しいセッションを開かないクライアントは、アイドルセッションが閉じられると動作しなくなる
+  ため、期限切れはオプトインです。
 </ParamField>
 
 ```bash Run the HTTP transport

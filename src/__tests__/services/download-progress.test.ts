@@ -553,6 +553,57 @@ describe("migrateInFlightJobs (#1148)", () => {
     });
   });
 
+  // The third route. Like a Manager dispatch the ComfyUI HOST does the fetching, so
+  // a restart here does not stop it — but unlike one, it can be re-attached: the
+  // pack adopts a running fetch for the same URL and destination, resumes its own
+  // partial, and never overwrites. So the advice is the OPPOSITE of the Manager
+  // one, and a record that lost its route flag would be told "Do NOT re-issue …
+  // CORRUPTS the model" (read as Manager) or sent looking for a local .partial
+  // (read as a local stream, since it also carries `via_manager: false`).
+  describe("a panel-pack download", () => {
+    const packJob = {
+      id: "pack-12gb",
+      status: "downloading",
+      via_manager: false,
+      via_pack: true,
+      trayId: "tray-pack",
+      filename: "wan22.safetensors",
+      target_subfolder: "diffusion_models",
+      started_at: 1_700_000_000_000,
+      pid: 4242,
+      updated: Date.now(),
+    };
+
+    it("CARRIES the pack route flag across the restart", () => {
+      writeJob(oldDir, packJob);
+      mod.migrateInFlightJobs(oldDir, dir);
+      const rec = mod.readPersistedDownloadJob("pack-12gb")!;
+      expect(rec.via_pack).toBe(true);
+      expect(rec.via_manager).toBe(false);
+      expect(rec.trayId).toBe("tray-pack");
+    });
+
+    it("says the host is probably still fetching, and that re-issuing re-attaches", () => {
+      writeJob(oldDir, packJob);
+      mod.migrateInFlightJobs(oldDir, dir);
+      const msg = mod.readPersistedDownloadJob("pack-12gb")!.error ?? "";
+      expect(msg).toMatch(/no longer being WATCHED/);
+      expect(msg).toMatch(/STILL RUNNING/);
+      expect(msg).toMatch(/comfyui-mcp-panel pack/);
+      expect(msg).toMatch(/does NOT start a second copy/);
+      // Not the Manager verdict, and not the local-stream one.
+      expect(msg).not.toMatch(/Do NOT re-issue/);
+      expect(msg).not.toMatch(/CORRUPTS/);
+      expect(msg).not.toMatch(/partial path and route\/identity proof/);
+    });
+
+    it("does not mark an ordinary record as a pack download", () => {
+      writeJob(oldDir, { id: "local-2", status: "downloading", updated: Date.now() });
+      mod.migrateInFlightJobs(oldDir, dir);
+      expect(mod.readPersistedDownloadJob("local-2")!.via_pack).toBeUndefined();
+    });
+  });
+
   it("carries an IN-FLIGHT record forward as a findable terminal record", () => {
     // Fields are the ones `persistDownloadJob` ACTUALLY writes. The previous
     // fixture used `name`/`received`/`total`, which belong to the tray-row

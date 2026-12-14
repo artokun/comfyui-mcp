@@ -40,6 +40,12 @@ import {
 import { supportsCloudDownload, type CloudStorageAuth } from "./storage/index.js";
 import type { DownloadRoute } from "./download-proxy.js";
 import { reportDownloadProgress } from "./download-progress.js";
+import {
+  chooseServerSideRoute,
+  downloadModelViaPack,
+  type PackDownloadResult,
+  type ServerSideRoute,
+} from "./pack-model-download.js";
 import type {
   DownloadPartialAuthMode,
   PersistedPartialIdentity,
@@ -2209,6 +2215,97 @@ export async function verifyManagerVisibility(
 }
 
 /**
+ * After the panel pack reports a file landed, ask the CONNECTED server whether it
+ * lists it.
+ *
+ * This is a different question from `verifyManagerVisibility`, and the difference
+ * is what lets a pack download be called a success. A Manager dispatch returns on
+ * ACCEPTANCE and can write a login page under a model's name, so a listing there
+ * proves placement and nothing more. Here the HOST has already said the transfer
+ * finished, at a path inside a folder its own `folder_paths` names, refused to
+ * replace any existing file, and checked the payload is the format its name
+ * claims. What remains unproven is only whether the server will SERVE that name
+ * to a loader, and that is what the listing answers.
+ *
+ * Two findings still withhold `visible`:
+ *   - the folder is not one ComfyUI registers (`registered: false`), so no model
+ *     list will ever show the file;
+ *   - the server ALREADY listed this name before the download. The pack never
+ *     overwrites, so the older file is in ANOTHER of the folder's directories, and
+ *     a loader asking for the name may be handed that one.
+ *
+ * Never throws: a verification hiccup must not turn a finished transfer into an error.
+ */
+export async function verifyPackVisibility(
+  targetSubfolder: string,
+  filename: string,
+  opts: {
+    registered: boolean;
+    listedBefore?: ListedBeforeBaseline;
+    /** The host reported a download it had already finished: the pre-existing
+     *  listing entry IS this file, so the baseline says nothing against it. */
+    replayed?: boolean;
+    attempts?: number;
+    retryMs?: number;
+    /** Injectable for the same reason as verifyManagerVisibility's. */
+    probe?: (subfolder: string, name: string) => Promise<boolean | undefined>;
+  },
+): Promise<{ visibility: ManagerVisibility; note: string }> {
+  const folder = targetSubfolder.split(/[/\\]+/).filter(Boolean)[0] ?? targetSubfolder;
+  if (!opts.registered) {
+    return {
+      visibility: "unknown",
+      note:
+        `ComfyUI has no model folder named "${folder}", so the file was saved under ` +
+        `models/${folder} on the host. Its model lists (and list_local_models) will not show ` +
+        `it; only a node that reads that directory itself will find it.`,
+    };
+  }
+  if (opts.listedBefore === true && !opts.replayed) {
+    return {
+      visibility: "unknown",
+      note:
+        `The connected ComfyUI already listed "${filename}" in ${targetSubfolder} BEFORE this ` +
+        `download. The new file was saved without replacing anything, so an OLDER file of the ` +
+        `same name sits in another of that folder's directories, and a loader that asks for ` +
+        `this name may be given the older one. Compare the two on the host, or download under ` +
+        `a different filename.`,
+    };
+  }
+  const probe = opts.probe ?? liveListingHasEntry;
+  const attempts = Math.max(1, opts.attempts ?? LIVE_VISIBILITY_ATTEMPTS);
+  const retryMs = opts.retryMs ?? LIVE_VISIBILITY_RETRY_MS;
+  let asked = false;
+  for (let i = 0; i < attempts; i++) {
+    let has: boolean | undefined;
+    try {
+      has = await probe(targetSubfolder, filename);
+    } catch {
+      has = undefined;
+    }
+    if (has === true) return { visibility: "visible", note: "" };
+    if (has === false) asked = true;
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, retryMs));
+  }
+  if (!asked) {
+    return {
+      visibility: "unknown",
+      note:
+        `The connected ComfyUI could not be asked whether it lists ${targetSubfolder}/${filename}. ` +
+        `The file itself is on the host at the reported path.`,
+    };
+  }
+  return {
+    visibility: "not-listed",
+    note:
+      `The file is on the host at the reported path, but the connected ComfyUI does not list ` +
+      `${targetSubfolder}/${filename}. A folder only lists the file types it supports (a .gguf ` +
+      `needs the GGUF loader nodes installed before any list shows it), and a model list can lag ` +
+      `a new file briefly. Re-check with list_local_models.`,
+  };
+}
+
+/**
  * Confirm, AFTER a download lands, that the bytes are (a) really on disk and
  * (b) somewhere the LIVE server reads from — then report the path we actually
  * confirmed. Reporting the INTENDED path is what made #369 a fabricated success:
@@ -3948,6 +4045,133 @@ export function managerDestinationCaveat(): string {
 }
 
 /**
+ * Validate where a SERVER-SIDE download (Manager dispatch or panel-pack fetch) is
+ * to land, with the same guards as the local path: a relative subfolder with no
+ * traversal, and a bare filename. Shared by both server-side routes so neither can
+ * accept a destination the other would refuse.
+ */
+function resolveRemoteTarget(
+  url: string,
+  targetSubfolder: string,
+  filename?: string,
+): { segments: string[]; normalizedSubfolder: string; modelType: string; resolvedFilename: string } {
+  const raw = (targetSubfolder ?? "").trim();
+  if (!raw) {
+    throw new ModelError("target_subfolder is required (e.g. 'loras', 'checkpoints').");
+  }
+  if (isAbsolute(raw) || /^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith("\\\\")) {
+    throw new ModelError(
+      `target_subfolder must be relative to models/, not absolute: ${raw}`,
+    );
+  }
+  const segments = raw.split(/[/\\]+/).filter(Boolean);
+  if (segments.length === 0 || segments.includes("..")) {
+    throw new ModelError(`Invalid target_subfolder: ${raw}`);
+  }
+  const rawFilename =
+    filename ?? (basename(new URL(url).pathname) || "model.safetensors");
+  const resolvedFilename = basename(rawFilename);
+  if (
+    resolvedFilename !== rawFilename ||
+    resolvedFilename === "" ||
+    resolvedFilename === "." ||
+    resolvedFilename === ".."
+  ) {
+    throw new ModelError(
+      "Invalid model filename: must be a plain filename without path separators or '..'.",
+      { filename: rawFilename },
+    );
+  }
+  return {
+    segments,
+    normalizedSubfolder: segments.join("/"),
+    modelType: segments[0],
+    resolvedFilename,
+  };
+}
+
+/**
+ * Which server-side route a download that cannot be streamed locally takes: the
+ * panel pack's own downloader when the connected host offers it and can take this
+ * request, else ComfyUI-Manager (see pack-model-download.ts for why the pack is
+ * preferred). Built from the SAME request identity the local streamer would use —
+ * the HF_ENDPOINT rewrite, query auth folded into the URL, and the HuggingFace /
+ * CivitAI token headers — so the pack fetches exactly what a local download would.
+ *
+ * Never throws: an input the pack cannot be asked about resolves to Manager, where
+ * the existing validation reports it.
+ */
+export async function resolveServerSideRoute(
+  url: string,
+  targetSubfolder: string,
+  filename?: string,
+  auth?: DownloadAuth,
+): Promise<ServerSideRoute> {
+  try {
+    const identity = localDownloadCacheIdentity(url, auth);
+    const target = resolveRemoteTarget(identity.rewrittenUrl, targetSubfolder, filename);
+    return await chooseServerSideRoute({
+      requestUrl: identity.requestUrl,
+      filename: target.resolvedFilename,
+      headers: identity.headers,
+      cloudAuth:
+        identity.storageAuth !== undefined || supportsCloudDownload(identity.rewrittenUrl),
+    });
+  } catch {
+    return { via: "manager", packNote: "" };
+  }
+}
+
+/**
+ * Server-side download through the panel pack: the ComfyUI host fetches the file
+ * itself, into the folder its own `folder_paths` names, and this resolves only
+ * when the host reports the file landed. Returns the absolute path ON THE HOST.
+ */
+async function downloadModelViaPackRemote(
+  identity: LocalDownloadCacheIdentity,
+  base: string,
+  targetSubfolder: string,
+  filename: string | undefined,
+  auth: DownloadAuth | undefined,
+  signal?: AbortSignal,
+  onTrayId?: (trayId: string) => void,
+  onResult?: (result: PackDownloadResult) => void,
+  onProgress?: (bytes: { downloaded: number; total: number }) => void,
+): Promise<string> {
+  const target = resolveRemoteTarget(identity.rewrittenUrl, targetSubfolder, filename);
+  const sensitiveParams = auth?.type === "query" ? [auth.query_param] : undefined;
+  // The header VALUES are never logged — only whether a credential travels.
+  logger.info("Downloading model on the ComfyUI host via the panel pack", {
+    url: redactUrlForLogs(identity.requestUrl, sensitiveParams),
+    target_subfolder: target.normalizedSubfolder,
+    filename: target.resolvedFilename,
+    credentialed: Object.keys(identity.headers).length > 0,
+  });
+  // The tray row is keyed like a local download's, so status and cancel find it
+  // under the same id whichever route the bytes took.
+  onTrayId?.(identity.progressId);
+  const result = await downloadModelViaPack({
+    base,
+    requestUrl: identity.requestUrl,
+    headers: identity.headers,
+    targetSubfolder: target.normalizedSubfolder,
+    filename: target.resolvedFilename,
+    progress: {
+      id: identity.progressId,
+      name: target.resolvedFilename,
+      attempt: nextAttemptEpoch(),
+    },
+    signal,
+    onProgress,
+  });
+  onResult?.(result);
+  logger.info(
+    `Host-side download complete: ${target.resolvedFilename} (${(result.bytes / 1024 / 1024).toFixed(1)} MB)`,
+  );
+  return result.path;
+}
+
+/**
  * Remote-mode download: hand the file off to the connected ComfyUI host via
  * ComfyUI-Manager's `install-model` task. Validates the subfolder/filename with
  * the same guards as the local path (no traversal, bare filename) before
@@ -3963,39 +4187,17 @@ async function downloadModelViaManagerRemote(
    *  huggingface.co url — threaded to the #473 flip probe's credential derivation so an
    *  HF_ENDPOINT mirror still gets the HF token (matches the local streaming path). */
   wasHfUrl = false,
+  /** Why the panel-pack route was NOT taken for this download (may be empty). It is
+   *  the remedy for a Manager refusal, so it is shown only when Manager fails. */
+  packNote = "",
 ): Promise<string> {
   // Cancelled before we dispatched — do not hand the fetch to the remote Manager at all.
   if (signal?.aborted) throw new DOMException("The download was cancelled.", "AbortError");
-  const raw = (targetSubfolder ?? "").trim();
-  if (!raw) {
-    throw new ModelError("target_subfolder is required (e.g. 'loras', 'checkpoints').");
-  }
-  if (isAbsolute(raw) || /^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith("\\\\")) {
-    throw new ModelError(
-      `target_subfolder must be relative to models/, not absolute: ${raw}`,
-    );
-  }
-  const segments = raw.split(/[/\\]+/).filter(Boolean);
-  if (segments.length === 0 || segments.includes("..")) {
-    throw new ModelError(`Invalid target_subfolder: ${raw}`);
-  }
-  const normalizedSubfolder = segments.join("/");
-  const modelType = segments[0];
-
-  const rawFilename =
-    filename ?? (basename(new URL(url).pathname) || "model.safetensors");
-  const resolvedFilename = basename(rawFilename);
-  if (
-    resolvedFilename !== rawFilename ||
-    resolvedFilename === "" ||
-    resolvedFilename === "." ||
-    resolvedFilename === ".."
-  ) {
-    throw new ModelError(
-      "Invalid model filename: must be a plain filename without path separators or '..'.",
-      { filename: rawFilename },
-    );
-  }
+  const { segments, normalizedSubfolder, modelType, resolvedFilename } = resolveRemoteTarget(
+    url,
+    targetSubfolder,
+    filename,
+  );
 
   // Resolve auth for a server-side (Manager) fetch. Manager fetches the URL on
   // the ComfyUI host and cannot receive our per-request HTTP headers, so:
@@ -4137,13 +4339,16 @@ async function downloadModelViaManagerRemote(
     // fooled by prose.
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     const why = await explainManagerDownloadRoute();
-    if (!why) throw err;
+    // The other way to put this file on the host. Manager installs only what its
+    // own model list contains, so for any other URL this — not a Manager setting,
+    // and not a Manager upgrade — is what makes the download possible.
+    const alternative = packNote ? `\n\nANOTHER WAY TO DOWNLOAD THIS: ${packNote}` : "";
+    if (!why && !alternative) throw err;
     const raw = err instanceof Error ? err.message : String(err);
-    throw new ModelError(`${raw}
-
-WHY THIS WENT THROUGH ComfyUI-Manager AT ALL: ${why}`, {
-      url,
-    });
+    throw new ModelError(
+      `${raw}${why ? `\n\nWHY THIS WENT THROUGH ComfyUI-Manager AT ALL: ${why}` : ""}${alternative}`,
+      { url },
+    );
   }
 
   // Cancelled while the dispatch was in flight (#515): the local job is cancelled.
@@ -4360,6 +4565,18 @@ export async function downloadModel(
   onStagedPartialPath?: (partialPath: string) => void,
   /** Optional explicit model-root directory already known from list_paths (#2499). */
   modelRoot?: string,
+  /**
+   * The ALREADY-DECIDED server-side route (panel pack vs Manager), for the same
+   * reason `dispatchToManager` is threaded: startDownloadJob records the route on
+   * the job before the transfer starts, and the writer must follow that record.
+   * Omitted by direct callers, which evaluate it themselves. `onPackResult` hands
+   * the job what the host reported about the landed file.
+   */
+  server?: {
+    route?: ServerSideRoute;
+    onPackResult?: (result: PackDownloadResult) => void;
+    onPackProgress?: (bytes: { downloaded: number; total: number }) => void;
+  },
 ): Promise<string> {
   // Cancelled before we did anything — never start a transfer (local OR server-side).
   if (signal?.aborted) throw new DOMException("The download was cancelled.", "AbortError");
@@ -4392,6 +4609,21 @@ export async function downloadModel(
     // where a flag records whether Manager was actually contacted. Matching on error text
     // from out here could not tell a Manager failure from a preflight refusal that happens
     // to mention Manager.
+    const route =
+      server?.route ?? (await resolveServerSideRoute(url, targetSubfolder, filename, auth));
+    if (route.via === "pack") {
+      return await downloadModelViaPackRemote(
+        localIdentity,
+        route.base,
+        targetSubfolder,
+        filename,
+        auth,
+        signal,
+        onTrayId,
+        server?.onPackResult,
+        server?.onPackProgress,
+      );
+    }
     return await downloadModelViaManagerRemote(
       localIdentity.rewrittenUrl,
       targetSubfolder,
@@ -4399,6 +4631,7 @@ export async function downloadModel(
       auth,
       signal,
       localIdentity.wasHfUrl,
+      route.packNote,
     );
   }
 

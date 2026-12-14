@@ -519,3 +519,45 @@ describe("#2703 — a PANEL_FETCH_FAILED read names its cause", () => {
     }
   });
 });
+
+// comfyui-mcp-panel#2217 — the panel's size refusal travels as a typed FIELD
+// (fetch_image_code), which the bridge attaches to its rejection. The relay maps
+// it to its own code instead of folding it into PANEL_FETCH_FAILED's prose.
+describe("panel#2217 — a typed too_large becomes PANEL_IMAGE_TOO_LARGE", () => {
+  it("maps the attached code, not the sentence", async () => {
+    const { attachPanelFetchImageCode } = await import("../../services/panel-fetch-image-code.js");
+    const err = attachPanelFetchImageCode(
+      new Error("fetch_image response exceeds the 33554432-byte limit"),
+      { code: "too_large", bytes: 40_000_000, maxBytes: 33_554_432 },
+    );
+    const server = await relayRejectingWith(err);
+    try {
+      const failure = (await requestPanelImage("huge.png", "output", "").then(
+        () => undefined,
+        (error: unknown) => error,
+      )) as PanelImageRelayError;
+      expect(failure).toBeInstanceOf(PanelImageRelayError);
+      expect(failure.code).toBe("PANEL_IMAGE_TOO_LARGE");
+      expect(failure.message).toMatch(/larger than the panel image relay's per-image size limit/);
+      expect(failure.reason).toBeUndefined();
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("leaves the same SENTENCE without the typed field as PANEL_FETCH_FAILED", async () => {
+    const spoof = Object.assign(new Error("fetch_image response exceeds the 33554432-byte limit"), {
+      code: "too_large",
+    });
+    const server = await relayRejectingWith(spoof);
+    try {
+      const failure = (await requestPanelImage("huge.png", "output", "").then(
+        () => undefined,
+        (error: unknown) => error,
+      )) as PanelImageRelayError;
+      expect(failure.code).toBe("PANEL_FETCH_FAILED");
+    } finally {
+      await server.close();
+    }
+  });
+});

@@ -450,6 +450,24 @@ describe("actions call the same services with the same arguments", () => {
     expect(parsed.guidance).toContain("PAID api credits");
   });
 
+  it('action:"check_runtime" does not assert paid billing for a user-provided local endpoint (#2898)', async () => {
+    mocks.checkWorkflowRuntime.mockResolvedValueOnce({
+      runtime: "unknown",
+      usesApiNodes: null,
+      apiNodes: [],
+      externalApiNodes: [],
+      billingUndeterminedNodes: ["AV_OpenAIApi"],
+      userEndpointHosts: ["10.0.0.2"],
+      unknownNodes: [],
+    });
+    const graph = { "1": { class_type: "AV_OpenAIApi", inputs: { endpoint: "http://10.0.0.2:8081/v1" } } };
+    const parsed = JSON.parse(text(await handler()({ action: "check_runtime", graph })));
+    expect(parsed.guidance).toContain("BILLING UNDETERMINED for AV_OpenAIApi");
+    expect(parsed.guidance).toContain("10.0.0.2");
+    expect(parsed.guidance).not.toContain("PAID THIRD-PARTY SERVICE");
+    expect(parsed.guidance).not.toContain("aren't in this server's /object_info");
+  });
+
   it('action:"check_runtime" with neither pack nor graph keeps the old "provide either" error', async () => {
     const res = await handler()({ action: "check_runtime" });
     expect(res.isError).toBe(true);

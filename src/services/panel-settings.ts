@@ -32,8 +32,8 @@ export interface OllamaAgentConfig {
   api?: "ollama" | "openai";
   /** Endpoint base URL (e.g. https://openrouter.ai/api/v1, incl. /v1). */
   baseUrl?: string;
-  /** Context window: "auto" | "max" | a token count (Ollama backend only).
-   *  See OllamaContextSetting in orchestrator/ollama-backend.ts. */
+  /** Context window: "auto" | "max" | a token count. Custom endpoints support
+   *  "auto" (env/fallback) or a fixed count; "max" requires native Ollama. */
   numCtx?: "auto" | "max" | number;
 }
 
