@@ -351,9 +351,22 @@ model is adopted automatically — no picking needed.
 
 On a single-GPU box a **local** llama-server (or llama-swap in front of it)
 joins the same VRAM handoff as Ollama and LM Studio: while a ComfyUI render
-runs, your chat is held and answered the moment the render finishes. Since
-llama-server has no unload API (and llama-swap swaps models upstream on
-demand), the handoff is hold-only — nothing is explicitly unloaded or warmed.
+runs, your chat is held and answered the moment the render finishes. What
+else happens depends on how llama-server was started:
+
+- **Router mode** (started without `-m`, serving several models): the panel
+  checks `GET /models`, unloads every loaded model with `POST /models/unload`
+  before the render, and loads the active model back with `POST /models/load`
+  after it, so the render gets the VRAM, like Ollama and LM Studio.
+- **Single-model** (`-m model.gguf`) and **llama-swap**: there is no unload
+  API (llama-swap swaps models upstream on demand), so the handoff stays
+  hold-only: nothing is unloaded or loaded, and the server log notes this once.
+
+A server that offers the same two calls at other paths can be pointed at them
+with the optional `llamacpp.unloadUrl` and `llamacpp.loadUrl` agent settings
+(full URLs that accept `POST {"model": "<id>"}`; set them in the settings file
+or with `set_config`, `""` clears them). They must be local addresses.
+
 A **remote** `COMFYUI_MCP_LLAMACPP_HOST` is someone else's GPU and is never
 gated. The handoff is on by default for all three local backends; opt out with
 `COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0` (the legacy

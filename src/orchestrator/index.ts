@@ -3709,14 +3709,16 @@ export async function runPanelOrchestrator(): Promise<void> {
     const lc = getAgentSettings().llamacpp;
     return { unloadUrl: lc?.unloadUrl, loadUrl: lc?.loadUrl };
   };
-  // llama.cpp: warm back only what this render actually unloaded (hold-only
-  // servers have nothing to warm). Chained on the unload so a short render
-  // can't race the load ahead of it. Like Ollama/LM Studio, a queued chat loads
-  // the model itself, so the warm is skipped when messages were held.
-  const warmLlamacppAfterRender = (hadHeld: boolean): void => {
+  // llama.cpp: load back only what this render actually unloaded (hold-only
+  // servers have nothing to load). Chained on the unload so a short render
+  // can't race the load ahead of it. Unlike Ollama/LM Studio this runs even
+  // when chats were held: POST /models/load is harmless when the model is
+  // already resident, and a router started with autoload off would otherwise
+  // leave the first held chat with no model.
+  const warmLlamacppAfterRender = (): void => {
     const pending = llamacppUnload;
     llamacppUnload = undefined;
-    if (!pending || hadHeld) return;
+    if (!pending) return;
     void pending.then((r) => {
       if (r.state !== "unloaded" || !anyLocalLlamacpp()) return;
       const model = llamacppModel || r.models[0];
@@ -3749,7 +3751,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         // loads the model itself — no separate warm needed.
         if (anyLocalOllama() && !hadHeld) void warmOllama(resolveOllamaHost(), ollamaModel);
         if (anyLocalLmstudio() && !hadHeld && lmstudioModel) void warmLmstudio(LMSTUDIO_BASE_URL, lmstudioModel);
-        warmLlamacppAfterRender(hadHeld);
+        warmLlamacppAfterRender();
         for (const [key, msgs] of heldDuringGen) {
           // #884 — keys are shared (`orchestrator::<backend>`); the notices fan
           // out to that backend's conversation like any other agent output.
