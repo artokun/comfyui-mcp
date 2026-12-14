@@ -145,32 +145,36 @@ export async function runTemplateAction(args: {
     source = `pack:${templateName}`;
   } else {
     const serverRes = await loadServerTemplate(templateName);
-    if ("error" in serverRes) {
-      const isAmbiguous = serverRes.error.includes("provided by multiple sources");
-      const isServerFetchOrHttpError =
-        serverRes.error.includes("template index could not be read") ||
-        serverRes.error.includes("workflow JSON could not be fetched");
-      if (isAmbiguous || isServerFetchOrHttpError) {
-        const candidates = serverRes.available.length
-          ? ` Candidates: ${serverRes.available.join(", ")}.`
-          : "";
-        throw new ValidationError(
-          `Could not resolve template "${args.template}": ${serverRes.error}${candidates}`,
-        );
+    if (!serverRes.ok) {
+      switch (serverRes.kind) {
+        case "ambiguous": {
+          const candidates = serverRes.available.length
+            ? ` Candidates: ${serverRes.available.join(", ")}.`
+            : "";
+          throw new ValidationError(
+            `Could not resolve template "${args.template}": ${serverRes.error}${candidates}`,
+          );
+        }
+        case "unavailable":
+          throw new ValidationError(
+            `Could not resolve template "${args.template}": ${serverRes.error}`,
+          );
+        case "not-found": {
+          const known = enumeratePacks()
+            .filter((p) => p.has_workflow)
+            .map((p) => String(p.name));
+          const nearPacks = nearMatches(args.template, known);
+          const nearServer = nearMatches(args.template, serverRes.available);
+          const near = [...new Set([...nearPacks, ...nearServer])].slice(0, 8);
+          throw new ValidationError(
+            `No template named "${args.template}".` +
+              (near.length
+                ? ` Did you mean: ${near.join(", ")}?`
+                : ` Available templates: ${known.join(", ") || "(none bundled)"}.`) +
+              ` (${serverRes.error}) Use list_packs to browse all templates.`,
+          );
+        }
       }
-      const known = enumeratePacks()
-        .filter((p) => p.has_workflow)
-        .map((p) => String(p.name));
-      const nearPacks = nearMatches(args.template, known);
-      const nearServer = nearMatches(args.template, serverRes.available);
-      const near = [...new Set([...nearPacks, ...nearServer])].slice(0, 8);
-      throw new ValidationError(
-        `No template named "${args.template}".` +
-          (near.length
-            ? ` Did you mean: ${near.join(", ")}?`
-            : ` Available templates: ${known.join(", ") || "(none bundled)"}.`) +
-          ` (${serverRes.error}) Use list_packs to browse all templates.`,
-      );
     }
     parsed = serverRes.graph;
     source = serverRes.source;

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, afterAll, vi } from "vitest";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -98,6 +98,24 @@ beforeEach(() => {
   getJobStatusMock.mockReset();
   getHistoryMock.mockReset();
   getObjectInfoMock.mockReset().mockResolvedValue({});
+  // Keep every test hermetic — even error-path tests where resolvePackWorkflowFile
+  // returns null and loadServerTemplate falls through to /api/workflow_templates.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL) => {
+      if (String(input).endsWith("/api/workflow_templates")) {
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 const KREA_PACKS = [
@@ -456,19 +474,88 @@ describe('enqueue_workflow (action:"run_template")', () => {
       return new Response("not found", { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    try {
-      const handler = getHandler();
-      const res = await handler({ action: "run_template", template: "shared" });
-      expect(res.isError).toBe(true);
-      const text = res.content[0].text;
-      expect(text).toContain("Could not resolve template");
-      expect(text).not.toContain("No template named");
-      expect(text).toContain("pack-a/shared");
-      expect(text).toContain("pack-b/shared");
-      expect(enqueueWorkflowMock).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const handler = getHandler();
+    const res = await handler({ action: "run_template", template: "shared" });
+    expect(res.isError).toBe(true);
+    const text = res.content[0].text;
+    expect(text).toContain("Could not resolve template");
+    expect(text).not.toContain("No template named");
+    expect(text).toContain("pack-a/shared");
+    expect(text).toContain("pack-b/shared");
+    expect(enqueueWorkflowMock).not.toHaveBeenCalled();
+  });
+
+  it("reports unavailable (not 'No template named') when ComfyUI is unreachable", async () => {
+    resolvePackWorkflowFileMock.mockReturnValue(null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    const handler = getHandler();
+    const res = await handler({ action: "run_template", template: "moss t2i" });
+    expect(res.isError).toBe(true);
+    const text = res.content[0].text;
+    expect(text).toContain("Could not resolve template");
+    expect(text).toContain("unreachable");
+    expect(text).not.toContain("No template named");
+    expect(enqueueWorkflowMock).not.toHaveBeenCalled();
+  });
+
+  it("reports unavailable (not 'No template named') when /api/workflow_templates returns HTTP 502", async () => {
+    resolvePackWorkflowFileMock.mockReturnValue(null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Bad Gateway", { status: 502, headers: { "content-type": "text/plain" } })),
+    );
+    const handler = getHandler();
+    const res = await handler({ action: "run_template", template: "moss t2i" });
+    expect(res.isError).toBe(true);
+    const text = res.content[0].text;
+    expect(text).toContain("Could not resolve template");
+    expect(text).toContain("502");
+    expect(text).not.toContain("No template named");
+    expect(enqueueWorkflowMock).not.toHaveBeenCalled();
+  });
+
+  it("prefers custom-node module endpoint over /templates/<name>.json so a same-named core template cannot shadow it", async () => {
+    resolvePackWorkflowFileMock.mockReturnValue(null);
+    const coreGraph = {
+      ...TEMPLATE_GRAPH,
+      "6": { ...TEMPLATE_GRAPH["6"], inputs: { ...TEMPLATE_GRAPH["6"].inputs, text: "core graph" } },
+    };
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/workflow_templates")) {
+        return new Response(
+          JSON.stringify({ MyPack: ["shared"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/templates/shared.json")) {
+        return new Response(JSON.stringify(coreGraph), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/workflow_templates/MyPack/shared.json")) {
+        return new Response(JSON.stringify(TEMPLATE_GRAPH), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const handler = getHandler();
+    const res = await handler({ action: "run_template", template: "shared" });
+    expect(res.isError).toBeFalsy();
+    const enqueued = enqueueWorkflowMock.mock.calls[0][0] as typeof TEMPLATE_GRAPH;
+    expect(enqueued["6"].inputs.text).toBe("default prompt");
+    const out = JSON.parse(res.content[0].text);
+    expect(out.source).toBe("server-template:MyPack");
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/templates/shared.json"))).toBe(false);
   });
 
   it("wait:true polls to completion and returns outputs", async () => {

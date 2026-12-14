@@ -377,15 +377,25 @@ export function resolveTemplateFromIndex(
   return { match: matches[0] };
 }
 
+export type ServerTemplateErrorKind = "not-found" | "ambiguous" | "unavailable";
+
+export type ServerTemplateResult =
+  | { ok: true; graph: unknown; source: string }
+  // #809: `available` is a bounded PREVIEW, so the shape carries the true total and an
+  // explicit "this was cut" line — a caller must never read the preview as the index.
+  | {
+      ok: false;
+      kind: ServerTemplateErrorKind;
+      error: string;
+      available: string[];
+      available_count?: number;
+      available_truncated?: string;
+    };
+
 /** Fetch an official workflow template's graph from the live ComfyUI. */
 export async function loadServerTemplate(
   name: string,
-): Promise<
-  | { graph: unknown; source: string }
-  // #809: `available` is a bounded PREVIEW, so the shape carries the true total and an
-  // explicit "this was cut" line — a caller must never read the preview as the index.
-  | { error: string; available: string[]; available_count?: number; available_truncated?: string }
-> {
+): Promise<ServerTemplateResult> {
   // Use the SAME canonical base URL + auth headers as the connected ComfyUI
   // client (getObjectInfo/getClient). A bare protocol://host:port fetch drops
   // the reverse-proxy base path and any gateway auth headers, so a proxied or
@@ -424,6 +434,8 @@ export async function loadServerTemplate(
         parsedOk = false;
       }
       return {
+        ok: false,
+        kind: "unavailable",
         error: parsedOk
           ? `Not a bundled pack, and the template index could not be read: ${url} returned ${res.status} with this JSON body: ${bodyPrefixOf(body)}. Whether the requested template exists is UNKNOWN.`
           : `Not a bundled pack, and the template index could not be read: ${classifyNonJson({ url, status: res.status, contentType, body }).message} Whether the requested template exists is UNKNOWN.`,
@@ -438,11 +450,15 @@ export async function loadServerTemplate(
   } catch (err) {
     if (isNonJsonResponseError(err)) {
       return {
+        ok: false,
+        kind: "unavailable",
         error: `Not a bundled pack, and the template index could not be read: ${err.message}`,
         available: [],
       };
     }
     return {
+      ok: false,
+      kind: "unavailable",
       error: "Not a bundled pack, and the ComfyUI server is unreachable to look up custom-node-contributed workflow templates.",
       available: [],
     };
@@ -452,6 +468,8 @@ export async function loadServerTemplate(
   if ("error" in resolved) {
     if (resolved.error === "ambiguous") {
       return {
+        ok: false,
+        kind: "ambiguous",
         error: `Template name "${name}" is provided by multiple sources — qualify it as "<module>/${name}".`,
         available: resolved.candidates.map((c) => `${c.module}/${c.name}`),
       };
@@ -459,6 +477,8 @@ export async function loadServerTemplate(
     const needle = name.toLowerCase();
     const near = resolved.all.filter((n) => n.toLowerCase().includes(needle)).slice(0, 10);
     return {
+      ok: false,
+      kind: "not-found",
       error: `No custom-node-contributed workflow template named "${name}" (core templates from the comfyui-workflow-templates package are not in this /api/workflow_templates index — check the ComfyUI frontend's Templates browser for those).`,
       available: near.length ? near : resolved.all.slice(0, 20),
       // #809: `available` is a PREVIEW, and a caller who reads it as the full index
@@ -475,23 +495,33 @@ export async function loadServerTemplate(
   const { module, name: tmpl } = resolved.match;
   // Core templates ship in the comfyui-workflow-templates package served under
   // /templates/; custom-node templates under /api/workflow_templates/<module>/
-  // (older servers: /extensions/<module>/example_workflows/). Try in order.
+  // (older servers: /extensions/<module>/example_workflows/). Try module paths
+  // first for custom-node packs so a same-named core template cannot shadow them.
   const enc = encodeURIComponent(tmpl);
-  const candidates = [
-    `${base}/templates/${enc}.json`,
-    `${base}/api/workflow_templates/${encodeURIComponent(module)}/${enc}.json`,
-    `${base}/extensions/${encodeURIComponent(module)}/example_workflows/${enc}.json`,
-  ];
+  const candidates =
+    module === "comfyui-workflow-templates"
+      ? [
+          `${base}/templates/${enc}.json`,
+          `${base}/api/workflow_templates/${encodeURIComponent(module)}/${enc}.json`,
+          `${base}/extensions/${encodeURIComponent(module)}/example_workflows/${enc}.json`,
+        ]
+      : [
+          `${base}/api/workflow_templates/${encodeURIComponent(module)}/${enc}.json`,
+          `${base}/extensions/${encodeURIComponent(module)}/example_workflows/${enc}.json`,
+          `${base}/templates/${enc}.json`,
+        ];
   for (const url of candidates) {
     try {
       const res = await fetch(url, { headers: authHeaders, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
-      return { graph: await res.json(), source: `server-template:${module}` };
+      return { ok: true, graph: await res.json(), source: `server-template:${module}` };
     } catch {
       // try next candidate
     }
   }
   return {
+    ok: false,
+    kind: "unavailable",
     error: `Template "${tmpl}" is indexed (module "${module}") but its workflow JSON could not be fetched from the server.`,
     available: [],
   };
@@ -523,7 +553,7 @@ export async function templateSchemaAction(args: { template: string }): Promise<
     source = `pack:${name}`;
   } else {
     const res = await loadServerTemplate(name);
-    if ("error" in res) {
+    if (!res.ok) {
       const packs = enumeratePacks().map((p) => String(p.name));
       const near = packs.filter((p) => p.toLowerCase().includes(name.toLowerCase()));
       return {
