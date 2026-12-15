@@ -1,0 +1,156 @@
+// Bridge pairing: proves to a REMOTE pod's browser panel that an advertised
+// wss:// bridge URL came from the comfyui-mcp the user paired with.
+//
+// Why this exists. `connect <https pod>` POSTs the secure bridge URL to the pod's
+// `/comfyui_mcp_panel/advertise_bridge`, and the pod's browser panel then connects
+// to it and sends the user's typed API keys over it (`set_secret`). That POST is
+// unauthenticated — anyone who can reach the pod's ComfyUI port could advertise
+// THEIR wss:// URL and receive the keys. The pod has no secret the orchestrator
+// shares (a RunPod proxy port is public), and the bridge token can't help (an
+// attacker mints their own tunnel + token just as easily). So the proof has to be
+// checked where the secrets live — the browser — against a secret only the user
+// carried there.
+//
+// The scheme:
+//   - K: 32 random bytes (base64url), one per pod ORIGIN, persisted here in a
+//     0600 JSON file so it survives orchestrator restarts.
+//   - The user opens the pod once via the pairing link `<origin>/#cmcp-pair=<K>`
+//     (or pastes K into the panel's "Pairing code" field). A URL fragment is never
+//     sent to the server, so neither the pod nor anyone reaching it sees K. The
+//     panel stores K in that origin's localStorage and strips the fragment.
+//   - Every advertise of a wss:// URL carries `sig = HMAC-SHA256(K, MESSAGE)`. The
+//     pod pack stores and serves `sig` verbatim (it cannot verify — it doesn't
+//     have K). The panel recomputes it and refuses an advertised bridge whose sig
+//     is missing or wrong, before connecting and before any secret is sent.
+
+import { createHmac, randomBytes } from "node:crypto";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+/** Domain-separation prefix for the signed message. Must match the panel. */
+export const BRIDGE_SIG_PREFIX = "cmcp-bridge-v1\n";
+/** The URL-fragment parameter the panel reads K from. Must match the panel. */
+export const PAIRING_FRAGMENT_PARAM = "cmcp-pair";
+
+export function pairingFilePath(): string {
+  return (
+    process.env.COMFYUI_MCP_BRIDGE_PAIRING_FILE?.trim() ||
+    join(homedir(), ".comfyui-mcp", "bridge-pairing.json")
+  );
+}
+
+/** `scheme://host[:port]` of a ComfyUI URL (lowercased, default port dropped), or undefined. */
+export function podOrigin(comfyuiUrl: string): string | undefined {
+  try {
+    const origin = new URL(comfyuiUrl).origin;
+    return origin && origin !== "null" ? origin.toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readStore(path: string): Record<string, string> {
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const keys = (parsed as { keys?: unknown }).keys;
+    if (!keys || typeof keys !== "object" || Array.isArray(keys)) return {};
+    const out: Record<string, string> = {};
+    for (const [origin, k] of Object.entries(keys as Record<string, unknown>)) {
+      if (typeof k === "string" && /^[A-Za-z0-9_-]{32,}$/.test(k)) out[origin] = k;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeStore(path: string, keys: Record<string, string>): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  // Created 0600 from the first byte — never briefly world-readable.
+  const fd = openSync(tmp, "wx", 0o600);
+  try {
+    writeSync(fd, JSON.stringify({ version: 1, keys }, null, 2) + "\n");
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, path);
+  try {
+    chmodSync(path, 0o600); // no-op on Windows ACLs
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * The pairing key K for a pod origin, created (and persisted 0600) on first use.
+ * Returns undefined when the URL has no usable origin or the store can't be written
+ * — the caller then advertises with no sig, which a current panel refuses (fail
+ * closed) rather than a key that would be lost on the next restart.
+ */
+export function pairingKeyFor(comfyuiUrl: string): string | undefined {
+  const origin = podOrigin(comfyuiUrl);
+  if (!origin) return undefined;
+  const path = pairingFilePath();
+  const keys = readStore(path);
+  if (keys[origin]) return keys[origin];
+  const fresh = randomBytes(32).toString("base64url");
+  try {
+    writeStore(path, { ...readStore(path), [origin]: fresh });
+  } catch {
+    return undefined;
+  }
+  // Re-read so two processes racing to create a key converge on the stored one.
+  return readStore(path)[origin] ?? fresh;
+}
+
+/** HMAC-SHA256(K, prefix + url), lowercase hex. The panel verifies exactly this. */
+export function signBridgeUrl(key: string, wssUrl: string): string {
+  return createHmac("sha256", key).update(BRIDGE_SIG_PREFIX + wssUrl).digest("hex");
+}
+
+/** `<origin>/#cmcp-pair=<K>` — open once in the browser to pair the pod's panel. */
+export function pairingLink(comfyuiUrl: string, key: string): string | undefined {
+  const origin = podOrigin(comfyuiUrl);
+  if (!origin) return undefined;
+  return `${origin}/#${PAIRING_FRAGMENT_PARAM}=${key}`;
+}
+
+const announced = new Set<string>();
+
+/**
+ * Print the pairing link for a pod origin once per process. stderr, like the
+ * secure-bridge banner, so it never lands in an MCP stdio stream.
+ */
+export function announcePairingOnce(comfyuiUrl: string, key: string): void {
+  const origin = podOrigin(comfyuiUrl);
+  const link = pairingLink(comfyuiUrl, key);
+  if (!origin || !link || announced.has(origin)) return;
+  announced.add(origin);
+  process.stderr.write(
+    [
+      "",
+      "════════════════════════════════════════════════════════════════════",
+      " ComfyUI MCP — pair this pod's panel (once per pod)",
+      "════════════════════════════════════════════════════════════════════",
+      ` Open this link in your browser to pair ${origin}:`,
+      `   ${link}`,
+      "",
+      " Or, in the pod's Agent Panel: Settings → Advanced → Pairing code →",
+      ` paste: ${key}`,
+      "",
+      " The panel only uses a bridge advertised by a paired comfyui-mcp, so",
+      " nobody else who can reach the pod can redirect your API keys. Keep",
+      " this code private.",
+      "════════════════════════════════════════════════════════════════════",
+      "",
+    ].join("\n") + "\n",
+  );
+}
+
+/** Test seam: forget which origins were announced. */
+export function resetPairingAnnouncementsForTests(): void {
+  announced.clear();
+}

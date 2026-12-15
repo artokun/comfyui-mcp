@@ -315,6 +315,32 @@ completo y [Relé autoalojado](/docs/es/self-hosted-relay) para ejecutar tu
 propia infraestructura de túnel en lugar del túnel rápido de cloudflared
 por defecto.
 
+#### Emparejar el panel de un pod (una vez por pod)
+
+Anunciar la URL del túnel al pod no está autenticado — cualquiera que alcance el
+ComfyUI del pod podría publicar su propia URL —, así que el panel del pod solo usa un
+puente `wss://` anunciado que lleve una prueba firmada con una **clave de emparejamiento**
+que solo tú tienes. La primera vez que `connect` anuncia a un pod, imprime un enlace de
+emparejamiento:
+
+```text
+https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
+```
+
+Abre ese enlace una vez en el navegador que usas para el pod. El código va en el
+fragmento de la URL, que los navegadores nunca envían al servidor; el panel lo guarda
+para ese pod y lo quita de la barra de direcciones. Si abriste el pod de otra forma,
+pega el código en el Agent Panel del pod en **Settings → Advanced → Pairing code**. La
+clave se guarda por pod en `~/.comfyui-mcp/bridge-pairing.json` (modo 0600), así que el
+mismo enlace sigue funcionando tras reinicios; borra la entrada del pod para volver a
+emparejar.
+
+Hasta que el panel esté emparejado, rechaza el puente anunciado, explica por qué y nunca
+envía tus claves de API por él. Un anuncio de un comfyui-mcp antiguo (sin prueba) también
+se rechaza, con un mensaje para actualizar comfyui-mcp. Una Bridge URL pegada a mano
+(**Settings → Advanced → Bridge URL**) y los puentes locales `ws://127.0.0.1` no necesitan
+emparejamiento.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forzar el puente loopback `ws://` en claro incluso al controlar un
   destino https remoto, en lugar de pasar automáticamente a un túnel

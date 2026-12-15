@@ -271,6 +271,29 @@ no prompt, in any browser. See [Cloud deployment](./cloud-deployment) for the fu
 walkthrough and [Self-hosted relay](./self-hosted-relay) for running your own
 tunnel infrastructure instead of the default cloudflared quick tunnel.
 
+#### Pairing a pod's panel (once per pod)
+
+Advertising the tunnel URL to the pod is unauthenticated — anyone who can reach the
+pod's ComfyUI could post their own URL — so the pod's panel only uses an advertised
+`wss://` bridge that carries a proof signed with a **pairing key** only you hold. The
+first time `connect` advertises to a pod, it prints a pairing link:
+
+```text
+https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
+```
+
+Open that link once in the browser you use for the pod. The code sits in the URL
+fragment, which browsers never send to the server; the panel saves it for that pod and
+removes it from the address bar. If you opened the pod some other way, paste the code
+into the pod's Agent Panel under **Settings → Advanced → Pairing code** instead. The key
+is stored per pod in `~/.comfyui-mcp/bridge-pairing.json` (mode 0600), so the same link
+keeps working across restarts; delete the pod's entry to re-pair.
+
+Until the panel is paired it refuses the advertised bridge, says why, and never sends
+your API keys over it. An advertisement from an older comfyui-mcp (no proof) is refused
+too, with a message to update comfyui-mcp. A Bridge URL you paste by hand
+(**Settings → Advanced → Bridge URL**) and local `ws://127.0.0.1` bridges need no pairing.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Force the plain loopback `ws://` bridge even when driving a remote https
   target, instead of auto-upgrading to a secure tunnel. Use this if you reach

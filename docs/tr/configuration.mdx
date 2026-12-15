@@ -294,6 +294,32 @@ istem olmadan, herhangi bir tarayıcıda çalışır. Tam anlatım için
 yerine kendi tünel altyapınızı çalıştırmak için
 [Kendi barındırdığınız röle](/docs/tr/self-hosted-relay) sayfalarına bakın.
 
+#### Bir pod'un panelini eşleştirme (pod başına bir kez)
+
+Tünel URL'sinin pod'a duyurulması kimlik doğrulamasızdır — pod'un ComfyUI'sine
+erişebilen herkes kendi URL'sini gönderebilir —, bu yüzden pod'un paneli yalnızca,
+sadece sizde olan bir **eşleştirme anahtarıyla** imzalanmış kanıt taşıyan duyurulmuş
+`wss://` köprülerini kullanır. `connect` bir pod'a ilk kez duyuru yaptığında bir
+eşleştirme bağlantısı yazdırır:
+
+```text
+https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
+```
+
+Bu bağlantıyı pod için kullandığınız tarayıcıda bir kez açın. Kod, tarayıcıların
+sunucuya asla göndermediği URL parçasında (fragment) durur; panel onu o pod için kaydeder
+ve adres çubuğundan kaldırır. Pod'u başka bir yoldan açtıysanız kodu pod'un Agent
+Panel'inde **Settings → Advanced → Pairing code** alanına yapıştırın. Anahtar pod başına
+`~/.comfyui-mcp/bridge-pairing.json` dosyasında (mod 0600) saklanır; bu yüzden aynı
+bağlantı yeniden başlatmalardan sonra da çalışır. Yeniden eşleştirmek için pod'un
+kaydını silin.
+
+Panel eşleştirilene kadar duyurulan köprüyü reddeder, nedenini söyler ve API
+anahtarlarınızı asla bu köprü üzerinden göndermez. Eski bir comfyui-mcp'den gelen
+(kanıtsız) duyuru da reddedilir ve comfyui-mcp'yi güncellemeniz istenir. Elle
+yapıştırılan bir Bridge URL (**Settings → Advanced → Bridge URL**) ve yerel
+`ws://127.0.0.1` köprüleri eşleştirme gerektirmez.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Uzak bir https hedefi sürülürken bile güvenli tünele otomatik yükselmek yerine
   düz loopback `ws://` köprüsünü zorla. Pod'a kendi SSH port yönlendirmenizle
