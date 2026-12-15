@@ -6,6 +6,14 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.209] - 2026-12-14
+
+### MCP
+
+#### Fixed
+- sign advertised bridge URLs with a per-pod pairing key. **Remote pods:** open the pairing link `connect` prints once per pod (or paste its code into the panel's Settings → Advanced → Pairing code); needs panel 0.15.188. Loopback bridges are unchanged (#3070)
+
+
 ## [0.52.208] - 2026-12-12
 
 ### MCP
