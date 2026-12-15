@@ -123,6 +123,12 @@ WebSocket 和本地 FS / 进程工具会抛出明确的 `CLOUD_UNSUPPORTED` 错�
 
 ## 令牌
 
+在 Agent Panel 中，把这两个令牌保存到 **API Keys** 卡片里：打开面板的连接菜单（点击面板顶部的
+状态指示），然后点击 **API Keys**。令牌保存在运行 comfyui-mcp 的机器上，无需重启即可生效，并随
+每一次需要它的下载一起发送，包括远程 ComfyUI 通过面板包执行的下载。它们从不写入 ComfyUI 主机。
+0.15.189 及更早版本的面板在 ComfyUI 设置中还有 **Set CivitAI token…** 和
+**Set HuggingFace token…** 按钮；更新的面板只有这张卡片。不使用面板时，请设置下面的环境变量。
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   CivitAI API 令牌。用于有门禁 / 抢先体验的下载。作为 bearer 头发送（从不放进 URL）。
 </ParamField>

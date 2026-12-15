@@ -129,6 +129,14 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 
 ## 토큰
 
+Agent Panel에서는 이 두 토큰을 **API Keys** 카드에 저장합니다. 패널의 연결 메뉴를
+열고(패널 상단의 상태 표시를 클릭) **API Keys**를 누르세요. 토큰은 comfyui-mcp를 실행하는
+머신에 저장되고, 재시작 없이 적용되며, 필요한 다운로드마다 함께 전송됩니다. 원격 ComfyUI가
+패널 팩을 통해 수행하는 다운로드도 마찬가지입니다. ComfyUI 호스트에는 절대 기록되지
+않습니다. 패널 0.15.189 이하 버전에는 ComfyUI 설정에 **Set CivitAI token…** 및
+**Set HuggingFace token…** 버튼도 있습니다. 그보다 새로운 패널에는 카드만 있습니다. 패널
+없이 쓴다면 아래 환경 변수를 설정하세요.
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   CivitAI API 토큰. 게이트/얼리액세스 다운로드에 쓰입니다. bearer 헤더로 보내집니다 (URL에는 절대 없음).
 </ParamField>

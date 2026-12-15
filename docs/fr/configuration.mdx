@@ -150,6 +150,16 @@ lèvent une erreur `CLOUD_UNSUPPORTED` claire. Architecture et dispatcher
 
 ## Jetons
 
+Dans l'Agent Panel, enregistrez ces deux jetons dans la carte **API Keys** : ouvrez le
+menu de connexion du panel (cliquez sur l'indicateur d'état en haut du panel), puis
+**API Keys**. Ils sont stockés sur la machine qui exécute comfyui-mcp, prennent effet
+sans redémarrage et sont envoyés avec chaque téléchargement qui en a besoin, y compris
+ceux qu'un ComfyUI distant effectue via le pack du panel. Ils ne sont jamais écrits sur
+l'hôte ComfyUI. Les panels 0.15.189 et antérieurs ont aussi les boutons
+**Set CivitAI token…** et **Set HuggingFace token…** dans les paramètres de ComfyUI ; les
+panels plus récents n'ont que la carte. Sans le panel, définissez les variables
+d'environnement ci-dessous.
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   Jeton API CivitAI. Utilisé pour les téléchargements gated/early-access.
   Envoyé comme en-tête bearer (jamais dans les URL).

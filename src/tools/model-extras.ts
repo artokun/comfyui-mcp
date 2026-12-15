@@ -9,6 +9,7 @@ import {
 } from "../services/model-resolver.js";
 import { startDownloadJob, describePlacement } from "../services/download-jobs.js";
 import type { DownloadAuth } from "../services/download-auth.js";
+import { tokenEntryPlaces } from "../services/download-token-entry.js";
 
 /** Mirrors download_model's grace window — see download-jobs.ts. CivitAI
  *  checkpoints are routinely multi-GB, so this is the path that actually
@@ -183,7 +184,7 @@ export async function searchCivitaiModelsAction(args: {
         // BEFORE the model burns rounds on 401s (live E2E failure shape).
         const tokenNote = config.civitaiApiToken
           ? ""
-          : `\nNOTE: no CIVITAI_API_TOKEN is configured — downloads WILL fail with 401 until the user sets one (panel Settings › “Set CivitAI token…”, or the CIVITAI_API_TOKEN env var; created at civitai.com/user/account). Ask them to set it before attempting a download.`;
+          : `\nNOTE: no CIVITAI_API_TOKEN is configured — downloads WILL fail with 401 until the user sets one in ${tokenEntryPlaces("CIVITAI_API_TOKEN")} (created at civitai.com/user/account). Ask them to set it before attempting a download.`;
         return {
           content: [
             {

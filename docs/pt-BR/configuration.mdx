@@ -142,6 +142,15 @@ originalmente contribuídos por
 
 ## Tokens
 
+No Agent Panel, salve estes dois tokens no cartão **API Keys**: abra o menu de conexão do
+painel (clique no indicador de status no topo do painel) e depois **API Keys**. Eles
+ficam salvos na máquina que executa o comfyui-mcp, valem sem reiniciar e são enviados com
+cada download que precisa deles, inclusive os que um ComfyUI remoto faz pelo pack do
+painel. Eles nunca são gravados no host do ComfyUI. Os painéis 0.15.189 e anteriores
+também têm os botões **Set CivitAI token…** e **Set HuggingFace token…** nas
+configurações do ComfyUI; os painéis mais novos têm só o cartão. Sem o painel, defina as
+variáveis de ambiente abaixo.
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   Token de API do CivitAI. Usado para downloads protegidos/early-access. Enviado como cabeçalho
   bearer (nunca em URLs).

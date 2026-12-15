@@ -155,6 +155,15 @@ local lanzan un error `CLOUD_UNSUPPORTED` claro. Arquitectura y despachador
 
 ## Tokens
 
+En el Agent Panel, guarda estos dos tokens en la tarjeta **API Keys**: abre el menú de
+conexión del panel (haz clic en el indicador de estado en la parte superior del panel) y
+pulsa **API Keys**. Se guardan en la máquina donde se ejecuta comfyui-mcp, se aplican sin
+reiniciar y se envían con cada descarga que los necesita, incluidas las que un ComfyUI
+remoto realiza a través del pack del panel. Nunca se escriben en el host de ComfyUI. Los
+paneles 0.15.189 y anteriores también tienen los botones **Set CivitAI token…** y
+**Set HuggingFace token…** en los ajustes de ComfyUI; los paneles más recientes solo
+tienen la tarjeta. Sin el panel, define las variables de entorno de abajo.
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   Token de API de CivitAI. Se usa para descargas restringidas/de acceso
   anticipado. Se envía como cabecera bearer (nunca en URLs).

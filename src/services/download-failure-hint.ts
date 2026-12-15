@@ -10,6 +10,7 @@
 // Both halves live here so the branches are testable without a network.
 
 import { scrubSecretShapedText } from "../comfyui/json-guard.js";
+import { isCivitaiHost, tokenEntryPlaces } from "./download-token-entry.js";
 
 /** Longest error body we will quote back. */
 const MAX_BODY_CHARS = 400;
@@ -174,14 +175,14 @@ export function downloadFailureHint(opts: {
   } catch {
     return ""; // an unparseable url earns no host-specific advice
   }
-  if (!/(^|\.)civitai\.com$/i.test(host)) return "";
+  if (!isCivitaiHost(host)) return "";
 
   if (!opts.hasCivitaiToken && !opts.callerAuth) {
     return (
       " — NOTE: no CIVITAI_API_TOKEN is configured, and CivitAI requires a token for ALL model " +
       "downloads, so that is the most likely cause whatever status came back (an unauthenticated " +
-      "download answers 401 or 404 depending on the URL form). Set it in panel Settings › " +
-      "“Set CivitAI token…”, or the env var; create one at civitai.com/user/account. Do NOT retry " +
+      `download answers 401 or 404 depending on the URL form). Set it in ${tokenEntryPlaces("CIVITAI_API_TOKEN")}; ` +
+      "create one at civitai.com/user/account. Do NOT retry " +
       "other model ids first — they will fail the same way until a token is set."
     );
   }

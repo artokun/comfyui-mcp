@@ -108,6 +108,7 @@ import {
 } from "./turn-origins.js";
 import { listSessions, loadTranscript } from "./history.js";
 import { uploadImageHttp, resetClient } from "../comfyui/client.js";
+import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
 import {
   setConnectedPanelFallbackOrigins,
   setConnectedPanelOrigins,
@@ -5291,7 +5292,8 @@ export async function runPanelOrchestrator(): Promise<void> {
       return;
     }
 
-    // Panel-initiated secret (Settings › "Set API key/token…") — NO agent, no
+    // Panel-initiated secret (a Settings "Set … API key…" button; panels up to
+    // 0.15.189 also had one per CivitAI/HuggingFace token) — NO agent, no
     // chat: the panel paints its own masked input and ships the value here
     // directly, over the same loopback/token-gated bridge the agent-initiated
     // request_secret reply already rides. Routed by allowlist: PROVIDER keys
@@ -5318,7 +5320,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         receipt = isAllowedComfyuiSecretKey(key)
           ? setComfyuiSecret(key, value.trim())
           : setAgentSecret(key, value.trim());
-        logger.info(`[panel-orchestrator] secret set from panel Settings: ${key} (redacted)`);
+        logger.info(`[panel-orchestrator] secret set from the panel: ${key} (redacted)`);
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
       }
@@ -6172,6 +6174,27 @@ export async function runPanelOrchestrator(): Promise<void> {
           );
         }
       })();
+      return;
+    }
+
+    // A gated CivitAI workflow file for the panel's CivitAI browser. The browser
+    // normally loads these through the pack's proxy inside ComfyUI, which knows
+    // only its own browser sign-in; the token saved in the API Keys card lives
+    // HERE. So the panel asks here when that proxy answers "sign in", and the file
+    // is fetched on this machine — the token is never sent to the ComfyUI host.
+    if (event.type === "civitai_file" && event.tab_id) {
+      const tabId = event.tab_id;
+      // Receipt first: it is how the panel tells this orchestrator from an older
+      // one that drops the frame (see civitaiFileAck).
+      bridge.push(civitaiFileAck(event as { cid?: unknown }), tabId);
+      void answerCivitaiFileFrame(
+        event as { cid?: unknown; version_id?: unknown; file_type?: unknown; format?: unknown },
+      ).then((reply) => {
+        bridge.push(reply, tabId);
+        logger.info(
+          `[panel-orchestrator] civitai_file → ${reply.ok ? `ok (${reply.bytes}B)` : `refused (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
+        );
+      });
       return;
     }
 

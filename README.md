@@ -563,7 +563,7 @@ The server auto-detects your ComfyUI installation and port. Override with enviro
 
 Where to put keys and overrides:
 
-- **Panel users.** Use the **API Keys** card (▾ menu next to "connected"). Keys are stored in `~/.comfyui-mcp/panel-secrets.json` and take effect without a restart.
+- **Panel users.** Use the **API Keys** card: open the panel's connection menu (click the status pill at the top of the panel), then **API Keys**. This is the one place to enter the CivitAI and HuggingFace tokens as well as provider keys. Keys are stored on the machine that runs comfyui-mcp, in `~/.comfyui-mcp/.env` (owner-only), and take effect without a restart. With a remote ComfyUI they are sent with each download that needs them and are never written to the ComfyUI host. (Panels 0.15.189 and older also have a "Set CivitAI token…" and a "Set HuggingFace token…" button in ComfyUI's Settings.)
 - **MCP-only setups** (Claude Desktop, Claude Code, etc.). Use the `env` block of your MCP client config, as shown in the setup examples above.
 - Real environment variables always take precedence over stored keys. For development, the server also loads `~/.comfyui-mcp/.env` as an override file; regular installs shouldn't need it.
 
@@ -877,7 +877,7 @@ The auto-detection couldn't find your ComfyUI data directory. Set `COMFYUI_PATH`
 This is informational. The server uses the first one found. Set `COMFYUI_PATH` to pick a specific installation.
 
 **Model downloads fail**
-For HuggingFace gated models, set `HUGGINGFACE_TOKEN`. For CivitAI, set `CIVITAI_API_TOKEN`.
+For HuggingFace gated models, set `HUGGINGFACE_TOKEN`. For CivitAI, set `CIVITAI_API_TOKEN`. Panel users enter both in the **API Keys** card (see [Configuration](#configuration)).
 
 **Workflow execution errors**
 Use `/comfy:debug` to diagnose failures. Or call `get_history` (`action: "diagnose"`) / `get_system_stats (action:"logs")` directly to see the full error messages, including Python tracebacks from ComfyUI.

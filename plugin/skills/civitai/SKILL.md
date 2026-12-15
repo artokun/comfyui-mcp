@@ -35,7 +35,9 @@ list_local_models({ action: "list" })  →  panel_add_node loader / generate_ima
 
 Search needs no API key. `CIVITAI_API_TOKEN` (from
 civitai.com/user/account) unlocks gated/early-access downloads and gated
-search results. Set it once, in panel Settings under "Set CivitAI token…" or in env.
+search results. Set it once, in the panel's API Keys card (the menu behind the
+status pill at the top of the panel; panel 0.15.189 and older: Settings under
+"Set CivitAI token…") or in env.
 
 ## Recipes
 
