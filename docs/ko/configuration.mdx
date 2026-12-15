@@ -249,6 +249,13 @@ npx -y comfyui-mcp@latest connect
   `set_config` 브리지 프레임으로 이것을 **실시간** 재정의합니다 — 다시 연결할 필요 없음 —
   이 환경 값보다 우선합니다.
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  프로세스 내 에이전트 레인(ChatGPT 로그인, Grok, OpenRouter, 사용자 지정 엔드포인트, GLM, Moonshot,
+  Ollama, LM Studio, llama.cpp)의 턴당 도구 라운드 상한입니다. 기본적으로 클라우드 레인은 **제한이 없고**,
+  로컬 런타임(Ollama, LM Studio, llama.cpp)은 **32**라운드 후 멈춥니다. 양의 정수를 지정하면 모든 레인을
+  그 횟수로 제한하고, `0`이면 모든 제한을 해제합니다. 패널의 중지 버튼으로 언제든 턴을 끝낼 수 있습니다.
+  Claude, Codex, Gemini는 각자의 CLI에서 실행되므로 영향을 받지 않습니다.
+</ParamField>
 
 ### 보안 브리지 (원격/클라우드 파드 제어)
 

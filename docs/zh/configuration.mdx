@@ -237,6 +237,12 @@ npx -y comfyui-mcp@latest connect
   （设置 → Comfy MCP Agent → General）会通过 `set_config` 桥接帧**实时**覆盖它 ——
   不用重连 —— 并优先于这个环境变量值。
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  进程内代理通道（ChatGPT 登录、Grok、OpenRouter、自定义端点、GLM、Moonshot、Ollama、LM Studio、
+  llama.cpp）每轮的工具调用轮数上限。默认云端通道**不限制**，本地运行时（Ollama、LM Studio、llama.cpp）
+  在 **32** 轮后停止。设为正整数则所有通道都按该轮数限制；`0` 则全部取消限制。面板的停止按钮随时可以
+  结束当前轮。Claude、Codex 和 Gemini 在各自的 CLI 中运行，不受影响。
+</ParamField>
 
 ### 安全桥接（驱动远程 / 云端实例）
 

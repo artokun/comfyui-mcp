@@ -297,6 +297,14 @@ npx -y comfyui-mcp@latest connect
   le remplace **en direct** via une trame de pont `set_config` — aucune
   reconnexion nécessaire — et prend le pas sur cette valeur d'environnement.
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  Plafond de tours d'outils par tour de conversation pour les agents exécutés dans le processus (connexion
+  ChatGPT, Grok, OpenRouter, point de terminaison personnalisé, GLM, Moonshot, Ollama, LM Studio, llama.cpp).
+  Par défaut, les voies cloud n'ont **aucune limite** et les runtimes locaux (Ollama, LM Studio, llama.cpp)
+  s'arrêtent après **32** tours. Un entier positif plafonne toutes les voies à ce nombre ; `0` supprime la
+  limite partout. Le bouton Arrêter du panneau termine le tour à tout moment. Claude, Codex et Gemini
+  s'exécutent dans leur propre CLI et ne sont pas concernés.
+</ParamField>
 
 ### Pont sécurisé (piloter un pod distant ou cloud)
 
