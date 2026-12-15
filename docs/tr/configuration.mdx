@@ -327,6 +327,20 @@ anahtarlarınızı asla bu köprü üzerinden göndermez. Eski bir comfyui-mcp'd
 yapıştırılan bir Bridge URL (**Settings → Advanced → Bridge URL**) ve yerel
 `ws://127.0.0.1` köprüleri eşleştirme gerektirmez.
 
+#### Hızlı tünel hiç erişilebilir olmadığında
+
+cloudflared, Cloudflare ana makine adını hiç yayımlamadığı hâlde hızlı tünelin oluşturulduğunu bildirebilir; bu durumda URL hiçbir yere götürmez. `connect` her yeni tüneli kullanmadan önce denetler: önce bölgenin kendi ad sunucularına bir DNS sorgusu, ardından tünel üzerinden yerel köprüye bir istek; en fazla 30 saniye boyunca yeniden dener. Denetim arka planda çalışır ve başlangıcı geciktirmez. "secure panel bridge ready" başlığı yalnızca denetim geçtikten sonra yazdırılır ve URL pod'a ancak o zaman duyurulur.
+
+Denetimi geçemeyen tünel, art arda en fazla üç kez olmak üzere yenisiyle değiştirilir. Çalışan bir tünel her 30 saniyede bir yeniden denetlenir; yanıt vermeyi bırakırsa bu bir kez bildirilir ve tünel aynı şekilde değiştirilir. Hiçbir tünel erişilebilir olmazsa günlük bunu bir kez söyler:
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+Bundan sonra pod'a hiçbir şey duyurulmaz ve `connect` kendiliğinden düz köprüye asla geçmez. `--insecure-bridge` ile yeniden başlatabilir (tarayıcınız comfyui-mcp ile aynı makinede çalışıyorsa veya ona port yönlendirmesiyle ulaşıyorsa), kendi barındırdığınız bir röle kullanabilir (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay)) ya da daha sonra yeniden başlatabilirsiniz: hızlı tüneller çalışma süresi garantisi vermez ve genellikle kendiliğinden düzelir.
+
+comfyui-mcp ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez. Bu durumda günlüğe `could not confirm` yazar ve tüneli, bu denetim var olmadan önceki gibi duyurur.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Uzak bir https hedefi sürülürken bile güvenli tünele otomatik yükselmek yerine
   düz loopback `ws://` köprüsünü zorla. Pod'a kendi SSH port yönlendirmenizle

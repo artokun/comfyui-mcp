@@ -123,6 +123,27 @@ clique em Conectar. Um bind fora do loopback **se recusa a iniciar sem um
 token**, e toda conexão é verificada no upgrade do WebSocket (em tempo
 constante). Trate a URL como uma senha: quem a tiver pode controlar o agente.
 
+## Pod remoto: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+
+`connect <https pod url>` abre um túnel rápido do cloudflared para que a página HTTPS do pod alcance a ponte na sua máquina. Às vezes o cloudflared informa que o túnel foi criado, mas o nome de host `<name>.trycloudflare.com` nunca aparece no DNS, e o painel não tem a que se conectar.
+
+O comfyui-mcp verifica cada túnel novo antes de usá-lo e substitui o que nunca fica acessível, até três vezes seguidas. Esta mensagem significa que nenhum ficou acessível. Ela é registrada uma única vez, o aviso "secure panel bridge ready" não é impresso e nenhuma URL de ponte é anunciada ao pod. Uma mensagem relacionada, `quick tunnel <name> is no longer reachable`, significa que um túnel que funcionava parou de responder e está sendo substituído; ela não exige nenhuma ação, a menos que a mensagem acima venha em seguida.
+
+A causa está do lado da Cloudflare (túneis rápidos não têm garantia de disponibilidade), não no seu pod nem na sua rede. O comfyui-mcp nunca muda sozinho para a ponte insegura. Há dois caminhos:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+Reiniciar o `connect` mais tarde também funciona quando a Cloudflare se recuperar. Veja [relay auto-hospedado](/docs/pt-BR/self-hosted-relay) para configurar o relay.
+
 ## Saiu uma nova versão, mas continuo vendo o comportamento antigo
 
 O `npx` faz cache de pacotes de forma agressiva — `npx -y comfyui-mcp@latest`

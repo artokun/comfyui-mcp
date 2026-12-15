@@ -291,6 +291,20 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 (**Settings → Advanced → Bridge URL**)과 로컬 `ws://127.0.0.1` 브리지는 페어링이 필요
 없습니다.
 
+#### 빠른 터널에 끝내 연결할 수 없을 때
+
+cloudflared가 빠른 터널(quick tunnel)이 생성되었다고 보고해도 Cloudflare가 그 호스트 이름을 끝내 게시하지 않는 경우가 있으며, 이때 URL은 어디로도 연결되지 않습니다. `connect`는 새 터널을 사용하기 전에 매번 확인합니다. 해당 영역(zone)의 네임서버에 직접 DNS 조회를 한 다음 터널을 통해 로컬 브리지로 요청을 한 번 보내며, 최대 30초 동안 재시도합니다. 확인은 백그라운드에서 실행되므로 시작을 지연시키지 않습니다. "secure panel bridge ready" 배너 출력과 파드로의 URL 알림은 확인을 통과한 뒤에만 이루어집니다.
+
+확인에 실패한 터널은 연속 세 번까지 새 터널로 교체됩니다. 동작 중인 터널은 30초마다 다시 확인하며, 응답이 끊기면 한 번만 보고하고 같은 방식으로 교체합니다. 어떤 터널에도 연결할 수 없으면 로그에 한 번만 다음과 같이 기록됩니다:
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+그 뒤로는 파드에 아무것도 알리지 않으며, `connect`가 스스로 평범한 브리지로 전환하는 일은 없습니다. `--insecure-bridge`로 다시 시작하거나(브라우저가 comfyui-mcp와 같은 머신에서 실행되거나 포트 포워드로 그 머신에 닿는 경우), 직접 호스팅하는 릴레이를 사용하거나(`COMFYUI_MCP_TUNNEL_BACKEND=relay`, [셀프호스팅 릴레이](/docs/ko/self-hosted-relay) 참고), 나중에 다시 시작하세요. 빠른 터널은 가동 시간을 보장하지 않으며 대개 복구됩니다.
+
+comfyui-mcp가 네임서버에도 터널에도 직접 닿을 수 없으면(예: 필수 프록시 뒤) 어느 쪽인지 판단할 수 없습니다. 이 경우 `could not confirm`을 로그에 남기고, 이 확인이 생기기 전과 같은 방식으로 터널을 알립니다.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   원격 https 대상을 제어할 때도 보안 터널로 자동 올리지 않고
   평범한 루프백 `ws://` 브리지를 강제합니다. 자체 SSH 포트 포워드로

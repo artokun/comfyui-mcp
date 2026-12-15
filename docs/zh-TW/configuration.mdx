@@ -272,6 +272,20 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 comfyui-mcp（沒有證明）的通告同樣會被拒絕，並提示你更新 comfyui-mcp。手動貼上的 Bridge URL
 （**Settings → Advanced → Bridge URL**）和本機 `ws://127.0.0.1` 橋接不需要配對。
 
+#### 當快速通道始終無法連線時
+
+cloudflared 可能回報快速通道已建立，而 Cloudflare 卻始終沒有發布它的主機名稱，此時這個 URL 無法連線。`connect` 在使用每條新通道之前都會檢查：先向該網域自己的權威名稱伺服器做一次 DNS 查詢，再透過通道向本機橋接送出一次要求，最多重試 30 秒。檢查在背景進行，不會拖慢啟動。只有檢查通過後，才會印出 "secure panel bridge ready" 橫幅並把 URL 通告給 pod。
+
+未通過檢查的通道會被替換，最多連續三次。正常運作的通道每 30 秒複查一次；如果它不再回應，只回報一次，並以同樣的方式替換。如果沒有任何通道可以連線，記錄只會說明一次：
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+此後不會再向 pod 通告任何內容，`connect` 也絕不會自行切換到普通橋接。你可以用 `--insecure-bridge` 重新啟動（當瀏覽器與 comfyui-mcp 在同一台機器上，或透過連接埠轉送存取它時），使用自己託管的中繼（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，參見 [自架中繼](/docs/zh-TW/self-hosted-relay)），或者稍後再重新啟動：快速通道不保證可用性，通常會自行恢復。
+
+如果 comfyui-mcp 既無法直接連到名稱伺服器，也無法直接連到通道（例如位於強制代理之後），它就無法判斷通道的狀態。這時它會在記錄中寫入 `could not confirm`，並像加入這項檢查之前那樣通告通道。
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驅動遠端 https 目標時，也強制使用普通回送 `ws://` 橋接，而不是自動升級到安全
   通道。如果你透過自己的 SSH 連接埠轉送到達執行個體（於是它的頁面已經是回送源），又不想有

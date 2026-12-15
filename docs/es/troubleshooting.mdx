@@ -127,6 +127,27 @@ arrancar sin un token**, y cada conexión se comprueba en la actualización del
 WebSocket (en tiempo constante). Trata esa URL como una contraseña: cualquiera que
 la tenga puede controlar el agente.
 
+## Pod remoto: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+
+`connect <https pod url>` abre un túnel rápido de cloudflared para que la página HTTPS del pod pueda llegar al puente en tu máquina. A veces cloudflared da el túnel por creado, pero su nombre de host `<name>.trycloudflare.com` nunca aparece en DNS, y el panel no tiene a qué conectarse.
+
+comfyui-mcp comprueba cada túnel nuevo antes de usarlo y sustituye el que nunca llega a funcionar, hasta tres veces seguidas. Este mensaje significa que ninguno llegó a ser accesible. Se registra una sola vez, no se imprime el aviso "secure panel bridge ready" y no se anuncia ninguna URL de puente al pod. Un mensaje relacionado, `quick tunnel <name> is no longer reachable`, significa que un túnel que funcionaba dejó de responder y se está sustituyendo; no requiere ninguna acción salvo que le siga el mensaje anterior.
+
+La causa está del lado de Cloudflare (los túneles rápidos no garantizan disponibilidad), no en tu pod ni en tu red. comfyui-mcp nunca cambia por sí solo al puente inseguro. Hay dos salidas:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+Reiniciar `connect` más tarde también funciona cuando Cloudflare se recupera. Consulta [relé autoalojado](/docs/es/self-hosted-relay) para configurar el relé.
+
 ## Hay una versión nueva pero sigo viendo el comportamiento antiguo
 
 `npx` almacena los paquetes en caché de forma agresiva — `npx -y comfyui-mcp@latest`

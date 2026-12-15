@@ -118,6 +118,27 @@ tıklayın. Loopback olmayan bir bağlama, token olmadan **başlamayı reddeder*
 bağlantı WebSocket yükseltmesi sırasında denetlenir (sabit zamanlı). Bu adresi bir
 parola gibi görün: elinde tutan herkes ajanı yönetebilir.
 
+## Uzak pod: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+
+`connect <https pod url>`, pod'un HTTPS sayfası makinenizdeki köprüye ulaşabilsin diye bir cloudflared hızlı tüneli açar. Bazen cloudflared tünelin oluşturulduğunu bildirir, ama `<name>.trycloudflare.com` ana makine adı DNS'te hiç görünmez ve panelin bağlanacağı bir yer olmaz.
+
+comfyui-mcp her yeni tüneli kullanmadan önce denetler ve hiç erişilebilir olmayanı, art arda en fazla üç kez olmak üzere değiştirir. Bu ileti, hiçbirinin erişilebilir olmadığı anlamına gelir. Bir kez günlüğe yazılır, "secure panel bridge ready" başlığı yazdırılmaz ve pod'a hiçbir köprü URL'si duyurulmaz. İlgili bir ileti olan `quick tunnel <name> is no longer reachable`, çalışan bir tünelin yanıt vermeyi bıraktığı ve değiştirilmekte olduğu anlamına gelir; ardından yukarıdaki ileti gelmediği sürece bir işlem gerektirmez.
+
+Sorun Cloudflare tarafındadır (hızlı tüneller çalışma süresi garantisi vermez); pod'unuzda veya ağınızda değildir. comfyui-mcp kendiliğinden güvensiz köprüye asla geçmez. İki çıkış yolu var:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+Cloudflare düzeldiğinde `connect`'i daha sonra yeniden başlatmak da işe yarar. Röle kurulumu için bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay).
+
 ## Yeni sürüm çıktı ama hâlâ eski davranışı görüyorum
 
 `npx` paketleri agresif biçimde önbelleğe alır — `npx -y comfyui-mcp@latest`,

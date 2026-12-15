@@ -272,6 +272,20 @@ pod 的 Agent Panel 中 **Settings → Advanced → Pairing code** 粘贴配对�
 comfyui-mcp（没有证明）的通告同样会被拒绝，并提示你更新 comfyui-mcp。手动粘贴的 Bridge URL
 （**Settings → Advanced → Bridge URL**）和本地 `ws://127.0.0.1` 桥接不需要配对。
 
+#### 当快速隧道始终无法访问时
+
+cloudflared 可能报告快速隧道已创建，而 Cloudflare 却始终没有发布它的主机名，此时这个 URL 无法访问。`connect` 在使用每条新隧道之前都会检查：先向该域自己的权威域名服务器做一次 DNS 查询，再通过隧道向本地桥接发送一次请求，最多重试 30 秒。检查在后台进行，不会拖慢启动。只有检查通过后，才会打印 "secure panel bridge ready" 横幅并把 URL 通告给 pod。
+
+未通过检查的隧道会被替换，最多连续三次。正常工作的隧道每 30 秒复查一次；如果它不再响应，只报告一次，并以同样的方式替换。如果没有任何隧道可以访问，日志只会说明一次：
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+此后不会再向 pod 通告任何内容，`connect` 也绝不会自行切换到普通桥接。你可以用 `--insecure-bridge` 重新启动（当浏览器与 comfyui-mcp 在同一台机器上，或通过端口转发访问它时），使用自己托管的中继（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，参见 [自建中继](/docs/zh/self-hosted-relay)），或者稍后再重新启动：快速隧道不保证可用性，通常会自行恢复。
+
+如果 comfyui-mcp 既无法直接访问域名服务器，也无法直接访问隧道（例如处于强制代理之后），它就无法判断隧道的状态。这时它会在日志中写入 `could not confirm`，并像引入这项检查之前那样通告隧道。
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驱动远程 https 目标时，也强制使用普通回环 `ws://` 桥接，而不是自动升级到安全
   隧道。如果你通过自己的 SSH 端口转发到达实例（于是它的页面已经是回环源），又不想有

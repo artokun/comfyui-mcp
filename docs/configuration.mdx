@@ -301,6 +301,33 @@ your API keys over it. An advertisement from an older comfyui-mcp (no proof) is 
 too, with a message to update comfyui-mcp. A Bridge URL you paste by hand
 (**Settings → Advanced → Bridge URL**) and local `ws://127.0.0.1` bridges need no pairing.
 
+#### When the quick tunnel never becomes reachable
+
+cloudflared can report a quick tunnel as created while Cloudflare never publishes its
+hostname, so the URL leads nowhere. `connect` checks every new tunnel before using it: a
+DNS lookup at the zone's own nameservers, then one request through the tunnel to the
+local bridge, retried for up to 30 seconds. The check runs in the background and does
+not delay start-up. The "secure panel bridge ready" banner is printed, and the URL
+advertised to the pod, only after it passes.
+
+A tunnel that fails the check is replaced, up to three in a row. A working tunnel is
+re-checked every 30 seconds, and one that dies is reported once and replaced the same
+way. If no tunnel becomes reachable, the log says so once:
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+After that nothing is advertised to the pod, and `connect` never switches to the plain
+bridge on its own. Either restart with `--insecure-bridge` (when your browser runs on
+the same machine as comfyui-mcp, or reaches it over a port-forward), use a relay you
+host (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, see [Self-hosted relay](./self-hosted-relay)),
+or restart later: quick tunnels carry no uptime guarantee and usually recover.
+
+If comfyui-mcp can reach neither the nameservers nor the tunnel directly (behind a
+mandatory proxy, for example), it cannot tell either way. It then logs
+`could not confirm` and advertises the tunnel as it did before this check existed.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Force the plain loopback `ws://` bridge even when driving a remote https
   target, instead of auto-upgrading to a secure tunnel. Use this if you reach

@@ -116,6 +116,27 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 ترقية WebSocket (بمقارنة ثابتة الزمن). تعامل مع هذا العنوان كأنه كلمة مرور: فكل
 من يملكه يستطيع قيادة الوكيل.
 
+## Pod بعيد: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+
+يفتح `connect <https pod url>` نفقًا سريعًا عبر cloudflared كي تتمكن صفحة HTTPS الخاصة بالـ pod من الوصول إلى الجسر على جهازك. أحيانًا يُبلغ cloudflared بأن النفق أُنشئ، لكن اسم المضيف `<name>.trycloudflare.com` لا يظهر في DNS أبدًا، فلا تجد اللوحة ما تتصل به.
+
+يتحقق comfyui-mcp من كل نفق جديد قبل استخدامه ويستبدل النفق الذي لا يصبح قابلًا للوصول، حتى ثلاث مرات متتالية. تعني هذه الرسالة أن أيًّا منها لم يصبح قابلًا للوصول. تُسجَّل مرة واحدة، ولا تُطبع لافتة "secure panel bridge ready"، ولا يُعلن أي رابط جسر للـ pod. وهناك رسالة ذات صلة، `quick tunnel <name> is no longer reachable`، تعني أن نفقًا كان يعمل توقف عن الاستجابة ويجري استبداله؛ ولا تتطلب أي إجراء ما لم تتبعها الرسالة أعلاه.
+
+السبب من جهة Cloudflare (الأنفاق السريعة لا تضمن التوافر)، وليس من الـ pod أو من شبكتك. لا ينتقل comfyui-mcp من تلقاء نفسه إلى الجسر غير الآمن أبدًا. هناك حلّان:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+إعادة تشغيل `connect` لاحقًا تنجح أيضًا بعد أن تتعافى Cloudflare. انظر [المُرحِّل ذاتي الاستضافة](/docs/ar/self-hosted-relay) لإعداد المُرحِّل.
+
 ## صدر إصدار جديد لكنني ما زلت أرى السلوك القديم
 
 يخزّن `npx` الحزم مؤقتًا بشراهة — إذ قد يقدّم `npx -y comfyui-mcp@latest` بنية

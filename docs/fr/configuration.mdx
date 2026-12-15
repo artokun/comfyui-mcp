@@ -345,6 +345,20 @@ n'envoie jamais vos clés d'API par ce biais. Une annonce d'un comfyui-mcp plus 
 Une Bridge URL collée à la main (**Settings → Advanced → Bridge URL**) et les ponts
 locaux `ws://127.0.0.1` n'ont pas besoin d'appairage.
 
+#### Quand le tunnel rapide ne devient jamais joignable
+
+cloudflared peut signaler un tunnel rapide comme créé alors que Cloudflare ne publie jamais son nom d'hôte : l'URL ne mène alors nulle part. `connect` vérifie chaque nouveau tunnel avant de l'utiliser : une requête DNS auprès des serveurs de noms de la zone elle-même, puis une requête à travers le tunnel jusqu'au pont local, avec de nouvelles tentatives pendant 30 secondes au plus. La vérification s'exécute en arrière-plan et ne retarde pas le démarrage. La bannière « secure panel bridge ready » n'est affichée, et l'URL annoncée au pod, qu'une fois la vérification réussie.
+
+Un tunnel qui échoue à la vérification est remplacé, jusqu'à trois fois de suite. Un tunnel qui fonctionne est revérifié toutes les 30 secondes ; s'il cesse de répondre, cela est signalé une seule fois et il est remplacé de la même façon. Si aucun tunnel ne devient joignable, le journal le dit une seule fois :
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+Ensuite, plus rien n'est annoncé au pod, et `connect` ne bascule jamais de lui-même vers le pont en clair. Vous pouvez redémarrer avec `--insecure-bridge` (si votre navigateur tourne sur la même machine que comfyui-mcp, ou l'atteint par une redirection de port), utiliser un relais que vous hébergez (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, voir [relais auto-hébergé](/docs/fr/self-hosted-relay)), ou redémarrer plus tard : les tunnels rapides n'offrent aucune garantie de disponibilité et se rétablissent généralement.
+
+Si comfyui-mcp ne peut joindre directement ni les serveurs de noms ni le tunnel (derrière un proxy obligatoire, par exemple), il ne peut pas trancher. Il journalise alors `could not confirm` et annonce le tunnel comme avant l'existence de cette vérification.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forcer le pont loopback `ws://` en clair même en pilotant une cible https
   distante, au lieu de passer automatiquement à un tunnel sécurisé. À

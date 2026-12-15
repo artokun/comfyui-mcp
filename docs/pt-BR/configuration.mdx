@@ -319,6 +319,20 @@ recusado, com uma mensagem para atualizar o comfyui-mcp. Uma Bridge URL colada �
 (**Settings → Advanced → Bridge URL**) e pontes locais `ws://127.0.0.1` não precisam de
 pareamento.
 
+#### Quando o túnel rápido nunca fica acessível
+
+O cloudflared pode informar que um túnel rápido foi criado sem que a Cloudflare jamais publique o nome de host dele, e então a URL não leva a lugar nenhum. O `connect` verifica cada túnel novo antes de usá-lo: uma consulta DNS aos servidores de nomes da própria zona e, em seguida, uma requisição pelo túnel até a ponte local, com novas tentativas por até 30 segundos. A verificação roda em segundo plano e não atrasa a inicialização. O aviso "secure panel bridge ready" só é impresso, e a URL só é anunciada ao pod, depois que a verificação passa.
+
+Um túnel que falha na verificação é substituído, até três vezes seguidas. Um túnel que funciona é verificado de novo a cada 30 segundos; se ele parar de responder, isso é informado uma única vez e ele é substituído da mesma forma. Se nenhum túnel ficar acessível, o log diz isso uma única vez:
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+Depois disso nada é anunciado ao pod, e o `connect` nunca muda sozinho para a ponte simples. Você pode reiniciar com `--insecure-bridge` (se o seu navegador roda na mesma máquina que o comfyui-mcp, ou chega até ela por um encaminhamento de porta), usar um relay hospedado por você (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, veja [relay auto-hospedado](/docs/pt-BR/self-hosted-relay)), ou reiniciar mais tarde: túneis rápidos não têm garantia de disponibilidade e costumam se recuperar.
+
+Se o comfyui-mcp não consegue alcançar diretamente nem os servidores de nomes nem o túnel (atrás de um proxy obrigatório, por exemplo), ele não tem como saber. Nesse caso ele registra `could not confirm` e anuncia o túnel como fazia antes de esta verificação existir.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forçar a ponte de loopback `ws://` simples mesmo ao conduzir um alvo https
   remoto, em vez de atualizar automaticamente para um túnel seguro. Use isto se você alcança

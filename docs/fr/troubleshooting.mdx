@@ -126,6 +126,27 @@ cliquez sur Connecter. Une liaison non-loopback **refuse de démarrer sans jeton
 chaque connexion est vérifiée lors de la négociation WebSocket (en temps constant).
 Traitez cette URL comme un mot de passe : quiconque la détient peut piloter l'agent.
 
+## Pod distant : « the cloudflared quick tunnel was created, but Cloudflare never published its hostname »
+
+`connect <https pod url>` ouvre un tunnel rapide cloudflared pour que la page HTTPS du pod puisse atteindre le pont sur votre machine. Il arrive que cloudflared signale le tunnel comme créé alors que son nom d'hôte `<name>.trycloudflare.com` n'apparaît jamais dans le DNS : le panneau n'a alors rien à quoi se connecter.
+
+comfyui-mcp vérifie chaque nouveau tunnel avant de l'utiliser et remplace celui qui ne devient jamais joignable, jusqu'à trois fois de suite. Ce message signifie qu'aucun n'est devenu joignable. Il est journalisé une seule fois, la bannière « secure panel bridge ready » n'est pas affichée et aucune URL de pont n'est annoncée au pod. Un message apparenté, `quick tunnel <name> is no longer reachable`, signifie qu'un tunnel qui fonctionnait a cessé de répondre et est en cours de remplacement ; il ne demande aucune action, sauf si le message ci-dessus le suit.
+
+La cause se trouve du côté de Cloudflare (les tunnels rapides n'offrent aucune garantie de disponibilité), pas de votre pod ni de votre réseau. comfyui-mcp ne bascule jamais de lui-même vers le pont non sécurisé. Deux solutions :
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+Redémarrer `connect` plus tard fonctionne aussi une fois Cloudflare rétabli. Voir [relais auto-hébergé](/docs/fr/self-hosted-relay) pour la mise en place du relais.
+
 ## Une nouvelle version est sortie mais j'observe toujours l'ancien comportement
 
 `npx` met les paquets en cache de façon agressive — `npx -y comfyui-mcp@latest` peut

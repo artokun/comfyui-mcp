@@ -295,6 +295,20 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 メッセージが出ます。手動で貼り付けた Bridge URL（**Settings → Advanced → Bridge URL**）と
 ローカルの `ws://127.0.0.1` ブリッジにはペアリングは不要です。
 
+#### クイックトンネルに到達できるようにならない場合
+
+cloudflared がクイックトンネルを作成済みと報告しても、Cloudflare がそのホスト名を公開しないままのことがあり、その場合 URL はどこにもつながりません。`connect` は新しいトンネルを使う前に毎回確認します。ゾーン自身のネームサーバーへの DNS 問い合わせを行い、続いてトンネル経由でローカルブリッジへリクエストを 1 回送り、最大 30 秒間再試行します。確認はバックグラウンドで行われ、起動を遅らせません。「secure panel bridge ready」のバナーの表示とポッドへの URL の通知は、確認に成功した後にだけ行われます。
+
+確認に失敗したトンネルは、連続 3 回まで新しいものに置き換えられます。動作中のトンネルは 30 秒ごとに再確認され、応答しなくなった場合は 1 回だけ報告されて同じ方法で置き換えられます。どのトンネルにも到達できなかった場合、ログに 1 回だけ次のように出力されます:
+
+```text
+[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+```
+
+それ以降、ポッドには何も通知されず、`connect` が自動で素のブリッジに切り替えることもありません。`--insecure-bridge` を付けて再起動する（ブラウザーが comfyui-mcp と同じマシンで動いているか、ポートフォワード経由で届く場合）、自分でホストするリレーを使う（`COMFYUI_MCP_TUNNEL_BACKEND=relay`。[セルフホストリレー](/docs/ja/self-hosted-relay) を参照）、または時間をおいて再起動してください。クイックトンネルには稼働保証がなく、たいていは回復します。
+
+comfyui-mcp がネームサーバーにもトンネルにも直接到達できない場合（必須のプロキシの内側など）、どちらとも判定できません。その場合は `could not confirm` とログに出力し、この確認が導入される前と同じようにトンネルを通知します。
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   リモート https 対象でも、安全なトンネルへ自動アップグレードせず、素のループバック `ws://`
   ブリッジを強制する。自分の SSH ポートフォワードでポッドに届く場合（ページがすでに
