@@ -1573,11 +1573,14 @@ export async function runPanelOrchestrator(): Promise<void> {
   // effort: on failure the (token-gated) bridge stays up and we log an actionable
   // fix. Held for re-advertise on retarget + teardown on shutdown.
   //
-  // setupSecureBridge returns as soon as cloudflared is running; it verifies the
-  // tunnel in the background and only then prints the banner and advertises. A
-  // bridge that gave up (status "failed") is deliberately KEPT here rather than
-  // nulled: ensureSecureBridge treats null as "none yet" and would start a new
-  // cloudflared on every 5 s readvertise tick.
+  // setupSecureBridge returns as soon as cloudflared is running and advertises
+  // the URL straight away. The banner waits (onReady) until Cloudflare has been
+  // seen publishing the tunnel's hostname, which can take minutes: until then
+  // the URL does not resolve, and the bridge says it is waiting on Cloudflare
+  // instead. A bridge whose tunnels were never published (status "stalled") is
+  // deliberately KEPT here rather than nulled: its last tunnel may still come
+  // alive, and ensureSecureBridge treats null as "none yet" and would start a
+  // new cloudflared on every 5 s readvertise tick.
   let secureBridge: SecureBridge | null = null;
   const printSecureBridgeUrl = (wssUrl: string): void => {
     process.stderr.write(

@@ -127,13 +127,13 @@ arrancar sin un token**, y cada conexión se comprueba en la actualización del
 WebSocket (en tiempo constante). Trata esa URL como una contraseña: cualquiera que
 la tenga puede controlar el agente.
 
-## Pod remoto: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+## Pod remoto: "waiting on Cloudflare" y el panel no se conecta
 
-`connect <https pod url>` abre un túnel rápido de cloudflared para que la página HTTPS del pod pueda llegar al puente en tu máquina. A veces cloudflared da el túnel por creado, pero su nombre de host `<name>.trycloudflare.com` nunca aparece en DNS, y el panel no tiene a qué conectarse.
+`connect <https pod url>` abre un túnel rápido de cloudflared para que la página HTTPS del pod pueda llegar al puente en tu máquina. cloudflared da el túnel por creado antes de que Cloudflare haya publicado su nombre de host `<name>.trycloudflare.com`. Eso suele tardar uno o dos segundos, pero puede tardar varios minutos, y hasta entonces el panel no tiene a qué conectarse.
 
-comfyui-mcp comprueba cada túnel nuevo antes de usarlo y sustituye el que nunca llega a funcionar, hasta tres veces seguidas. Este mensaje significa que ninguno llegó a ser accesible. Se registra una sola vez, no se imprime el aviso "secure panel bridge ready" y no se anuncia ninguna URL de puente al pod. Un mensaje relacionado, `quick tunnel <name> is no longer reachable`, significa que un túnel que funcionaba dejó de responder y se está sustituyendo; no requiere ninguna acción salvo que le siga el mensaje anterior.
+Cuando ocurre, comfyui-mcp registra una sola vez, al cabo de unos 25 segundos, `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet`, y no imprime todavía el aviso "secure panel bridge ready". Déjalo en marcha: el túnel sigue abierto y anunciado, y el panel se conecta solo en cuanto se publica el nombre de host (`quick tunnel <name> is reachable now`). No reinicies `connect`: un reinicio descarta un túnel que estaba a punto de funcionar y empieza la espera de nuevo con otro. Si el panel sigue sin conectarse uno o dos minutos después de la línea "reachable now", es que una caché DNS de la máquina del navegador conserva la respuesta "no encontrado" anterior; se borra sola.
 
-La causa está del lado de Cloudflare (los túneles rápidos no garantizan disponibilidad), no en tu pod ni en tu red. comfyui-mcp nunca cambia por sí solo al puente inseguro. Hay dos salidas:
+comfyui-mcp solo sustituye un túnel tras 10 minutos sin nombre de host, como máximo dos veces, y después registra una sola vez `Cloudflare has still not published its hostname` mientras mantiene abierto el último túnel. La causa está del lado de Cloudflare (los túneles rápidos no garantizan disponibilidad), no en tu pod ni en tu red, y comfyui-mcp nunca cambia por sí solo al puente inseguro. Si prefieres no esperar:
 
 ```bash
 # Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
@@ -146,7 +146,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Reiniciar `connect` más tarde también funciona cuando Cloudflare se recupera. Consulta [relé autoalojado](/docs/es/self-hosted-relay) para configurar el relé.
+Un mensaje relacionado, `quick tunnel <name> is no longer reachable`, significa que un túnel que funcionaba ha desaparecido y se está sustituyendo; no requiere ninguna acción. Consulta [relé autoalojado](/docs/es/self-hosted-relay) para configurar el relé.
 
 ## Hay una versión nueva pero sigo viendo el comportamiento antiguo
 

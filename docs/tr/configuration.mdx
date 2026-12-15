@@ -327,19 +327,19 @@ anahtarlarınızı asla bu köprü üzerinden göndermez. Eski bir comfyui-mcp'd
 yapıştırılan bir Bridge URL (**Settings → Advanced → Bridge URL**) ve yerel
 `ws://127.0.0.1` köprüleri eşleştirme gerektirmez.
 
-#### Hızlı tünel hiç erişilebilir olmadığında
+#### Cloudflare hızlı tüneli yayımlamakta geciktiğinde
 
-cloudflared, Cloudflare ana makine adını hiç yayımlamadığı hâlde hızlı tünelin oluşturulduğunu bildirebilir; bu durumda URL hiçbir yere götürmez. `connect` her yeni tüneli kullanmadan önce denetler: önce bölgenin kendi ad sunucularına bir DNS sorgusu, ardından tünel üzerinden yerel köprüye bir istek; en fazla 30 saniye boyunca yeniden dener. Denetim arka planda çalışır ve başlangıcı geciktirmez. "secure panel bridge ready" başlığı yalnızca denetim geçtikten sonra yazdırılır ve URL pod'a ancak o zaman duyurulur.
+cloudflared, Cloudflare ana makine adını yayımlamadan önce hızlı tünelin oluşturulduğunu bildirir. Ad genellikle bir iki saniye sonra çözümlenir. Bazen bu birkaç dakika sürer; o zamana kadar köprü URL'si çözümlenmez ve panel bağlanamaz. Bu sürede tünel ölü değildir; bu yüzden `connect` onu açık tutar ve URL'sini pod'a duyurmaya devam eder: panel yeniden dener ve ana makine adı ortaya çıkar çıkmaz kendiliğinden bağlanır.
 
-Denetimi geçemeyen tünel, art arda en fazla üç kez olmak üzere yenisiyle değiştirilir. Çalışan bir tünel her 30 saniyede bir yeniden denetlenir; yanıt vermeyi bırakırsa bu bir kez bildirilir ve tünel aynı şekilde değiştirilir. Hiçbir tünel erişilebilir olmazsa günlük bunu bir kez söyler:
+`connect` her yeni tüneli arka planda denetler (bölgenin kendi ad sunucularında bir DNS sorgusu, ardından tünel üzerinden yerel köprüye bir istek) ve "secure panel bridge ready" başlığını ancak bu denetim geçince yazdırır. Ana makine adı yaklaşık 25 saniye sonra hâlâ yayımlanmamışsa günlük bunu bir kez bildirir:
 
 ```text
-[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
 ```
 
-Bundan sonra pod'a hiçbir şey duyurulmaz ve `connect` kendiliğinden düz köprüye asla geçmez. `--insecure-bridge` ile yeniden başlatabilir (tarayıcınız comfyui-mcp ile aynı makinede çalışıyorsa veya ona port yönlendirmesiyle ulaşıyorsa), kendi barındırdığınız bir röle kullanabilir (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay)) ya da daha sonra yeniden başlatabilirsiniz: hızlı tüneller çalışma süresi garantisi vermez ve genellikle kendiliğinden düzelir.
+Çalışır durumda bırakın. Ana makine adı yayımlandığında ikinci bir satır gelir: `quick tunnel <name> is reachable now`. Adı çok erken sorgulamış bir tarayıcı "bulunamadı" yanıtını bir iki dakika daha saklayabilir; panel bundan sonra bağlanır. `connect` tüneli ancak ana makine adı olmadan 10 dakika geçtikten sonra, en fazla iki kez değiştirir. Üçüncü tünel de yayımlanmazsa günlük bunu bir kez bildirir (`Cloudflare has still not published its hostname`) ve son tünel, sonradan ortaya çıkma ihtimaline karşı açık ve duyurulmuş kalır. Çalışan bir tünel her 30 saniyede bir yeniden denetlenir; kaybolursa bu bir kez bildirilir ve tünel değiştirilir.
 
-comfyui-mcp ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez. Bu durumda günlüğe `could not confirm` yazar ve tüneli, bu denetim var olmadan önceki gibi duyurur.
+`connect` kendiliğinden güvensiz köprüye asla geçmez. Beklemek istemiyorsanız `--insecure-bridge` ile yeniden başlatın (tarayıcınız comfyui-mcp ile aynı makinede çalışıyorsa ya da ona bir port yönlendirmesiyle ulaşıyorsa) veya kendi barındırdığınız bir röle kullanın (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay)). comfyui-mcp ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez; bu durumda günlüğe `could not confirm` yazar ve tüneli kullanılabilir sayar.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Uzak bir https hedefi sürülürken bile güvenli tünele otomatik yükselmek yerine

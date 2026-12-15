@@ -3,13 +3,19 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// cloudflared reports a quick tunnel as created and registered while Cloudflare
-// never publishes its hostname: NXDOMAIN from every resolver including the
-// zone's own nameservers, and HTTP 530 from the edge. The orchestrator used to
-// print its "secure panel bridge ready" banner and advertise that dead URL every
-// five seconds forever, with nothing in its output saying why the panel never
-// connected. These tests pin the watchdog that replaced that: verify before
-// advertising, replace a dead tunnel a bounded number of times, say so once.
+// cloudflared reports a quick tunnel as created and registered before Cloudflare
+// has published its hostname. Usually that gap is a second or two. On a bad day
+// it was more than six minutes: NXDOMAIN from every resolver including the
+// zone's own nameservers, HTTP 530 from the edge, and then the tunnel worked.
+// The orchestrator used to print its "secure panel bridge ready" banner for a
+// URL that did not resolve, with nothing in its output saying why the panel was
+// not connecting, so people restarted it, which threw away a tunnel that was
+// about to come alive and started the wait again.
+//
+// These tests pin what replaced that: keep the tunnel and keep advertising it,
+// say once that we are waiting on Cloudflare, hold the banner until the hostname
+// is published, replace a tunnel only after a long window (a bounded number of
+// times), and say once when even that did not help.
 //
 // Nothing here touches the network: DNS, the HTTP request through the tunnel,
 // the cloudflared process and the pod's advertise route are all faked, and time
@@ -18,10 +24,17 @@ import { join } from "node:path";
 const OLD_ENV = process.env;
 const POD = "https://pod-3000.proxy.example";
 const TOKEN = "tok-secret-0123456789";
-const WINDOW_MS = 30_000;
+const NOTICE_MS = 25_000;
+const RECREATE_MS = 10 * 60_000;
 const HEALTH_MS = 30_000;
-const CONFIRM_MS = 15_000;
+const CONFIRM_MS = 60_000;
 const START_RETRY_MS = 10_000;
+/** Longer than the slowest gap between two probes of a waiting tunnel. */
+const PROBE_GAP_MS = 6000;
+const T1 = "t1.tunnels.example";
+const T2 = "t2.tunnels.example";
+const T3 = "t3.tunnels.example";
+const wss = (host: string): string => `wss://${host}/?token=${TOKEN}`;
 
 type Dns = "published" | "nxdomain" | "blocked";
 
@@ -139,7 +152,8 @@ async function setup(w: World, extra: Record<string, unknown> = {}) {
         httpStatus: w.httpStatus,
       },
       startRetryDelayMs: START_RETRY_MS,
-      reachableWindowMs: WINDOW_MS,
+      noticeAfterMs: NOTICE_MS,
+      recreateAfterMs: RECREATE_MS,
       maxTunnelAttempts: 3,
       healthIntervalMs: HEALTH_MS,
       healthConfirmWindowMs: CONFIRM_MS,
@@ -172,173 +186,323 @@ afterEach(() => {
 });
 
 describe("quick tunnel reachable on the first probe", () => {
-  it("is ready at once: banner callback, one advertise, one tunnel, no waiting", async () => {
+  it("is ready at once: banner callback, one advertise, one tunnel, nothing said about waiting", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
-    const { bridge } = await setup(w);
+    w.dns.set(T1, "published");
+    const { bridge, log, lines } = await setup(w);
 
     // No timer has to fire for the happy path — only pending promises settle.
     await vi.advanceTimersByTimeAsync(0);
 
-    const url = `wss://t1.tunnels.example/?token=${TOKEN}`;
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(url);
+    expect(bridge.wssUrl).toBe(wss(T1));
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(w.onReady).toHaveBeenCalledWith(url);
-    expect(advertised(w)).toEqual([url]);
+    expect(w.onReady).toHaveBeenCalledWith(wss(T1));
+    expect(advertised(w)).toEqual([wss(T1)]);
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(w.tunnels[0].stop).not.toHaveBeenCalled();
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(lines(log.info).some((l) => l.includes("reachable now"))).toBe(false);
     // The request through the tunnel is pinned to what DNS just answered.
-    expect(w.httpStatus).toHaveBeenCalledWith("t1.tunnels.example", ["192.0.2.10"], expect.any(Number));
+    expect(w.httpStatus).toHaveBeenCalledWith(T1, ["192.0.2.10"], expect.any(Number));
     bridge.stop();
   });
 
-  it("returns before verification finishes, so start-up never waits on Cloudflare", async () => {
+  it("returns before the check finishes, so start-up never waits on Cloudflare", async () => {
     const w = makeWorld(); // t1 is NXDOMAIN and stays that way
     const { bridge } = await setup(w);
-    expect(bridge.status()).toBe("verifying");
+    expect(bridge.status()).toBe("waiting");
+    expect(bridge.wssUrl).toBe(wss(T1));
     expect(w.onReady).not.toHaveBeenCalled();
     bridge.stop();
   });
 });
 
-describe("quick tunnel reachable after a retry", () => {
-  it("keeps the same tunnel when its hostname appears inside the window", async () => {
+describe("quick tunnel whose hostname is published late", () => {
+  it("says nothing extra when the hostname appears within a few seconds", async () => {
     const w = makeWorld();
-    const { bridge } = await setup(w);
+    const { bridge, log, lines } = await setup(w);
 
     await vi.advanceTimersByTimeAsync(1500);
-    expect(bridge.status()).toBe("verifying");
-    // A heartbeat during verification must not hand the pod an unverified URL.
-    expect(await bridge.advertise(POD)).toBe(false);
-    expect(advertised(w)).toEqual([]);
+    expect(bridge.status()).toBe("waiting");
     expect(w.onReady).not.toHaveBeenCalled();
+    // Advertised from the start: the panel retries until the name exists.
+    expect(advertised(w)).toEqual([wss(T1)]);
 
-    w.dns.set("t1.tunnels.example", "published");
-    await vi.advanceTimersByTimeAsync(5000);
+    w.dns.set(T1, "published");
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
 
     expect(bridge.status()).toBe("ready");
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(w.tunnels[0].stop).not.toHaveBeenCalled();
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(advertised(w)).toEqual([`wss://t1.tunnels.example/?token=${TOKEN}`]);
     expect(w.resolveHostname.mock.calls.length).toBeGreaterThan(1);
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(lines(log.info).some((l) => l.includes("reachable now"))).toBe(false);
+    bridge.stop();
+  });
+
+  it("keeps the tunnel for minutes, says once that it is waiting, and once that it is up", async () => {
+    const w = makeWorld();
+    const { bridge, log, lines } = await setup(w);
+    const waiting = () => lines(log.warn).filter((l) => l.includes("waiting on Cloudflare"));
+
+    // Nothing is said in the first seconds: most tunnels are up by then.
+    await vi.advanceTimersByTimeAsync(NOTICE_MS - 5000);
+    expect(waiting()).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(5000 + PROBE_GAP_MS);
+    expect(waiting()).toHaveLength(1);
+    expect(waiting()[0]).toContain(T1);
+    expect(waiting()[0]).toContain("has not published its hostname yet");
+    expect(waiting()[0]).toContain("several minutes");
+    expect(waiting()[0]).toContain("connect by itself");
+    expect(waiting()[0]).toContain("Restarting comfyui-mcp will not speed this up");
+    expect(waiting()[0]).not.toContain("wss://");
+
+    // Four minutes in: the same tunnel, still advertised on every heartbeat,
+    // no banner, and the notice has not been repeated.
+    await vi.advanceTimersByTimeAsync(4 * 60_000 - NOTICE_MS - PROBE_GAP_MS);
+    expect(bridge.status()).toBe("waiting");
+    expect(w.startTunnel).toHaveBeenCalledTimes(1);
+    expect(w.tunnels[0].stop).not.toHaveBeenCalled();
+    expect(w.onReady).not.toHaveBeenCalled();
+    expect(await bridge.advertise(POD)).toBe(true);
+    expect(advertised(w).at(-1)).toBe(wss(T1));
+    expect(lines(log.warn)).toHaveLength(1);
+    expect(log.error).not.toHaveBeenCalled();
+
+    w.dns.set(T1, "published");
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
+
+    expect(bridge.status()).toBe("ready");
+    expect(w.startTunnel).toHaveBeenCalledTimes(1);
+    expect(w.tunnels[0].stop).not.toHaveBeenCalled();
+    expect(w.onReady).toHaveBeenCalledTimes(1);
+    expect(w.onReady).toHaveBeenCalledWith(wss(T1));
+    const up = lines(log.info).filter((l) => l.includes("reachable now"));
+    expect(up).toHaveLength(1);
+    expect(up[0]).toContain(T1);
+    expect(up[0]).toContain("about 4 minutes after the tunnel was created");
+    expect(up[0]).not.toContain("wss://");
+    expect(lines(log.warn)).toHaveLength(1);
+    expect(log.error).not.toHaveBeenCalled();
+
+    // Later heartbeats and health checks add nothing to either message.
+    await vi.advanceTimersByTimeAsync(5 * HEALTH_MS);
+    expect(waiting()).toHaveLength(1);
+    expect(lines(log.info).filter((l) => l.includes("reachable now"))).toHaveLength(1);
+    bridge.stop();
+  });
+
+  it("says so when this machine's own resolver still has the old answer cached", async () => {
+    const w = makeWorld();
+    w.recursive.set(T1, "nxdomain"); // lags the nameservers
+    const { bridge, log, lines } = await setup(w);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    w.dns.set(T1, "published");
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
+
+    // The nameservers are the authority: a lagging cache is not a dead tunnel.
+    expect(bridge.status()).toBe("ready");
+    expect(w.onReady).toHaveBeenCalledTimes(1);
+    const up = lines(log.info).filter((l) => l.includes("reachable now"));
+    expect(up).toHaveLength(1);
+    expect(up[0]).toContain('still has its earlier "not found" answer cached');
+    expect(up[0]).toContain("clears by itself");
+    expect(log.error).not.toHaveBeenCalled();
     bridge.stop();
   });
 
   it("waits out an edge that answers 530 before the tunnel's route is up", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
-    w.http.set("t1.tunnels.example", 530);
+    w.dns.set(T1, "published");
+    w.http.set(T1, 530);
     const { bridge } = await setup(w);
 
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(bridge.status()).toBe("verifying");
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(bridge.status()).toBe("waiting");
+    expect(w.startTunnel).toHaveBeenCalledTimes(1);
 
-    w.http.set("t1.tunnels.example", 426);
-    await vi.advanceTimersByTimeAsync(5000);
+    w.http.set(T1, 426);
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
     expect(bridge.status()).toBe("ready");
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     bridge.stop();
   });
+});
 
-  it("tears down a tunnel that never appears and uses the next one", async () => {
+describe("quick tunnel whose hostname is never published", () => {
+  it("is replaced only after the long window, and the new URL is advertised at once", async () => {
     const w = makeWorld();
-    w.dns.set("t2.tunnels.example", "published");
     const { bridge, log, lines } = await setup(w);
 
-    await vi.advanceTimersByTimeAsync(WINDOW_MS + 5000);
+    await vi.advanceTimersByTimeAsync(RECREATE_MS - 10_000);
+    expect(w.startTunnel).toHaveBeenCalledTimes(1);
+    expect(w.tunnels[0].stop).not.toHaveBeenCalled();
+    expect(bridge.status()).toBe("waiting");
 
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(w.startTunnel).toHaveBeenCalledTimes(2);
     expect(w.tunnels[0].stop).toHaveBeenCalled();
     expect(w.tunnels[1].stop).not.toHaveBeenCalled();
-    expect(bridge.status()).toBe("ready");
-    expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(w.onReady).toHaveBeenCalledWith(`wss://t2.tunnels.example/?token=${TOKEN}`);
-    // The dead tunnel's URL never reached the pod.
-    expect(advertised(w)).toEqual([`wss://t2.tunnels.example/?token=${TOKEN}`]);
+    expect(bridge.status()).toBe("waiting");
+    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(advertised(w).at(-1)).toBe(wss(T2));
     const replaced = lines(log.warn).filter((l) => l.includes("requesting a new tunnel"));
     expect(replaced).toHaveLength(1);
-    expect(replaced[0]).toContain("t1.tunnels.example");
+    expect(replaced[0]).toContain(T1);
+    expect(replaced[0]).toContain("still not published after 10 minutes");
+    expect(replaced[0]).toContain("attempt 2/3");
+    expect(w.onReady).not.toHaveBeenCalled();
+
+    w.dns.set(T2, "published");
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
+
+    expect(bridge.status()).toBe("ready");
+    expect(w.onReady).toHaveBeenCalledTimes(1);
+    expect(w.onReady).toHaveBeenCalledWith(wss(T2));
+    const up = lines(log.info).filter((l) => l.includes("reachable now"));
+    expect(up).toHaveLength(1);
+    expect(up[0]).toContain(T2);
+    // One "waiting" notice for the whole episode, not one per tunnel.
+    expect(lines(log.warn).filter((l) => l.includes("waiting on Cloudflare"))).toHaveLength(1);
     expect(log.error).not.toHaveBeenCalled();
     bridge.stop();
   });
-});
 
-describe("quick tunnel never reachable", () => {
-  it("says so once, advertises nothing, prints no banner, and stops trying", async () => {
+  it("stops after a bounded number of tunnels, says so once, and keeps the last one advertised", async () => {
     const w = makeWorld(); // every hostname is NXDOMAIN
     const { bridge, log, lines } = await setup(w);
 
-    await vi.advanceTimersByTimeAsync(3 * WINDOW_MS + 10_000);
+    await vi.advanceTimersByTimeAsync(3 * RECREATE_MS + 30_000);
 
-    expect(bridge.status()).toBe("failed");
-    expect(bridge.wssUrl).toBe("");
+    expect(bridge.status()).toBe("stalled");
     expect(w.startTunnel).toHaveBeenCalledTimes(3);
-    for (const t of w.tunnels) expect(t.stop).toHaveBeenCalled();
+    expect(w.tunnels[0].stop).toHaveBeenCalled();
+    expect(w.tunnels[1].stop).toHaveBeenCalled();
+    // The last tunnel is not thrown away: it may still come alive.
+    expect(w.tunnels[2].stop).not.toHaveBeenCalled();
+    expect(bridge.wssUrl).toBe(wss(T3));
     expect(w.onReady).not.toHaveBeenCalled();
 
     const errors = lines(log.error);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("Cloudflare never published its hostname");
+    expect(errors[0]).toContain("Cloudflare has still not published its hostname");
+    expect(errors[0]).toContain("3 tunnels tried, about 10 minutes each");
     expect(errors[0]).toContain("on Cloudflare's side");
+    expect(errors[0]).toContain("keeps the last tunnel open and advertised");
     expect(errors[0]).toContain("--insecure-bridge");
     expect(errors[0]).toContain("COMFYUI_MCP_INSECURE_BRIDGE=1");
     expect(errors[0]).toContain("COMFYUI_MCP_TUNNEL_BACKEND=relay");
-    expect(errors[0]).toContain("t3.tunnels.example"); // hostname only
+    expect(errors[0]).toContain(T3); // hostname only
     expect(errors[0]).not.toContain("wss://");
+    expect(lines(log.warn).filter((l) => l.includes("waiting on Cloudflare"))).toHaveLength(1);
 
-    // The caching resolver is asked once per tunnel, at the end of its window —
-    // never while a retry could still be poisoned by its negative cache.
-    expect(w.resolveRecursive).toHaveBeenCalledTimes(3);
+    // The caching resolver is asked sparingly (each "no such name" it gives is
+    // one it then caches): before the notice, and once as each window closes.
+    expect(w.resolveRecursive.mock.calls.length).toBeLessThanOrEqual(4);
 
     // The orchestrator keeps calling advertise every 5 s and on every panel
-    // hello. None of that may reach the pod, start a tunnel, or log again.
+    // hello. That keeps reaching the pod, and starts or logs nothing new.
     for (let i = 0; i < 20; i += 1) {
-      expect(await bridge.advertise(POD)).toBe(false);
+      expect(await bridge.advertise(POD)).toBe(true);
       await vi.advanceTimersByTimeAsync(5000);
     }
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-    expect(advertised(w)).toEqual([]);
-    expect(w.fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(advertised(w).at(-1)).toBe(wss(T3));
     expect(w.startTunnel).toHaveBeenCalledTimes(3);
+    expect(w.tunnels[2].stop).not.toHaveBeenCalled();
+    expect(lines(log.error)).toHaveLength(1);
+    expect(bridge.status()).toBe("stalled");
+    bridge.stop();
+  });
+
+  it("still picks the last tunnel up if Cloudflare publishes it after all", async () => {
+    const w = makeWorld();
+    const { bridge, log, lines } = await setup(w);
+    await vi.advanceTimersByTimeAsync(3 * RECREATE_MS + 30_000);
+    expect(bridge.status()).toBe("stalled");
+
+    w.dns.set(T3, "published");
+    await vi.advanceTimersByTimeAsync(HEALTH_MS + 1000);
+
+    expect(bridge.status()).toBe("ready");
+    expect(w.onReady).toHaveBeenCalledTimes(1);
+    expect(w.onReady).toHaveBeenCalledWith(wss(T3));
+    expect(w.startTunnel).toHaveBeenCalledTimes(3);
+    const up = lines(log.info).filter((l) => l.includes("reachable now"));
+    expect(up).toHaveLength(1);
+    expect(up[0]).toContain(T3);
     expect(lines(log.error)).toHaveLength(1);
     bridge.stop();
   });
 
   it("treats a hostname that resolves but stays 530 at the edge the same way", async () => {
     const w = makeWorld();
-    for (const n of [1, 2, 3]) {
-      w.dns.set(`t${n}.tunnels.example`, "published");
-      w.http.set(`t${n}.tunnels.example`, 530);
+    for (const host of [T1, T2, T3]) {
+      w.dns.set(host, "published");
+      w.http.set(host, 530);
     }
     const { bridge, log, lines } = await setup(w);
 
-    await vi.advanceTimersByTimeAsync(3 * WINDOW_MS + 10_000);
+    await vi.advanceTimersByTimeAsync(RECREATE_MS - 10_000);
+    expect(w.startTunnel).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * RECREATE_MS + 40_000);
 
-    expect(bridge.status()).toBe("failed");
+    expect(bridge.status()).toBe("stalled");
+    expect(w.startTunnel).toHaveBeenCalledTimes(3);
     expect(lines(log.error)).toHaveLength(1);
-    expect(advertised(w)).toEqual([]);
     expect(w.onReady).not.toHaveBeenCalled();
     bridge.stop();
   });
 
-  it("never logs the bridge token", async () => {
+  it("never logs the bridge token or the full URL", async () => {
     const w = makeWorld();
     const { bridge, log, lines } = await setup(w);
-    await vi.advanceTimersByTimeAsync(3 * WINDOW_MS + 10_000);
-    for (const line of [...lines(log.info), ...lines(log.warn), ...lines(log.error)]) {
+    await vi.advanceTimersByTimeAsync(3 * RECREATE_MS + 30_000);
+    w.dns.set(T3, "published");
+    await vi.advanceTimersByTimeAsync(HEALTH_MS + 1000);
+    expect(bridge.status()).toBe("ready");
+    const all = [...lines(log.info), ...lines(log.warn), ...lines(log.error)];
+    expect(all.length).toBeGreaterThan(5);
+    for (const line of all) {
       expect(line).not.toContain(TOKEN);
+      expect(line).not.toContain("?token=tok");
     }
     bridge.stop();
   });
 });
 
-describe("quick tunnel that dies later", () => {
-  it("is reported once, dropped from the heartbeat, and replaced", async () => {
+describe("cloudflared exits while its tunnel is still unpublished", () => {
+  it("does not sit out the window for a process that is gone", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
-    w.dns.set("t2.tunnels.example", "published");
+    const { bridge, log, lines } = await setup(w);
+    await vi.advanceTimersByTimeAsync(5000);
+
+    w.tunnels[0].running = false;
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
+
+    expect(w.startTunnel).toHaveBeenCalledTimes(2);
+    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(advertised(w).at(-1)).toBe(wss(T2));
+    const gone = lines(log.warn).filter((l) => l.includes("exited before its hostname was published"));
+    expect(gone).toHaveLength(1);
+    expect(gone[0]).toContain(T1);
+
+    w.dns.set(T2, "published");
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
+    expect(bridge.status()).toBe("ready");
+    expect(w.onReady).toHaveBeenCalledWith(wss(T2));
+    bridge.stop();
+  });
+});
+
+describe("quick tunnel that goes away later", () => {
+  it("is reported once and replaced, and the replacement is advertised while it comes up", async () => {
+    const w = makeWorld();
+    w.dns.set(T1, "published");
     const { bridge, log, lines } = await setup(w);
     await vi.advanceTimersByTimeAsync(0);
     expect(bridge.status()).toBe("ready");
@@ -348,34 +512,29 @@ describe("quick tunnel that dies later", () => {
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(lines(log.warn)).toEqual([]);
 
-    // Cloudflare drops the hostname. Stretch the replacement's verification so
-    // the gap between "dead" and "replaced" is observable.
-    w.dns.set("t1.tunnels.example", "nxdomain");
-    w.dns.set("t2.tunnels.example", "nxdomain");
+    // Cloudflare drops the hostname, and is slow to publish the replacement's.
+    w.dns.set(T1, "nxdomain");
     await vi.advanceTimersByTimeAsync(HEALTH_MS + CONFIRM_MS + 5000);
 
     expect(w.tunnels[0].stop).toHaveBeenCalled();
     expect(w.startTunnel).toHaveBeenCalledTimes(2);
-    expect(bridge.status()).toBe("verifying");
-    expect(bridge.wssUrl).toBe("");
-    const before = advertised(w).length;
-    for (let i = 0; i < 3; i += 1) expect(await bridge.advertise(POD)).toBe(false);
-    expect(advertised(w)).toHaveLength(before);
+    expect(bridge.status()).toBe("waiting");
+    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(await bridge.advertise(POD)).toBe(true);
+    expect(advertised(w).at(-1)).toBe(wss(T2));
+    expect(w.onReady).toHaveBeenCalledTimes(1);
 
-    w.dns.set("t2.tunnels.example", "published");
-    await vi.advanceTimersByTimeAsync(5000);
+    w.dns.set(T2, "published");
+    await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
 
-    const next = `wss://t2.tunnels.example/?token=${TOKEN}`;
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(next);
     expect(w.onReady).toHaveBeenCalledTimes(2);
-    expect(w.onReady).toHaveBeenLastCalledWith(next);
-    expect(advertised(w).at(-1)).toBe(next);
+    expect(w.onReady).toHaveBeenLastCalledWith(wss(T2));
 
-    const died = lines(log.warn).filter((l) => l.includes("no longer reachable"));
-    expect(died).toHaveLength(1);
-    expect(died[0]).toContain("t1.tunnels.example");
-    expect(died[0]).not.toContain(TOKEN);
+    const gone = lines(log.warn).filter((l) => l.includes("no longer reachable"));
+    expect(gone).toHaveLength(1);
+    expect(gone[0]).toContain(T1);
+    expect(gone[0]).not.toContain(TOKEN);
     expect(log.error).not.toHaveBeenCalled();
 
     // And the replacement is watched in turn.
@@ -384,15 +543,15 @@ describe("quick tunnel that dies later", () => {
     bridge.stop();
   });
 
-  it("does not replace a tunnel over one bad look", async () => {
+  it("does not replace a tunnel over a bad half minute", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
+    w.dns.set(T1, "published");
     const { bridge, log } = await setup(w);
     await vi.advanceTimersByTimeAsync(0);
 
-    w.http.set("t1.tunnels.example", 530);
-    await vi.advanceTimersByTimeAsync(HEALTH_MS + 1000); // first failed check
-    w.http.set("t1.tunnels.example", 426);
+    w.http.set(T1, 530);
+    await vi.advanceTimersByTimeAsync(HEALTH_MS + CONFIRM_MS / 2); // mid-confirmation
+    w.http.set(T1, 426);
     await vi.advanceTimersByTimeAsync(CONFIRM_MS + HEALTH_MS);
 
     expect(bridge.status()).toBe("ready");
@@ -404,8 +563,8 @@ describe("quick tunnel that dies later", () => {
 
   it("replaces a tunnel whose cloudflared process exited, without probing first", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
-    w.dns.set("t2.tunnels.example", "published");
+    w.dns.set(T1, "published");
+    w.dns.set(T2, "published");
     const { bridge, log, lines } = await setup(w);
     await vi.advanceTimersByTimeAsync(0);
 
@@ -413,46 +572,51 @@ describe("quick tunnel that dies later", () => {
     await vi.advanceTimersByTimeAsync(HEALTH_MS + 1000);
 
     expect(w.startTunnel).toHaveBeenCalledTimes(2);
-    expect(bridge.wssUrl).toBe(`wss://t2.tunnels.example/?token=${TOKEN}`);
+    expect(bridge.status()).toBe("ready");
+    expect(bridge.wssUrl).toBe(wss(T2));
     expect(lines(log.warn).filter((l) => l.includes("cloudflared exited"))).toHaveLength(1);
     bridge.stop();
   });
 
-  it("gives the one final message when no replacement comes up either", async () => {
+  it("gives the one final message when no replacement is published either", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
+    w.dns.set(T1, "published");
     const { bridge, log, lines } = await setup(w);
     await vi.advanceTimersByTimeAsync(0);
 
-    w.dns.set("t1.tunnels.example", "nxdomain");
-    await vi.advanceTimersByTimeAsync(HEALTH_MS + CONFIRM_MS + 3 * WINDOW_MS + 20_000);
+    w.dns.set(T1, "nxdomain");
+    await vi.advanceTimersByTimeAsync(HEALTH_MS + CONFIRM_MS + 3 * RECREATE_MS + 60_000);
 
-    expect(bridge.status()).toBe("failed");
+    expect(bridge.status()).toBe("stalled");
     expect(w.startTunnel).toHaveBeenCalledTimes(4); // the original + three replacements
     const errors = lines(log.error);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("stopped being reachable");
+    expect(errors[0]).toContain("has still not published the hostname of a replacement");
     expect(errors[0]).toContain("--insecure-bridge");
     expect(errors[0]).toContain("COMFYUI_MCP_TUNNEL_BACKEND=relay");
-    expect(await bridge.advertise(POD)).toBe(false);
+    // The last replacement stays open and advertised.
+    expect(w.tunnels[3].stop).not.toHaveBeenCalled();
+    expect(await bridge.advertise(POD)).toBe(true);
     bridge.stop();
   });
 });
 
 describe("a machine that cannot see the tunnel either way", () => {
-  it("advertises anyway, with one warning, and never tears the tunnel down", async () => {
+  it("treats the tunnel as usable, with one warning, and never tears it down", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "blocked");
-    w.http.set("t1.tunnels.example", Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+    w.dns.set(T1, "blocked");
+    w.http.set(T1, Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
     const { bridge, log, lines } = await setup(w);
 
-    // A few inconclusive probes settle it; the full window is not sat out.
+    // A few inconclusive probes settle it; the window is not sat out.
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(bridge.status()).toBe("ready");
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(advertised(w)).toEqual([`wss://t1.tunnels.example/?token=${TOKEN}`]);
+    expect(advertised(w)).toEqual([wss(T1)]);
     expect(lines(log.warn).filter((l) => l.includes("could not confirm"))).toHaveLength(1);
+    expect(lines(log.warn).filter((l) => l.includes("waiting on Cloudflare"))).toHaveLength(0);
 
     await vi.advanceTimersByTimeAsync(10 * HEALTH_MS);
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
@@ -463,17 +627,18 @@ describe("a machine that cannot see the tunnel either way", () => {
 });
 
 describe("a nameserver answer the system's resolver contradicts", () => {
-  it("keeps a tunnel that resolves and answers, whatever the nameservers said", async () => {
-    const w = makeWorld(); // nameservers: NXDOMAIN for t1, all window long
-    w.recursive.set("t1.tunnels.example", "published");
+  it("believes a tunnel that resolves and answers, before telling anyone it is slow", async () => {
+    const w = makeWorld(); // nameservers: NXDOMAIN for t1, however long we ask
+    w.recursive.set(T1, "published");
     const { bridge, log } = await setup(w);
 
-    await vi.advanceTimersByTimeAsync(WINDOW_MS + 5000);
+    await vi.advanceTimersByTimeAsync(NOTICE_MS + PROBE_GAP_MS);
 
     expect(bridge.status()).toBe("ready");
+    expect(w.onReady).toHaveBeenCalledTimes(1);
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(w.tunnels[0].stop).not.toHaveBeenCalled();
-    expect(advertised(w)).toEqual([`wss://t1.tunnels.example/?token=${TOKEN}`]);
+    expect(log.warn).not.toHaveBeenCalled();
     expect(log.error).not.toHaveBeenCalled();
     bridge.stop();
   });
@@ -482,7 +647,7 @@ describe("a nameserver answer the system's resolver contradicts", () => {
 describe("a replacement cloudflared cannot be started", () => {
   it("paces its attempts and says that no replacement could be started", async () => {
     const w = makeWorld();
-    w.dns.set("t1.tunnels.example", "published");
+    w.dns.set(T1, "published");
     const { bridge, log, lines } = await setup(w);
     await vi.advanceTimersByTimeAsync(0);
     expect(bridge.status()).toBe("ready");
@@ -496,7 +661,7 @@ describe("a replacement cloudflared cannot be started", () => {
     w.tunnels[0].running = false;
     await vi.advanceTimersByTimeAsync(HEALTH_MS + 3 * START_RETRY_MS + 5000);
 
-    expect(bridge.status()).toBe("failed");
+    expect(bridge.status()).toBe("stalled");
     expect(startTimes).toHaveLength(3);
     expect(startTimes[1] - startTimes[0]).toBeGreaterThanOrEqual(START_RETRY_MS);
     expect(startTimes[2] - startTimes[1]).toBeGreaterThanOrEqual(START_RETRY_MS);
@@ -504,26 +669,36 @@ describe("a replacement cloudflared cannot be started", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("no replacement could be started");
     expect(errors[0]).toContain("status 429");
+    expect(errors[0]).toContain("No tunnel is open now");
     expect(errors[0]).toContain("--insecure-bridge");
+    // With no tunnel open there is no URL to send.
+    expect(bridge.wssUrl).toBe("");
     expect(await bridge.advertise(POD)).toBe(false);
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(startTimes).toHaveLength(3);
+    expect(lines(log.error)).toHaveLength(1);
     bridge.stop();
   });
 });
 
 describe("stop()", () => {
-  it("kills the tunnel and ends verification and health checks", async () => {
+  it("kills the tunnel and ends the wait and the health checks", async () => {
     const w = makeWorld();
     const { bridge } = await setup(w);
     await vi.advanceTimersByTimeAsync(2000);
     bridge.stop();
     const probes = w.resolveHostname.mock.calls.length;
+    const sent = advertised(w).length;
 
-    await vi.advanceTimersByTimeAsync(5 * WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(3 * RECREATE_MS);
 
     expect(bridge.status()).toBe("stopped");
+    expect(bridge.wssUrl).toBe("");
     expect(w.tunnels[0].stop).toHaveBeenCalled();
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(w.resolveHostname.mock.calls.length).toBeLessThanOrEqual(probes + 1);
+    expect(await bridge.advertise(POD)).toBe(false);
+    expect(advertised(w)).toHaveLength(sent);
     expect(w.onReady).not.toHaveBeenCalled();
   });
 });
@@ -591,5 +766,28 @@ describe("probeTunnelOnce", () => {
     });
     expect(notFound.state).toBe("unpublished");
     expect(refused.state).toBe("unknown");
+  });
+});
+
+describe("localResolverSees", () => {
+  const load = async () => (await import("../../services/tunnel-reachability.js")).localResolverSees;
+
+  it("is true once the resolver answers, false while it still says not found, undefined if it cannot be asked", async () => {
+    const sees = await load();
+    expect(await sees("t.tunnels.example", { resolveRecursive: async () => ["192.0.2.20"] })).toBe(true);
+    expect(
+      await sees("t.tunnels.example", {
+        resolveRecursive: async () => {
+          throw dnsError("ENOTFOUND");
+        },
+      }),
+    ).toBe(false);
+    expect(
+      await sees("t.tunnels.example", {
+        resolveRecursive: async () => {
+          throw dnsError("ETIMEOUT");
+        },
+      }),
+    ).toBeUndefined();
   });
 });

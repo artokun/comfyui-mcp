@@ -2,11 +2,12 @@
 //
 // cloudflared reports a quick tunnel as created and registered as soon as its
 // own side is up, and warns that the hostname "may take some time to be
-// reachable". Usually that is a second or two. Sometimes it is never: the
-// hostname is absent from DNS (NXDOMAIN, even from the zone's own nameservers)
-// and the Cloudflare edge answers 530 for it, while cloudflared keeps running
-// and reporting nothing wrong. A bridge URL advertised on such a tunnel is dead,
-// and nothing on our side said so.
+// reachable". Usually that is a second or two. It can be minutes: on a bad day
+// hostnames were still NXDOMAIN at the zone's own nameservers six minutes after
+// the tunnel registered, and did appear later. Meanwhile cloudflared keeps
+// running and reports nothing wrong, the panel cannot connect, and nothing on
+// our side said why. The tunnel is NOT dead during that time; throwing it away
+// and making another only restarts the wait.
 //
 // This module answers the question with two checks:
 //
@@ -25,7 +26,8 @@
 // Every answer is one of three, and the third matters: a machine that cannot
 // reach the nameservers or the edge directly (a locked-down network, a mandatory
 // proxy) proves nothing about the tunnel. That is "unknown", never "unpublished",
-// so the watchdog built on this never tears down a tunnel it merely cannot see.
+// so the watchdog built on this never reports a tunnel it merely cannot see as
+// unpublished.
 
 import { promises as dnsPromises } from "node:dns";
 import { request as httpsRequest } from "node:https";
@@ -67,7 +69,10 @@ const DNS_TIMEOUT_MS = 2000;
 const HTTP_TIMEOUT_MS = 5000;
 const NS_CACHE_MS = 10 * 60_000;
 const FIRST_GAP_MS = 500;
-const MAX_GAP_MS = 3000;
+// A wait can last minutes (Cloudflare has been seen publishing a hostname more
+// than six minutes after the tunnel registered), so the steady-state gap is a
+// few seconds: one small UDP query per look.
+const MAX_GAP_MS = 5000;
 /** This many inconclusive probes in a row means this machine cannot see the
  *  tunnel at all, and waiting out the rest of the window would only delay the
  *  caller's fallback. */
@@ -228,9 +233,9 @@ export async function probeTunnelOnce(
  * module could be systematically wrong (the wrong zone walked, a nameserver that
  * answers differently from the one resolvers reach). If the system's resolver
  * can resolve the hostname and a request gets through, the tunnel works and the
- * NXDOMAIN was ours to doubt. Asked only once the window has closed, so the
- * resolver's negative cache no longer matters: a tunnel that fails here is torn
- * down, and its hostname is never looked up again.
+ * NXDOMAIN was ours to doubt. Asked sparingly, because every "no such name" this
+ * resolver hands out is one it then caches: once before the user is told the
+ * tunnel is slow, and once when the window closes.
  */
 async function secondOpinion(
   hostname: string,
@@ -260,6 +265,32 @@ export interface WaitForTunnelOpts {
   deps?: Partial<TunnelProbeDeps>;
   /** Checked between probes; a cancelled wait returns "unknown" at once. */
   isCancelled?: () => boolean;
+  /** Called at most once, the first time a probe still finds the hostname
+   *  unpublished `slowAfterMs` into the wait (and the system's resolver does
+   *  not contradict it). The wait carries on afterwards. */
+  slowAfterMs?: number;
+  onSlow?: (result: TunnelProbeResult) => void;
+}
+
+/**
+ * Does the system's own resolver see the hostname yet?
+ *
+ * Asked only AFTER the nameservers have published it. A resolver that was asked
+ * too early keeps its "no such name" answer for the zone's negative TTL and has
+ * been seen lagging the nameservers by about two minutes, so a hostname that is
+ * live can still fail in a browser on this machine for a while. false means
+ * exactly that lag; undefined means the resolver could not be asked.
+ */
+export async function localResolverSees(
+  hostname: string,
+  deps: Partial<TunnelProbeDeps> = {},
+): Promise<boolean | undefined> {
+  const d = { ...defaultDeps, ...deps };
+  try {
+    return (await d.resolveRecursive(hostname)).length > 0;
+  } catch (err) {
+    return errorCode(err) === "ENOTFOUND" ? false : undefined;
+  }
 }
 
 /**
@@ -275,7 +306,9 @@ export async function waitForTunnelReachable(
   opts: WaitForTunnelOpts,
 ): Promise<TunnelProbeResult> {
   const d = { ...defaultDeps, ...opts.deps };
-  const deadline = Date.now() + opts.windowMs;
+  const startedAt = Date.now();
+  const deadline = startedAt + opts.windowMs;
+  let saidSlow = false;
   let gap = FIRST_GAP_MS;
   let last: TunnelProbeResult = { state: "unknown", detail: "not checked" };
   let unknownRun = 0;
@@ -285,6 +318,20 @@ export async function waitForTunnelReachable(
     if (last.state === "reachable") return last;
     unknownRun = last.state === "unknown" ? unknownRun + 1 : 0;
     if (unknownRun >= MAX_CONSECUTIVE_UNKNOWN) return last;
+    if (
+      !saidSlow &&
+      opts.onSlow &&
+      opts.slowAfterMs !== undefined &&
+      last.state === "unpublished" &&
+      Date.now() - startedAt >= opts.slowAfterMs
+    ) {
+      saidSlow = true;
+      // About to tell the user Cloudflare is slow: make sure it is not just our
+      // view of the nameservers that is wrong.
+      const second = await secondOpinion(hostname, last, d);
+      if (second.state === "reachable") return second;
+      opts.onSlow(last);
+    }
     const remaining = deadline - Date.now();
     if (remaining <= 0) return secondOpinion(hostname, last, d);
     await d.sleep(Math.min(gap, remaining));

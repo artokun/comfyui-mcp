@@ -129,23 +129,29 @@ Connect. A non-loopback bind **refuses to start without a token**, and every
 connection is checked on the WebSocket upgrade (constant-time). Treat the URL
 like a password: anyone holding it can drive the agent.
 
-## Remote pod: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+## Remote pod: "waiting on Cloudflare" and the panel does not connect
 
 `connect <https pod url>` opens a cloudflared quick tunnel so the pod's HTTPS page can
-reach the bridge on your machine. Sometimes cloudflared reports the tunnel as created,
-but its `<name>.trycloudflare.com` hostname never appears in DNS, and the panel has
-nothing to connect to.
+reach the bridge on your machine. cloudflared reports the tunnel as created before
+Cloudflare has published its `<name>.trycloudflare.com` hostname. That usually takes a
+second or two, but it can take several minutes, and until then the panel has nothing to
+connect to.
 
-comfyui-mcp checks every new tunnel before using it and replaces one that never comes
-up, up to three in a row. This message means none became reachable. It is logged once,
-the "secure panel bridge ready" banner is not printed, and no bridge URL is advertised
-to the pod. A related message, `quick tunnel <name> is no longer reachable`, means a
-working tunnel died and is being replaced; it needs no action unless the message above
-follows.
+When that happens, comfyui-mcp logs `waiting on Cloudflare: quick tunnel <name> is
+created, but Cloudflare has not published its hostname yet` once, after about 25
+seconds, and holds back the "secure panel bridge ready" banner. Leave it running: the
+tunnel stays open and advertised, and the panel connects by itself once the hostname is
+published (`quick tunnel <name> is reachable now`). Do not restart `connect`: a restart
+throws away a tunnel that was about to work and starts the wait over with a new one. If
+the panel still does not connect a minute or two after the "reachable now" line, a DNS
+cache on the browser's machine is still holding the earlier "not found" answer; it
+clears by itself.
 
-The cause is on Cloudflare's side (quick tunnels carry no uptime guarantee), not your
-pod or your network. comfyui-mcp never switches to the insecure bridge by itself. Two
-ways forward:
+comfyui-mcp replaces a tunnel only after 10 minutes without a hostname, at most twice,
+and then logs `Cloudflare has still not published its hostname` once while keeping the
+last tunnel open. The cause is on Cloudflare's side (quick tunnels carry no uptime
+guarantee), not your pod or your network, and comfyui-mcp never switches to the insecure
+bridge by itself. If you would rather not wait:
 
 ```bash
 # Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
@@ -158,8 +164,9 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Restarting `connect` later also works once Cloudflare recovers. See [Self-hosted
-relay](./self-hosted-relay) for the relay setup.
+A related message, `quick tunnel <name> is no longer reachable`, means a working tunnel
+went away and is being replaced; it needs no action. See
+[Self-hosted relay](./self-hosted-relay) for the relay setup.
 
 ## New release is out but I'm still seeing old behavior
 

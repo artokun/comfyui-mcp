@@ -117,13 +117,13 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 업그레이드 시점에 검사됩니다(상수 시간 비교). 이 URL은 비밀번호처럼 다루세요 —
 이를 가진 사람은 누구나 에이전트를 조작할 수 있습니다.
 
-## 원격 파드: "the cloudflared quick tunnel was created, but Cloudflare never published its hostname"
+## 원격 파드: "waiting on Cloudflare"가 표시되고 패널이 연결되지 않음
 
-`connect <https pod url>`은 파드의 HTTPS 페이지가 사용자 머신의 브리지에 닿을 수 있도록 cloudflared 빠른 터널을 엽니다. 가끔 cloudflared가 터널이 생성되었다고 보고해도 호스트 이름 `<name>.trycloudflare.com`이 DNS에 끝내 나타나지 않으며, 이때 패널은 연결할 곳이 없습니다.
+`connect <https pod url>`은 파드의 HTTPS 페이지가 사용자 머신의 브리지에 닿을 수 있도록 cloudflared 빠른 터널을 엽니다. cloudflared는 Cloudflare가 호스트 이름 `<name>.trycloudflare.com`을 게시하기 전에 터널이 생성되었다고 보고합니다. 게시는 보통 1~2초면 끝나지만 몇 분이 걸릴 수도 있으며, 그때까지 패널은 연결할 곳이 없습니다.
 
-comfyui-mcp는 새 터널을 사용하기 전에 매번 확인하고, 끝내 연결되지 않는 터널은 연속 세 번까지 교체합니다. 이 메시지는 어떤 터널에도 연결할 수 없었다는 뜻입니다. 로그에 한 번만 기록되고, "secure panel bridge ready" 배너는 출력되지 않으며, 브리지 URL도 파드에 알리지 않습니다. 관련 메시지인 `quick tunnel <name> is no longer reachable`은 동작하던 터널의 응답이 끊겨 교체 중이라는 뜻이며, 위 메시지가 뒤따르지 않는 한 조치가 필요 없습니다.
+이런 경우 comfyui-mcp는 약 25초 뒤에 `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet`를 로그에 한 번만 남기고 "secure panel bridge ready" 배너는 보류합니다. 그대로 실행해 두세요. 터널은 열린 채로 계속 알려지며, 호스트 이름이 게시되는 즉시 패널이 스스로 연결합니다(`quick tunnel <name> is reachable now`). `connect`를 다시 시작하지 마세요. 다시 시작하면 곧 동작했을 터널을 버리고 새 터널로 대기를 처음부터 다시 하게 됩니다. "reachable now" 줄이 나온 뒤 1~2분이 지나도 패널이 연결되지 않으면 브라우저가 있는 머신의 DNS 캐시가 이전의 "찾을 수 없음" 응답을 아직 가지고 있는 것이며, 저절로 사라집니다.
 
-원인은 Cloudflare 쪽에 있으며(빠른 터널은 가동 시간을 보장하지 않습니다), 파드나 네트워크의 문제가 아닙니다. comfyui-mcp가 스스로 비보안 브리지로 전환하는 일은 없습니다. 해결 방법은 두 가지입니다:
+comfyui-mcp는 호스트 이름 없이 10분이 지난 뒤에만, 최대 두 번까지 터널을 교체하며, 그 뒤에는 마지막 터널을 열어 둔 채 `Cloudflare has still not published its hostname`를 한 번만 로그에 남깁니다. 원인은 Cloudflare 쪽에 있으며(빠른 터널은 가동 시간을 보장하지 않습니다), 파드나 네트워크의 문제가 아닙니다. 또한 comfyui-mcp가 스스로 비보안 브리지로 전환하는 일은 없습니다. 기다리고 싶지 않다면:
 
 ```bash
 # Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
@@ -136,7 +136,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Cloudflare가 복구되면 나중에 `connect`를 다시 시작하는 것만으로도 해결됩니다. 릴레이 설정은 [셀프호스팅 릴레이](/docs/ko/self-hosted-relay)를 참고하세요.
+관련 메시지인 `quick tunnel <name> is no longer reachable`은 동작하던 터널이 사라져 교체 중이라는 뜻이며, 별도의 조치가 필요 없습니다. 릴레이 설정은 [셀프호스팅 릴레이](/docs/ko/self-hosted-relay)를 참고하세요.
 
 ## 새 릴리스가 나왔는데 여전히 예전 동작이 보임
 

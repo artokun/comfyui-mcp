@@ -107,13 +107,13 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 **沒有權杖就拒絕啟動**，而且每一條連線都會在 WebSocket 升級時檢查（常數時間比對）。
 請把這個網址當成密碼看待：任何拿到它的人都能驅動這個代理。
 
-## 遠端執行個體：「the cloudflared quick tunnel was created, but Cloudflare never published its hostname」
+## 遠端執行個體：出現「waiting on Cloudflare」，面板無法連線
 
-`connect <https pod url>` 會開啟一條 cloudflared 快速通道，讓執行個體的 HTTPS 頁面能夠連到你機器上的橋接。有時 cloudflared 回報通道已建立，但它的主機名稱 `<name>.trycloudflare.com` 始終沒有出現在 DNS 中，面板也就無處可連。
+`connect <https pod url>` 會開啟一條 cloudflared 快速通道，讓執行個體的 HTTPS 頁面能夠連到你機器上的橋接。cloudflared 會在 Cloudflare 發布主機名稱 `<name>.trycloudflare.com` 之前就回報通道已建立。發布通常只需一兩秒，但也可能需要幾分鐘，在此之前面板無處可連。
 
-comfyui-mcp 在使用每條新通道之前都會檢查，並替換始終無法連線的通道，最多連續三次。這則訊息表示沒有任何一條可以連線。它只記錄一次，不會印出 "secure panel bridge ready" 橫幅，也不會向執行個體通告橋接 URL。相關訊息 `quick tunnel <name> is no longer reachable` 表示原本正常的通道不再回應，正在被替換；只要後面沒有出現上面那則訊息，就不需要處理。
+發生這種情況時，comfyui-mcp 會在大約 25 秒後於記錄中寫入一次 `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet`，並暫不印出「secure panel bridge ready」橫幅。讓它繼續執行：通道會保持開啟並持續通告，主機名稱一發布，面板就會自動連線（`quick tunnel <name> is reachable now`）。不要重新啟動 `connect`：重新啟動會丟棄一條即將可用的通道，並用新通道從頭開始等待。如果在「reachable now」這一行出現一兩分鐘後面板仍未連線，表示瀏覽器所在機器上的 DNS 快取還保留著先前「找不到」的結果；它會自行清除。
 
-原因在 Cloudflare 一方（快速通道不保證可用性），與你的執行個體或網路無關。comfyui-mcp 絕不會自行切換到不安全的橋接。有兩種解決方式：
+comfyui-mcp 只有在 10 分鐘仍沒有主機名稱時才會更換通道，且最多更換兩次；之後它會在記錄中寫入一次 `Cloudflare has still not published its hostname`，同時讓最後一條通道保持開啟。原因在 Cloudflare 一方（快速通道不保證可用性），與你的執行個體或網路無關，而且 comfyui-mcp 絕不會自行切換到不安全的橋接。如果不想等待：
 
 ```bash
 # Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
@@ -126,7 +126,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-等 Cloudflare 恢復後，稍後重新啟動 `connect` 也可以解決。中繼的設定參見 [自架中繼](/docs/zh-TW/self-hosted-relay)。
+相關訊息 `quick tunnel <name> is no longer reachable` 表示一條原本正常的通道已消失，正在被替換；不需要任何操作。中繼的設定方式請參閱 [自架中繼](/docs/zh-TW/self-hosted-relay)。
 
 ## 新版本已經發布，但我看到的還是舊行為
 

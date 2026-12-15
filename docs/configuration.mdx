@@ -301,32 +301,40 @@ your API keys over it. An advertisement from an older comfyui-mcp (no proof) is 
 too, with a message to update comfyui-mcp. A Bridge URL you paste by hand
 (**Settings → Advanced → Bridge URL**) and local `ws://127.0.0.1` bridges need no pairing.
 
-#### When the quick tunnel never becomes reachable
+#### When Cloudflare is slow to publish the quick tunnel
 
-cloudflared can report a quick tunnel as created while Cloudflare never publishes its
-hostname, so the URL leads nowhere. `connect` checks every new tunnel before using it: a
-DNS lookup at the zone's own nameservers, then one request through the tunnel to the
-local bridge, retried for up to 30 seconds. The check runs in the background and does
-not delay start-up. The "secure panel bridge ready" banner is printed, and the URL
-advertised to the pod, only after it passes.
+cloudflared reports a quick tunnel as created before Cloudflare has published its
+hostname. Usually the hostname resolves a second or two later. Sometimes it takes
+several minutes, and until then the bridge URL does not resolve and the panel cannot
+connect. The tunnel is not dead during that time, so `connect` keeps it open and keeps
+advertising its URL to the pod: the panel retries and connects by itself once the
+hostname exists.
 
-A tunnel that fails the check is replaced, up to three in a row. A working tunnel is
-re-checked every 30 seconds, and one that dies is reported once and replaced the same
-way. If no tunnel becomes reachable, the log says so once:
+`connect` checks each new tunnel in the background (a DNS lookup at the zone's own
+nameservers, then one request through the tunnel to the local bridge) and prints the
+"secure panel bridge ready" banner only once that passes. If the hostname is still
+unpublished after about 25 seconds, the log says so once:
 
 ```text
-[secure-bridge] the cloudflared quick tunnel was created, but Cloudflare never published its hostname (3 tunnels tried, last: <name>.trycloudflare.com). This is on Cloudflare's side ...
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
 ```
 
-After that nothing is advertised to the pod, and `connect` never switches to the plain
-bridge on its own. Either restart with `--insecure-bridge` (when your browser runs on
-the same machine as comfyui-mcp, or reaches it over a port-forward), use a relay you
-host (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, see [Self-hosted relay](./self-hosted-relay)),
-or restart later: quick tunnels carry no uptime guarantee and usually recover.
+Leave it running. A second line, `quick tunnel <name> is reachable now`, follows when
+the hostname is published; a browser that looked the name up too early can keep its "not
+found" answer for another minute or two, and the panel connects after that. Only after
+10 minutes without a hostname does `connect` replace the tunnel, at most twice. If the
+third tunnel is not published either, the log says so once (`Cloudflare has still not
+published its hostname`), and the last tunnel stays open and advertised in case it does
+appear. A working tunnel is re-checked every 30 seconds; one that goes away is reported
+once and replaced.
 
-If comfyui-mcp can reach neither the nameservers nor the tunnel directly (behind a
-mandatory proxy, for example), it cannot tell either way. It then logs
-`could not confirm` and advertises the tunnel as it did before this check existed.
+`connect` never switches to the plain bridge on its own. If you would rather not wait,
+restart with `--insecure-bridge` (when your browser runs on the same machine as
+comfyui-mcp, or reaches it over a port-forward) or use a relay you host
+(`COMFYUI_MCP_TUNNEL_BACKEND=relay`, see [Self-hosted relay](./self-hosted-relay)). If
+comfyui-mcp can reach neither the nameservers nor the tunnel directly (behind a
+mandatory proxy, for example), it cannot tell either way; it then logs
+`could not confirm` and treats the tunnel as usable.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Force the plain loopback `ws://` bridge even when driving a remote https
