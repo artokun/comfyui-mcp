@@ -29,6 +29,7 @@ import { RelayClient } from "./relay-client.js";
 import { logger } from "../utils/logger.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
 import type { UiBridge } from "./ui-bridge.js";
+import { announcePairingOnce, pairingKeyFor, signBridgeUrl } from "./bridge-pairing.js";
 
 export interface SecureBridge {
   /** The wss URL the panel connects to (token embedded). */
@@ -75,8 +76,23 @@ export async function advertiseBridge(
   } catch {
     return false;
   }
-  const body: { url: string; local_url?: string } = { url: wssUrl };
+  const body: { url: string; local_url?: string; sig?: string } = { url: wssUrl };
   if (localUrl) body.local_url = localUrl;
+  // A public wss:// bridge is only used by the pod's panel when it carries a proof
+  // signed with the pairing key the user carried to that pod (see bridge-pairing.ts).
+  // Loopback ws:// advertisements need none — they never leave this machine.
+  if (wssUrl.startsWith("wss://")) {
+    const key = pairingKeyFor(comfyuiUrl);
+    if (key) {
+      body.sig = signBridgeUrl(key, wssUrl);
+      announcePairingOnce(comfyuiUrl, key);
+    } else {
+      logger.warn(
+        "[secure-bridge] could not create/read the bridge pairing key " +
+          "(~/.comfyui-mcp/bridge-pairing.json) — the pod's panel will refuse the advertised bridge",
+      );
+    }
+  }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     // Re-check per attempt: the target may have moved DURING the retry sequence
     // — a stale pod must never receive the bridge URL (codex finding).

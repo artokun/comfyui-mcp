@@ -311,6 +311,32 @@ invite, dans n'importe quel navigateur. Voir
 propre infrastructure de tunnel au lieu du quick tunnel cloudflared par
 défaut.
 
+#### Appairer le panel d'un pod (une fois par pod)
+
+L'annonce de l'URL du tunnel au pod n'est pas authentifiée — quiconque atteint le
+ComfyUI du pod pourrait y publier sa propre URL —, donc le panel du pod n'utilise qu'un
+pont `wss://` annoncé portant une preuve signée avec une **clé d'appairage** que vous
+seul détenez. La première fois que `connect` annonce à un pod, il affiche un lien
+d'appairage :
+
+```text
+https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
+```
+
+Ouvrez ce lien une fois dans le navigateur que vous utilisez pour le pod. Le code se
+trouve dans le fragment de l'URL, que les navigateurs n'envoient jamais au serveur ; le
+panel l'enregistre pour ce pod et le retire de la barre d'adresse. Si vous avez ouvert
+le pod autrement, collez le code dans l'Agent Panel du pod sous
+**Settings → Advanced → Pairing code**. La clé est stockée par pod dans
+`~/.comfyui-mcp/bridge-pairing.json` (mode 0600) : le même lien reste valable après un
+redémarrage ; supprimez l'entrée du pod pour le réappairer.
+
+Tant que le panel n'est pas appairé, il refuse le pont annoncé, explique pourquoi et
+n'envoie jamais vos clés d'API par ce biais. Une annonce d'un comfyui-mcp plus ancien
+(sans preuve) est refusée aussi, avec un message demandant de mettre à jour comfyui-mcp.
+Une Bridge URL collée à la main (**Settings → Advanced → Bridge URL**) et les ponts
+locaux `ws://127.0.0.1` n'ont pas besoin d'appairage.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forcer le pont loopback `ws://` en clair même en pilotant une cible https
   distante, au lieu de passer automatiquement à un tunnel sécurisé. À

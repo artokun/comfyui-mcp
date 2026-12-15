@@ -246,6 +246,26 @@ Private Network Access）。编排器会自动升级到安全 `wss://` 隧道，
 浏览器都能用。完整走查见 [云端部署](/docs/zh/cloud-deployment)；要跑自己的隧道基础
 设施而不是默认 cloudflared 快速隧道，见 [自建中继](/docs/zh/self-hosted-relay)。
 
+#### 配对 pod 的面板（每个 pod 一次）
+
+向 pod 通告隧道 URL 的请求没有认证 —— 任何能访问 pod 的 ComfyUI 的人都能提交自己的
+URL —— 所以 pod 的面板只使用带有证明的 `wss://` 桥接，该证明由只有你持有的**配对密钥**签名。
+`connect` 第一次向某个 pod 通告时，会打印一条配对链接：
+
+```text
+https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
+```
+
+在你用来访问该 pod 的浏览器里打开这条链接一次。配对码位于 URL 片段中，浏览器从不会把它
+发送给服务器；面板会为该 pod 保存它，并从地址栏移除。如果你是通过其他方式打开 pod 的，请在
+pod 的 Agent Panel 中 **Settings → Advanced → Pairing code** 粘贴配对码。密钥按 pod 保存在
+`~/.comfyui-mcp/bridge-pairing.json`（权限 0600），重启后同一链接依然有效；删除该 pod 的条目
+即可重新配对。
+
+在配对之前，面板会拒绝通告的桥接、说明原因，并且绝不会通过它发送你的 API 密钥。来自旧版
+comfyui-mcp（没有证明）的通告同样会被拒绝，并提示你更新 comfyui-mcp。手动粘贴的 Bridge URL
+（**Settings → Advanced → Bridge URL**）和本地 `ws://127.0.0.1` 桥接不需要配对。
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驱动远程 https 目标时，也强制使用普通回环 `ws://` 桥接，而不是自动升级到安全
   隧道。如果你通过自己的 SSH 端口转发到达实例（于是它的页面已经是回环源），又不想有

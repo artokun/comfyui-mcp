@@ -104,7 +104,12 @@ your Claude/ChatGPT login — runs only on **your** machine; nothing is installe
 the pod.
 
 To finish, with `connect` still running on your own machine, open the pod's ComfyUI in
-your browser, open the **Agent Panel** sidebar, and click **Connect**.
+your browser **using the pairing link `connect` prints** (`https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>`
+— needed once per pod), open the **Agent Panel** sidebar, and click **Connect**. Already
+opened the pod without it? Paste the printed code into **Settings → Advanced → Pairing code**
+instead. The panel only trusts a tunnel advertised by the comfyui-mcp you paired with, so
+nobody else who can reach the pod can redirect your API keys — see
+[Pairing a pod's panel](./configuration#pairing-a-pods-panel-once-per-pod).
 
 Now drive the graph in natural language.
 
