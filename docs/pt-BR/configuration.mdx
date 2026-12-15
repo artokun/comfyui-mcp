@@ -306,12 +306,15 @@ pareamento:
 https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 ```
 
-Abra esse link uma vez no navegador que você usa para o pod. O código fica no
-fragmento da URL, que os navegadores nunca enviam ao servidor; o painel o salva para
-esse pod e o remove da barra de endereços. Se você abriu o pod de outro jeito, cole o
-código no Agent Panel do pod em **Settings → Advanced → Pairing code**. A chave fica
-salva por pod em `~/.comfyui-mcp/bridge-pairing.json` (modo 0600), então o mesmo link
-continua funcionando após reinícios; apague a entrada do pod para parear de novo.
+Abra esse link uma vez no navegador que você usa para o pod. O código fica no fragmento
+da URL, que os navegadores nunca enviam ao servidor; o painel o salva para esse pod e o
+remove da barra de endereços. Se você abriu o pod de outro jeito, abra o menu de conexão
+do Agent Panel (clique no indicador de status no topo do painel) e cole o código, ou o
+link inteiro, no cartão de pareamento que fica no topo. Em um pod que está aguardando o
+pareamento, o menu abre sozinho. Nos painéis 0.15.189 e anteriores, o campo fica em
+**Settings → Advanced → Pairing code**. A chave fica salva por pod em
+`~/.comfyui-mcp/bridge-pairing.json` (modo 0600), então o mesmo link continua
+funcionando após reinícios; apague a entrada do pod para parear de novo.
 
 Até ser pareado, o painel recusa a ponte anunciada, explica o motivo e nunca envia suas
 chaves de API por ela. Um anúncio de um comfyui-mcp antigo (sem prova) também é

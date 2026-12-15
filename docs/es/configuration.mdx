@@ -338,10 +338,13 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 Abre ese enlace una vez en el navegador que usas para el pod. El código va en el
 fragmento de la URL, que los navegadores nunca envían al servidor; el panel lo guarda
 para ese pod y lo quita de la barra de direcciones. Si abriste el pod de otra forma,
-pega el código en el Agent Panel del pod en **Settings → Advanced → Pairing code**. La
-clave se guarda por pod en `~/.comfyui-mcp/bridge-pairing.json` (modo 0600), así que el
-mismo enlace sigue funcionando tras reinicios; borra la entrada del pod para volver a
-emparejar.
+abre el menú de conexión del Agent Panel (haz clic en el indicador de estado en la parte
+superior del panel) y pega el código, o el enlace completo, en la tarjeta de
+emparejamiento que aparece arriba. En un pod que espera ser emparejado, el menú se abre
+solo. En los paneles 0.15.189 y anteriores, el campo está en
+**Settings → Advanced → Pairing code**. La clave se guarda por pod en `~/.comfyui-mcp/bridge-pairing.json` (modo
+0600), así que el mismo enlace sigue funcionando tras reinicios; borra la entrada del
+pod para volver a emparejar.
 
 Hasta que el panel esté emparejado, rechaza el puente anunciado, explica por qué y nunca
 envía tus claves de API por él. Un anuncio de un comfyui-mcp antiguo (sin prueba) también
