@@ -22,6 +22,7 @@ import { convertImage } from "../services/image-convert.js";
 import { boundInlineImage } from "../services/inline-preview.js";
 import { analyzeColor } from "../services/color-analysis.js";
 import { uploadOutput } from "../services/storage-upload.js";
+import { listMedia, restoreOutputs, trashOutputs, MEDIA_MAX_BATCH } from "../services/media-trash.js";
 import type { UploadOutputOptions } from "../services/storage-upload.js";
 import { errorToToolResult } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
@@ -159,13 +160,18 @@ function summarizeRecord(record: ReturnType<typeof AssetRegistry.get>) {
  * (0.50.0 surface consolidation, slice 15):
  *
  *   `get_image`    — the READ/INSPECT surface: fetch, view, browse, re-encode,
- *                    measure colour, and read asset provenance (7 actions)
+ *                    measure colour, and read asset provenance (7 actions),
+ *                    plus the output-CLEANUP trio (list_trash / trash_outputs /
+ *                    restore_outputs) that sits beside list_outputs
  *   `upload_image` — the WRITE surface: put bytes somewhere ComfyUI (or cloud
  *                    storage) can read them (5 actions)
  *
  * TWO tools rather than one twelve-action grab-bag because the halves have
  * opposite directions of travel and different blast radii: everything on
- * `get_image` reads (its one write is the local save of bytes it just fetched),
+ * `get_image` reads (its one local write is the save of bytes it just fetched;
+ * its one SERVER write is trash_outputs, which MOVES outputs into a restorable
+ * trash through the panel pack, is a dry run unless `confirm: true`, and is not
+ * in the canvas-less call_tool whitelist),
  * while every action on `upload_image` puts a file somewhere — ComfyUI's input/
  * directory or a cloud bucket. The orchestrator's call_tool whitelist depends on
  * that split: `get_image` is whitelisted for canvas-less clients (action-SCOPED,
@@ -206,12 +212,12 @@ function summarizeRecord(record: ReturnType<typeof AssetRegistry.get>) {
  */
 // prettier-ignore — one line so each member follows `[` or `,`, which is the
 // shape the dead-name gate licenses for a declared action literal.
-const GET_IMAGE_ACTIONS = ["get", "view", "list_outputs", "convert", "analyze_color", "list_assets", "asset_metadata"] as const;
+const GET_IMAGE_ACTIONS = ["get", "view", "list_outputs", "convert", "analyze_color", "list_assets", "asset_metadata", "list_trash", "trash_outputs", "restore_outputs"] as const;
 
 const UPLOAD_IMAGE_ACTIONS = ["image", "video", "audio", "output", "stage"] as const;
 
 export function registerImageManagementTools(server: McpServer): void {
-  // ── get_image (7 actions) ────────────────────────────────────────────────
+  // ── get_image (10 actions) ───────────────────────────────────────────────
   server.tool(
     "get_image",
     "Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `action` parameter:\n" +
@@ -221,12 +227,15 @@ export function registerImageManagementTools(server: McpServer): void {
       '- action:"convert" — Re-encode a generated image to PNG, JPEG, or WebP and return it inline as an image content block. Source can be a registered asset_id or a path under the local ComfyUI output directory. Optionally writes the converted image back under the output directory and reports source/output size plus bytes saved.\n' +
       '- action:"analyze_color" — Measure the color of a rendered image (not by eye): returns black/white points, contrast (luma std), saturation, per-channel means + cast, and clipping — plus heuristic flags (washedOut, lowContrast, liftedBlacks, dimHighlights, lowSaturation, colorCast) and a one-line verdict. Source = asset_id, a ComfyUI output ref (filename/subfolder/type), or an image path. Pass reference_path to shot-match against a known-good frame (target−reference deltas). Set histogram:true to also get an overlaid R/G/B/luma histogram PNG. Use this to diagnose \'washed out\' objectively and decide a color fix; for a video, extract a frame to PNG first.\n' +
       '- action:"list_assets" — List recently generated assets, newest-first. Each call first reconciles ComfyUI\'s /history, so outputs are listed even when this session did not watch the render complete (e.g. queued via panel_run, by an earlier session, or before a server restart) — those are tagged source:\'history-reconcile\', versus source:\'watched\' for renders this server saw finish. Newly reconciled image refs are checked through /view before registration; stale or unavailable refs are omitted and disclosed in the response note. Returns count + assets (asset_id, prompt_id, filename, url, source, created_at). The registry is ephemeral and clears on server restart; records expire after COMFYUI_ASSET_TTL_HOURS (default 24h), and only the most recent completed runs are reconciled — use get_history (action:\"list\") / action:"get" by filename for anything older.\n' +
-      '- action:"asset_metadata" — Get full provenance for a registered asset including the workflow snapshot that produced it. Use this to inspect the parameters that generated an image before calling generate_image (action:"regenerate") with overrides.',
+      '- action:"asset_metadata" — Get full provenance for a registered asset including the workflow snapshot that produced it. Use this to inspect the parameters that generated an image before calling generate_image (action:"regenerate") with overrides.\n' +
+      '- action:"trash_outputs" — Clear out bad renders: MOVE output (or input, with type:"input") files into the folder\'s restorable trash (`<folder>/.cmcp-trash/<stamp>/`) on the ComfyUI host. Nothing is ever deleted. Select with `filenames` (relative `subfolder/name` paths, as action:"list_outputs" reports them) OR a filter (`pattern`, `subfolder`, `kind`, `since`, `until`); a call with neither is refused. DRY RUN BY DEFAULT: without `confirm: true` it moves nothing and lists exactly which files would move, which are missing, and which are refused and why. Show that list to the user, then call again with the SAME `filenames` and `confirm: true` (prefer exact filenames over re-running a filter, which could match newer files). At most ' + MEDIA_MAX_BATCH + ' files per call. Returns a `trash_id` per moved file for action:"restore_outputs". Works on local and remote ComfyUI through the comfyui-mcp-panel pack\'s Media Manager routes (panel 0.15.189+; an older panel returns an update instruction). Emptying the trash (the only permanent delete) is deliberately NOT available to the agent — the user does it from the panel\'s Media tab.\n' +
+      '- action:"list_trash" — List files currently in the trash (newest-trashed first) with their `trash_id`, original folder/path, size and when they were trashed. Accepts the same `pattern`/`subfolder`/`kind`/`since`/`until` filters and `limit` (default 50, max ' + MEDIA_MAX_BATCH + '). Read-only.\n' +
+      '- action:"restore_outputs" — Move trashed files back to where they came from, by `trash_ids` (from action:"trash_outputs" or action:"list_trash"). Never overwrites: a file that already exists at the original path is reported as refused and stays in the trash.',
     {
       action: z
         .enum(GET_IMAGE_ACTIONS)
         .describe(
-          'Which image/asset operation to perform. "get" requires `filename`; "view" and "asset_metadata" require `asset_id`; "convert" requires `format` plus exactly one of `asset_id`/`path`; action:"analyze_color" takes one source (`asset_id`, `filename`, or `path`); "list_outputs" and action:"list_assets" take no required parameters.',
+          'Which image/asset operation to perform. "get" requires `filename`; "view" and "asset_metadata" require `asset_id`; "convert" requires `format` plus exactly one of `asset_id`/`path`; action:"analyze_color" takes one source (`asset_id`, `filename`, or `path`); "list_outputs" and action:"list_assets" take no required parameters; "trash_outputs" needs `filenames` or a filter and moves nothing without `confirm: true`; "restore_outputs" requires `trash_ids`; "list_trash" takes only filters.',
         ),
       filename: z
         .string()
@@ -251,6 +260,35 @@ export function registerImageManagementTools(server: McpServer): void {
         .optional()
         .describe(
           'Subfolder within the directory, if any (default empty). Used by action:"get" and by action:"analyze_color" when the source is a `filename`. If filename already includes a relative prefix, it is combined with this subfolder.',
+        ),
+      filenames: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'action:"trash_outputs" — the files to move to the trash, as relative paths inside the folder (`subfolder/name.png` or a bare name combined with `subfolder`), exactly as action:"list_outputs" reports them. Absolute paths and `..` are refused per file.',
+        ),
+      trash_ids: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'action:"restore_outputs" — REQUIRED: the `trash_id`s returned by action:"trash_outputs" or action:"list_trash" (shape `<root>:<stamp>/<path>`).',
+        ),
+      confirm: z
+        .boolean()
+        .optional()
+        .describe(
+          'action:"trash_outputs" — must be true to actually move files. Omitted/false = dry run that only reports what would move. Ask the user before passing true.',
+        ),
+      kind: z
+        .enum(["image", "video", "other"])
+        .optional()
+        .describe('action:"trash_outputs" / action:"list_trash" — filter by media kind.'),
+      until: z
+        .string()
+        .datetime()
+        .optional()
+        .describe(
+          'action:"trash_outputs" / action:"list_trash" — ISO timestamp; only files modified (trash: trashed) at or before this time.',
         ),
       save_dir: z
         .string()
@@ -304,7 +342,9 @@ export function registerImageManagementTools(server: McpServer): void {
       pattern: z
         .string()
         .optional()
-        .describe('action:"list_outputs" — filter by filename pattern (case-insensitive substring match).'),
+        .describe(
+          'action:"list_outputs" / action:"trash_outputs" / action:"list_trash" — filter by filename pattern (case-insensitive substring match; for the trash actions it matches the relative path).',
+        ),
       format: z
         .enum(["markdown", "json", "png", "jpeg", "webp"])
         .optional()
@@ -349,7 +389,9 @@ export function registerImageManagementTools(server: McpServer): void {
         .string()
         .datetime()
         .optional()
-        .describe('action:"list_assets" — ISO timestamp; only return assets created at or after this time.'),
+        .describe(
+          'action:"list_assets" — ISO timestamp; only return assets created at or after this time. action:"trash_outputs" / action:"list_trash" — only files modified (trash: trashed) at or after this time.',
+        ),
     },
     async (args) => {
       try {
@@ -881,6 +923,94 @@ export function registerImageManagementTools(server: McpServer): void {
             return json({
               ...summarizeRecord(record),
               workflow: record.workflow,
+            });
+          }
+
+          // ── TRASH / RESTORE (through the panel pack's Media Manager) ───────
+          case "trash_outputs": {
+            if (args.type === "temp") {
+              throw new Error(
+                'get_image action:"trash_outputs" takes type "output" (default) or "input". temp/ is cleared by ComfyUI on restart; trash temp files from the panel\'s Media tab if needed.',
+              );
+            }
+            const names = [...(args.filenames ?? []), ...(args.filename !== undefined ? [args.filename] : [])];
+            const outcome = await trashOutputs({
+              root: args.type === "input" ? "input" : "output",
+              filenames: names.length ? names : undefined,
+              pattern: args.pattern,
+              subfolder: args.subfolder,
+              kind: args.kind,
+              since: args.since !== undefined ? Date.parse(args.since) / 1000 : undefined,
+              until: args.until !== undefined ? Date.parse(args.until) / 1000 : undefined,
+              confirm: args.confirm === true,
+            });
+            const brief = (r: { root: string | null; path: string | null; size?: number; trash_id?: string; code?: string; reason?: string }) => ({
+              root: r.root,
+              path: r.path,
+              ...(r.size !== undefined ? { size: r.size } : {}),
+              ...(r.trash_id ? { trash_id: r.trash_id } : {}),
+              ...(r.code ? { code: r.code, reason: r.reason } : {}),
+            });
+            const n = outcome.selected.length;
+            const note = outcome.dry_run
+              ? n
+                ? `DRY RUN — nothing moved. ${n} file(s) would move to the trash. Confirm with the user, then call again with these exact \`filenames\` and confirm:true.`
+                : "DRY RUN — nothing matched that can be moved."
+              : `Moved ${n} file(s) to the trash. Restore with action:"restore_outputs" and their trash_ids; the user can empty the trash from the panel's Media tab.`;
+            return json({
+              dry_run: outcome.dry_run,
+              note,
+              [outcome.dry_run ? "would_move" : "moved"]: outcome.selected.map(brief),
+              missing: outcome.missing.map(brief),
+              refused: outcome.refused.map(brief),
+              total_bytes: outcome.total_bytes,
+              ...(outcome.truncated
+                ? { truncated: `${outcome.truncated} more file(s) matched the filter beyond the ${MEDIA_MAX_BATCH}-file limit of one call.` }
+                : {}),
+              ...(outcome.assets !== undefined ? { assets: outcome.assets } : {}),
+            });
+          }
+
+          case "list_trash": {
+            const limit = args.limit ?? 50;
+            if (limit > MEDIA_MAX_BATCH) {
+              throw new Error(`get_image action:"list_trash" accepts \`limit\` 1..${MEDIA_MAX_BATCH} (got ${limit}).`);
+            }
+            const { items, total } = await listMedia(
+              "trash",
+              {
+                pattern: args.pattern,
+                subfolder: args.subfolder,
+                kind: args.kind,
+                since: args.since !== undefined ? Date.parse(args.since) / 1000 : undefined,
+                until: args.until !== undefined ? Date.parse(args.until) / 1000 : undefined,
+              },
+              limit,
+            );
+            return json({
+              total,
+              count: items.length,
+              items: items.map((i) => ({
+                trash_id: i.id,
+                root: i.root,
+                path: i.path,
+                kind: i.kind,
+                size: i.size,
+                trashed_at: i.trashed_at ? new Date(i.trashed_at * 1000).toISOString() : null,
+              })),
+            });
+          }
+
+          case "restore_outputs": {
+            const results = await restoreOutputs(args.trash_ids ?? []);
+            const pick = (status: string) =>
+              results
+                .filter((r) => r.status === status)
+                .map((r) => ({ root: r.root, path: r.path, ...(r.code ? { code: r.code, reason: r.reason } : {}) }));
+            return json({
+              restored: pick("restored"),
+              missing: pick("missing"),
+              refused: pick("refused"),
             });
           }
 
