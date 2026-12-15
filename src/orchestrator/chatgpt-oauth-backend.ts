@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { logger } from "../utils/logger.js";
+import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText } from "./error-text.js";
 import type { AgentEvent, BackendStartOptions, ModelChoice, NeutralTurn } from "./agent-backend.js";
 import { CHATGPT_CAPABILITIES, stampTurn } from "./agent-backend.js";
@@ -29,7 +30,6 @@ const CHATGPT_SYSTEM_PROMPT = [
 export const CHATGPT_DEFAULT_MODEL =
   process.env.COMFYUI_MCP_CHATGPT_MODEL?.trim() || "gpt-5.6-luna";
 
-const MAX_TOOL_ROUNDS = 32;
 
 type CodexInputItem = Record<string, unknown>;
 
@@ -465,7 +465,8 @@ export class ChatGptOAuthBackend extends OllamaBackend {
     let resultEmitted = false;
     let imagesStripped = false;
     try {
-      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const maxToolRounds = maxToolRoundsFor(this.id);
+      for (let round = 0; round < maxToolRounds; round++) {
         const stream = this.codexResponsesStream(
           instructions,
           historyToCodexInput(this.turnHistory),
@@ -544,7 +545,7 @@ export class ChatGptOAuthBackend extends OllamaBackend {
       }
       yield {
         type: "assistant",
-        text: "(stopped: too many tool rounds in one turn — ask me to continue)",
+        text: maxToolRoundsNote(maxToolRounds),
       };
       yield { type: "result", ok: false, subtype: "max_tool_rounds" };
       resultEmitted = true;

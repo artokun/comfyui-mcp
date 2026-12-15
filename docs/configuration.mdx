@@ -260,6 +260,13 @@ npx -y comfyui-mcp@latest connect
   overrides this **live** via a `set_config` bridge frame — no reconnect needed —
   taking precedence over this env value.
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  Per-turn tool-round ceiling for the in-process agent lanes (ChatGPT sign-in, Grok, OpenRouter,
+  Custom endpoint, GLM, Moonshot, Ollama, LM Studio, llama.cpp). By default cloud lanes have **no
+  limit** and local runtimes (Ollama, LM Studio, llama.cpp) stop after **32** rounds. A positive
+  integer caps every lane at that many rounds; `0` removes the limit everywhere. The panel's Stop
+  button ends a turn at any time. Claude, Codex and Gemini run in their own CLIs and are unaffected.
+</ParamField>
 
 ### Secure bridge (driving a remote/cloud pod)
 

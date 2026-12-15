@@ -342,6 +342,48 @@ describe("OllamaBackend", () => {
     });
   });
 
+  describe("per-turn tool-round ceiling", () => {
+    const distinctCall = (i: number) => [
+      { message: { content: "", tool_calls: [{ function: { name: "get_history", arguments: { prompt_id: `p${i}` } } }] }, done: true },
+    ];
+    const finalReply = [{ message: { content: "all done" }, done: true }];
+    afterEach(() => {
+      delete process.env.COMFYUI_MCP_MAX_TOOL_ROUNDS;
+    });
+
+    it("a cloud lane is not stopped at 32 rounds — a long legitimate job finishes", async () => {
+      const { client, callTool } = fakeMcpClient(COMFY_META);
+      const backend = new OllamaBackend({
+        model: "frontier-model",
+        backendId: "openrouter",
+        connectToolClients: async () => ({ comfyui: client }),
+      });
+      for (let i = 0; i < 40; i++) chatScript.push(distinctCall(i));
+      chatScript.push(finalReply);
+      const events = await collect(backend, turnsOf({ text: "build, run and fix the workflow" }));
+      expect(callTool).toHaveBeenCalledTimes(40);
+      const results = events.filter((e) => e.type === "result");
+      expect(results).toHaveLength(1);
+      expect((results[0] as { subtype?: string }).subtype).not.toBe("max_tool_rounds");
+      expect(events.some((e) => e.type === "assistant" && String((e as { text?: string }).text).includes("tool-round limit"))).toBe(false);
+    });
+
+    it("COMFYUI_MCP_MAX_TOOL_ROUNDS caps a lane and the note says how to lift it", async () => {
+      process.env.COMFYUI_MCP_MAX_TOOL_ROUNDS = "3";
+      const { client, callTool } = fakeMcpClient(COMFY_META);
+      const backend = new OllamaBackend({ model: "gemma4:e4b", connectToolClients: async () => ({ comfyui: client }) });
+      for (let i = 0; i < 6; i++) chatScript.push(distinctCall(i));
+      const events = await collect(backend, turnsOf({ text: "go" }));
+      expect(callTool).toHaveBeenCalledTimes(3);
+      expect(events.filter((e) => e.type === "result")).toEqual([
+        { type: "result", ok: false, subtype: "max_tool_rounds", turn: 1 },
+      ]);
+      const note = events.find((e) => e.type === "assistant" && String((e as { text?: string }).text).includes("3-tool-round limit"));
+      expect(note).toBeDefined();
+      expect(String((note as { text?: string }).text)).toContain("COMFYUI_MCP_MAX_TOOL_ROUNDS=0");
+    });
+  });
+
   it("breaks a tool loop: identical repeat calls are blocked, 4th repeat ends the turn", async () => {
     const { client, callTool } = fakeMcpClient(COMFY_META);
     const backend = new OllamaBackend({ model: "gemma4:e4b", connectToolClients: async () => ({ comfyui: client }) });

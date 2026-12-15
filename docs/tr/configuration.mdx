@@ -282,6 +282,13 @@ npx -y comfyui-mcp@latest connect
   köprü çerçevesiyle **canlı** olarak geçersiz kılar — yeniden bağlanma gerekmez
   — ve bu ortam değerinin önüne geçer.
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  Süreç içi ajan hatları (ChatGPT girişi, Grok, OpenRouter, özel uç nokta, GLM, Moonshot, Ollama, LM Studio,
+  llama.cpp) için tur başına araç turu üst sınırı. Varsayılan olarak bulut hatlarında **sınır yoktur**, yerel
+  çalışma ortamları (Ollama, LM Studio, llama.cpp) **32** turdan sonra durur. Pozitif bir tam sayı tüm hatları
+  bu sayıyla sınırlar; `0` sınırı her yerde kaldırır. Paneldeki Durdur düğmesi turu istediğiniz an bitirir.
+  Claude, Codex ve Gemini kendi CLI'larında çalıştığı için etkilenmez.
+</ParamField>
 
 ### Güvenli köprü (uzak/bulut pod sürmek)
 

@@ -63,6 +63,7 @@ import readline from "node:readline";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { logger } from "../utils/logger.js";
+import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText, promptText } from "./error-text.js";
 import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
 import {
@@ -1245,7 +1246,6 @@ export const GROK_XAI_API_BASE = "https://api.x.ai/v1";
 export const GROK_XAI_RESPONSES_URL =
   process.env.COMFYUI_MCP_GROK_XAI_RESPONSES_URL?.trim() || `${GROK_XAI_API_BASE}/responses`;
 const GROK_XAI_MODELS_URL = `${GROK_XAI_API_BASE}/models`;
-const GROK_MAX_TOOL_ROUNDS = 32;
 
 /** `x.ai` / `*.x.ai` — the same allowlist the OAuth engine already enforces for
  *  the Grok token endpoint (oauth-flow.ts), reused here for the DATA API calls. */
@@ -1592,7 +1592,8 @@ export class GrokDirectBackend extends OllamaBackend {
 
     let resultEmitted = false;
     try {
-      for (let round = 0; round < GROK_MAX_TOOL_ROUNDS; round++) {
+      const maxToolRounds = maxToolRoundsFor("grok");
+      for (let round = 0; round < maxToolRounds; round++) {
         const stream = this.xaiResponsesStream(
           instructions,
           grokHistoryToResponsesInput(this.grokTurnHistory),
@@ -1637,7 +1638,7 @@ export class GrokDirectBackend extends OllamaBackend {
       }
       yield {
         type: "assistant",
-        text: "(stopped: too many tool rounds in one turn — ask me to continue)",
+        text: maxToolRoundsNote(maxToolRounds),
       };
       yield { type: "result", ok: false, subtype: "max_tool_rounds" };
       resultEmitted = true;

@@ -260,6 +260,13 @@ npx -y comfyui-mcp@latest connect
   هذا **حيًّا** عبر إطار جسر `set_config` — بلا حاجة إلى إعادة اتصال —
   متقدّمًا على قيمة البيئة هذه.
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  الحد الأقصى لجولات الأدوات في الدور الواحد لمسارات الوكيل داخل العملية (تسجيل الدخول عبر ChatGPT وGrok
+  وOpenRouter ونقطة النهاية المخصصة وGLM وMoonshot وOllama وLM Studio وllama.cpp). افتراضيًا لا يوجد
+  **أي حد** للمسارات السحابية، وتتوقف البيئات المحلية (Ollama وLM Studio وllama.cpp) بعد **32** جولة.
+  عدد صحيح موجب يحدّ كل المسارات بهذا العدد؛ و`0` يلغي الحد في كل مكان. زر الإيقاف في اللوحة ينهي الدور
+  في أي وقت. لا يتأثر Claude وCodex وGemini لأنها تعمل داخل أدوات CLI الخاصة بها.
+</ParamField>
 
 ### الجسر الآمن (قيادة Pod بعيد/سحابي)
 

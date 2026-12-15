@@ -254,6 +254,13 @@ npx -y comfyui-mcp@latest connect
   （設定 → Comfy MCP Agent → 一般）は `set_config` ブリッジフレーム経由でこれを **ライブ**
   に上書きします — 再接続不要 — この環境値より優先されます。
 </ParamField>
+<ParamField path="COMFYUI_MCP_MAX_TOOL_ROUNDS" type="number" default="unlimited (cloud) / 32 (local)">
+  プロセス内エージェント（ChatGPT サインイン、Grok、OpenRouter、カスタムエンドポイント、GLM、Moonshot、
+  Ollama、LM Studio、llama.cpp）の 1 ターンあたりのツールラウンド上限。デフォルトではクラウド系は**無制限**、
+  ローカル実行（Ollama、LM Studio、llama.cpp）は **32** ラウンドで停止します。正の整数を指定すると全レーンを
+  その回数で制限し、`0` ですべての制限を解除します。パネルの停止ボタンでいつでもターンを終了できます。
+  Claude、Codex、Gemini は各 CLI 内で動作するため影響を受けません。
+</ParamField>
 
 ### セキュアブリッジ（リモート / クラウドポッドを操作する）
 

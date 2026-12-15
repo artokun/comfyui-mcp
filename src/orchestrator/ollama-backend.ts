@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshEnvValue } from "../env-file.js";
 import { logger } from "../utils/logger.js";
+import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText } from "./error-text.js";
 import type {
   AgentBackend,
@@ -364,7 +365,6 @@ export function nativeContextFromModelInfo(info: unknown): number | null {
     exact ?? Object.entries(rec).find(([k, val]) => k.endsWith(".context_length") && typeof val === "number")?.[1];
   return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
 }
-const MAX_TOOL_ROUNDS = 32;
 
 /**
  * Ceiling on the inline image bytes ONE request may carry, summed across the
@@ -2449,7 +2449,8 @@ export class OllamaBackend implements AgentBackend {
     // re-sent once at half the usual budget (see contextOverflowed).
     let overflowRetryRound = -1;
     try {
-      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const maxToolRounds = maxToolRoundsFor(this.id);
+      for (let round = 0; round < maxToolRounds; round++) {
         // Drain the chat stream manually: yield each delta event as it arrives,
         // and capture the generator's RETURN value (the accumulated message).
         // #2231 — bound the text history before EVERY request, not once per
@@ -2750,7 +2751,7 @@ export class OllamaBackend implements AgentBackend {
       // Round budget exhausted — commit what we have so the turn gate advances.
       yield {
         type: "assistant",
-        text: "(stopped: too many tool rounds in one turn — ask me to continue)",
+        text: maxToolRoundsNote(maxToolRounds),
       };
       yield { type: "result", ok: false, subtype: "max_tool_rounds" };
       resultEmitted = true;
