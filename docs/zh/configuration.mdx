@@ -263,8 +263,10 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 ```
 
 在你用来访问该 pod 的浏览器里打开这条链接一次。配对码位于 URL 片段中，浏览器从不会把它
-发送给服务器；面板会为该 pod 保存它，并从地址栏移除。如果你是通过其他方式打开 pod 的，请在
-pod 的 Agent Panel 中 **Settings → Advanced → Pairing code** 粘贴配对码。密钥按 pod 保存在
+发送给服务器；面板会为该 pod 保存它，并从地址栏移除。如果你是通过其他方式打开 pod 的，请打开
+Agent Panel 的连接菜单（点击面板顶部的状态指示），把配对码或整条链接粘贴到菜单顶部的配对卡片中。
+在等待配对的 pod 上，该菜单会自动打开。在 0.15.189 及更早版本的面板中，这个输入框位于
+**Settings → Advanced → Pairing code**。密钥按 pod 保存在
 `~/.comfyui-mcp/bridge-pairing.json`（权限 0600），重启后同一链接依然有效；删除该 pod 的条目
 即可重新配对。
 

@@ -106,8 +106,10 @@ the pod.
 To finish, with `connect` still running on your own machine, open the pod's ComfyUI in
 your browser **using the pairing link `connect` prints** (`https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>`
 — needed once per pod), open the **Agent Panel** sidebar, and click **Connect**. Already
-opened the pod without it? Paste the printed code into **Settings → Advanced → Pairing code**
-instead. The panel only trusts a tunnel advertised by the comfyui-mcp you paired with, so
+opened the pod without it? Open the panel's connection menu (click the status pill at the
+top of the panel) and paste the printed code into the pairing card at the top; on panels
+0.15.189 and older the field is under **Settings → Advanced → Pairing code**.
+The panel only trusts a tunnel advertised by the comfyui-mcp you paired with, so
 nobody else who can reach the pod can redirect your API keys — see
 [Pairing a pod's panel](./configuration#pairing-a-pods-panel-once-per-pod).
 

@@ -314,9 +314,12 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 ```
 
 Bu bağlantıyı pod için kullandığınız tarayıcıda bir kez açın. Kod, tarayıcıların
-sunucuya asla göndermediği URL parçasında (fragment) durur; panel onu o pod için kaydeder
-ve adres çubuğundan kaldırır. Pod'u başka bir yoldan açtıysanız kodu pod'un Agent
-Panel'inde **Settings → Advanced → Pairing code** alanına yapıştırın. Anahtar pod başına
+sunucuya asla göndermediği URL parçasında (fragment) durur; panel onu o pod için
+kaydeder ve adres çubuğundan kaldırır. Pod'u başka bir yoldan açtıysanız Agent Panel'in
+bağlantı menüsünü açın (panelin üstündeki durum göstergesine tıklayın) ve kodu ya da
+bağlantının tamamını en üstteki eşleştirme kartına yapıştırın. Eşleştirilmeyi bekleyen
+bir pod'da menü kendiliğinden açılır. 0.15.189 ve daha eski panellerde bu alan
+**Settings → Advanced → Pairing code** altındadır. Anahtar pod başına
 `~/.comfyui-mcp/bridge-pairing.json` dosyasında (mod 0600) saklanır; bu yüzden aynı
 bağlantı yeniden başlatmalardan sonra da çalışır. Yeniden eşleştirmek için pod'un
 kaydını silin.

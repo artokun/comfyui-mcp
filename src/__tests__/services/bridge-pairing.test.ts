@@ -66,6 +66,35 @@ describe("bridge pairing key store", () => {
   });
 });
 
+describe("pairing banner", () => {
+  // The panel moved the pairing field: it is now a card at the top of the menu behind
+  // the status pill (panel#2362). Panels up to 0.15.189 still have it under
+  // Settings → Advanced, so the banner has to work for both.
+  it("says where the code goes in the panel, for the current and the older layout", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { announcePairingOnce, pairingKeyFor } = await import("../../services/bridge-pairing.js");
+    const pod = "https://podid-3000.proxy.runpod.net";
+    const key = pairingKeyFor(pod)!;
+    announcePairingOnce(pod, key);
+
+    const printed = stderr.mock.calls.map(([s]) => String(s)).join("");
+    const lines = printed.split("\n");
+    // The prose is hard-wrapped, so compare with the line breaks folded away.
+    const prose = printed.replace(/\s+/g, " ");
+    expect(prose).toContain("Click the status pill at the top of the panel");
+    expect(prose).toContain("pairing card");
+    expect(prose).toContain("Panel 0.15.189 and older: Settings → Advanced → Pairing code.");
+    // The bare code sits on a line of its own, so it copies without the label.
+    expect(lines).toContain(`   ${key}`);
+    // Every fixed line of prose fits inside the 68-column rule drawn above and below
+    // it (lines carrying the pod's address or the key are as long as those are).
+    for (const line of lines) {
+      if (line.includes(key) || line.includes(pod)) continue;
+      expect(line.length, line).toBeLessThanOrEqual(68);
+    }
+  });
+});
+
 describe("advertiseBridge pairing proof", () => {
   function advertiseBody(fetchMock: ReturnType<typeof vi.fn>) {
     const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/comfyui_mcp_panel/advertise_bridge"));
