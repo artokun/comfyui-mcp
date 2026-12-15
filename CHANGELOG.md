@@ -6,6 +6,17 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.210] - 2026-12-15
+
+### MCP
+
+#### Added
+- `get_image` can clean up renders through the panel's Media Manager: `trash_outputs` (by filenames or a filter; a dry run unless `confirm: true`) moves files into the output folder's `.cmcp-trash`, `list_trash` shows what is there, and `restore_outputs` puts files back without overwriting. Emptying the trash stays in the panel UI only. Needs panel 0.15.189 or newer (#3072)
+
+#### Changed
+- Cloud agent lanes (ChatGPT sign-in, Grok, OpenRouter, Custom endpoint, GLM, Moonshot) no longer stop a turn after 32 tool rounds; local Ollama, LM Studio and llama.cpp keep the 32-round limit. `COMFYUI_MCP_MAX_TOOL_ROUNDS` overrides both: a positive number caps every lane, `0` removes the limit everywhere. The Stop button still ends a turn at any time (#3073)
+
+
 ## [0.52.209] - 2026-12-14
 
 ### MCP
