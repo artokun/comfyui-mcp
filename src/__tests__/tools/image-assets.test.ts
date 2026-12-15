@@ -178,10 +178,16 @@ describe("image/asset registration", () => {
     expect(Object.keys(json.properties ?? {}).sort()).toEqual([
       "action",
       "asset_id",
+      // trash_outputs — moves nothing unless this is true (dry run by default).
+      "confirm",
       "effort",
       "filename",
+      // trash_outputs — the explicit file list (the alternative to a filter).
+      "filenames",
       "format",
       "histogram",
+      // trash_outputs / list_trash filter.
+      "kind",
       "limit",
       "lossless",
       // #1495 — the two knobs on the inline preview budget. Listed here on purpose: this
@@ -198,11 +204,15 @@ describe("image/asset registration", () => {
       "save_dir",
       "since",
       "subfolder",
+      // restore_outputs — the ids trash_outputs / list_trash returned.
+      "trash_ids",
       "type",
+      // trash_outputs / list_trash filter.
+      "until",
     ]);
     // prettier-ignore — same reason as GET_IMAGE_ACTIONS in the tool: an action
     // literal is licensed only where it follows `[` or `,` on its own line.
-    expect(json.properties?.action.enum?.slice().sort()).toEqual(["analyze_color", "asset_metadata", "convert", "get", "list_assets", "list_outputs", "view"]);
+    expect(json.properties?.action.enum?.slice().sort()).toEqual(["analyze_color", "asset_metadata", "convert", "get", "list_assets", "list_outputs", "list_trash", "restore_outputs", "trash_outputs", "view"]);
     // Only `action` can be required — the rest are per-action, enforced in the handler.
     expect(json.required).toEqual(["action"]);
   });

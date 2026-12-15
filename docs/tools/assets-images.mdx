@@ -18,14 +18,17 @@ Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `a
 - action:"analyze_color" — Measure the color of a rendered image (not by eye): returns black/white points, contrast (luma std), saturation, per-channel means + cast, and clipping — plus heuristic flags (washedOut, lowContrast, liftedBlacks, dimHighlights, lowSaturation, colorCast) and a one-line verdict. Source = asset_id, a ComfyUI output ref (filename/subfolder/type), or an image path. Pass reference_path to shot-match against a known-good frame (target−reference deltas). Set histogram:true to also get an overlaid R/G/B/luma histogram PNG. Use this to diagnose 'washed out' objectively and decide a color fix; for a video, extract a frame to PNG first.
 - action:"list_assets" — List recently generated assets, newest-first. Each call first reconciles ComfyUI's /history, so outputs are listed even when this session did not watch the render complete (e.g. queued via panel_run, by an earlier session, or before a server restart) — those are tagged source:'history-reconcile', versus source:'watched' for renders this server saw finish. Newly reconciled image refs are checked through /view before registration; stale or unavailable refs are omitted and disclosed in the response note. Returns count + assets (asset_id, prompt_id, filename, url, source, created_at). The registry is ephemeral and clears on server restart; records expire after COMFYUI_ASSET_TTL_HOURS (default 24h), and only the most recent completed runs are reconciled — use get_history (action:"list") / action:"get" by filename for anything older.
 - action:"asset_metadata" — Get full provenance for a registered asset including the workflow snapshot that produced it. Use this to inspect the parameters that generated an image before calling generate_image (action:"regenerate") with overrides.
+- action:"trash_outputs" — Clear out bad renders: MOVE output (or input, with type:"input") files into the folder's restorable trash (`&lt;folder&gt;/.cmcp-trash/&lt;stamp&gt;/`) on the ComfyUI host. Nothing is ever deleted. Select with `filenames` (relative `subfolder/name` paths, as action:"list_outputs" reports them) OR a filter (`pattern`, `subfolder`, `kind`, `since`, `until`); a call with neither is refused. DRY RUN BY DEFAULT: without `confirm: true` it moves nothing and lists exactly which files would move, which are missing, and which are refused and why. Show that list to the user, then call again with the SAME `filenames` and `confirm: true` (prefer exact filenames over re-running a filter, which could match newer files). At most 1000 files per call. Returns a `trash_id` per moved file for action:"restore_outputs". Works on local and remote ComfyUI through the comfyui-mcp-panel pack's Media Manager routes (panel 0.15.189+; an older panel returns an update instruction). Emptying the trash (the only permanent delete) is deliberately NOT available to the agent — the user does it from the panel's Media tab.
+- action:"list_trash" — List files currently in the trash (newest-trashed first) with their `trash_id`, original folder/path, size and when they were trashed. Accepts the same `pattern`/`subfolder`/`kind`/`since`/`until` filters and `limit` (default 50, max 1000). Read-only.
+- action:"restore_outputs" — Move trashed files back to where they came from, by `trash_ids` (from action:"trash_outputs" or action:"list_trash"). Never overwrites: a file that already exists at the original path is reported as refused and stays in the trash.
 
 <Tip>**In plain terms:** Everything the agent does to LOOK at what ComfyUI made: browse what has been written to disk, fetch one file, put a picture in front of the agent, re-encode it, or measure its colour. Worth knowing: video nodes often finish without registering in ComfyUI's history, so `action: "list_outputs"` is the reliable way to confirm a video really rendered.</Tip>
 
 ### Parameters
 
 <ParamField path="action" type="enum" required>
-  Which image/asset operation to perform. "get" requires `filename`; "view" and "asset_metadata" require `asset_id`; "convert" requires `format` plus exactly one of `asset_id`/`path`; action:"analyze_color" takes one source (`asset_id`, `filename`, or `path`); "list_outputs" and action:"list_assets" take no required parameters.
-  Options: `action:"get"`, `action:"view"`, `action:"list_outputs"`, `action:"convert"`, `action:"analyze_color"`, `action:"list_assets"`, `action:"asset_metadata"`.
+  Which image/asset operation to perform. "get" requires `filename`; "view" and "asset_metadata" require `asset_id`; "convert" requires `format` plus exactly one of `asset_id`/`path`; action:"analyze_color" takes one source (`asset_id`, `filename`, or `path`); "list_outputs" and action:"list_assets" take no required parameters; "trash_outputs" needs `filenames` or a filter and moves nothing without `confirm: true`; "restore_outputs" requires `trash_ids`; "list_trash" takes only filters.
+  Options: `action:"get"`, `action:"view"`, `action:"list_outputs"`, `action:"convert"`, `action:"analyze_color"`, `action:"list_assets"`, `action:"asset_metadata"`, `action:"list_trash"`, `action:"trash_outputs"`, `action:"restore_outputs"`.
 </ParamField>
 <ParamField path="filename" type="string">
   Output image filename or a relative `subfolder/filename` reference from get_history, e.g. PulID_Klein_00001_.png or out_F/PulID_Klein_00001_.png. REQUIRED for action:"get". Relative prefixes are split automatically; absolute paths, drive prefixes, and `..` segments are refused. OPTIONAL for action:"analyze_color", where it is one of the three ways to name a source (pair it with subfolder/type).
@@ -39,6 +42,22 @@ Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `a
 </ParamField>
 <ParamField path="subfolder" type="string">
   Subfolder within the directory, if any (default empty). Used by action:"get" and by action:"analyze_color" when the source is a `filename`. If filename already includes a relative prefix, it is combined with this subfolder.
+</ParamField>
+<ParamField path="filenames" type="string[]">
+  action:"trash_outputs" — the files to move to the trash, as relative paths inside the folder (`subfolder/name.png` or a bare name combined with `subfolder`), exactly as action:"list_outputs" reports them. Absolute paths and `..` are refused per file.
+</ParamField>
+<ParamField path="trash_ids" type="string[]">
+  action:"restore_outputs" — REQUIRED: the `trash_id`s returned by action:"trash_outputs" or action:"list_trash" (shape `&lt;root&gt;:&lt;stamp&gt;/&lt;path&gt;`).
+</ParamField>
+<ParamField path="confirm" type="boolean">
+  action:"trash_outputs" — must be true to actually move files. Omitted/false = dry run that only reports what would move. Ask the user before passing true.
+</ParamField>
+<ParamField path="kind" type="enum">
+  action:"trash_outputs" / action:"list_trash" — filter by media kind.
+  Options: `image`, `video`, `other`.
+</ParamField>
+<ParamField path="until" type="string">
+  action:"trash_outputs" / action:"list_trash" — ISO timestamp; only files modified (trash: trashed) at or before this time.
 </ParamField>
 <ParamField path="save_dir" type="string">
   action:"get" — absolute local directory to save the file in. Defaults to a 'comfyui-images' folder inside the platform temp directory (os.tmpdir()), which is created if missing. A RELATIVE value is resolved against this MCP process's working directory, which is the client's choice and may not be writable. On Windows a drive-less path like \out is resolved against this process's CURRENT DRIVE, not a drive you chose. Prefer a fully-qualified path (C:\... or \\server\share); the returned 'Saved to:' line always names the resolved absolute path.
@@ -56,7 +75,7 @@ Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `a
   action:"list_outputs" — max media files to return, 1..100 (default 20). action:"list_assets" — max records to return (default: all, no upper bound).
 </ParamField>
 <ParamField path="pattern" type="string">
-  action:"list_outputs" — filter by filename pattern (case-insensitive substring match).
+  action:"list_outputs" / action:"trash_outputs" / action:"list_trash" — filter by filename pattern (case-insensitive substring match; for the trash actions it matches the relative path).
 </ParamField>
 <ParamField path="format" type="enum">
   Two unrelated meanings, one per action — the enum is the union of both and each action accepts only its own half. action:"list_outputs" — RESPONSE SHAPE: "markdown" (default, human/agent-readable) or "json" (&#123;images:[&#123;filename,subfolder,kind,size,modified,type?&#125;]&#125; — type is "temp" for VHS videos written with save_output unchecked, omitted for output/). action:"convert" — REQUIRED target encoded image format: "png", "jpeg" or "webp".
@@ -84,7 +103,7 @@ Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `a
   action:"analyze_color" — also return an overlaid R/G/B/luma histogram PNG for visual confirmation (default false).
 </ParamField>
 <ParamField path="since" type="string">
-  action:"list_assets" — ISO timestamp; only return assets created at or after this time.
+  action:"list_assets" — ISO timestamp; only return assets created at or after this time. action:"trash_outputs" / action:"list_trash" — only files modified (trash: trashed) at or after this time.
 </ParamField>
 
 ### Examples
