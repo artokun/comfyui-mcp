@@ -83,7 +83,8 @@ import {
   type GrokOAuthCredentials,
 } from "../services/code-provider-auth.js";
 import { OAUTH_PROVIDERS, assertAllowedTokenHost, grokTokenFile, redactTokens } from "../services/oauth-flow.js";
-import { OllamaBackend } from "./ollama-backend.js";
+import { OllamaBackend, type OllamaBackendDeps } from "./ollama-backend.js";
+import { unrestoredResumeNote } from "./turn-history-store.js";
 import { asRateLimitError, sendWithRateLimitRetry } from "./rate-limit.js";
 
 function msgOf(err: unknown): string {
@@ -1367,6 +1368,15 @@ export class GrokDirectBackend extends OllamaBackend {
   private accessToken = "";
   private grokTurnHistory: GrokTurnMessage[] = [];
   private grokSessionId: string | null = null;
+  /** Set when a `resume` found no transcript to restore; the next user message
+   *  carries the notice (same contract as the ChatGPT backend). */
+  private grokUnrestoredResume: string | null = null;
+
+  /** Save the conversation — only where the history is well-formed for the
+   *  provider (turn-history-store.ts). */
+  private persistGrokHistory(): void {
+    if (this.grokSessionId) this.historyStore?.save(this.grokSessionId, this.grokTurnHistory);
+  }
   private resolveOAuth: (deps?: CodeProviderAuthDeps) => Promise<GrokOAuthCredentials>;
   /** Credentials `GrokBackend.resolveMode()` ALREADY resolved to pick the mode,
    *  handed straight to prepare() so the initial preflight does NOT re-probe
@@ -1377,6 +1387,10 @@ export class GrokDirectBackend extends OllamaBackend {
   constructor(
     deps: Pick<GrokBackendDeps, "cwd" | "model" | "comfyuiUrl" | "mcpServers" | "systemAppend"> & {
       resolveGrokOAuth?: (deps?: CodeProviderAuthDeps) => Promise<GrokOAuthCredentials>;
+      /** Transcript folder (turn-history-store.ts); default ~/.comfyui-mcp/sessions/transcripts. */
+      historyDir?: string;
+      /** Test seam: the tool clients, as the Ollama base accepts them. */
+      connectToolClients?: OllamaBackendDeps["connectToolClients"];
       /** The credentials the facade already resolved when deciding the mode. */
       initialCredentials?: GrokOAuthCredentials;
     } = {},
@@ -1386,6 +1400,8 @@ export class GrokDirectBackend extends OllamaBackend {
       comfyuiUrl: deps.comfyuiUrl,
       mcpServers: deps.mcpServers,
       systemAppend: deps.systemAppend,
+      ...(deps.historyDir ? { historyDir: deps.historyDir } : {}),
+      ...(deps.connectToolClients ? { connectToolClients: deps.connectToolClients } : {}),
       backendId: "grok",
       api: "openai",
       host: "https://unused", // never dialed — every request goes straight to GROK_XAI_RESPONSES_URL
@@ -1564,7 +1580,28 @@ export class GrokDirectBackend extends OllamaBackend {
 
     const fresh = !this.grokSessionId || (opts.resume && opts.resume !== this.grokSessionId);
     this.grokSessionId = opts.resume ?? this.grokSessionId ?? `grok-${randomUUID()}`;
-    if (fresh) this.grokTurnHistory = [];
+    if (fresh) {
+      this.grokTurnHistory = [];
+      this.grokUnrestoredResume = null;
+      if (opts.resume) {
+        // A resume on an instance that does not hold this conversation: reload
+        // it — the id alone restores nothing (turn-history-store.ts).
+        const saved = this.historyStore?.load<GrokTurnMessage>(opts.resume) ?? null;
+        if (saved) {
+          this.grokTurnHistory = saved.messages;
+          logger.info(
+            `[grok-xai-backend] resumed ${opts.resume}: restored ${saved.messages.length} message(s) from the saved transcript`,
+          );
+        } else {
+          this.grokUnrestoredResume = opts.resume;
+          logger.warn(
+            `[grok-xai-backend] resume of ${opts.resume} found no saved transcript — the conversation starts EMPTY and the model will be told so`,
+          );
+        }
+      } else {
+        this.persistGrokHistory();
+      }
+    }
     yield { type: "session", sessionId: this.grokSessionId, model: this.model };
 
     // NOTE: upstream (MichaelDanCurtis fork) routes this through the editable
@@ -1588,7 +1625,12 @@ export class GrokDirectBackend extends OllamaBackend {
     const abort = new AbortController();
     this.turnAbort = abort;
     const tools = this.buildModelTools();
-    this.grokTurnHistory.push({ role: "user", content: turn.text });
+    this.grokTurnHistory.push({
+      role: "user",
+      content: (this.grokUnrestoredResume ? unrestoredResumeNote(this.grokUnrestoredResume) : "") + turn.text,
+    });
+    this.grokUnrestoredResume = null;
+    this.persistGrokHistory();
 
     let resultEmitted = false;
     try {
@@ -1616,6 +1658,7 @@ export class GrokDirectBackend extends OllamaBackend {
 
         if (!toolCalls.length) {
           this.grokTurnHistory.push({ role: "assistant", content });
+          this.persistGrokHistory();
           yield { type: "assistant", text: content, id: streamId ?? undefined, usage };
           yield { type: "result", ok: true, usage };
           resultEmitted = true;
@@ -1635,6 +1678,8 @@ export class GrokDirectBackend extends OllamaBackend {
             content: text.slice(0, 16000),
           });
         }
+        // Every call of this round has its result: a well-formed point to save.
+        this.persistGrokHistory();
       }
       yield {
         type: "assistant",
