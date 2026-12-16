@@ -296,7 +296,7 @@ function parsePid(raw: string | undefined): number | undefined {
  * compare it only with another reading from the same platform; this normalized
  * value is for the launch-state config freshness check only.
  */
-function processStartTimeMs(startedAt: string | undefined): number | undefined {
+export function processStartTimeMs(startedAt: string | undefined): number | undefined {
   if (!startedAt) return undefined;
   if (IS_WIN) {
     // WMI returns FILETIME: 100-ns intervals since 1601-01-01 UTC.
@@ -333,7 +333,17 @@ function processStartTimeMs(startedAt: string | undefined): number | undefined {
   return Number.isFinite(epochMs) && epochMs > 0 ? epochMs : undefined;
 }
 
-export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
+export function readProcessIdentity(
+  pid: number,
+  /**
+   * `venvHints: false` skips reading the process's ENVIRONMENT for venv hints —
+   * for a caller that only wants "what is this pid and when did it start" about
+   * a process that is not a Python server at all.
+   */
+  opts: { venvHints?: boolean } = {},
+): ProcessIdentity | undefined {
+  const finish = (identity: ProcessIdentity): ProcessIdentity =>
+    opts.venvHints === false ? identity : withVenvPython(pid, identity);
   try {
     if (IS_WIN) {
       const out = execFileSync(
@@ -370,7 +380,7 @@ export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
       const executablePath = out.match(/^EXE=(.*)$/m)?.[1]?.trim();
       const commandLine = out.match(/^CMD=([\s\S]*)$/m)?.[1]?.trim();
       if (!startedAt && !commandLine) return undefined;
-      return withVenvPython(pid, {
+      return finish({
         commandLine: commandLine || undefined,
         argv: commandLine ? tokenizeCommandLine(commandLine) : undefined,
         argvFidelity: "exact",
@@ -408,7 +418,7 @@ export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
         /* not ours to read → undefined, and the caller falls back to argv[0] */
       }
       if (!commandLine && !startedAt) return undefined;
-      return withVenvPython(pid, {
+      return finish({
         commandLine: commandLine || undefined,
         argv: argv.length > 0 ? argv : undefined,
         argvFidelity: "exact",
@@ -428,13 +438,13 @@ export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
       /^\s*(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+([\s\S]*)$/,
     );
     if (!m) {
-      return withVenvPython(pid, {
+      return finish({
         commandLine: out,
         argv: tokenizeCommandLine(out),
         argvFidelity: "flattened",
       });
     }
-    return withVenvPython(pid, {
+    return finish({
       parentPid: parsePid(m[1]),
       startedAt: m[2].replace(/\s+/g, " "),
       commandLine: m[3].trim(),

@@ -1357,7 +1357,10 @@ export async function runPanelOrchestrator(): Promise<void> {
   // holds it, fail loudly instead of running uselessly. (This also avoids the
   // case where a failed bind leaves the process with no live handles and it
   // exits silently.) First try to reclaim it interactively (see
-  // tryReclaimBridgePort) — only when the holder speaks the panel protocol.
+  // tryReclaimBridgePort) — only when the holder is proven to be comfyui-mcp:
+  // it speaks the panel protocol, or (a token-gated bridge, which refuses the
+  // tokenless probe) its lock file names the listening process. Off a TTY the
+  // exit message names that pid, its version and the command that stops it.
   // A foreign holder (Logitech G HUB on 9180) is named and left running.
   let bound = await bridge.whenReady();
   let reclaim: Awaited<ReturnType<typeof tryReclaimBridgePort>> | undefined;
