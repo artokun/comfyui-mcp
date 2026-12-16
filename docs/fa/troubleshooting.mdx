@@ -120,6 +120,27 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 ارتقای WebSocket بررسی می‌شود (با مقایسهٔ زمان‌ثابت). این نشانی را مثل رمز عبور
 بدانید: هر کسی آن را داشته باشد می‌تواند عامل را هدایت کند.
 
+## پاد راه دور: «waiting on Cloudflare» نمایش داده می‌شود و پنل وصل نمی‌شود
+
+دستور `connect <https pod url>` یک تونل سریع cloudflared باز می‌کند تا صفحهٔ HTTPS پاد بتواند به پل روی دستگاه شما برسد. cloudflared پیش از آنکه Cloudflare نام میزبان `<name>.trycloudflare.com` را منتشر کند گزارش می‌دهد که تونل ساخته شده است. این کار معمولاً یکی دو ثانیه طول می‌کشد، اما ممکن است چند دقیقه طول بکشد و تا آن زمان پنل جایی برای اتصال ندارد.
+
+در این حالت comfyui-mcp پس از حدود ۲۵ ثانیه یک بار `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet` را در لاگ می‌نویسد و بنر «secure panel bridge ready» را نگه می‌دارد. بگذارید در حال اجرا بماند: تونل باز و اعلام‌شده می‌ماند و پنل به محض انتشار نام میزبان خودش وصل می‌شود (`quick tunnel <name> is reachable now`). `connect` را دوباره راه‌اندازی نکنید: راه‌اندازی دوباره تونلی را که در آستانهٔ کار کردن بود دور می‌ریزد و انتظار را با تونلی تازه از نو شروع می‌کند. اگر پنل یکی دو دقیقه پس از سطر «reachable now» هنوز وصل نشده است، یک کش DNS روی دستگاهِ مرورگر هنوز پاسخ «پیدا نشد» قبلی را نگه داشته است؛ خودش پاک می‌شود.
+
+comfyui-mcp فقط پس از ۱۰ دقیقه بدون نام میزبان، و حداکثر دو بار، تونل را عوض می‌کند و سپس یک بار `Cloudflare has still not published its hostname` را در لاگ می‌نویسد و آخرین تونل را باز نگه می‌دارد. علت در سمت Cloudflare است (تونل‌های سریع تضمین دسترس‌پذیری ندارند)، نه در پاد یا شبکهٔ شما، و comfyui-mcp هرگز خودش به پل ناامن تغییر وضعیت نمی‌دهد. اگر نمی‌خواهید منتظر بمانید:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+پیام مرتبطِ `quick tunnel <name> is no longer reachable` یعنی تونلی که کار می‌کرد از بین رفته و در حال جایگزینی است؛ به هیچ اقدامی نیاز ندارد. برای راه‌اندازی relay به [Self-hosted relay](/docs/self-hosted-relay) مراجعه کنید.
+
 ## نسخهٔ تازه منتشر شده اما هنوز رفتار قدیمی را می‌بینم
 
 `npx` بسته‌ها را با سماجت کش می‌کند — ممکن است `npx -y comfyui-mcp@latest` نسخه‌ای

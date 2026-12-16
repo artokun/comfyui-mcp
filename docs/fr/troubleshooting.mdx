@@ -126,6 +126,27 @@ cliquez sur Connecter. Une liaison non-loopback **refuse de démarrer sans jeton
 chaque connexion est vérifiée lors de la négociation WebSocket (en temps constant).
 Traitez cette URL comme un mot de passe : quiconque la détient peut piloter l'agent.
 
+## Pod distant : « waiting on Cloudflare » et le panneau ne se connecte pas
+
+`connect <https pod url>` ouvre un tunnel rapide cloudflared pour que la page HTTPS du pod puisse atteindre le pont sur votre machine. cloudflared signale le tunnel comme créé avant que Cloudflare ait publié son nom d'hôte `<name>.trycloudflare.com`. Cela prend en général une ou deux secondes, mais peut prendre plusieurs minutes ; d'ici là, le panneau n'a rien à quoi se connecter.
+
+Dans ce cas, comfyui-mcp journalise une seule fois, au bout d'environ 25 secondes, `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet`, et retient la bannière « secure panel bridge ready ». Laissez-le tourner : le tunnel reste ouvert et annoncé, et le panneau se connecte de lui-même dès que le nom d'hôte est publié (`quick tunnel <name> is reachable now`). Ne redémarrez pas `connect` : un redémarrage jette un tunnel qui allait fonctionner et recommence l'attente avec un nouveau. Si le panneau ne se connecte toujours pas une ou deux minutes après la ligne « reachable now », c'est qu'un cache DNS sur la machine du navigateur conserve encore l'ancienne réponse « introuvable » ; il se vide tout seul.
+
+comfyui-mcp ne remplace un tunnel qu'après 10 minutes sans nom d'hôte, deux fois au maximum, puis journalise une seule fois `Cloudflare has still not published its hostname` tout en gardant le dernier tunnel ouvert. La cause se trouve du côté de Cloudflare (les tunnels rapides n'offrent aucune garantie de disponibilité), pas de votre pod ni de votre réseau, et comfyui-mcp ne bascule jamais de lui-même vers le pont non sécurisé. Si vous préférez ne pas attendre :
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+Un message voisin, `quick tunnel <name> is no longer reachable`, signifie qu'un tunnel qui fonctionnait a disparu et est en cours de remplacement ; il ne demande aucune action. Voir [relais auto-hébergé](/docs/fr/self-hosted-relay) pour la mise en place du relais.
+
 ## Une nouvelle version est sortie mais j'observe toujours l'ancien comportement
 
 `npx` met les paquets en cache de façon agressive — `npx -y comfyui-mcp@latest` peut

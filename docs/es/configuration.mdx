@@ -352,6 +352,20 @@ se rechaza, con un mensaje para actualizar comfyui-mcp. Una Bridge URL pegada a 
 (**Settings → Advanced → Bridge URL**) y los puentes locales `ws://127.0.0.1` no necesitan
 emparejamiento.
 
+#### Cuando Cloudflare tarda en publicar el túnel rápido
+
+cloudflared da por creado un túnel rápido antes de que Cloudflare haya publicado su nombre de host. Lo normal es que el nombre se resuelva uno o dos segundos después. A veces tarda varios minutos, y hasta entonces la URL del puente no se resuelve y el panel no puede conectarse. Durante ese tiempo el túnel no está muerto, así que `connect` lo mantiene abierto y sigue anunciando su URL al pod: el panel reintenta y se conecta solo en cuanto el nombre de host existe.
+
+`connect` comprueba cada túnel nuevo en segundo plano (una consulta DNS a los servidores de nombres de la propia zona y, después, una petición a través del túnel hasta el puente local) e imprime el aviso "secure panel bridge ready" solo cuando esa comprobación tiene éxito. Si el nombre de host sigue sin publicarse al cabo de unos 25 segundos, el registro lo dice una sola vez:
+
+```text
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
+```
+
+Déjalo en marcha. Cuando el nombre de host se publica aparece una segunda línea, `quick tunnel <name> is reachable now`; un navegador que haya consultado el nombre demasiado pronto puede conservar su respuesta "no encontrado" uno o dos minutos más, y el panel se conecta después. Solo tras 10 minutos sin nombre de host `connect` sustituye el túnel, como máximo dos veces. Si el tercer túnel tampoco se publica, el registro lo dice una sola vez (`Cloudflare has still not published its hostname`) y el último túnel sigue abierto y anunciado por si acaba apareciendo. Un túnel que funciona se vuelve a comprobar cada 30 segundos; si desaparece, se informa una sola vez y se sustituye.
+
+`connect` nunca cambia por sí solo al puente inseguro. Si prefieres no esperar, reinicia con `--insecure-bridge` (cuando tu navegador se ejecuta en la misma máquina que comfyui-mcp, o llega a ella mediante un reenvío de puertos) o usa un relé que alojes tú (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, consulta [relé autoalojado](/docs/es/self-hosted-relay)). Si comfyui-mcp no puede llegar directamente ni a los servidores de nombres ni al túnel (por ejemplo, detrás de un proxy obligatorio), no puede saberlo; en ese caso registra `could not confirm` y da el túnel por utilizable.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forzar el puente loopback `ws://` en claro incluso al controlar un
   destino https remoto, en lugar de pasar automáticamente a un túnel

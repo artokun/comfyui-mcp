@@ -274,6 +274,20 @@ Agent Panel 的连接菜单（点击面板顶部的状态指示），把配对�
 comfyui-mcp（没有证明）的通告同样会被拒绝，并提示你更新 comfyui-mcp。手动粘贴的 Bridge URL
 （**Settings → Advanced → Bridge URL**）和本地 `ws://127.0.0.1` 桥接不需要配对。
 
+#### 当 Cloudflare 迟迟未发布快速隧道时
+
+cloudflared 会在 Cloudflare 发布主机名之前就报告快速隧道已创建。通常主机名在一两秒后即可解析。有时需要几分钟，在此之前桥接 URL 无法解析，面板也无法连接。这段时间内隧道并没有失效，因此 `connect` 会保持隧道打开，并持续向 pod 通告它的 URL：面板会不断重试，一旦主机名出现就自动连接。
+
+`connect` 会在后台检查每条新隧道（先向该域自身的域名服务器发起一次 DNS 查询，再通过隧道向本地桥接发送一次请求），只有检查通过后才会打印 "secure panel bridge ready" 横幅。如果大约 25 秒后主机名仍未发布，日志会提示一次：
+
+```text
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
+```
+
+让它继续运行。主机名发布后会出现第二行 `quick tunnel <name> is reachable now`；过早查询过该名称的浏览器可能会把“未找到”的结果再保留一两分钟，之后面板即可连接。只有在 10 分钟仍没有主机名时，`connect` 才会更换隧道，且最多更换两次。如果第三条隧道也未发布，日志会提示一次（`Cloudflare has still not published its hostname`），最后一条隧道会保持打开并继续通告，以便它稍后出现时仍可使用。正常工作的隧道每 30 秒复查一次；如果它消失，会报告一次并被替换。
+
+`connect` 绝不会自行切换到不安全的桥接。如果不想等待，可以使用 `--insecure-bridge` 重新启动（当浏览器与 comfyui-mcp 运行在同一台机器上，或通过端口转发访问它时），或使用自己托管的中继（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，参见 [自建中继](/docs/zh/self-hosted-relay)）。如果 comfyui-mcp 既无法直接访问域名服务器，也无法直接访问隧道（例如处于强制代理之后），它就无法判断隧道的状态；这时它会在日志中写入 `could not confirm`，并把隧道视为可用。
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驱动远程 https 目标时，也强制使用普通回环 `ws://` 桥接，而不是自动升级到安全
   隧道。如果你通过自己的 SSH 端口转发到达实例（于是它的页面已经是回环源），又不想有

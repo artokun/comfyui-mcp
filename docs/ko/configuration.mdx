@@ -293,6 +293,20 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 (**Settings → Advanced → Bridge URL**)과 로컬 `ws://127.0.0.1` 브리지는 페어링이 필요
 없습니다.
 
+#### Cloudflare가 빠른 터널을 늦게 게시할 때
+
+cloudflared는 Cloudflare가 호스트 이름을 게시하기 전에 빠른 터널이 생성되었다고 보고합니다. 보통은 1~2초 뒤에 호스트 이름이 조회됩니다. 가끔은 몇 분이 걸리며, 그때까지는 브리지 URL이 조회되지 않아 패널이 연결할 수 없습니다. 그동안에도 터널은 죽은 것이 아니므로 `connect`는 터널을 열어 둔 채 URL을 파드에 계속 알립니다. 패널은 재시도를 계속하다가 호스트 이름이 생기는 즉시 스스로 연결합니다.
+
+`connect`는 새 터널을 백그라운드에서 확인하고(해당 영역의 네임서버에 대한 DNS 조회 후, 터널을 거쳐 로컬 브리지까지 가는 요청 한 번) 확인이 통과한 뒤에만 "secure panel bridge ready" 배너를 출력합니다. 약 25초가 지나도 호스트 이름이 게시되지 않으면 로그에 한 번만 다음과 같이 남깁니다:
+
+```text
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
+```
+
+그대로 실행해 두세요. 호스트 이름이 게시되면 두 번째 줄 `quick tunnel <name> is reachable now`가 이어집니다. 이름을 너무 일찍 조회한 브라우저는 "찾을 수 없음" 응답을 1~2분 더 가지고 있을 수 있으며, 패널은 그 뒤에 연결됩니다. `connect`는 호스트 이름 없이 10분이 지난 뒤에만, 최대 두 번까지 터널을 교체합니다. 세 번째 터널도 게시되지 않으면 로그에 한 번만 남기고(`Cloudflare has still not published its hostname`), 마지막 터널은 나중에 나타날 경우에 대비해 열린 채로 계속 알려집니다. 동작 중인 터널은 30초마다 다시 확인하며, 사라지면 한 번만 보고하고 교체합니다.
+
+`connect`가 스스로 비보안 브리지로 전환하는 일은 없습니다. 기다리고 싶지 않다면 `--insecure-bridge`로 다시 시작하거나(브라우저가 comfyui-mcp와 같은 머신에서 실행되거나 포트 포워딩으로 닿는 경우) 직접 호스팅하는 릴레이를 사용하세요(`COMFYUI_MCP_TUNNEL_BACKEND=relay`, [셀프호스팅 릴레이](/docs/ko/self-hosted-relay) 참고). comfyui-mcp가 네임서버에도 터널에도 직접 닿을 수 없으면(예: 필수 프록시 뒤) 어느 쪽인지 판단할 수 없습니다. 이 경우 `could not confirm`을 로그에 남기고 터널을 사용할 수 있는 것으로 간주합니다.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   원격 https 대상을 제어할 때도 보안 터널로 자동 올리지 않고
   평범한 루프백 `ws://` 브리지를 강제합니다. 자체 SSH 포트 포워드로

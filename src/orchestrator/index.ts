@@ -1572,6 +1572,15 @@ export async function runPanelOrchestrator(): Promise<void> {
   // browser panel connects automatically — the user never copies a URL. Best
   // effort: on failure the (token-gated) bridge stays up and we log an actionable
   // fix. Held for re-advertise on retarget + teardown on shutdown.
+  //
+  // setupSecureBridge returns as soon as cloudflared is running and advertises
+  // the URL straight away. The banner waits (onReady) until Cloudflare has been
+  // seen publishing the tunnel's hostname, which can take minutes: until then
+  // the URL does not resolve, and the bridge says it is waiting on Cloudflare
+  // instead. A bridge whose tunnels were never published (status "stalled") is
+  // deliberately KEPT here rather than nulled: its last tunnel may still come
+  // alive, and ensureSecureBridge treats null as "none yet" and would start a
+  // new cloudflared on every 5 s readvertise tick.
   let secureBridge: SecureBridge | null = null;
   const printSecureBridgeUrl = (wssUrl: string): void => {
     process.stderr.write(
@@ -1598,8 +1607,11 @@ export async function runPanelOrchestrator(): Promise<void> {
         token: bridgeToken,
         bridge,
         localUrl: localBridgeUrl(lockPort),
+        // The banner is printed by the bridge itself, and only once its URL is
+        // shown to be reachable — a quick tunnel that cloudflared reports as
+        // created can still have a hostname Cloudflare never publishes.
+        onReady: printSecureBridgeUrl,
       });
-      printSecureBridgeUrl(secureBridge.wssUrl);
     } catch (err) {
       logger.error(
         `[panel-orchestrator] secure bridge (cloudflared) failed: ${err instanceof Error ? err.message : String(err)}. ` +
@@ -7286,8 +7298,9 @@ export async function runPanelOrchestrator(): Promise<void> {
             // tunnel must not hand the bridge URL to a pod the user already
             // left (codex finding: the post-await guard alone couldn't stop it).
             shouldAdvertise: (t) => comfyuiUrl === t && isRemoteHttpsUrl(t),
+            // Banner only for a tunnel that passed its reachability check.
+            onReady: printSecureBridgeUrl,
           });
-          printSecureBridgeUrl(secureBridge.wssUrl);
         } catch (err) {
           logger.error(
             `[panel-orchestrator] secure bridge (cloudflared) failed: ${err instanceof Error ? err.message : String(err)}. ` +

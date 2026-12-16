@@ -303,6 +303,20 @@ fragment من الرابط، والمتصفحات لا ترسله إلى الخ�
 تحديث comfyui-mcp. أما رابط Bridge URL الذي تلصقه يدويًا
 (**Settings → Advanced → Bridge URL**) وجسور `ws://127.0.0.1` المحلية فلا تحتاج إلى إقران.
 
+#### عندما يتأخر Cloudflare في نشر النفق السريع
+
+يُبلغ cloudflared بأن النفق السريع أُنشئ قبل أن ينشر Cloudflare اسم المضيف الخاص به. في العادة يصبح الاسم قابلًا للحل بعد ثانية أو ثانيتين. وأحيانًا يستغرق ذلك عدة دقائق، وحتى ذلك الحين لا يُحَل عنوان URL الخاص بالجسر ولا تستطيع اللوحة الاتصال. النفق ليس معطلًا خلال هذه المدة، لذلك يُبقيه `connect` مفتوحًا ويواصل إعلان عنوانه للـ pod: تعيد اللوحة المحاولة وتتصل من تلقاء نفسها فور ظهور اسم المضيف.
+
+يتحقق `connect` من كل نفق جديد في الخلفية (استعلام DNS لدى خوادم الأسماء الخاصة بالنطاق نفسه، ثم طلب واحد عبر النفق إلى الجسر المحلي) ولا يطبع لافتة "secure panel bridge ready" إلا بعد نجاح هذا التحقق. إذا لم يُنشر اسم المضيف بعد نحو 25 ثانية، يذكر السجل ذلك مرة واحدة:
+
+```text
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
+```
+
+اتركه يعمل. عند نشر اسم المضيف يظهر سطر ثانٍ هو `quick tunnel <name> is reachable now`؛ وقد يحتفظ المتصفح الذي استعلم عن الاسم مبكرًا بإجابة "غير موجود" دقيقة أو دقيقتين إضافيتين، ثم تتصل اللوحة بعد ذلك. لا يستبدل `connect` النفق إلا بعد 10 دقائق بلا اسم مضيف، ومرتين على الأكثر. وإذا لم يُنشر النفق الثالث أيضًا، يذكر السجل ذلك مرة واحدة (`Cloudflare has still not published its hostname`) ويبقى النفق الأخير مفتوحًا ومُعلنًا تحسبًا لظهوره لاحقًا. يُعاد التحقق من النفق العامل كل 30 ثانية؛ وإذا اختفى يُبلَّغ عن ذلك مرة واحدة ويُستبدل.
+
+لا ينتقل `connect` من تلقاء نفسه إلى الجسر غير الآمن أبدًا. إذا كنت لا تريد الانتظار، فأعد التشغيل مع `--insecure-bridge` (عندما يعمل متصفحك على الجهاز نفسه الذي يعمل عليه comfyui-mcp، أو يصل إليه عبر إعادة توجيه منفذ) أو استخدم مُرحِّلًا تستضيفه بنفسك (`COMFYUI_MCP_TUNNEL_BACKEND=relay`، راجع [المُرحِّل ذاتي الاستضافة](/docs/ar/self-hosted-relay)). إذا لم يستطع comfyui-mcp الوصول مباشرة إلى خوادم الأسماء ولا إلى النفق (خلف وكيل إلزامي مثلًا)، فلا يمكنه الحكم؛ عندها يكتب `could not confirm` في السجل ويعامل النفق على أنه صالح للاستخدام.
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   افرض جسر `ws://` العادي على العنوان المحلي حتى عند قيادة هدف بعيد عبر https،
   بدل الترقية التلقائية إلى نفق آمن. استخدم هذا إن وصلت إلى الـ Pod عبر تمرير منفذ

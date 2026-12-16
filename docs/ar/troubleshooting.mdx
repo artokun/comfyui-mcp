@@ -116,6 +116,27 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 ترقية WebSocket (بمقارنة ثابتة الزمن). تعامل مع هذا العنوان كأنه كلمة مرور: فكل
 من يملكه يستطيع قيادة الوكيل.
 
+## Pod بعيد: تظهر "waiting on Cloudflare" واللوحة لا تتصل
+
+يفتح `connect <https pod url>` نفقًا سريعًا عبر cloudflared كي تتمكن صفحة HTTPS الخاصة بالـ pod من الوصول إلى الجسر على جهازك. يُبلغ cloudflared بأن النفق أُنشئ قبل أن ينشر Cloudflare اسم المضيف `<name>.trycloudflare.com`. يستغرق ذلك عادةً ثانية أو ثانيتين، لكنه قد يستغرق عدة دقائق، وحتى ذلك الحين لا تجد اللوحة ما تتصل به.
+
+عند حدوث ذلك يكتب comfyui-mcp في السجل مرة واحدة، بعد نحو 25 ثانية، `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet`، ويؤجل لافتة "secure panel bridge ready". اتركه يعمل: يبقى النفق مفتوحًا ومُعلنًا، وتتصل اللوحة من تلقاء نفسها فور نشر اسم المضيف (`quick tunnel <name> is reachable now`). لا تُعد تشغيل `connect`: إعادة التشغيل تتخلص من نفق كان على وشك أن يعمل وتبدأ الانتظار من جديد بنفق آخر. إذا لم تتصل اللوحة بعد دقيقة أو دقيقتين من سطر "reachable now"، فهناك ذاكرة DNS مؤقتة على جهاز المتصفح ما زالت تحتفظ بإجابة "غير موجود" السابقة؛ وهي تزول من تلقاء نفسها.
+
+لا يستبدل comfyui-mcp النفق إلا بعد 10 دقائق بلا اسم مضيف، ومرتين على الأكثر، ثم يكتب مرة واحدة `Cloudflare has still not published its hostname` مع إبقاء النفق الأخير مفتوحًا. السبب من جهة Cloudflare (الأنفاق السريعة لا تضمن التوافر)، وليس من الـ pod أو من شبكتك، ولا ينتقل comfyui-mcp من تلقاء نفسه إلى الجسر غير الآمن أبدًا. إذا كنت لا تريد الانتظار:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+هناك رسالة ذات صلة، `quick tunnel <name> is no longer reachable`، تعني أن نفقًا كان يعمل قد اختفى ويجري استبداله؛ ولا تتطلب أي إجراء. راجع [المُرحِّل ذاتي الاستضافة](/docs/ar/self-hosted-relay) لإعداد المُرحِّل.
+
 ## صدر إصدار جديد لكنني ما زلت أرى السلوك القديم
 
 يخزّن `npx` الحزم مؤقتًا بشراهة — إذ قد يقدّم `npx -y comfyui-mcp@latest` بنية

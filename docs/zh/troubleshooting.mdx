@@ -109,6 +109,27 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 （常数时间比较）。请像对待密码一样对待这个 URL：任何拿到它的人都能驱动
 你的智能体。
 
+## 远程实例：出现 "waiting on Cloudflare"，面板无法连接
+
+`connect <https pod url>` 会打开一条 cloudflared 快速隧道，让实例的 HTTPS 页面能够访问你机器上的桥接。cloudflared 会在 Cloudflare 发布主机名 `<name>.trycloudflare.com` 之前就报告隧道已创建。发布通常只需一两秒，但也可能需要几分钟，在此之前面板无处可连。
+
+出现这种情况时，comfyui-mcp 会在大约 25 秒后在日志中写入一次 `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet`，并暂不打印 "secure panel bridge ready" 横幅。让它继续运行：隧道会保持打开并持续通告，主机名一发布，面板就会自动连接（`quick tunnel <name> is reachable now`）。不要重启 `connect`：重启会丢弃一条即将可用的隧道，并用新隧道从头开始等待。如果在 "reachable now" 这一行出现一两分钟后面板仍未连接，说明浏览器所在机器上的 DNS 缓存还保留着之前“未找到”的结果；它会自行清除。
+
+comfyui-mcp 只有在 10 分钟仍没有主机名时才会更换隧道，且最多更换两次；之后它会在日志中写入一次 `Cloudflare has still not published its hostname`，同时保持最后一条隧道打开。原因在 Cloudflare 一侧（快速隧道不保证可用性），与你的实例或网络无关，而且 comfyui-mcp 绝不会自行切换到不安全的桥接。如果不想等待：
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+相关消息 `quick tunnel <name> is no longer reachable` 表示一条原本正常的隧道已消失，正在被替换；无需任何操作。中继的配置方法参见 [自建中继](/docs/zh/self-hosted-relay)。
+
 ## 新版本已经发布，但我看到的仍是旧行为
 
 `npx` 会非常激进地缓存包——`npx -y comfyui-mcp@latest` 可能会拿出

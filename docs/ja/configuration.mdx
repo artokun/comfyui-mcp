@@ -298,6 +298,20 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 メッセージが出ます。手動で貼り付けた Bridge URL（**Settings → Advanced → Bridge URL**）と
 ローカルの `ws://127.0.0.1` ブリッジにはペアリングは不要です。
 
+#### Cloudflare によるクイックトンネルの公開が遅れている場合
+
+cloudflared は、Cloudflare がホスト名を公開する前に、クイックトンネルを作成済みと報告します。通常は 1〜2 秒後にホスト名が解決できるようになります。ときには数分かかることがあり、その間はブリッジ URL が解決できず、パネルは接続できません。この間もトンネルは死んでいないため、`connect` はトンネルを開いたままにし、URL をポッドに通知し続けます。パネルは再試行を続け、ホスト名が現れ次第、自動的に接続します。
+
+`connect` は新しいトンネルをバックグラウンドで確認し（ゾーン自身のネームサーバーへの DNS 問い合わせと、トンネル経由でローカルブリッジに届くリクエスト 1 回）、確認が通ってから「secure panel bridge ready」のバナーを表示します。約 25 秒たってもホスト名が公開されていない場合、ログに一度だけ次のように出力されます:
+
+```text
+[secure-bridge] waiting on Cloudflare: quick tunnel <name>.trycloudflare.com is created, but Cloudflare has not published its hostname yet. This can take several minutes. Nothing needs doing: the tunnel stays open, and the pod's panel will connect by itself once the hostname is published. Restarting comfyui-mcp will not speed this up (a restart starts the wait over with a new tunnel).
+```
+
+そのまま動かしておいてください。ホスト名が公開されると、2 行目の `quick tunnel <name> is reachable now` が続きます。早すぎるタイミングで名前を引いたブラウザーは「見つからない」という応答をさらに 1〜2 分保持することがあり、パネルはその後に接続します。`connect` がトンネルを置き換えるのは、ホスト名がないまま 10 分たった後だけで、最大 2 回までです。3 本目のトンネルも公開されなければ、ログに一度だけ出力され（`Cloudflare has still not published its hostname`）、最後のトンネルは後から現れる場合に備えて開いたまま通知され続けます。動作中のトンネルは 30 秒ごとに再確認され、消えた場合は一度だけ報告されて置き換えられます。
+
+`connect` が自動で安全でないブリッジに切り替えることはありません。待ちたくない場合は、`--insecure-bridge` を付けて再起動するか（ブラウザーが comfyui-mcp と同じマシンで動いている、またはポートフォワード経由で届く場合）、自分でホストするリレーを使ってください（`COMFYUI_MCP_TUNNEL_BACKEND=relay`、[セルフホストリレー](/docs/ja/self-hosted-relay) を参照）。comfyui-mcp がネームサーバーにもトンネルにも直接到達できない場合（必須のプロキシの内側など）、どちらとも判定できません。その場合は `could not confirm` とログに出力し、トンネルを使用可能として扱います。
+
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   リモート https 対象でも、安全なトンネルへ自動アップグレードせず、素のループバック `ws://`
   ブリッジを強制する。自分の SSH ポートフォワードでポッドに届く場合（ページがすでに

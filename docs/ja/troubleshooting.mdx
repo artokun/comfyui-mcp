@@ -120,6 +120,27 @@ npx -y comfyui-mcp@latest --panel-orchestrator
 すべての接続は WebSocket のアップグレード時に検査されます（定数時間比較）。この URL は
 パスワードと同じように扱ってください: 手にした人は誰でもエージェントを操作できます。
 
+## リモートポッド: 「waiting on Cloudflare」と表示され、パネルが接続しない
+
+`connect <https pod url>` は、ポッドの HTTPS ページがあなたのマシン上のブリッジに届くよう、cloudflared のクイックトンネルを開きます。cloudflared は、Cloudflare がホスト名 `<name>.trycloudflare.com` を公開する前にトンネルを作成済みと報告します。公開は通常 1〜2 秒で済みますが、数分かかることもあり、それまでパネルには接続先がありません。
+
+この場合、comfyui-mcp は約 25 秒後に一度だけ `waiting on Cloudflare: quick tunnel <name> is created, but Cloudflare has not published its hostname yet` とログに出力し、「secure panel bridge ready」のバナーは保留します。そのまま動かしておいてください。トンネルは開いたまま通知され続け、ホスト名が公開され次第、パネルは自動的に接続します（`quick tunnel <name> is reachable now`）。`connect` を再起動しないでください。再起動すると、もうすぐ使えるはずだったトンネルを捨て、新しいトンネルで待ち時間が最初からやり直しになります。「reachable now」の行から 1〜2 分たってもパネルが接続しない場合は、ブラウザーのあるマシンの DNS キャッシュが以前の「見つからない」応答をまだ保持しています。これは自然に消えます。
+
+comfyui-mcp がトンネルを置き換えるのは、ホスト名がないまま 10 分たった後だけで、最大 2 回までです。その後は最後のトンネルを開いたまま、一度だけ `Cloudflare has still not published its hostname` とログに出力します。原因は Cloudflare 側にあり（クイックトンネルには稼働保証がありません）、ポッドやネットワークの問題ではありません。また、comfyui-mcp が自動で安全でないブリッジに切り替えることはありません。待ちたくない場合は:
+
+```bash
+# Your browser runs on the same machine as comfyui-mcp, or reaches it over a port-forward:
+npx -y comfyui-mcp@latest connect https://<pod-url> --insecure-bridge
+```
+
+```bash
+# Or use a relay you host, on your own domain:
+COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
+  npx -y comfyui-mcp@latest connect https://<pod-url>
+```
+
+関連するメッセージ `quick tunnel <name> is no longer reachable` は、動作していたトンネルが消え、置き換え中であることを意味します。対処は不要です。リレーの設定については [セルフホストリレー](/docs/ja/self-hosted-relay) を参照してください。
+
 ## 新しいリリースが出たのに、まだ以前の動作のまま
 
 `npx` はパッケージを積極的にキャッシュします — `npx -y comfyui-mcp@latest` が
