@@ -6,6 +6,16 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.213] - 2026-12-15
+
+### MCP
+
+#### Fixed
+- recognise a token-gated comfyui-mcp orchestrator as ours when the port is taken (#3085)
+- replace a quick tunnel that Cloudflare has deleted (#3084)
+- wait until npm serves a release, and never request its package file early (#3083)
+
+
 ## [0.52.212] - 2026-12-15
 
 ### MCP
