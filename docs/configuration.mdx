@@ -138,6 +138,15 @@ error. Architecture and `cloud-client` dispatcher originally contributed by
 
 ## Tokens
 
+In the Agent Panel, save these two tokens in the **API Keys** card: open the panel's
+connection menu (click the status pill at the top of the panel), then **API Keys**. They
+are stored on the machine that runs comfyui-mcp, take effect without a restart, and are
+sent with each download that needs them — including one a remote ComfyUI performs
+through the panel pack. They are never written to the ComfyUI host. Panels 0.15.189 and
+older also have a **Set CivitAI token…** and a **Set HuggingFace token…** button in
+ComfyUI's Settings; newer panels have only the card. Without the panel, set the
+environment variables below.
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   CivitAI API token. Used for gated/early-access downloads. Sent as a bearer header (never in URLs).
 </ParamField>

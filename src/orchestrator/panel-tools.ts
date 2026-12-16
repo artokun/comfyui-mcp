@@ -965,7 +965,7 @@ export function secretNotPersisted(receipt: SecretSaveReceipt): Error {
       `${
         disclosures.length
           ? `Because the rewrite also cost the store other entries, restore ${receipt.path} FIRST — do not simply set the key again on top of it.`
-          : `Check that ${receipt.path} is writable and not being rewritten by another process, then set the key again (panel Settings › credentials, or the env var directly, which takes precedence over the file).`
+          : `Check that ${receipt.path} is writable and not being rewritten by another process, then set the key again (the panel's API Keys card, or the env var directly, which takes precedence over the file).`
       }`,
   );
 }

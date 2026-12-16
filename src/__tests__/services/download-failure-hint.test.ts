@@ -33,6 +33,25 @@ describe("the CivitAI hint fires on the status the reporter actually got (#1300)
     expect(hint).toMatch(/civitai\.com\/user\/account/);
   });
 
+  it("sends the user to the API Keys card to set it, and names the old Settings button second", () => {
+    // The panel's Settings buttons for this token are gone; the API Keys card is
+    // the one place. An orchestrator can still be read on an older panel, so the
+    // old button is named after it, never instead of it.
+    const hint = downloadFailureHint({ status: 401, url: CIVITAI, hasCivitaiToken: false });
+    expect(hint).toMatch(/Set it in the panel's API Keys card/);
+    expect(hint.indexOf("API Keys card")).toBeLessThan(hint.indexOf("Set CivitAI token…"));
+    expect(hint).toMatch(/panel 0\.15\.189 and older/);
+  });
+
+  it("treats the second CivitAI domain as CivitAI", () => {
+    const hint = downloadFailureHint({
+      status: 401,
+      url: "https://civitai.red/api/download/models/3155593",
+      hasCivitaiToken: false,
+    });
+    expect(hint).toMatch(/no CIVITAI_API_TOKEN is configured/);
+  });
+
   it("still fires on 401 and 403", () => {
     for (const status of [401, 403]) {
       expect(
@@ -45,7 +64,7 @@ describe("the CivitAI hint fires on the status the reporter actually got (#1300)
   it("does NOT send you back to auth when a token IS set — the reporter's attempt 4", () => {
     const hint = downloadFailureHint({ status: 404, url: METADATA_URL, hasCivitaiToken: true });
     expect(hint).toMatch(/IS configured, so this is probably not an auth failure/);
-    expect(hint).not.toMatch(/Set it in panel Settings/);
+    expect(hint).not.toMatch(/Set it in the panel's API Keys card/);
   });
 
   it("BUT a 401/403 WITH a token means the token is bad — not 'probably not auth'", () => {
@@ -134,7 +153,7 @@ describe("a per-request `auth` override was used (#1635)", () => {
     expect(hint).toMatch(/`auth` override was supplied AND used/);
     expect(hint).toMatch(/INVALID, expired, or lacks access/);
     expect(hint).not.toMatch(/no CIVITAI_API_TOKEN is configured/);
-    expect(hint).not.toMatch(/Set it in panel Settings/);
+    expect(hint).not.toMatch(/Set it in the panel's API Keys card/);
   });
 
   it("the override answer wins even when a config token IS also set — the override replaced it", () => {

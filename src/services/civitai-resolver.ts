@@ -3,6 +3,7 @@ import { ModelError, ValidationError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { htmlToMarkdown } from "../utils/html-to-markdown.js";
 import { civitaiDisabled, CIVITAI_DISABLED_MESSAGE } from "./model-resolver.js";
+import { tokenEntryPlaces } from "./download-token-entry.js";
 
 const CIVITAI_API_BASE = "https://civitai.com/api/v1";
 
@@ -222,9 +223,9 @@ async function throwForCivitaiStatus(
   if (status === 401) {
     message = tokenSent
       ? `CivitAI rejected the API token (401 Unauthorized) — it is invalid or ` +
-        `expired; refresh CIVITAI_API_TOKEN.`
+        `expired; refresh CIVITAI_API_TOKEN in ${tokenEntryPlaces("CIVITAI_API_TOKEN")}.`
       : `CivitAI requires authentication for this request (401 Unauthorized) — ` +
-        `set CIVITAI_API_TOKEN.`;
+        `set CIVITAI_API_TOKEN in ${tokenEntryPlaces("CIVITAI_API_TOKEN")}.`;
   } else if (status === 403) {
     message =
       `CivitAI refused the request (403 Forbidden) — the token lacks ` +

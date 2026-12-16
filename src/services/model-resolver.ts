@@ -67,6 +67,7 @@ import {
   redactUrlForLogs,
   type DownloadAuth,
 } from "./download-auth.js";
+import { isCivitaiHost } from "./download-token-entry.js";
 import { compareSemver } from "./self-update.js";
 import { getUiBridge, minPanelVersionForCmd, SEMVER_RE } from "./ui-bridge.js";
 import { verifiedPanelDiskVersion } from "./panel-workspace.js";
@@ -1228,11 +1229,15 @@ async function enrichWithCivitaiMetadata(models: LocalModel[]): Promise<void> {
   );
 }
 
-/** True when `url`'s host is civitai.com (or a subdomain), parsed safely. */
+/**
+ * True when `url` is on one of CivitAI's own sites (civitai.com, civitai.red, or a
+ * subdomain), parsed safely. This is a CREDENTIAL decision — the saved CivitAI
+ * token is attached to exactly these — so it reads `host`, which keeps a
+ * non-default port: a URL that names one is not the site the token was issued for.
+ */
 function isCivitaiUrl(url: string): boolean {
   try {
-    const host = new URL(url).host.toLowerCase();
-    return host === "civitai.com" || host.endsWith(".civitai.com");
+    return isCivitaiHost(new URL(url).host);
   } catch {
     return false;
   }
@@ -4274,13 +4279,21 @@ async function downloadModelViaManagerRemote(
     } catch {
       /* host is only used to tailor the remediation hint */
     }
-    const isCivitai = /(^|\.)civitai\.com$/i.test(host);
+    const isCivitai = isCivitaiHost(host);
     const remediation = isCivitai
-      ? `set CIVITAI_API_TOKEN on the ComfyUI HOST (the MCP's locally-configured token is ` +
-        `NOT forwarded to a remote ComfyUI-Manager), or download to a LOCAL ComfyUI where the ` +
+      ? `set CIVITAI_API_TOKEN on the ComfyUI HOST (ComfyUI-Manager is never handed the token ` +
+        `this MCP has saved), or download to a LOCAL ComfyUI where the ` +
         `token is applied and the payload is validated on disk`
       : `configure the credential on the ComfyUI host, or download to a LOCAL ComfyUI where the ` +
         `credential is applied and the payload is validated on disk`;
+    // The saved credential is NOT lost on every server-side download: the panel
+    // pack's downloader receives it with the request (downloadModelViaPackRemote).
+    // It is ComfyUI-Manager that cannot be handed one. `packNote`, when there is
+    // one, says why the pack route was not taken for this download — which is the
+    // remedy that needs no credential stored on the host.
+    const packRoute = packNote
+      ? ` The saved credential DOES travel with a download the comfyui-mcp-panel pack makes. ${packNote}`
+      : "";
     // #473 — REFUSE, do not dispatch. The probe has PROVEN the gate: the same URL
     // returns a login/error page unauthenticated and a real model with the
     // credential, and Manager fetches server-side without our headers. Dispatching
@@ -4305,7 +4318,7 @@ async function downloadModelViaManagerRemote(
         `fetches server-side and cannot carry this MCP's auth headers. It would therefore save ` +
         `that auth/error page under "${resolvedFilename}" as a CORRUPT model, which lists ` +
         `normally and only fails later at load time ("header too large" / "Expecting value"). ` +
-        `NOTHING was downloaded and nothing was written. To download it, ${remediation}.`,
+        `NOTHING was downloaded and nothing was written. To download it, ${remediation}.${packRoute}`,
       { url: redactUrlForLogs(dispatchUrl, sensitiveParams), filename: resolvedFilename },
     );
   }

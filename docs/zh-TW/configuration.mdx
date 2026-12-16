@@ -123,6 +123,12 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 
 ## 權杖
 
+在 Agent Panel 中，把這兩個權杖儲存到 **API Keys** 卡片裡：開啟面板的連線選單（點選面板頂端的
+狀態指示），然後點選 **API Keys**。權杖儲存在執行 comfyui-mcp 的機器上，無需重新啟動即可生效，
+並隨每一次需要它的下載一起傳送，包括遠端 ComfyUI 透過面板套件執行的下載。它們從不寫入 ComfyUI
+主機。0.15.189 及更早版本的面板在 ComfyUI 設定中還有 **Set CivitAI token…** 和
+**Set HuggingFace token…** 按鈕；較新的面板只有這張卡片。不使用面板時，請設定下面的環境變數。
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   CivitAI API 權杖。用於有門禁 / 搶先體驗的下載。作為 bearer 頭髮送（從不放進 URL）。
 </ParamField>

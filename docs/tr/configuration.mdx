@@ -141,6 +141,15 @@ olarak [@picoSols](https://github.com/picoSols) tarafından katkılandı.
 
 ## Token'lar
 
+Agent Panel'de bu iki token'ı **API Keys** kartına kaydedin: panelin bağlantı menüsünü
+açın (panelin üstündeki durum göstergesine tıklayın), ardından **API Keys**'e basın.
+Token'lar comfyui-mcp'nin çalıştığı makinede saklanır, yeniden başlatmadan geçerli olur
+ve onlara ihtiyaç duyan her indirmeyle birlikte gönderilir; uzak bir ComfyUI'nin panel
+paketi üzerinden yaptığı indirmeler de buna dahildir. ComfyUI ana makinesine asla
+yazılmazlar. 0.15.189 ve daha eski panellerde ComfyUI ayarlarında ayrıca
+**Set CivitAI token…** ve **Set HuggingFace token…** düğmeleri bulunur; daha yeni
+panellerde yalnızca kart vardır. Panel olmadan aşağıdaki ortam değişkenlerini ayarlayın.
+
 <ParamField path="CIVITAI_API_TOKEN" type="string">
   CivitAI API token'ı. Kısıtlı/erken erişim indirmeleri için kullanılır. Bir
   bearer başlığı olarak gönderilir (asla URL'lerde değil).

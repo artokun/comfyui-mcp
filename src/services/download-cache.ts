@@ -26,6 +26,7 @@ import { redactUrlForLogs } from "./download-auth.js";
 import { reportDownloadProgress, type DownloadProgress } from "./download-progress.js";
 import type { ResumeReporter } from "./download-resume-diag.js";
 import { checkCacheVolumeSpace } from "./download-volume.js";
+import { isCivitaiHost, tokenEntryPlaces } from "./download-token-entry.js";
 import {
   planSegments,
   probeSegmentedRanges,
@@ -680,16 +681,17 @@ function nonModelPayloadError(
   } catch {
     /* logUrl is used for reporting; host is only for the CivitAI hint */
   }
-  const isCivitai = /(^|\.)civitai\.com$/i.test(host);
+  const isCivitai = isCivitaiHost(host);
   const what =
     kind === "html"
       ? "an HTML page (an authentication/login or error page)"
       : "a JSON document (an API error or auth challenge)";
   const civitaiHint = isCivitai
     ? " CivitAI returns an auth challenge like this when no valid token is sent — set or refresh " +
-      "CIVITAI_API_TOKEN (panel Settings › “Set CivitAI token…”, or the env var; create one at " +
-      "civitai.com/user/account) and retry. Note: on a REMOTE ComfyUI target the token is NOT " +
-      "forwarded to ComfyUI-Manager, so a locally-set token does not fix a remote Manager download."
+      `CIVITAI_API_TOKEN in ${tokenEntryPlaces("CIVITAI_API_TOKEN")} (create one at ` +
+      "civitai.com/user/account) and retry. Note: on a REMOTE ComfyUI target the saved token " +
+      "travels with a download the comfyui-mcp-panel pack performs, but is NOT forwarded to " +
+      "ComfyUI-Manager, so it does not fix a remote Manager download."
     : "";
   return new ModelError(
     `Download rejected: the server returned ${what}, not a model file, but the destination is a ` +
