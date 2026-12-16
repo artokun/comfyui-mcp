@@ -172,6 +172,14 @@ npm run release:beta   # prerelease on the `beta` channel (see below)
 Each script runs `npm version <bump>` (creating the commit and tag) and `git push --follow-tags`.
 Update `CHANGELOG.md` (Keep a Changelog) and rebuild the docs before tagging.
 
+A release is installable when the **release run is green**, not when its publish step is. npm
+lists a version several minutes after `npm publish` returns, and the run's last step
+(`scripts/wait-npm-live.mjs`) waits for that. Do not check by hand by requesting the package
+file (`…/-/comfyui-mcp-X.Y.Z.tgz`, `npm pack comfyui-mcp@X.Y.Z`) before the version is listed:
+the CDN caches that 404 for five minutes, the cached miss outlives the listing, and
+`npx comfyui-mcp@latest` then fails with E404 for everyone. Reading the listing
+(`npm view comfyui-mcp dist-tags`) is always safe.
+
 ### Prerelease channels
 
 A tag whose version carries a prerelease suffix publishes to a non-`latest` npm dist-tag and is
