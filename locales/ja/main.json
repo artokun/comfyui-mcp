@@ -64,6 +64,8 @@
     "launcher_failed": "ComfyUI MCP ランチャーの {action} に失敗しました: {error}",
     "launcher_installed": "✓ このユーザー用の ComfyUI MCP パネルランチャーをインストールしました。",
     "launcher_installed_note": "MCP 自体は Agent パネルから要求されたときだけ起動します。",
+    "launcher_stale": "ComfyUI MCP パネルランチャー: ログインサービスは登録されています ({service}) が、{missing} が見つからないため起動できません。`comfyui-mcp launcher install` で修復するか、`comfyui-mcp launcher uninstall` で削除してください。",
+    "launcher_still_loaded": "launchd がランチャーのジョブをアンロードしなかったため、ログアウトするまで読み込まれたままになります。今すぐアンロードするには次を実行してください: {command}",
     "launcher_uninstalled": "✓ ComfyUI MCP パネルランチャーをアンインストールしました。",
     "launcher_usage": "使用法: {command}",
     "setup_copilot_check": "`copilot` を実行し、/mcp show でサーバーを確認してください。",

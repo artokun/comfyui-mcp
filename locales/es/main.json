@@ -64,6 +64,8 @@
     "launcher_failed": "Falló el iniciador de ComfyUI MCP al ejecutar {action}: {error}",
     "launcher_installed": "✓ Se instaló el iniciador del panel ComfyUI MCP para este usuario.",
     "launcher_installed_note": "MCP solo se inicia cuando el panel del agente lo solicita.",
+    "launcher_stale": "Iniciador del panel ComfyUI MCP: el servicio de inicio de sesión está registrado ({service}), pero falta {missing}, así que no puede arrancar. Repáralo con `comfyui-mcp launcher install` o quítalo con `comfyui-mcp launcher uninstall`.",
+    "launcher_still_loaded": "launchd no quiso descargar la tarea del iniciador, así que seguirá cargada hasta que cierres la sesión. Para descargarla ahora, ejecuta: {command}",
     "launcher_uninstalled": "✓ Se desinstaló el iniciador del panel ComfyUI MCP.",
     "launcher_usage": "Uso: {command}",
     "setup_copilot_check": "Ejecuta `copilot` y comprueba el servidor con /mcp show.",

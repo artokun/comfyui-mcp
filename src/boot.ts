@@ -435,11 +435,13 @@ async function main() {
   // MCP stdio server by accident.
   if (cli.launcherAction !== undefined) {
     const {
+      inspectPanelLauncherInstall,
       installPanelLauncher,
       queryPanelLauncher,
       startPanelLauncherBroker,
       uninstallPanelLauncher,
     } = await import("./services/panel-launcher.js");
+    const { panelLauncherStaleNotice } = await import("./services/panel-launcher-notice.js");
     const usage = "comfyui-mcp launcher <install|status|uninstall>";
     if (!cli.launcherAction) {
       process.stderr.write(`\n${tr("cli.launcher_usage", "Usage: {command}", { command: usage })}\n\n`);
@@ -454,10 +456,38 @@ async function main() {
             `  ${tr("cli.launcher_installed_note", "MCP itself still starts only when the Agent panel asks for it.")}\n\n`,
         );
       } else if (cli.launcherAction === "uninstall") {
-        uninstallPanelLauncher();
+        const removed = uninstallPanelLauncher();
         process.stdout.write(`\n${tr("cli.launcher_uninstalled", "✓ ComfyUI MCP panel launcher uninstalled.")}\n\n`);
+        if (removed.serviceStillLoaded) {
+          // Its files are gone, so this is the rest of one login session, not a
+          // failed uninstall — but the user should hear it from us, not from a
+          // process list.
+          process.stderr.write(
+            `${tr(
+              "cli.launcher_still_loaded",
+              "launchd would not unload the launcher job, so it stays loaded until you log out. To unload it now, run: {command}",
+              { command: removed.unloadCommand ?? "" },
+            )}\n\n`,
+          );
+        }
       } else if (cli.launcherAction === "status") {
-        process.stdout.write(`${JSON.stringify(await queryPanelLauncher(), null, 2)}\n`);
+        const install = inspectPanelLauncherInstall();
+        // stdout stays one JSON document; the sentence goes to stderr.
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ...(await queryPanelLauncher()),
+              registered: install.registered,
+              broker_present: install.brokerPresent,
+              stale: install.problem !== undefined,
+              ...(install.problem ? { problem: install.problem, missing: install.missing } : {}),
+            },
+            null,
+            2,
+          )}\n`,
+        );
+        const notice = panelLauncherStaleNotice(install);
+        if (notice) process.stderr.write(`\n${notice}\n\n`);
       } else {
         await startPanelLauncherBroker();
       }
@@ -651,6 +681,9 @@ async function main() {
         ]),
       );
     }
+    // A login service left registered with no broker fails where nobody is
+    // watching. Say so here; this reports and never repairs or removes it.
+    (await import("./services/panel-launcher-notice.js")).warnIfPanelLauncherStale();
     const { runPanelOrchestrator } = await import("./orchestrator/index.js");
     await runPanelOrchestrator();
     return;

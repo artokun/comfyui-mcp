@@ -64,6 +64,8 @@
     "launcher_failed": "Falha na ação {action} do inicializador ComfyUI MCP: {error}",
     "launcher_installed": "✓ Inicializador do painel ComfyUI MCP instalado para este usuário.",
     "launcher_installed_note": "O MCP só inicia quando o painel Agent solicita.",
+    "launcher_stale": "Inicializador do painel ComfyUI MCP: o serviço de login está registrado ({service}), mas {missing} não existe, então ele não consegue iniciar. Repare com `comfyui-mcp launcher install` ou remova com `comfyui-mcp launcher uninstall`.",
+    "launcher_still_loaded": "O launchd não descarregou a tarefa do inicializador, então ela continua carregada até você encerrar a sessão. Para descarregá-la agora, execute: {command}",
     "launcher_uninstalled": "✓ Inicializador do painel ComfyUI MCP desinstalado.",
     "launcher_usage": "Uso: {command}",
     "setup_copilot_check": "Rode `copilot` e verifique o servidor com /mcp show.",
