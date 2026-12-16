@@ -6,6 +6,14 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.214] - 2026-12-15
+
+### MCP
+
+#### Fixed
+- a resumed ChatGPT, Ollama or xAI session keeps its conversation across a restart (#3087)
+
+
 ## [0.52.213] - 2026-12-15
 
 ### MCP
