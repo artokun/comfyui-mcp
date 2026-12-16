@@ -18,6 +18,21 @@
  * debugging a stale generation error. The reinstall note is gated on that
  * observed Manager evidence, not on the caller's `version` argument (#1888).
  *
+ * A REMOTE ComfyUI has no pack folder this process can look into, so the
+ * on-disk check answers "could not look" and the note above never fired there.
+ * Manager's own error text carries the same observation, though. `repo_update`
+ * (the `update-git` action) opens with
+ *
+ *     if not os.path.exists(os.path.join(repo_path, '.git')):
+ *         return result.fail(f'Path not found: {repo_path}')
+ *
+ * (ComfyUI-Manager `glob/manager_core.py`, 3.40 and 4.6 alike, and the only
+ * place either emits that text). So "Path not found: <pack dir>" is Manager,
+ * on the ComfyUI host, reporting that `<pack dir>/.git` is missing — the folder
+ * itself can exist, which is exactly what made the message unreadable. Seen in
+ * a Manager update failure it is the evidence the disk check cannot get
+ * remotely, and it gates the same kind of note.
+ *
  * Never throws: this runs on an error path, and a guard that becomes the error
  * is strictly worse than the message it was improving.
  */
@@ -38,6 +53,26 @@ const MANAGER_UPDATE_EVIDENCE =
 const GENERIC_UPDATE_LINE = /An error occurred while updating\s+'([^']+)'/i;
 
 const UPDATE_GIT = /res\.action\s*=\s*update-git/i;
+
+/**
+ * The panel's verdict sentence for a Manager update task whose per-task record
+ * ended in an error (`classifyUpdateOutcome`). The reason after it is copied
+ * out of that task record, so it is Manager's text about THIS update.
+ */
+const PANEL_UPDATE_TASK_FAILURE =
+  /Update of "[^"]*" FAILED: the ComfyUI-Manager task terminated with an error/i;
+
+/**
+ * `repo_update`'s missing-`.git` failure, capturing the path it names. The
+ * path ends at whichever comes first: Manager's own `(res.result=…` suffix on
+ * its log line, the panel's sentence break, a `; ` joining task messages, or
+ * the end of the line. Lazy, so a path with spaces survives.
+ */
+const MANAGER_PATH_NOT_FOUND =
+  /Path not found:[ \t]*(.+?)(?=[ \t]*\(res\.(?:result|action)\s*=|\.\s+The pack was NOT updated|;\s|[ \t]*$)/m;
+
+/** Longest path echoed back in a note; a longer capture is not a path. */
+const MAX_REPORTED_PATH = 400;
 
 const ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
 
@@ -109,6 +144,40 @@ function nonGitRegistryNote(id: string): string {
     `git-updated. Reinstall it from the registry instead: install_custom_node ` +
     `(action:"reinstall", id:"${id}") — or panel_install_node with the same id. ` +
     `Nightly needs a git checkout; a zip-installed pack cannot be git-updated.`
+  );
+}
+
+/**
+ * The pack folder Manager itself reported as having no nested `.git`, read out
+ * of an update failure — or `undefined` when the message does not say so.
+ *
+ * Two things must both be in the text: Manager update evidence (the panel's
+ * task-failure verdict, the generic update ERROR line, or `res.action=
+ * update-git`) and `repo_update`'s "Path not found: <dir>". A bare "Path not
+ * found" in some unrelated error is not this.
+ */
+export function managerReportedMissingGitPath(message: string): string | undefined {
+  if (typeof message !== "string" || !message) return undefined;
+  const text = stripAnsi(message);
+  const aboutAManagerUpdate =
+    PANEL_UPDATE_TASK_FAILURE.test(text) || UPDATE_GIT.test(text) || GENERIC_UPDATE_LINE.test(text);
+  if (!aboutAManagerUpdate) return undefined;
+  const path = MANAGER_PATH_NOT_FOUND.exec(text)?.[1]?.trim();
+  if (!path || path.length > MAX_REPORTED_PATH) return undefined;
+  return path;
+}
+
+function managerMissingGitNote(id: string, path: string): string {
+  const pack = id ? `"${id}"` : "This pack";
+  const idArg = id ? `id:"${id}", ` : "";
+  return (
+    `NOTE: ComfyUI-Manager's "Path not found: ${path}" comes from its git update ` +
+    `(update-git) and means ${path} has no nested .git — the folder itself can exist. ` +
+    `${pack} is therefore not a git checkout on the ComfyUI host (a Comfy Registry zip, ` +
+    `or a copied folder), so a nightly/git update cannot apply to it. The pack was NOT ` +
+    `updated. Update it through the registry instead: call panel_update_node again with ` +
+    `version "latest" (or no version). If that fails too, or you need the nightly/git ` +
+    `HEAD, reinstall it: panel_install_node (${idArg}version:"nightly" for a git checkout).`
   );
 }
 
@@ -196,10 +265,23 @@ export function sanitizePanelUpdateFailure(
     }
   }
 
-  if (wantsNonGitReroute(out) && observePackNestedGit(opts.id) === false) {
-    const note = nonGitRegistryNote(opts.id);
-    if (!out.includes(note)) out = `${out.trimEnd()}\n\n${note}`;
-  }
+  // Two independent observations that the pack has no nested `.git`: this
+  // process looking at the folder (local sessions only), and Manager saying so
+  // in its own error (works for a remote ComfyUI). A local look that FOUND a
+  // `.git` outranks the text — then whatever Manager could not find is not the
+  // pack this process resolved, and neither note is safe to assert.
+  const managerPath = managerReportedMissingGitPath(out);
+  if (managerPath === undefined && !wantsNonGitReroute(out)) return out;
+  const nestedGit = observePackNestedGit(opts.id);
+  if (nestedGit === true) return out;
+  const id = typeof opts.id === "string" ? opts.id : "";
+  const note =
+    managerPath !== undefined
+      ? managerMissingGitNote(id, managerPath)
+      : nestedGit === false
+        ? nonGitRegistryNote(id)
+        : undefined;
+  if (note && !out.includes(note)) out = `${out.trimEnd()}\n\n${note}`;
   return out;
 }
 

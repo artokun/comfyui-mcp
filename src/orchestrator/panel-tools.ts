@@ -28412,7 +28412,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
       "Update an ALREADY-INSTALLED custom-node pack to its latest (or nightly) code via the BUILT-IN Manager — the first thing to try when a node is broken or CRASHED ComfyUI (e.g. from a crash dump injected on resume). Pass `id` = the installed pack's name/dir (e.g. 'ComfyUI-WanVideoWrapper' from the crash culprit, or an id from panel_list_nodes). Use version 'nightly' to pull the very latest commit (good when a fix just landed upstream), else 'latest' for the newest release. Queues the update; poll panel_node_queue_status, then panel_restart_comfyui to load it. If updating doesn't fix the crash, escalate (git pull / source patch) per your steering.",
       {
         id: z.string().describe("Installed pack name or dir (e.g. 'ComfyUI-WanVideoWrapper'), or a registry id from panel_list_nodes."),
-        version: z.string().optional().describe("'latest' (default) or 'nightly' to pull the newest commit."),
+        version: z.string().optional().describe("'latest' (default) or 'nightly' to pull the newest commit. 'nightly' only applies to a pack installed as a git checkout; a registry-installed pack is updated to its newest release either way."),
         channel: z.string().optional().describe("Manager channel (default 'default')."),
         mode: z.enum(["remote", "local", "cache"]).optional().describe("DB source (default 'remote')."),
       },

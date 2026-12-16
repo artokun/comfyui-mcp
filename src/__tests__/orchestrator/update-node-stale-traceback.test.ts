@@ -44,6 +44,8 @@ vi.mock("../../services/workspace-env.js", async (importOriginal) => {
 });
 
 const { buildPanelToolDefs } = await import("../../orchestrator/panel-tools.js");
+const { managerReportedMissingGitPath, sanitizePanelUpdateFailure, sanitizePanelUpdateNodeResult } =
+  await import("../../services/manager-update-error.js");
 import type { PanelToolCtx, ToolResult } from "../../orchestrator/panel-tools.js";
 
 const PACK = "fal-api";
@@ -309,6 +311,178 @@ describe("#1888 reinstall note requires observed Manager evidence, not version",
     expect(text).toMatch(/Comfy Registry zip/);
     expect(text).not.toMatch(/FalApiError/);
     expect(text).not.toMatch(/res\.action=update-git/);
+  });
+});
+
+// A registry-installed pack on a REMOTE ComfyUI (orchestrator on a Mac, ComfyUI
+// on a Linux box) failed to update and the agent got only:
+//
+//   Update of "comfyui-h3-prompt-creator" FAILED: the ComfyUI-Manager task
+//   terminated with an error (dialect v2): Path not found:
+//   /mnt/data/comfyui/custom_nodes/comfyui-h3-prompt-creator. The pack was NOT
+//   updated — check the ComfyUI server log for the full traceback.
+//
+// The folder exists. Manager's repo_update (the update-git action) emits that
+// text when `<pack dir>/.git` is missing — and nowhere else — so the message is
+// Manager, on the ComfyUI host, reporting a pack with no git checkout. The
+// on-disk check that gated the note answers "could not look" on a remote, so
+// remote users got no note at all; and this message carries neither the generic
+// update sentence nor `res.action=`, so the old gate missed it locally too.
+describe("registry-zip note from Manager's own 'Path not found' (works on a remote ComfyUI)", () => {
+  const H3 = "comfyui-h3-prompt-creator";
+  const H3_DIR = `/mnt/data/comfyui/custom_nodes/${H3}`;
+  /** The reporter's tool result, verbatim, with ctx.call's fail() prefix. */
+  const REPORTED =
+    `Error: Update of "${H3}" FAILED: the ComfyUI-Manager task terminated with an ` +
+    `error (dialect v2): Path not found: ${H3_DIR}. The pack was NOT updated — ` +
+    `check the ComfyUI server log for the full traceback.`;
+  /** The line ComfyUI's log held for the same failure. */
+  const LOG_LINE =
+    `ERROR: An error occurred while updating '${H3}': Path not found: ${H3_DIR} ` +
+    `(res.result=False, res.action=update-git)`;
+
+  async function update(text: string, args: Record<string, unknown> = { id: H3, version: "nightly" }) {
+    const { ctx } = makeCtx({ content: [{ type: "text", text }], isError: true });
+    return textOf(await defByName("panel_update_node").handler(args, ctx));
+  }
+
+  it("THE REPORT: a remote ComfyUI gets the note, naming the folder Manager looked in", async () => {
+    mode.remote = true;
+    const text = await update(REPORTED);
+    expect(text.startsWith(REPORTED)).toBe(true);
+    expect(text).toContain(`NOTE: ComfyUI-Manager's "Path not found: ${H3_DIR}" comes from its git update`);
+    expect(text).toContain(`means ${H3_DIR} has no nested .git — the folder itself can exist`);
+    expect(text).toMatch(/"comfyui-h3-prompt-creator" is therefore not a git checkout on the ComfyUI host/);
+    expect(text).toMatch(/Comfy Registry zip/);
+    expect(text).toMatch(/The pack was NOT updated\. Update it through the registry instead/);
+    expect(text).toMatch(/call panel_update_node again with version "latest" \(or no version\)/);
+    expect(text).toMatch(/panel_install_node \(id:"comfyui-h3-prompt-creator", version:"nightly"/);
+    // It is the Manager-text note, not the local-disk one: nothing here looked at a disk.
+    expect(text).not.toMatch(/install_custom_node \(action:"reinstall"/);
+  });
+
+  it("the note does not depend on the caller's version argument", async () => {
+    mode.remote = true;
+    const text = await update(REPORTED, { id: H3 });
+    expect(text).toContain(`NOTE: ComfyUI-Manager's "Path not found: ${H3_DIR}"`);
+  });
+
+  it("remote: the log-line form attached as a Manager traceback yields the same path, without Manager's suffix", async () => {
+    mode.remote = true;
+    const text = await update(
+      `Error: Update of "${H3}" FAILED: the ComfyUI-Manager task terminated with an ` +
+        `error (dialect v2): An error occurred while updating '${H3}'.. The pack was NOT updated. ` +
+        `Manager traceback:\n${LOG_LINE}`,
+    );
+    // The Manager line itself is kept as evidence...
+    expect(text).toContain(LOG_LINE);
+    // ...and the note quotes the path alone, not Manager's `(res.result=…` suffix.
+    const note = text.slice(text.indexOf("NOTE:"));
+    expect(note).toContain(`"Path not found: ${H3_DIR}" comes from its git update`);
+    expect(note).toContain(`means ${H3_DIR} has no nested .git`);
+    expect(note).not.toContain("res.result");
+  });
+
+  it("remote: update-git WITHOUT 'Path not found' still claims nothing (a git fetch can fail too)", async () => {
+    mode.remote = true;
+    const text = await update(
+      `Error: Update of "${H3}" FAILED: the ComfyUI-Manager task terminated with an error ` +
+        `(dialect v2): An error occurred while updating '${H3}'.. The pack was NOT updated. ` +
+        `Manager traceback:\nERROR: An error occurred while updating '${H3}'. ` +
+        `(res.result=False, res.action=update-git)`,
+    );
+    expect(text).toMatch(/res\.action=update-git/);
+    expect(text).not.toMatch(/NOTE:/);
+    expect(text).not.toMatch(/Comfy Registry zip/);
+  });
+
+  it("remote: failures that never reached Manager get no note, nightly or not", async () => {
+    mode.remote = true;
+    const disconnected = 'Error: no connected tab with id "dead". Connected: none';
+    expect(await update(disconnected)).toBe(disconnected);
+    const timeout =
+      'Error: Panel tab tab-1 did not reply to "graph_update_node" within 30000 ms — the ComfyUI tab may be backgrounded or frozen';
+    expect(await update(timeout)).toBe(timeout);
+  });
+
+  it("'Path not found' outside a Manager update is not evidence", async () => {
+    mode.remote = true;
+    const unrelated = `Error: Path not found: ${H3_DIR}`;
+    expect(await update(unrelated)).toBe(unrelated);
+    const unresolved =
+      `Error: Could not resolve "${H3}" against ComfyUI-Manager's installed-pack list; ` +
+      `no update was queued. Path not found: /v2/customnode/installed`;
+    expect(await update(unresolved)).toBe(unresolved);
+  });
+
+  it("local: the 4.x message (no generic sentence, no res.action) now gets one note, not two", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cmcp-h3-"));
+    mkdirSync(join(root, "custom_nodes", H3), { recursive: true });
+    writeFileSync(join(root, "custom_nodes", H3, ".tracking"), "__init__.py\n");
+    disk.root = root;
+    const text = await update(REPORTED);
+    expect(text).toContain(`NOTE: ComfyUI-Manager's "Path not found: ${H3_DIR}"`);
+    expect(text.match(/NOTE:/g)).toHaveLength(1);
+  });
+
+  it("local: a git checkout found on this disk outranks the text — no note is asserted", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cmcp-h3-"));
+    mkdirSync(join(root, "custom_nodes", H3, ".git"), { recursive: true });
+    disk.root = root;
+    expect(await update(REPORTED)).toBe(REPORTED);
+  });
+
+  it("reads a Windows path with spaces whole", () => {
+    const dir = "C:\\Users\\Art Okun\\ComfyUI\\custom_nodes\\fal-api";
+    expect(
+      managerReportedMissingGitPath(
+        `ERROR: An error occurred while updating 'fal-api': Path not found: ${dir} (res.result=False, res.action=update-git)`,
+      ),
+    ).toBe(dir);
+    expect(
+      managerReportedMissingGitPath(
+        `Update of "fal-api" FAILED: the ComfyUI-Manager task terminated with an error (dialect legacy): ` +
+          `Path not found: ${dir}. The pack was NOT updated — check the ComfyUI server log for the full traceback.`,
+      ),
+    ).toBe(dir);
+  });
+
+  it("managerReportedMissingGitPath answers undefined rather than guessing", () => {
+    expect(managerReportedMissingGitPath("")).toBeUndefined();
+    expect(managerReportedMissingGitPath(undefined as unknown as string)).toBeUndefined();
+    expect(managerReportedMissingGitPath(42 as unknown as string)).toBeUndefined();
+    // Manager update evidence, but no missing-.git report.
+    expect(managerReportedMissingGitPath(LOG_LINE.replace(/: Path not found: \S+/, "."))).toBeUndefined();
+    // The words with nothing after them.
+    expect(managerReportedMissingGitPath(`${LOG_LINE.split(" Path not found:")[0]} Path not found:   `)).toBeUndefined();
+    // Not a path: far too long to echo back.
+    expect(
+      managerReportedMissingGitPath(
+        `An error occurred while updating 'x': Path not found: ${"a".repeat(2000)} (res.result=False, res.action=update-git)`,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("is idempotent: sanitizing its own output adds nothing", () => {
+    mode.remote = true;
+    const once = sanitizePanelUpdateFailure(REPORTED, { id: H3 });
+    expect(once).not.toBe(REPORTED);
+    expect(sanitizePanelUpdateFailure(once, { id: H3 })).toBe(once);
+  });
+
+  it("never throws on a malformed reply or id — it returns what it was given", () => {
+    mode.remote = true;
+    const noText = { content: [{ type: "text" }], isError: true };
+    expect(sanitizePanelUpdateNodeResult(noText, { id: H3 })).toBe(noText);
+    const notArray = { content: null, isError: true } as unknown as Parameters<
+      typeof sanitizePanelUpdateNodeResult
+    >[0];
+    expect(sanitizePanelUpdateNodeResult(notArray, { id: H3 })).toBe(notArray);
+    const reply = { content: [{ type: "text", text: REPORTED }], isError: true };
+    const out = sanitizePanelUpdateNodeResult(reply, { id: undefined as unknown as string });
+    expect(out.isError).toBe(true);
+    expect(out.content[0].text).toContain("This pack is therefore not a git checkout");
+    expect(out.content[0].text).toContain('panel_install_node (version:"nightly"');
   });
 });
 
