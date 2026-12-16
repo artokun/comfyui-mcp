@@ -64,6 +64,8 @@
     "launcher_failed": "فشل مشغّل ComfyUI MCP أثناء {action}: {error}",
     "launcher_installed": "✓ تم تثبيت مشغّل لوحة ComfyUI MCP لهذا المستخدم.",
     "launcher_installed_note": "لا يزال MCP يبدأ فقط عندما تطلب لوحة الوكيل ذلك.",
+    "launcher_stale": "مشغّل لوحة ComfyUI MCP: خدمة تسجيل الدخول مسجّلة ({service}) لكن الملف {missing} مفقود، ولذلك لا يمكنها أن تبدأ. أصلحها بالأمر `comfyui-mcp launcher install` أو أزلها بالأمر `comfyui-mcp launcher uninstall`.",
+    "launcher_still_loaded": "رفض launchd إلغاء تحميل مهمة المشغّل، ولذلك ستبقى محمّلة حتى تسجّل الخروج. لإلغاء تحميلها الآن، نفّذ: {command}",
     "launcher_uninstalled": "✓ تمت إزالة مشغّل لوحة ComfyUI MCP.",
     "launcher_usage": "الاستخدام: {command}",
     "setup_copilot_check": "شغّل `copilot` وتحقّق من الخادم بالأمر ‎/mcp show.",

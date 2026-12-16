@@ -64,6 +64,8 @@
     "launcher_failed": "ComfyUI MCP 런처의 {action} 작업에 실패했습니다: {error}",
     "launcher_installed": "✓ 이 사용자용 ComfyUI MCP 패널 런처를 설치했습니다.",
     "launcher_installed_note": "MCP 자체는 Agent 패널이 요청할 때만 시작됩니다.",
+    "launcher_stale": "ComfyUI MCP 패널 런처: 로그인 서비스가 등록되어 있지만 ({service}) {missing} 파일이 없어 시작할 수 없습니다. `comfyui-mcp launcher install` 로 복구하거나 `comfyui-mcp launcher uninstall` 로 제거하세요.",
+    "launcher_still_loaded": "launchd가 런처 작업을 언로드하지 않아 로그아웃할 때까지 로드된 상태로 남습니다. 지금 언로드하려면 다음을 실행하세요: {command}",
     "launcher_uninstalled": "✓ ComfyUI MCP 패널 런처를 제거했습니다.",
     "launcher_usage": "사용법: {command}",
     "setup_copilot_check": "`copilot` 을 실행하고 /mcp show 로 서버를 확인하세요.",

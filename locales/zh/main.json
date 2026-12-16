@@ -64,6 +64,8 @@
     "launcher_failed": "ComfyUI MCP 启动器执行 {action} 失败：{error}",
     "launcher_installed": "✓ 已为此用户安装 ComfyUI MCP 面板启动器。",
     "launcher_installed_note": "MCP 仅在 Agent 面板请求时启动。",
+    "launcher_stale": "ComfyUI MCP 面板启动器：登录服务已注册（{service}），但缺少 {missing}，因此无法启动。请用 `comfyui-mcp launcher install` 修复，或用 `comfyui-mcp launcher uninstall` 移除。",
+    "launcher_still_loaded": "launchd 未能卸载启动器任务，它会一直保持加载状态，直到你注销。要立即卸载，请运行：{command}",
     "launcher_uninstalled": "✓ 已卸载 ComfyUI MCP 面板启动器。",
     "launcher_usage": "用法：{command}",
     "setup_copilot_check": "运行 `copilot` 并用 /mcp show 检查服务器。",

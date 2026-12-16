@@ -64,6 +64,8 @@
     "launcher_failed": "ComfyUI MCP launcher {action} failed: {error}",
     "launcher_installed": "✓ ComfyUI MCP panel launcher installed for this user.",
     "launcher_installed_note": "MCP itself still starts only when the Agent panel asks for it.",
+    "launcher_stale": "ComfyUI MCP panel launcher: the login service is registered ({service}) but {missing} is missing, so it cannot start. Repair it with `comfyui-mcp launcher install` or remove it with `comfyui-mcp launcher uninstall`.",
+    "launcher_still_loaded": "launchd would not unload the launcher job, so it stays loaded until you log out. To unload it now, run: {command}",
     "launcher_uninstalled": "✓ ComfyUI MCP panel launcher uninstalled.",
     "launcher_usage": "Usage: {command}",
     "setup_copilot_check": "Run `copilot` and check the server with /mcp show.",

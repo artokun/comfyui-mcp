@@ -12,11 +12,13 @@ import {
   copyFileSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
   readlinkSync,
   rmSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -39,6 +41,27 @@ export const ORCHESTRATOR_RECOVERY_DELAY_MS = 15_000;
 /** A broken install must not turn the login broker into an unbounded spawn loop. */
 export const ORCHESTRATOR_RECOVERY_MAX_ATTEMPTS = 3;
 export const ORCHESTRATOR_RECOVERY_WINDOW_MS = 5 * 60_000;
+
+/**
+ * Limits on the installed login service.
+ *
+ * The service manager restarts the broker for us, which is right for a crash and
+ * wrong for an install that can never start: a LaunchAgent with a bare
+ * `KeepAlive` and a missing broker.mjs respawned node every 10 seconds for six
+ * weeks and wrote a 242 MB error log. Every registration below therefore (a)
+ * does nothing at all when the broker file is absent, (b) is only restarted
+ * after an UNSUCCESSFUL exit, and (c) is rate-limited when it does restart.
+ */
+/** launchd: never spawn the job more often than this (its default is 10 s). */
+export const PANEL_LAUNCHER_THROTTLE_SECONDS = 60;
+/** systemd: delay between restarts, and how many starts are allowed per window
+ *  before the unit is left failed until someone starts it by hand. */
+export const PANEL_LAUNCHER_RESTART_SECONDS = 10;
+export const PANEL_LAUNCHER_START_LIMIT_BURST = 5;
+export const PANEL_LAUNCHER_START_LIMIT_INTERVAL_SECONDS = 600;
+/** The macOS service logs are emptied at broker start once they pass this. */
+export const PANEL_LAUNCHER_LOG_CAP_BYTES = 1024 * 1024;
+export const PANEL_LAUNCHER_LOG_NAMES = ["launcher.log", "launcher-error.log"] as const;
 
 export type PanelLauncherConfig = {
   protocol: 1;
@@ -173,6 +196,111 @@ function schtasksReason(err: unknown): string {
         : "";
   const line = text.split(/\r?\n/).find((l) => l.trim().length > 0);
   return line?.trim() || (err instanceof Error ? err.message : String(err));
+}
+
+type LauncherCommand = {
+  nodePath: string;
+  broker: string;
+  brokerId: string;
+  installId: string;
+};
+
+/**
+ * The POSIX sh that launchd runs in front of the broker.
+ *
+ * Invoked as `sh -c <this> <node> <broker.mjs> run …`, so `$0` is node, `$1` is
+ * the broker and `"$@"` is the broker's whole argv; nothing has to be quoted
+ * into the script text. It does three things launchd cannot do by itself:
+ *
+ *  1. Exit 0, silently, when node or the broker file is gone. With
+ *     `KeepAlive = { SuccessfulExit = false }` a zero exit is not restarted, so
+ *     a stale registration costs one no-op per login instead of a spawn loop.
+ *  2. Empty either log once it passes the cap, before the broker starts.
+ *  3. Open the logs itself, in append mode, and only when the broker exists.
+ *     The plist deliberately has no StandardOutPath/StandardErrorPath: launchd
+ *     creating those is what re-made ~/.comfyui-mcp/launcher after it had been
+ *     deleted, and what gave the loop a file to fill.
+ *
+ * `exec` keeps the broker as the job's own process, so launchd signals node
+ * directly and the pid/command line the broker publishes are unchanged.
+ */
+export function macLauncherGuardScript(capBytes: number = PANEL_LAUNCHER_LOG_CAP_BYTES): string {
+  const [out, err] = PANEL_LAUNCHER_LOG_NAMES;
+  return [
+    `command -v "$0" >/dev/null 2>&1 && [ -f "$1" ] || exit 0`,
+    `d=\${1%/*}`,
+    `for f in "$d/${out}" "$d/${err}"; do`,
+    `if [ -f "$f" ] && [ "$(($(wc -c <"$f")))" -gt ${Math.floor(capBytes)} ]; then : >"$f"; fi`,
+    `done`,
+    `exec "$0" "$@" >>"$d/${out}" 2>>"$d/${err}"`,
+  ].join("\n");
+}
+
+export function macLauncherPlist(command: LauncherCommand): string {
+  const args = [
+    "/bin/sh",
+    "-c",
+    macLauncherGuardScript(),
+    command.nodePath,
+    ...brokerRunArgs(command.broker, command.brokerId, command.installId),
+  ];
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
+    `<plist version="1.0"><dict>\n` +
+    `<key>Label</key><string>${PANEL_LAUNCHER_LABEL}</string>\n` +
+    `<key>ProgramArguments</key><array>${args.map((a) => `<string>${xml(a)}</string>`).join("")}</array>\n` +
+    `<key>RunAtLoad</key><true/>\n` +
+    // Restart after a crash or a non-zero exit only. launchd(5): with
+    // SuccessfulExit false "the job will be restarted in the inverse condition"
+    // of exiting with status zero.
+    `<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n` +
+    `<key>ThrottleInterval</key><integer>${PANEL_LAUNCHER_THROTTLE_SECONDS}</integer>\n` +
+    `</dict></plist>\n`
+  );
+}
+
+/** A unit-file value is specifier-expanded; a literal percent is written "%%". */
+function systemdLiteral(value: string): string {
+  return value.replaceAll("%", "%%");
+}
+
+export function linuxLauncherUnit(command: LauncherCommand): string {
+  return (
+    `[Unit]\nDescription=ComfyUI MCP panel launcher\n` +
+    // systemd.unit(5): a failing condition skips the start "(mostly silently)",
+    // does not move the unit to "failed", and does not count toward the rate
+    // limit — so a missing broker is a clean no-op rather than a restart loop.
+    `ConditionPathExists=${systemdLiteral(command.broker)}\n` +
+    // [Unit], not [Service]. Once exceeded the unit is "not permitted to start
+    // any more" until the interval has passed or it is started by hand.
+    `StartLimitIntervalSec=${PANEL_LAUNCHER_START_LIMIT_INTERVAL_SECONDS}\n` +
+    `StartLimitBurst=${PANEL_LAUNCHER_START_LIMIT_BURST}\n\n` +
+    `[Service]\nExecStart="${command.nodePath}" "${command.broker}" run --broker-id=${command.brokerId} --install-id=${command.installId}\n` +
+    // on-failure: exit status 0 is never restarted, which is what the broker
+    // uses for "this install is not mine to run" (see PanelLauncherRefusedError).
+    `Restart=on-failure\nRestartSec=${PANEL_LAUNCHER_RESTART_SECONDS}\n\n` +
+    `[Install]\nWantedBy=default.target\n`
+  );
+}
+
+/**
+ * start-launcher.cmd. Both Windows registrations (the ONLOGON task and the
+ * Startup entry) run this once per logon and never restart it, so there is no
+ * loop to limit — only a pointless node error to avoid when the broker is gone.
+ */
+export function windowsLauncherScript(command: LauncherCommand): string {
+  return (
+    `@echo off\r\n` +
+    `if not exist "${command.broker}" exit /b 0\r\n` +
+    `"${command.nodePath}" "${command.broker}" run --broker-id=${command.brokerId} --install-id=${command.installId}\r\n`
+  );
+}
+
+/** The Startup-folder entry lives OUTSIDE the launcher directory, so it can
+ *  outlive the script it points at; `start` on a missing file raises a dialog. */
+export function windowsStartupEntry(script: string): string {
+  return `@echo off\r\nif exist "${script}" start "" /min "${script}"\r\n`;
 }
 
 export type InstallLauncherOptions = {
@@ -339,7 +467,7 @@ export async function installPanelLauncher(
   if (platform === "win32") {
     writeFileSync(
       paths.windowsScript,
-      `@echo off\r\n"${nodePath}" "${paths.broker}" run --broker-id=${brokerId} --install-id=${installId}\r\n`,
+      windowsLauncherScript({ nodePath, broker: paths.broker, brokerId, installId }),
       "utf8",
     );
     // A scheduled task is the preferred registration, but it is NOT available to
@@ -425,11 +553,7 @@ export async function installPanelLauncher(
         let autostartPath = "";
         try {
           mkdirSync(dirname(paths.windowsStartup), { recursive: true });
-          writeFileSync(
-            paths.windowsStartup,
-            `@echo off\r\nstart "" /min "${paths.windowsScript}"\r\n`,
-            "utf8",
-          );
+          writeFileSync(paths.windowsStartup, windowsStartupEntry(paths.windowsScript), "utf8");
           autostartPath = paths.windowsStartup;
         } catch (startupErr) {
           process.stderr?.write?.(
@@ -482,22 +606,11 @@ export async function installPanelLauncher(
     mkdirSync(dirname(paths.macPlist), { recursive: true });
     writeFileSync(
       paths.macPlist,
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
-      `<plist version="1.0"><dict>\n` +
-      `<key>Label</key><string>${PANEL_LAUNCHER_LABEL}</string>\n` +
-      `<key>ProgramArguments</key><array><string>${xml(nodePath)}</string><string>${xml(paths.broker)}</string><string>run</string><string>--broker-id=${xml(brokerId)}</string><string>--install-id=${xml(installId)}</string></array>\n` +
-        `<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>\n` +
-        `<key>StandardOutPath</key><string>${xml(join(paths.launcherDir, "launcher.log"))}</string>\n` +
-        `<key>StandardErrorPath</key><string>${xml(join(paths.launcherDir, "launcher-error.log"))}</string>\n` +
-        `</dict></plist>\n`,
+      macLauncherPlist({ nodePath, broker: paths.broker, brokerId, installId }),
       "utf8",
     );
-    try {
-      run("launchctl", ["bootout", `gui/${process.getuid?.() ?? 0}`, paths.macPlist], { stdio: "ignore" });
-    } catch {
-      // It is normal for the label not to be loaded on first install.
-    }
+    // It is normal for the label not to be loaded on first install.
+    bootoutMacLauncher(run, paths.macPlist);
     return {
       paths,
       startFallback: null,
@@ -517,9 +630,7 @@ export async function installPanelLauncher(
   mkdirSync(dirname(paths.linuxService), { recursive: true });
   writeFileSync(
     paths.linuxService,
-    `[Unit]\nDescription=ComfyUI MCP panel launcher\n\n` +
-      `[Service]\nExecStart="${nodePath}" "${paths.broker}" run --broker-id=${brokerId} --install-id=${installId}\nRestart=on-failure\n\n` +
-      `[Install]\nWantedBy=default.target\n`,
+    linuxLauncherUnit({ nodePath, broker: paths.broker, brokerId, installId }),
     "utf8",
   );
   const writeLinuxAutostart = (): void => {
@@ -586,6 +697,8 @@ export type UninstallLauncherOptions = Pick<
   InstallLauncherOptions,
   "home" | "platform" | "exec" | "appData"
 > & {
+  /** Pause between "is launchd still holding the job?" checks; tests pass 0. */
+  loadedCheckDelayMs?: number;
   /** Test seam for the owned fallback-broker stop. */
   killImpl?: typeof process.kill;
   /** Test seam; production reads the target process command line from the OS. */
@@ -968,13 +1081,162 @@ function markPanelLauncherTornDown(home: string): void {
   });
 }
 
+/** `gui/<uid>`: the per-user launchd domain a LaunchAgent is bootstrapped into. */
+function macLauncherDomain(): string {
+  return `gui/${process.getuid?.() ?? 0}`;
+}
+
+/**
+ * Unload the LaunchAgent. True when launchctl accepted one of the two forms.
+ *
+ * By label first: the path form makes launchctl read the plist to learn the
+ * label, so it cannot unload a job whose plist has already been deleted or
+ * replaced — and a loaded job with no plist is precisely a stale install.
+ */
+function bootoutMacLauncher(run: typeof execFileSync, plist: string): boolean {
+  for (const target of [[`${macLauncherDomain()}/${PANEL_LAUNCHER_LABEL}`], [macLauncherDomain(), plist]]) {
+    try {
+      run("launchctl", ["bootout", ...target], { stdio: "ignore" });
+      return true;
+    } catch {
+      // Not loaded, already going away, or this session cannot reach the domain.
+    }
+  }
+  return false;
+}
+
+/** `launchctl print` exits zero only for a service launchd currently holds. */
+function macLauncherLoaded(run: typeof execFileSync): boolean {
+  try {
+    run("launchctl", ["print", `${macLauncherDomain()}/${PANEL_LAUNCHER_LABEL}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sleepSync(ms: number): void {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Empty the macOS service logs once they pass the cap.
+ *
+ * The installed guard script does this at every broker start. This is the same
+ * rule for a registration written before the guard existed, which has nothing
+ * in front of node to enforce it and may still be appending. Returns the paths
+ * it emptied.
+ */
+export function capPanelLauncherLogs(
+  home: string = homedir(),
+  capBytes: number = PANEL_LAUNCHER_LOG_CAP_BYTES,
+): string[] {
+  const dir = panelLauncherPaths(home).launcherDir;
+  const emptied: string[] = [];
+  for (const name of PANEL_LAUNCHER_LOG_NAMES) {
+    const path = join(dir, name);
+    try {
+      const stat = lstatSync(path);
+      // A regular file only: never truncate through a symlink someone left here.
+      if (!stat.isFile() || stat.size <= capBytes) continue;
+      truncateSync(path, 0);
+      emptied.push(path);
+    } catch {
+      // Absent or not ours to write: nothing to bound.
+    }
+  }
+  return emptied;
+}
+
+export type PanelLauncherInstallState = {
+  /** A login-service registration exists for this user. */
+  registered: boolean;
+  /** The plist / unit / autostart entry / task that registers it. */
+  registration?: string;
+  brokerPresent: boolean;
+  configPresent: boolean;
+  /** Registered, yet the service has nothing it can run. */
+  problem?: "broker_missing" | "config_missing";
+  /** The file whose absence is the problem. */
+  missing?: string;
+};
+
+/**
+ * Is a login service registered whose broker cannot start?
+ *
+ * Read-only, and file-based wherever the platform allows, so `connect` can ask
+ * on every start. The registration and the broker live in different places
+ * (~/Library/LaunchAgents vs ~/.comfyui-mcp/launcher), which is how one can be
+ * removed without the other. Nothing here repairs or removes anything: the
+ * caller reports it and the user chooses `launcher install` or `uninstall`.
+ */
+export function inspectPanelLauncherInstall(
+  options: Pick<InstallLauncherOptions, "home" | "platform" | "exec" | "appData"> = {},
+): PanelLauncherInstallState {
+  const home = options.home ?? homedir();
+  const platform = options.platform ?? process.platform;
+  const paths = panelLauncherPaths(home, roamingAppData(options));
+  const brokerPresent = existsSync(paths.broker);
+  const configPresent = readPanelLauncherConfig(home) !== null;
+
+  let registration: string | undefined;
+  if (platform === "darwin") {
+    if (existsSync(paths.macPlist)) registration = paths.macPlist;
+  } else if (platform === "win32") {
+    if (existsSync(paths.windowsStartup)) {
+      registration = paths.windowsStartup;
+    } else if (!brokerPresent && (existsSync(paths.launcherDir) || existsSync(paths.config))) {
+      // The scheduled task is not a file. Ask the scheduler only when something
+      // on disk says a launcher was once installed here, so a machine that
+      // never had one does not pay for a schtasks spawn on every connect.
+      try {
+        (options.exec ?? execFileSync)("schtasks.exe", ["/Query", "/TN", PANEL_LAUNCHER_TASK], {
+          stdio: "ignore",
+          timeout: 3_000,
+          windowsHide: true,
+        });
+        registration = `scheduled task "${PANEL_LAUNCHER_TASK}"`;
+      } catch {
+        // No such task, or the scheduler would not say.
+      }
+    }
+  } else if (existsSync(paths.linuxService)) {
+    registration = paths.linuxService;
+  } else if (existsSync(paths.linuxAutostart)) {
+    registration = paths.linuxAutostart;
+  }
+
+  const state: PanelLauncherInstallState = {
+    registered: registration !== undefined,
+    ...(registration ? { registration } : {}),
+    brokerPresent,
+    configPresent,
+  };
+  if (!state.registered) return state;
+  if (!brokerPresent) return { ...state, problem: "broker_missing", missing: paths.broker };
+  if (!configPresent) return { ...state, problem: "config_missing", missing: paths.config };
+  return state;
+}
+
 function brokerRunArgs(broker: string, brokerId: string, installId?: string): string[] {
   return [broker, "run", `--broker-id=${brokerId}`, ...(installId ? [`--install-id=${installId}`] : [])];
 }
 
-export function uninstallPanelLauncher(options: UninstallLauncherOptions = {}): void {
+export type UninstallLauncherResult = {
+  /**
+   * macOS only: launchctl would not unload the job and launchd still holds it.
+   * Every file is removed regardless, so it cannot come back at the next login,
+   * but it stays loaded for the rest of this one.
+   */
+  serviceStillLoaded: boolean;
+  /** What to run to unload it by hand, when `serviceStillLoaded`. */
+  unloadCommand?: string;
+};
+
+export function uninstallPanelLauncher(options: UninstallLauncherOptions = {}): UninstallLauncherResult {
   const home = options.home ?? homedir();
-  const completed = withPanelLauncherLock(home, () => {
+  const completed = withPanelLauncherLock(home, (): UninstallLauncherResult => {
+    let serviceStillLoaded = false;
     const platform = options.platform ?? process.platform;
     const run = options.exec ?? execFileSync;
     const killImpl = options.killImpl ?? process.kill.bind(process);
@@ -1002,11 +1264,20 @@ export function uninstallPanelLauncher(options: UninstallLauncherOptions = {}): 
     // users with a launcher that keeps coming back after every uninstall.
     rmSync(paths.windowsStartup, { force: true });
     } else if (platform === "darwin") {
-    try {
-      run("launchctl", ["bootout", `gui/${process.getuid?.() ?? 0}`, paths.macPlist], { stdio: "ignore" });
-    } catch {
-      // Already absent.
+    if (!bootoutMacLauncher(run, paths.macPlist)) {
+      // A refusal normally means "not loaded", which is the desired end state.
+      // It can also mean launchd kept the job (a session that cannot reach the
+      // gui domain, or an unload still in progress), so look rather than assume:
+      // a job left loaded keeps running whatever its plist said until logout.
+      const delay = options.loadedCheckDelayMs ?? 200;
+      serviceStillLoaded = macLauncherLoaded(run);
+      for (let i = 0; serviceStillLoaded && i < 9; i += 1) {
+        sleepSync(delay);
+        serviceStillLoaded = macLauncherLoaded(run);
+      }
     }
+    // Removed whether or not the unload worked: without the plist the job
+    // cannot be loaded again at the next login.
     rmSync(paths.macPlist, { force: true });
     } else {
     try {
@@ -1037,10 +1308,17 @@ export function uninstallPanelLauncher(options: UninstallLauncherOptions = {}): 
       options.processIdentityImpl,
     );
     rmSync(paths.launcherDir, { force: true, recursive: true });
+    return serviceStillLoaded
+      ? {
+          serviceStillLoaded,
+          unloadCommand: `launchctl bootout ${macLauncherDomain()}/${PANEL_LAUNCHER_LABEL}`,
+        }
+      : { serviceStillLoaded };
   });
   if (completed === null) {
     throw new Error("Could not acquire the panel launcher lock for uninstall");
   }
+  return completed;
 }
 
 function safeTokenEqual(expected: string, actual: string): boolean {
@@ -1298,6 +1576,23 @@ export type PanelLauncherBrokerOptions = {
   enforceCommandIdentity?: boolean;
 };
 
+/**
+ * The broker will not run for THIS install, and starting it again cannot change
+ * that: the config is gone or invalid, the launcher was uninstalled, or the
+ * command line belongs to an install that has since been replaced.
+ *
+ * The login-service entrypoint turns this into exit status 0. Every
+ * registration restarts the broker only after an unsuccessful exit, so a
+ * definitive refusal is reported once and then left alone, while an
+ * unexpected failure (any other error) still exits 1 and is retried.
+ */
+export class PanelLauncherRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PanelLauncherRefusedError";
+  }
+}
+
 export async function startPanelLauncherBroker(
   home: string = homedir(),
   options: PanelLauncherBrokerOptions = {},
@@ -1308,21 +1603,21 @@ export async function startPanelLauncherBroker(
   const now = options.now ?? (() => Date.now());
   const recoveryDelayMs = options.recoveryDelayMs ?? ORCHESTRATOR_RECOVERY_DELAY_MS;
   const recoveryMaxAttempts = options.recoveryMaxAttempts ?? ORCHESTRATOR_RECOVERY_MAX_ATTEMPTS;
-  if (!current) throw new Error("Panel launcher is not installed or its config is invalid");
+  if (!current) throw new PanelLauncherRefusedError("Panel launcher is not installed or its config is invalid");
   // Older installs may not have a marker yet. Persist one as part of this
   // broker's runtime publication so future uninstall can fail closed.
   const brokerId = current.broker_id ?? randomBytes(24).toString("base64url");
   if (options.enforceCommandIdentity && !options.expectedBrokerId) {
-    throw new Error("Panel launcher broker identity is missing from startup command");
+    throw new PanelLauncherRefusedError("Panel launcher broker identity is missing from startup command");
   }
   if (options.expectedBrokerId !== undefined && brokerId !== options.expectedBrokerId) {
-    throw new Error("Panel launcher broker identity changed before startup");
+    throw new PanelLauncherRefusedError("Panel launcher broker identity changed before startup");
   }
   if (options.enforceCommandIdentity && current.install_id !== undefined && !options.expectedInstallId) {
-    throw new Error("Panel launcher install generation is missing from startup command");
+    throw new PanelLauncherRefusedError("Panel launcher install generation is missing from startup command");
   }
   if (options.expectedInstallId !== undefined && current.install_id !== options.expectedInstallId) {
-    throw new Error("Panel launcher install generation changed before startup");
+    throw new PanelLauncherRefusedError("Panel launcher install generation changed before startup");
   }
   const runtimeConfig = { ...current, broker_id: brokerId };
   const brokerConfigStillOwned = () => {
@@ -1503,7 +1798,7 @@ export async function startPanelLauncherBroker(
   options.beforeConfigWrite?.();
   if (!brokerConfigStillOwned()) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw new Error("Panel launcher was uninstalled while the broker was starting");
+    throw new PanelLauncherRefusedError("Panel launcher was uninstalled while the broker was starting");
   }
   const published = writeOwnedPanelLauncherConfig(
     {
@@ -1519,7 +1814,10 @@ export async function startPanelLauncherBroker(
   );
   if (!published) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw new Error("Panel launcher ownership changed before broker publication");
+    // Publication also fails when the lock was merely busy. Only a config this
+    // broker no longer owns is final; a busy lock is worth another start.
+    const message = "Panel launcher ownership changed before broker publication";
+    throw brokerConfigStillOwned() ? new Error(message) : new PanelLauncherRefusedError(message);
   }
   return server;
 }
@@ -1577,6 +1875,9 @@ if (invokedPath === "broker.mjs" && process.argv[2] === "run") {
     enforceCommandIdentity: true,
   }).catch((error) => {
     process.stderr.write(`ComfyUI MCP launcher failed: ${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 1;
+    // 0 for a refusal: launchd (SuccessfulExit=false) and systemd
+    // (Restart=on-failure) both leave a zero exit alone, so an install that can
+    // never start is not respawned. Anything else stays a failure to retry.
+    process.exitCode = error instanceof PanelLauncherRefusedError ? 0 : 1;
   });
 }

@@ -64,6 +64,8 @@
     "launcher_failed": "Не удалось выполнить {action} для запуска ComfyUI MCP: {error}",
     "launcher_installed": "✓ Средство запуска панели ComfyUI MCP установлено для этого пользователя.",
     "launcher_installed_note": "Сам MCP запускается только по запросу панели Agent.",
+    "launcher_stale": "Средство запуска панели ComfyUI MCP: служба входа зарегистрирована ({service}), но файл {missing} отсутствует, поэтому она не может запуститься. Восстановите её командой `comfyui-mcp launcher install` или удалите командой `comfyui-mcp launcher uninstall`.",
+    "launcher_still_loaded": "launchd не выгрузил задание средства запуска, поэтому оно останется загруженным до выхода из системы. Чтобы выгрузить его сейчас, выполните: {command}",
     "launcher_uninstalled": "✓ Средство запуска панели ComfyUI MCP удалено.",
     "launcher_usage": "Использование: {command}",
     "setup_copilot_check": "Запустите `copilot` и проверьте сервер командой /mcp show.",

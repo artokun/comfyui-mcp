@@ -64,6 +64,8 @@
     "launcher_failed": "Échec de l’action {action} du lanceur ComfyUI MCP : {error}",
     "launcher_installed": "✓ Le lanceur du panneau ComfyUI MCP est installé pour cet utilisateur.",
     "launcher_installed_note": "MCP ne démarre que lorsque le panneau Agent le demande.",
+    "launcher_stale": "Lanceur du panneau ComfyUI MCP : le service d’ouverture de session est enregistré ({service}), mais {missing} est introuvable ; il ne peut donc pas démarrer. Réparez-le avec `comfyui-mcp launcher install` ou supprimez-le avec `comfyui-mcp launcher uninstall`.",
+    "launcher_still_loaded": "launchd a refusé de décharger la tâche du lanceur ; elle reste donc chargée jusqu’à la fermeture de votre session. Pour la décharger maintenant, exécutez : {command}",
     "launcher_uninstalled": "✓ Le lanceur du panneau ComfyUI MCP est désinstallé.",
     "launcher_usage": "Utilisation : {command}",
     "setup_copilot_check": "Lancez `copilot` et vérifiez le serveur avec /mcp show.",

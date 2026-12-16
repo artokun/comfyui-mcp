@@ -64,6 +64,8 @@
     "launcher_failed": "ComfyUI MCP başlatıcısının {action} işlemi başarısız oldu: {error}",
     "launcher_installed": "✓ ComfyUI MCP panel başlatıcısı bu kullanıcı için kuruldu.",
     "launcher_installed_note": "MCP yalnızca Agent paneli istediğinde başlatılır.",
+    "launcher_stale": "ComfyUI MCP panel başlatıcısı: oturum açma hizmeti kayıtlı ({service}) ancak {missing} eksik, bu yüzden başlayamıyor. `comfyui-mcp launcher install` ile onarın veya `comfyui-mcp launcher uninstall` ile kaldırın.",
+    "launcher_still_loaded": "launchd başlatıcı görevini bellekten kaldırmadı; oturumu kapatana kadar yüklü kalacak. Şimdi kaldırmak için şunu çalıştırın: {command}",
     "launcher_uninstalled": "✓ ComfyUI MCP panel başlatıcısı kaldırıldı.",
     "launcher_usage": "Kullanım: {command}",
     "setup_copilot_check": "`copilot` komutunu çalıştırın ve sunucuyu /mcp show ile kontrol edin.",

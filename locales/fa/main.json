@@ -64,6 +64,8 @@
     "launcher_failed": "راه‌انداز ComfyUI MCP در {action} ناموفق بود: {error}",
     "launcher_installed": "✓ راه‌انداز پنل ComfyUI MCP برای این کاربر نصب شد.",
     "launcher_installed_note": "خود MCP فقط وقتی پنل عامل درخواست کند شروع می‌شود.",
+    "launcher_stale": "راه‌انداز پنل ComfyUI MCP: سرویس ورود ثبت شده است ({service}) اما {missing} وجود ندارد و به همین دلیل نمی‌تواند اجرا شود. با `comfyui-mcp launcher install` آن را تعمیر کنید یا با `comfyui-mcp launcher uninstall` حذفش کنید.",
+    "launcher_still_loaded": "launchd کار راه‌انداز را از حافظه خارج نکرد، بنابراین تا زمانی که از حساب خارج شوید بارگذاری‌شده می‌ماند. برای خارج کردن آن همین حالا، این را اجرا کنید: {command}",
     "launcher_uninstalled": "✓ راه‌انداز پنل ComfyUI MCP حذف شد.",
     "launcher_usage": "روش استفاده: {command}",
     "setup_copilot_check": "دستور `copilot` را اجرا کنید و سرور را با ‎/mcp show بررسی کنید.",
