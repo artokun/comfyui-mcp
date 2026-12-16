@@ -607,59 +607,117 @@ export function classifyListenerOwnership(
  * Evidence that a process occupying the panel bridge is (or is not) a
  * comfyui-mcp orchestrator we may reclaim.
  *
- * Protocol is the load-bearing fact. Logitech G HUB (`lghub_agent`) accepts a
- * TCP connect on 9180 and looks, to a port scan, like an orchestrator — it does
- * not speak the panel WebSocket protocol. A leftover lockfile from a crashed
- * session does not make that holder ours.
+ * Two independent facts can prove the holder is ours:
+ *
+ *   1. PROTOCOL — it answered the panel WebSocket handshake. Logitech G HUB
+ *      (`lghub_agent`) accepts a TCP connect on 9180 and looks, to a port scan,
+ *      like an orchestrator; it does not speak the panel protocol.
+ *   2. THE LOCK FILE NAMES THE LISTENER — an orchestrator writes its lock file
+ *      only after it has bound the port, recording its own pid. When the pid
+ *      that is listening right now IS that pid, and that process is old enough
+ *      to have written the file (so the number was not recycled), the listener
+ *      is the orchestrator that wrote it.
+ *
+ * The second exists because the first cannot see a TOKEN-GATED bridge: a
+ * `connect` to a remote https ComfyUI (and any LAN bridge) refuses a tokenless
+ * upgrade with 401, so every older `connect` of that kind read as foreign and
+ * the next `connect` exited telling the user about Logitech.
+ *
+ * What does NOT prove anything: a lock file that merely exists. A leftover lock
+ * from a crashed session, or one naming some other live pid, says nothing about
+ * the process on the port.
  */
 export interface BridgeHolderEvidence {
-  /** `probePanelOrchestrator` got a panel protocol frame (`hello` → models/epoch). */
+  /** The probe got a panel protocol frame (`hello` → models/epoch). */
   speaksPanelProtocol: boolean;
   /**
-   * The orchestrator lockfile for this port is missing, names a dead pid, or
-   * names the pid that is actually listening. A live lockfile for a different
-   * pid is still "ours" in the lockfile sense (we wrote it); protocol decides
-   * whether the *listener* is.
+   * The lock file for this port names a live process that is old enough to
+   * have written it. Says a comfyui-mcp orchestrator that claimed this port is
+   * still running; says nothing yet about who is LISTENING.
    */
-  lockfileOursOrStale: boolean;
+  lockAuthorRunning: boolean;
+  /**
+   * Is the listening pid the lock file's pid?
+   *   true      — yes, observed.
+   *   false     — no: a different process is listening (or there is no lock pid).
+   *   undefined — the listening pid could not be read (no lsof / netstat timeout).
+   */
+  listenerIsLockAuthor: boolean | undefined;
+  /** The tokenless probe was refused with HTTP 401 at the WebSocket upgrade. */
+  probeRefusedUnauthorized: boolean;
 }
+
+/**
+ * Which piece of evidence the verdict rests on — carried so the message a user
+ * reads can say what was actually established instead of guessing.
+ */
+export type BridgeHolderBasis =
+  /** `ours`: it answered the panel handshake. */
+  | "panel-protocol"
+  /** `ours`: the lock file names the listening process (token-gated bridge). */
+  | "lock-file"
+  /** `unconfirmed`: a lock-file orchestrator is running, but the listener's pid is unreadable. */
+  | "lock-author-listener-unknown"
+  /** `unconfirmed`: refused with 401 like a token-gated bridge, with no lock file to confirm it. */
+  | "unauthorized-probe"
+  /** `not-ours`: nothing ties the holder to comfyui-mcp. */
+  | "none";
 
 export interface BridgeHolderClassification {
   ownership: ListenerOwnership;
   supervision: SupervisorRelaunch;
-  /** True only when a kill-and-retry is licensed — protocol speaker, ours. */
+  /** True only when a kill-and-retry is licensed — a definite `ours`. */
   reclaimable: boolean;
+  basis: BridgeHolderBasis;
 }
 
 /**
  * Is the process holding the panel bridge ours to stop?
  *
- *   `not-ours`  — it does not speak the panel protocol. NEVER prompt, NEVER
- *                 `taskkill`, NEVER sweep the port. Same shape as #814: do not
- *                 stop a process we cannot prove is ours and cannot relaunch.
- *   `ours`      — it answered the protocol. Today's reclaim flow (prompt, then
- *                 tree-kill) applies; the lockfile being missing/stale is the
- *                 orphaned-session case that reclaim exists for.
+ *   `ours`        — it answered the protocol, OR the lock file names the
+ *                   listening process. The reclaim flow (prompt, then tree-kill)
+ *                   applies.
+ *   `not-ours`    — no handshake, no 401, and no lock file pointing at a running
+ *                   orchestrator. NEVER prompt, NEVER `taskkill`, NEVER sweep the
+ *                   port. Same shape as #814: do not stop a process we cannot
+ *                   prove is ours and cannot relaunch.
+ *   `unconfirmed` — something suggests comfyui-mcp but does not prove the
+ *                   LISTENER is: a 401 with no lock file behind it, or a running
+ *                   lock-file orchestrator on a host where the listening pid
+ *                   cannot be read. Never a kill, and never the "that is not
+ *                   comfyui-mcp" message either — neither is established.
  *
  * Supervision is minted here for the same reason ownership is: a definite
- * verdict has to come from this function. A protocol speaker is an abandoned
- * orchestrator (nothing but the user will bring it back). A foreign holder is
- * `unconfirmed` — we did not walk its ancestry, and we do not need to, because
- * `not-ours` already refuses the stop.
+ * verdict has to come from this function. An orchestrator of ours is abandoned
+ * (nothing but the user will bring it back). Everything else is `unconfirmed` —
+ * we did not walk its ancestry, and we do not need to, because the stop is
+ * already refused.
  */
 export function classifyBridgeHolder(
   evidence: BridgeHolderEvidence,
 ): BridgeHolderClassification {
-  if (!evidence.speaksPanelProtocol) {
-    return {
-      ownership: classified("not-ours"),
-      supervision: classifiedSupervision("unconfirmed"),
-      reclaimable: false,
-    };
-  }
-  return {
+  const ours = (basis: "panel-protocol" | "lock-file"): BridgeHolderClassification => ({
     ownership: classified("ours"),
     supervision: classifiedSupervision("abandoned"),
     reclaimable: true,
-  };
+    basis,
+  });
+  const refused = (
+    verdict: "not-ours" | "unconfirmed",
+    basis: BridgeHolderBasis,
+  ): BridgeHolderClassification => ({
+    ownership: classified(verdict),
+    supervision: classifiedSupervision("unconfirmed"),
+    reclaimable: false,
+    basis,
+  });
+  if (evidence.speaksPanelProtocol) return ours("panel-protocol");
+  if (evidence.lockAuthorRunning && evidence.listenerIsLockAuthor === true) {
+    return ours("lock-file");
+  }
+  if (evidence.lockAuthorRunning && evidence.listenerIsLockAuthor === undefined) {
+    return refused("unconfirmed", "lock-author-listener-unknown");
+  }
+  if (evidence.probeRefusedUnauthorized) return refused("unconfirmed", "unauthorized-probe");
+  return refused("not-ours", "none");
 }

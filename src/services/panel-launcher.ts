@@ -1365,12 +1365,37 @@ function serverFrameTexts(buffer: Buffer): string[] {
   return out;
 }
 
+/**
+ * What a tokenless probe of the bridge port learned.
+ *
+ *   `panel-protocol` — the WebSocket upgrade succeeded and a panel frame came
+ *                      back. Proof the listener is a comfyui-mcp orchestrator.
+ *   `unauthorized`   — the upgrade was refused with HTTP 401. That is exactly
+ *                      what a TOKEN-GATED comfyui-mcp bridge (a `connect` to a
+ *                      remote https ComfyUI, or a LAN bridge) answers to a probe
+ *                      that carries no token — and also what any other server
+ *                      that wants credentials answers. Evidence of nothing in
+ *                      either direction on its own: not proof it is ours, and
+ *                      NOT proof it is foreign.
+ *   `no-protocol`    — anything else: no reply, a different HTTP status, an
+ *                      upgrade with no panel frame, a refused connection.
+ */
+export type PanelProbeOutcome = "panel-protocol" | "unauthorized" | "no-protocol";
+
 /** Proves that the bridge speaks the ComfyUI MCP panel protocol, rather than
  *  treating any process occupying the port as the orchestrator. */
 export function probePanelOrchestrator(
   port: number = Number(process.env.COMFYUI_MCP_BRIDGE_PORT) || DEFAULT_PANEL_BRIDGE_PORT,
   timeoutMs = 1200,
 ): Promise<boolean> {
+  return probePanelOrchestratorOutcome(port, timeoutMs).then((o) => o === "panel-protocol");
+}
+
+/** {@link probePanelOrchestrator}, but saying HOW a failed probe failed. */
+export function probePanelOrchestratorOutcome(
+  port: number = Number(process.env.COMFYUI_MCP_BRIDGE_PORT) || DEFAULT_PANEL_BRIDGE_PORT,
+  timeoutMs = 1200,
+): Promise<PanelProbeOutcome> {
   return new Promise((resolve) => {
     const key = randomBytes(16).toString("base64");
     const accept = createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
@@ -1378,15 +1403,15 @@ export function probePanelOrchestrator(
     let settled = false;
     let upgraded = false;
     let buffer = Buffer.alloc(0);
-    const finish = (ok: boolean) => {
+    const finish = (outcome: PanelProbeOutcome) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       socket.destroy();
-      resolve(ok);
+      resolve(outcome);
     };
-    const timer = setTimeout(() => finish(false), timeoutMs);
-    socket.once("error", () => finish(false));
+    const timer = setTimeout(() => finish("no-protocol"), timeoutMs);
+    socket.once("error", () => finish("no-protocol"));
     socket.once("connect", () => {
       socket.write(
         `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
@@ -1400,7 +1425,7 @@ export function probePanelOrchestrator(
         if (end < 0) return;
         const header = buffer.subarray(0, end).toString("utf8");
         if (!header.startsWith("HTTP/1.1 101") || !header.toLowerCase().includes(`sec-websocket-accept: ${accept.toLowerCase()}`)) {
-          finish(false);
+          finish(/^HTTP\/1\.[01] 401\b/.test(header) ? "unauthorized" : "no-protocol");
           return;
         }
         upgraded = true;
@@ -1417,7 +1442,7 @@ export function probePanelOrchestrator(
         try {
           const frame = JSON.parse(text) as { type?: unknown };
           if (["session_epoch", "backends", "models"].includes(String(frame.type))) {
-            finish(true);
+            finish("panel-protocol");
             return;
           }
         } catch {

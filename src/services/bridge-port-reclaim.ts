@@ -6,9 +6,17 @@
 // takes down the user's mouse software and the updater respawns it, after which
 // the straggler sweep killed whatever held the port next.
 //
-// Protocol probe first. No panel handshake → not ours → no prompt, no kill, no
-// sweep. The classification lives in listener-ownership.ts so a definite
-// `ours` / `not-ours` can only be minted from evidence.
+// Evidence first. The holder is ours when it answers the panel handshake, or
+// when the orchestrator lock file names the very process that is listening.
+// Neither → no prompt, no kill, no sweep. The classification lives in
+// listener-ownership.ts so a definite `ours` / `not-ours` can only be minted
+// from evidence.
+//
+// The lock-file route is not a loosening of that rule; it is the half the probe
+// cannot see. A `connect` to a remote https ComfyUI token-gates its bridge, and
+// a token-gated bridge answers the tokenless probe with 401. Read as "does not
+// speak the protocol", that made every such orchestrator foreign to the next
+// `connect`, which exited blaming Logitech for a copy of itself.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -17,10 +25,12 @@ import { join } from "node:path";
 import readline from "node:readline";
 import {
   classifyBridgeHolder,
+  type BridgeHolderBasis,
   type BridgeHolderClassification,
   type ListenerOwnership,
 } from "./listener-ownership.js";
-import { probePanelOrchestrator } from "./panel-launcher.js";
+import { readProcessStartTimeMs } from "./live-interpreter.js";
+import { probePanelOrchestratorOutcome, type PanelProbeOutcome } from "./panel-launcher.js";
 import { DEFAULT_PANEL_BRIDGE_PORT, LEGACY_PANEL_BRIDGE_PORT } from "./bridge-ports.js";
 import { detectInstallMode } from "./self-update.js";
 import { logger } from "../utils/logger.js";
@@ -31,9 +41,51 @@ const PORT_PROBE_TIMEOUT_MS = 5000;
 
 export interface OrchestratorLock {
   pid?: unknown;
+  /** The author's own process creation time (epoch ms). Windows only; null elsewhere. */
+  pidStartedAt?: unknown;
+  /** ISO time the lock was written — after the bind, by the process it names. */
   startedAt?: unknown;
+  port?: unknown;
   version?: unknown;
   comfyuiUrl?: unknown;
+}
+
+/** Slack for coarse process-start stamps (macOS `ps lstart` is whole seconds). */
+const LOCK_AUTHOR_TOLERANCE_MS = 2000;
+
+/**
+ * Did the live process `pid` write this lock file?
+ *
+ * A pid in a file outlives the process that earned it: the orchestrator can die
+ * without removing its lock and the number can be handed to anything — which is
+ * exactly the process this module must never kill. So a matching pid is not
+ * enough; the process has to be OLD ENOUGH to be the author.
+ *
+ *   `verified`     — its creation time equals the one the lock recorded, or
+ *                    (where the lock recorded none) it started before the lock
+ *                    was written. A recycled pid started afterwards.
+ *   `contradicted` — it started after the lock was written, its creation time
+ *                    differs from the recorded one, or the lock is for another
+ *                    port. Provably not the author.
+ *   `unknown`      — the lock has no stamps, or the process start time could
+ *                    not be read. Proves nothing; never promoted to `verified`.
+ */
+export function lockAuthorship(
+  lock: OrchestratorLock,
+  port: number,
+  processStartedAtMs: () => number | undefined,
+): "verified" | "contradicted" | "unknown" {
+  if (typeof lock.port === "number" && lock.port !== port) return "contradicted";
+  const recorded =
+    typeof lock.pidStartedAt === "number" && lock.pidStartedAt > 0 ? lock.pidStartedAt : null;
+  const writtenAt = typeof lock.startedAt === "string" ? Date.parse(lock.startedAt) : NaN;
+  if (recorded == null && !Number.isFinite(writtenAt)) return "unknown";
+  const actual = processStartedAtMs();
+  if (actual == null || !Number.isFinite(actual)) return "unknown";
+  if (recorded != null) {
+    return Math.abs(actual - recorded) <= LOCK_AUTHOR_TOLERANCE_MS ? "verified" : "contradicted";
+  }
+  return actual <= writtenAt + LOCK_AUTHOR_TOLERANCE_MS ? "verified" : "contradicted";
 }
 
 export function orchLockPath(port: number): string {
@@ -125,18 +177,52 @@ export function portKillHint(port: number): string {
     : `To free the port manually:\n  bash/zsh:    ${sh}\n  PowerShell:  ${ps}`;
 }
 
+/** The exact command that stops ONE process — never "whatever is on the port". */
+export function stopPidCommand(pid: number): string {
+  return process.platform === "win32" ? `taskkill /PID ${pid} /T /F` : `kill ${pid}`;
+}
+
+function compareVersions(a: string, b: string): number {
+  const parts = (v: string) => v.split(/[.+-]/).map((x) => Number.parseInt(x, 10));
+  const x = parts(a);
+  const y = parts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    const d = (Number.isFinite(x[i]) ? x[i] : 0) - (Number.isFinite(y[i]) ? y[i] : 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** "an older comfyui-mcp v0.52.210 (this is v0.52.212)" — from the versions actually known. */
+export function describeOurHolder(
+  holderVersion: string | null | undefined,
+  currentVersion: string | null | undefined,
+): string {
+  const held = holderVersion && holderVersion !== "unknown" ? holderVersion : null;
+  const mine = currentVersion && currentVersion !== "unknown" ? currentVersion : null;
+  if (!held) return "another comfyui-mcp session";
+  if (!mine || held === mine) return `another comfyui-mcp v${held} session`;
+  const order = compareVersions(held, mine);
+  const age = order < 0 ? "an older" : order > 0 ? "a newer" : "another";
+  return `${age} comfyui-mcp v${held} (this is v${mine})`;
+}
+
 /**
  * What to tell the user when the holder is NOT comfyui-mcp. Names the process,
  * says we will not kill it, and points at the override / new default.
  */
 export function foreignBridgeHolderAdvice(port: number, processName: string): string {
   const name = processName || "unknown";
+  const elsewhere =
+    port === DEFAULT_PANEL_BRIDGE_PORT
+      ? `Leave that program running and set COMFYUI_MCP_BRIDGE_PORT to an unused port.`
+      : `Leave that program running and set COMFYUI_MCP_BRIDGE_PORT to an unused port, or use the ` +
+        `new default ${DEFAULT_PANEL_BRIDGE_PORT}.`;
   return (
     `[panel-orchestrator] port ${port} is held by "${name}" (pid listening, but it does not ` +
     `speak the comfyui-mcp panel protocol) — that is not comfyui-mcp, so this process will not ` +
     `stop it. Logitech G HUB (lghub_agent) is a known occupant of ${LEGACY_PANEL_BRIDGE_PORT}. ` +
-    `Leave that program running and set COMFYUI_MCP_BRIDGE_PORT to an unused port, or use the ` +
-    `new default ${DEFAULT_PANEL_BRIDGE_PORT}.`
+    elsewhere
   );
 }
 
@@ -168,24 +254,91 @@ export function startupDeadlineHolderAdvice(opts: {
   );
 }
 
+/** What `bindFailureAdvice` needs to know about the holder. Only the first two are required. */
+export interface BindFailureHolder {
+  ownership: ListenerOwnership;
+  processName: string;
+  /** The pid to name. For `ours` this is a process proven to be comfyui-mcp. */
+  pid?: number | null;
+  /** The holder's version, from a lock file that names it. */
+  holderVersion?: string | null;
+  holderStartedAt?: string | null;
+  currentVersion?: string | null;
+  basis?: BridgeHolderBasis;
+  /** Pids a takeover already stopped. Non-empty means the holder named here is gone. */
+  killed?: number[];
+}
+
 /**
- * Bind-failure text. `taskkill` / `kill -9` only when the holder is a definite
- * `ours`. Foreign and unconfirmed name the situation and point at the override;
- * they never offer to kill the process.
+ * Bind-failure text — the last thing a `connect` that could not take the port
+ * says before it exits.
+ *
+ * A kill command only when the holder is a definite `ours`, and then for that
+ * ONE pid (never a "whatever is on the port" one-liner when the pid is known).
+ * Foreign and unconfirmed name the situation and point at the override; they
+ * never offer to kill the process. The Logitech hint belongs to `not-ours`
+ * alone: it is a guess about a stranger, and it is wrong the moment anything
+ * points at comfyui-mcp.
  */
-export function bindFailureAdvice(
-  port: number,
-  assessment: { ownership: ListenerOwnership; processName: string },
-): string {
-  if (assessment.ownership === "ours") {
+export function bindFailureAdvice(port: number, holder: BindFailureHolder): string {
+  const named =
+    holder.processName && holder.processName !== "unknown" ? ` ("${holder.processName}")` : "";
+  if (holder.ownership === "ours") {
+    if (holder.killed?.length) {
+      // The takeover ran and the bind still lost. Whoever holds the port NOW is
+      // not the process that was identified, so no kill command is offered.
+      return (
+        `[panel-orchestrator] stopped pid${holder.killed.length > 1 ? "s" : ""} ` +
+        `${holder.killed.join(", ")}, but port ${port} still could not be bound — it has not been ` +
+        `released yet, or another process took it. Run this command again, or start on another ` +
+        `port with COMFYUI_MCP_BRIDGE_PORT.`
+      );
+    }
+    if (holder.pid) {
+      const started = holder.holderStartedAt ? `, started ${holder.holderStartedAt}` : "";
+      const gated =
+        holder.basis === "lock-file"
+          ? ` Its bridge is token-gated, so it was identified by its lock file.`
+          : "";
+      return (
+        `[panel-orchestrator] port ${port} is held by ` +
+        `${describeOurHolder(holder.holderVersion, holder.currentVersion)} — pid ${holder.pid}` +
+        `${started}. That orchestrator is still running (an earlier \`connect\`, or one the ` +
+        `ComfyUI panel started), and this run did not stop it.${gated} Stop it, then run this ` +
+        `command again:\n` +
+        `  ${stopPidCommand(holder.pid)}\n` +
+        `To keep it running instead, start this one on another port with COMFYUI_MCP_BRIDGE_PORT.`
+      );
+    }
     return (
       `[panel-orchestrator] could not bind the panel bridge port — another comfyui-mcp owns it. ` +
       `Free that port and restart the orchestrator. Override the port with COMFYUI_MCP_BRIDGE_PORT.\n` +
       portKillHint(port)
     );
   }
-  if (assessment.ownership === "not-ours") {
-    return foreignBridgeHolderAdvice(port, assessment.processName);
+  if (holder.ownership === "not-ours") {
+    return foreignBridgeHolderAdvice(port, holder.processName);
+  }
+  const ifYours =
+    `If it is an earlier \`comfyui-mcp connect\` of yours, stop it in its own terminal (Ctrl+C) ` +
+    `and run this again; otherwise leave it running and set COMFYUI_MCP_BRIDGE_PORT to an unused port.`;
+  if (holder.basis === "lock-author-listener-unknown") {
+    const who = holder.holderVersion ? `comfyui-mcp v${holder.holderVersion}` : "comfyui-mcp";
+    return (
+      `[panel-orchestrator] could not bind port ${port}. A ${who} orchestrator` +
+      `${holder.pid ? ` (pid ${holder.pid})` : ""} recorded itself as the owner of this port and is ` +
+      `still running, but the process actually listening could not be identified on this machine, ` +
+      `so this run will not stop anything. ${ifYours}`
+    );
+  }
+  if (holder.basis === "unauthorized-probe") {
+    return (
+      `[panel-orchestrator] could not bind port ${port}` +
+      `${holder.pid ? ` — it is held by pid ${holder.pid}${named}` : ""}. The holder refused the ` +
+      `panel handshake with 401, which is how a token-gated comfyui-mcp bridge answers (a ` +
+      `\`connect\` to a remote https ComfyUI, or a LAN bridge), but no lock file confirms that ` +
+      `process is comfyui-mcp, so this run will not stop it. ${ifYours}`
+    );
   }
   return (
     `[panel-orchestrator] could not bind the panel bridge port — another process appears to own ` +
@@ -220,33 +373,59 @@ function promptYesNo(question: string): Promise<boolean> {
 }
 
 export interface BridgeHolderAssessment extends BridgeHolderClassification {
+  /** The pid to act on / name: the lock author when there is one, else the listener. */
   pid: number | null;
   portPid: number | null;
+  /**
+   * The lock file's pid, when that process is alive and NOT provably somebody
+   * else (a pid that started after the lock was written is dropped here — it
+   * is a recycled number, and nothing may be done to it on the lock's say-so).
+   */
   lockPid: number | null;
   processName: string;
   lock: OrchestratorLock | null;
   speaksPanelProtocol: boolean;
+  probeOutcome: PanelProbeOutcome;
+  /** The version the lock records, when the lock describes `pid`. */
+  holderVersion: string | null;
+  holderStartedAt: string | null;
 }
 
 export interface AssessBridgeHolderDeps {
-  probe: (port: number) => Promise<boolean>;
+  /** `true`/`false` is accepted for a probe that only knows whether the handshake worked. */
+  probe: (port: number) => Promise<boolean | PanelProbeOutcome>;
   pidListeningOnPort: (port: number) => number | null;
   processNameOf: (pid: number) => string;
   readLock: (path: string) => OrchestratorLock | null;
   pidExists: (pid: number) => boolean;
+  /** Process creation time as epoch ms, or undefined when it cannot be read. */
+  processStartedAtMs: (pid: number) => number | undefined;
 }
 
 const defaultAssessDeps: AssessBridgeHolderDeps = {
-  probe: (port) => probePanelOrchestrator(port),
+  probe: (port) => probePanelOrchestratorOutcome(port),
   pidListeningOnPort,
   processNameOf,
   readLock: readOrchestratorLock,
   pidExists,
+  processStartedAtMs: readProcessStartTimeMs,
 };
 
+async function probeOutcomeOf(
+  probe: AssessBridgeHolderDeps["probe"],
+  port: number,
+): Promise<PanelProbeOutcome> {
+  const raw = await probe(port);
+  if (raw === true) return "panel-protocol";
+  if (raw === false) return "no-protocol";
+  return raw;
+}
+
 /**
- * Classify whoever is listening on `port`. Always probes the panel protocol;
- * the lockfile is corroboration, never a license to kill a foreign holder.
+ * Classify whoever is listening on `port`. Always probes the panel protocol.
+ * The lock file counts only as far as it can be tied to a live process that
+ * wrote it — and makes the LISTENER ours only when that process is the one
+ * observed listening. A lock that merely exists is never a license to kill.
  */
 export async function assessBridgeHolder(
   port: number,
@@ -257,18 +436,31 @@ export async function assessBridgeHolder(
   const lock = d.readLock(lockPath);
   const lockPidRaw =
     typeof lock?.pid === "number" && Number.isInteger(lock.pid) && lock.pid > 0 ? lock.pid : null;
-  const lockPid = lockPidRaw && d.pidExists(lockPidRaw) ? lockPidRaw : null;
+  const liveLockPid = lockPidRaw && d.pidExists(lockPidRaw) ? lockPidRaw : null;
+  const authorship =
+    lock && liveLockPid
+      ? lockAuthorship(lock, port, () => d.processStartedAtMs(liveLockPid))
+      : "unknown";
+  const lockPid = authorship === "contradicted" ? null : liveLockPid;
   const portPid = d.pidListeningOnPort(port);
   const pid = lockPid ?? portPid;
   const processName = portPid ? d.processNameOf(portPid) : pid ? d.processNameOf(pid) : "unknown";
-  const speaksPanelProtocol = await d.probe(port);
-  const lockfileOursOrStale = lockPid == null || lockPid === portPid || (portPid == null && !d.pidExists(lockPid));
-  // Protocol is the kill gate. A failed pid lookup (netstat/lsof timeout, no
+  const probeOutcome = await probeOutcomeOf(d.probe, port);
+  const speaksPanelProtocol = probeOutcome === "panel-protocol";
+  const lockAuthorRunning = lockPid != null && authorship === "verified";
+  // Evidence is the kill gate. A failed pid lookup (netstat/lsof timeout, no
   // lsof) must not throw away a failed probe: bind already lost, so something
   // holds the port, and a silent/foreign TCP is not-ours even when we cannot
   // name the pid. Restoring an `if (!pid) unclassified` early return reopens
   // the G HUB taskkill one-liner (#2030).
-  const classified = classifyBridgeHolder({ speaksPanelProtocol, lockfileOursOrStale });
+  const classified = classifyBridgeHolder({
+    speaksPanelProtocol,
+    lockAuthorRunning,
+    listenerIsLockAuthor: portPid == null ? undefined : lockPid != null && lockPid === portPid,
+    probeRefusedUnauthorized: probeOutcome === "unauthorized",
+  });
+  // The lock's version/start describe `pid` only when the lock names it.
+  const lockDescribesPid = lockPid != null && lockPid === pid;
   return {
     ...classified,
     pid,
@@ -277,6 +469,10 @@ export async function assessBridgeHolder(
     processName,
     lock,
     speaksPanelProtocol,
+    probeOutcome,
+    holderVersion: lockDescribesPid && typeof lock?.version === "string" ? lock.version : null,
+    holderStartedAt:
+      lockDescribesPid && typeof lock?.startedAt === "string" ? lock.startedAt : null,
   };
 }
 
@@ -291,7 +487,7 @@ export interface ReclaimDeps extends AssessBridgeHolderDeps {
   currentVersion: () => string;
 }
 
-export interface ReclaimResult {
+export interface ReclaimResult extends BindFailureHolder {
   bound: boolean;
   ownership: ListenerOwnership;
   processName: string;
@@ -313,8 +509,11 @@ const defaultReclaimDeps: Omit<ReclaimDeps, keyof AssessBridgeHolderDeps> & Asse
 
 /**
  * If the bridge port is held by a previous comfyui-mcp, offer (on a TTY) to
- * stop it and retry the bind. If the holder does not speak the panel protocol:
- * log that it is not ours and return without prompting or killing.
+ * stop it and retry the bind. Off a TTY nothing is stopped: the result carries
+ * the holder's pid and version so the caller's exit message can name them and
+ * the exact command. If the holder is not ours: log that and return without
+ * prompting or killing. If it cannot be confirmed either way: return without
+ * prompting or killing, and without claiming it is foreign.
  */
 export async function tryReclaimBridgePort(
   bridge: Pick<UiBridge, "start" | "whenReady">,
@@ -324,17 +523,26 @@ export async function tryReclaimBridgePort(
 ): Promise<ReclaimResult> {
   const d = { ...defaultReclaimDeps, ...deps };
   const assessment = await assessBridgeHolder(port, lockPath, d);
+  const myVersion = d.currentVersion();
   const empty: ReclaimResult = {
     bound: false,
     ownership: assessment.ownership,
     processName: assessment.processName,
     prompted: false,
     killed: [],
+    pid: assessment.pid,
+    holderVersion: assessment.holderVersion,
+    holderStartedAt: assessment.holderStartedAt,
+    currentVersion: myVersion,
+    basis: assessment.basis,
   };
-  if (!assessment.reclaimable || assessment.ownership === "not-ours") {
+  if (assessment.ownership === "not-ours") {
     d.log.warn(foreignBridgeHolderAdvice(port, assessment.processName));
     return empty;
   }
+  // Unconfirmed: nothing to offer. The caller's bind-failure message says what
+  // was and was not established.
+  if (!assessment.reclaimable) return empty;
 
   if (!assessment.pid) return empty;
 
@@ -346,13 +554,11 @@ export async function tryReclaimBridgePort(
   let holderNote: string;
   let detailNote = "";
   if (assessment.lockPid) {
-    const myVersion = d.currentVersion();
-    const heldVersion = typeof lock?.version === "string" ? lock.version : "unknown";
     const startedAt = typeof lock?.startedAt === "string" ? lock.startedAt : null;
-    holderNote =
-      heldVersion !== "unknown" && myVersion !== "unknown" && heldVersion !== myVersion
-        ? `an older comfyui-mcp v${heldVersion} (this is v${myVersion})`
-        : `another comfyui-mcp v${heldVersion} session`;
+    holderNote = describeOurHolder(
+      typeof lock?.version === "string" ? lock.version : "unknown",
+      myVersion,
+    );
     const heldUrl = typeof lock?.comfyuiUrl === "string" ? lock.comfyuiUrl : null;
     if (startedAt) detailNote += `, started ${startedAt}`;
     if (heldUrl) {
@@ -369,7 +575,7 @@ export async function tryReclaimBridgePort(
     `Stop it (and its whole process tree) and take over port ${port} for ${myUrl}? [y/N] `,
   );
   if (!ok) {
-    d.log.info(`[panel-orchestrator] leaving pid ${pid} alone.\n${portKillHint(port)}`);
+    d.log.info(`[panel-orchestrator] leaving pid ${pid} alone.`);
     return { ...empty, prompted: true };
   }
 
@@ -407,8 +613,8 @@ export async function tryReclaimBridgePort(
   // port we freed.
   const straggler = d.pidListeningOnPort(port);
   if (straggler && !targets.includes(straggler)) {
-    const stillOurs = await d.probe(port);
-    if (stillOurs) {
+    const stragglerOutcome = await probeOutcomeOf(d.probe, port);
+    if (stragglerOutcome === "panel-protocol") {
       d.log.warn(`[panel-orchestrator] a new pid ${straggler} grabbed port ${port} — stopping it too.`);
       try {
         d.killProcessTree(straggler, "kill");
@@ -416,6 +622,13 @@ export async function tryReclaimBridgePort(
       } catch {
         // best-effort
       }
+    } else if (stragglerOutcome === "unauthorized") {
+      // Could be the old session's own respawn behind its token gate; could be
+      // anything. Not proven ours, so not stopped — and not called foreign.
+      d.log.warn(
+        `[panel-orchestrator] a new pid ${straggler} took port ${port} and refused the panel ` +
+          `handshake with 401. It could not be confirmed as comfyui-mcp, so it was left running.`,
+      );
     } else {
       d.log.warn(
         foreignBridgeHolderAdvice(port, d.processNameOf(straggler)),
@@ -426,9 +639,8 @@ export async function tryReclaimBridgePort(
   bridge.start();
   const bound = await bridge.whenReady();
   return {
+    ...empty,
     bound,
-    ownership: assessment.ownership,
-    processName: assessment.processName,
     prompted: true,
     killed,
   };

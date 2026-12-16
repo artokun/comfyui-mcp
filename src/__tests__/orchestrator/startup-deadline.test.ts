@@ -66,11 +66,15 @@ const exit = ((code: number) => {
 
 const oursHolder = classifyBridgeHolder({
   speaksPanelProtocol: true,
-  lockfileOursOrStale: true,
+  lockAuthorRunning: false,
+  listenerIsLockAuthor: false,
+  probeRefusedUnauthorized: false,
 });
 const foreignHolder = classifyBridgeHolder({
   speaksPanelProtocol: false,
-  lockfileOursOrStale: true,
+  lockAuthorRunning: false,
+  listenerIsLockAuthor: false,
+  probeRefusedUnauthorized: false,
 });
 
 describe("the startup deadline (#1524)", () => {

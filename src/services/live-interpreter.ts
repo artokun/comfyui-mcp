@@ -333,6 +333,50 @@ function processStartTimeMs(startedAt: string | undefined): number | undefined {
   return Number.isFinite(epochMs) && epochMs > 0 ? epochMs : undefined;
 }
 
+/**
+ * When did `pid` start? Epoch milliseconds, or undefined when it cannot be read.
+ *
+ * Deliberately NOT `readProcessIdentity(pid)?.startedAt`: that also reads the
+ * process's command line and its ENVIRONMENT (for venv hints), which is the
+ * right cost for "which Python is this server" and the wrong one for "is this
+ * pid old enough to be the process a lock file names" — a question asked about
+ * a node process, on a failure path, where a stray `sysctl` complaint would
+ * land in the user's terminal.
+ */
+export function readProcessStartTimeMs(pid: number): number | undefined {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  try {
+    if (IS_WIN) {
+      const out = execFileSync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; ` +
+            `if ($p) { $p.CreationDate.ToFileTimeUtc() }`,
+        ],
+        { encoding: "utf-8", timeout: 8000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      return processStartTimeMs(out.trim() || undefined);
+    }
+    if (platform() === "linux") {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
+      // Field 2 (comm) can contain spaces and parens — parse after the LAST ')'.
+      // starttime is field 22, i.e. index 19 in the post-comm numbering.
+      return processStartTimeMs(stat.slice(stat.lastIndexOf(")") + 1).trim().split(/\s+/)[19]);
+    }
+    const out = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], {
+      encoding: "utf-8",
+      timeout: 8000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return processStartTimeMs(out.trim().replace(/\s+/g, " ") || undefined);
+  } catch {
+    return undefined;
+  }
+}
+
 export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
   try {
     if (IS_WIN) {
