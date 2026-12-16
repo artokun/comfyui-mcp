@@ -6,6 +6,15 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.212] - 2026-12-15
+
+### MCP
+
+#### Fixed
+- a login service with no broker file no longer respawns forever (#3081)
+- explain Manager's "Path not found" update failure on a remote ComfyUI (#3080)
+
+
 ## [0.52.211] - 2026-12-15
 
 ### MCP
