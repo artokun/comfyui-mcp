@@ -455,7 +455,11 @@ describe("a stale install is visible", () => {
     const boot = readFileSync(join(ROOT, "src", "boot.ts"), "utf8");
     const check = boot.indexOf("warnIfPanelLauncherStale()");
     expect(check).toBeGreaterThan(boot.indexOf("if (cli.panelOrchestrator)"));
-    expect(check).toBeLessThan(boot.indexOf("await runPanelOrchestrator()"));
+    // Anchored on the import of the orchestrator module: the line after it is
+    // the call that never returns.
+    const orchestrator = boot.indexOf('await import("./orchestrator/index.js")', check);
+    expect(orchestrator).toBeGreaterThan(check);
+    expect(boot.slice(check, orchestrator)).not.toContain("return;");
   });
 
   it("`launcher status` reports it: JSON on stdout, the sentence on stderr", () => {
