@@ -144,6 +144,8 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
 
 Uma mensagem relacionada, `quick tunnel <name> is no longer reachable`, significa que um túnel que funcionava sumiu e está sendo substituído; ela não exige nenhuma ação. Veja [relay auto-hospedado](/docs/pt-BR/self-hosted-relay) para configurar o relay.
 
+`Cloudflare deleted quick tunnel <name>` significa que a Cloudflare removeu o túnel, o que ela faz depois que a sua máquina fica um tempo offline ou em suspensão. Ela também não exige nenhuma ação: o comfyui-mcp para de anunciar a URL que não funciona mais e abre um túnel novo, e o painel se reconecta sozinho assim que a nova URL é anunciada. Se a Cloudflare remover quatro túneis em 30 minutos, o comfyui-mcp para de substituí-los e registra `has stopped requesting replacements`; verifique se a sua conexão de rede está estável e execute o `connect` de novo.
+
 ## Saiu uma nova versão, mas continuo vendo o comportamento antigo
 
 O `npx` faz cache de pacotes de forma agressiva — `npx -y comfyui-mcp@latest`

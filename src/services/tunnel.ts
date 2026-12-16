@@ -50,6 +50,9 @@ export type TunnelStatus =
   | "starting"
   | "installing"
   | "running"
+  // Cloudflare no longer has the tunnel. cloudflared is still running (it
+  // retries the registration forever), but the hostname will never work again.
+  | "gone"
   | "error";
 
 export interface TunnelState {
@@ -65,7 +68,72 @@ export interface QuickTunnel {
   getState(): TunnelState;
   /** Tear the tunnel down. Idempotent. */
   stop(): void;
+  /**
+   * Calls `listener` once, with a one-line reason, if Cloudflare deletes this
+   * tunnel while cloudflared is still running (see createTunnelGoneDetector).
+   * Registered after the fact, it is still called (on the next microtask).
+   * cloudflared is left running: the caller decides whether to stop it and
+   * start another tunnel.
+   */
+  onGone?(listener: (reason: string) => void): void;
 }
+
+/**
+ * How many registrations in a row Cloudflare must refuse with "Tunnel not found"
+ * before the tunnel is called gone. One refusal is already Cloudflare's own
+ * answer about its own records; the second is cheap insurance against a single
+ * stray reply, and costs one cloudflared retry (seconds, 32 at most).
+ */
+export const TUNNEL_GONE_AFTER_REJECTIONS = 2;
+
+// cloudflared, when the edge refuses to register a connection for a tunnel it
+// has no record of:
+//   ERR Register tunnel error from server side error="Unauthorized: Tunnel not found" connIndex=0 …
+const TUNNEL_NOT_FOUND_LINE = /\berror=.*\bTunnel not found\b/i;
+// cloudflared, each time a connection to the edge is (re-)established:
+//   INF Registered tunnel connection connIndex=0 connection=… location=… protocol=quic
+const TUNNEL_REGISTERED_LINE = /\bRegistered tunnel connection\b/;
+
+/**
+ * Reads cloudflared's log lines and answers true, once, on the line that shows
+ * Cloudflare has deleted the tunnel.
+ *
+ * Cloudflare deletes a quick tunnel that has had no connection for a while (a
+ * network drop, a sleeping laptop). cloudflared does not exit when that
+ * happens: once the network is back it retries the registration every few
+ * seconds, for ever, and each attempt is refused with "Unauthorized: Tunnel not
+ * found". Seen in the field: more than 95 refusals over 25 minutes, with the
+ * dead hostname advertised the whole time.
+ *
+ * Only that refusal counts. A dropped network shows up as dial errors
+ * ("network is unreachable", "no recent network activity") followed by
+ * "Retrying connection", and cloudflared recovers from those by itself with a
+ * "Registered tunnel connection" line; none of them says anything about
+ * whether the tunnel still exists, so none of them moves the count, and a
+ * successful registration resets it.
+ */
+export function createTunnelGoneDetector(
+  threshold: number = TUNNEL_GONE_AFTER_REJECTIONS,
+): (line: string) => boolean {
+  let rejections = 0;
+  let fired = false;
+  return (line: string): boolean => {
+    if (fired) return false;
+    if (TUNNEL_REGISTERED_LINE.test(line)) {
+      rejections = 0;
+      return false;
+    }
+    if (!TUNNEL_NOT_FOUND_LINE.test(line)) return false;
+    rejections += 1;
+    if (rejections < threshold) return false;
+    fired = true;
+    return true;
+  };
+}
+
+/** What a gone tunnel reports as its reason (TunnelState.error, onGone). */
+export const TUNNEL_GONE_REASON =
+  'Cloudflare no longer has this tunnel (cloudflared reports "Tunnel not found")';
 
 /**
  * Ensure a cloudflared binary is available for the `cloudflared` package to
@@ -129,6 +197,8 @@ export async function startQuickTunnel(
 
   return await new Promise<QuickTunnel>((resolve, reject) => {
     let settled = false;
+    const isGoneLine = createTunnelGoneDetector();
+    const goneListeners = new Set<(reason: string) => void>();
 
     // Detach all listeners so nothing leaks once we've settled the promise
     // (especially on the pre-ready failure paths, where the caller never gets
@@ -138,6 +208,40 @@ export async function startQuickTunnel(
       t.off("stderr", onStderr);
       t.off("error", onError);
       t.off("exit", onExit);
+      goneListeners.clear();
+    };
+
+    const notifyGone = (listener: (reason: string) => void): void => {
+      try {
+        listener(TUNNEL_GONE_REASON);
+      } catch (err) {
+        logger.warn(`[tunnel] tunnel-gone handler failed: ${(err as Error).message}`);
+      }
+    };
+
+    const markGone = (): void => {
+      state.status = "gone";
+      state.url = null;
+      state.error = TUNNEL_GONE_REASON;
+      if (goneListeners.size === 0) {
+        // Nobody is watching this tunnel: at least say what the refusals mean.
+        logger.warn(
+          `[tunnel] Cloudflare has deleted this quick tunnel; its URL will not work again. ` +
+            `cloudflared keeps retrying, but only a new tunnel will help.`,
+        );
+        return;
+      }
+      const listeners = [...goneListeners];
+      goneListeners.clear();
+      for (const listener of listeners) notifyGone(listener);
+    };
+
+    const onGone = (listener: (reason: string) => void): void => {
+      if (state.status === "gone") {
+        queueMicrotask(() => notifyGone(listener));
+        return;
+      }
+      if (state.status === "running") goneListeners.add(listener);
     };
 
     const stop = (): void => {
@@ -164,13 +268,18 @@ export async function startQuickTunnel(
           url,
           getState: () => ({ ...state }),
           stop,
+          onGone,
         });
       }
     }
 
     function onStderr(data: string): void {
       for (const line of data.split("\n")) {
-        if (line.trim()) logger.info(`[tunnel] ${line}`);
+        if (!line.trim()) continue;
+        logger.info(`[tunnel] ${line}`);
+        // Only a tunnel that is up can be found gone (and the detector answers
+        // true once, so it must not be spent on a tunnel that is not).
+        if (state.status === "running" && isGoneLine(line)) markGone();
       }
     }
 

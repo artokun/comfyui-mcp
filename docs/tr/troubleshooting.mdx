@@ -139,6 +139,8 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
 
 İlgili bir ileti olan `quick tunnel <name> is no longer reachable`, çalışan bir tünelin kaybolduğu ve değiştirilmekte olduğu anlamına gelir; herhangi bir işlem gerektirmez. Röle kurulumu için bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay).
 
+`Cloudflare deleted quick tunnel <name>` iletisi, Cloudflare'in tüneli sildiği anlamına gelir; makineniz bir süre çevrimdışı veya uykuda kaldığında böyle olur. Bu da herhangi bir işlem gerektirmez: comfyui-mcp artık çalışmayan URL'yi duyurmayı bırakır ve yeni bir tünel açar, yeni URL duyurulur duyurulmaz panel de kendiliğinden yeniden bağlanır. Cloudflare 30 dakika içinde dört tüneli silerse comfyui-mcp bunları değiştirmeyi bırakır ve günlüğe `has stopped requesting replacements` yazar; ağ bağlantınızın kararlı olduğundan emin olun, sonra `connect` komutunu yeniden çalıştırın.
+
 ## Yeni sürüm çıktı ama hâlâ eski davranışı görüyorum
 
 `npx` paketleri agresif biçimde önbelleğe alır — `npx -y comfyui-mcp@latest`,

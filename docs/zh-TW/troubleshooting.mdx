@@ -128,6 +128,8 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
 
 相關訊息 `quick tunnel <name> is no longer reachable` 表示一條原本正常的通道已消失，正在被替換；不需要任何操作。中繼的設定方式請參閱 [自架中繼](/docs/zh-TW/self-hosted-relay)。
 
+`Cloudflare deleted quick tunnel <name>` 表示 Cloudflare 已刪除這條通道；你的機器離線或睡眠一段時間後就會發生這種情況。這同樣不需要任何操作：comfyui-mcp 會停止通告已失效的 URL 並開啟新通道，新 URL 一通告，面板就會自動重新連線。如果 Cloudflare 在 30 分鐘內刪除了四條通道，comfyui-mcp 會停止替換並在記錄中寫入 `has stopped requesting replacements`；請確認網路連線穩定，然後重新執行 `connect`。
+
 ## 新版本已經發布，但我看到的還是舊行為
 
 `npx` 會非常積極地快取套件 —— `npx -y comfyui-mcp@latest` 可能會拿出 `~/.npm/_npx`
