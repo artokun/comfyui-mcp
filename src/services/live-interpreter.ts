@@ -296,7 +296,7 @@ function parsePid(raw: string | undefined): number | undefined {
  * compare it only with another reading from the same platform; this normalized
  * value is for the launch-state config freshness check only.
  */
-export function processStartTimeMs(startedAt: string | undefined): number | undefined {
+function processStartTimeMs(startedAt: string | undefined): number | undefined {
   if (!startedAt) return undefined;
   if (IS_WIN) {
     // WMI returns FILETIME: 100-ns intervals since 1601-01-01 UTC.
@@ -333,17 +333,51 @@ export function processStartTimeMs(startedAt: string | undefined): number | unde
   return Number.isFinite(epochMs) && epochMs > 0 ? epochMs : undefined;
 }
 
-export function readProcessIdentity(
-  pid: number,
-  /**
-   * `venvHints: false` skips reading the process's ENVIRONMENT for venv hints —
-   * for a caller that only wants "what is this pid and when did it start" about
-   * a process that is not a Python server at all.
-   */
-  opts: { venvHints?: boolean } = {},
-): ProcessIdentity | undefined {
-  const finish = (identity: ProcessIdentity): ProcessIdentity =>
-    opts.venvHints === false ? identity : withVenvPython(pid, identity);
+/**
+ * When did `pid` start? Epoch milliseconds, or undefined when it cannot be read.
+ *
+ * Deliberately NOT `readProcessIdentity(pid)?.startedAt`: that also reads the
+ * process's command line and its ENVIRONMENT (for venv hints), which is the
+ * right cost for "which Python is this server" and the wrong one for "is this
+ * pid old enough to be the process a lock file names" — a question asked about
+ * a node process, on a failure path, where a stray `sysctl` complaint would
+ * land in the user's terminal.
+ */
+export function readProcessStartTimeMs(pid: number): number | undefined {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  try {
+    if (IS_WIN) {
+      const out = execFileSync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; ` +
+            `if ($p) { $p.CreationDate.ToFileTimeUtc() }`,
+        ],
+        { encoding: "utf-8", timeout: 8000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      return processStartTimeMs(out.trim() || undefined);
+    }
+    if (platform() === "linux") {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
+      // Field 2 (comm) can contain spaces and parens — parse after the LAST ')'.
+      // starttime is field 22, i.e. index 19 in the post-comm numbering.
+      return processStartTimeMs(stat.slice(stat.lastIndexOf(")") + 1).trim().split(/\s+/)[19]);
+    }
+    const out = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], {
+      encoding: "utf-8",
+      timeout: 8000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return processStartTimeMs(out.trim().replace(/\s+/g, " ") || undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
   try {
     if (IS_WIN) {
       const out = execFileSync(
@@ -380,7 +414,7 @@ export function readProcessIdentity(
       const executablePath = out.match(/^EXE=(.*)$/m)?.[1]?.trim();
       const commandLine = out.match(/^CMD=([\s\S]*)$/m)?.[1]?.trim();
       if (!startedAt && !commandLine) return undefined;
-      return finish({
+      return withVenvPython(pid, {
         commandLine: commandLine || undefined,
         argv: commandLine ? tokenizeCommandLine(commandLine) : undefined,
         argvFidelity: "exact",
@@ -418,7 +452,7 @@ export function readProcessIdentity(
         /* not ours to read → undefined, and the caller falls back to argv[0] */
       }
       if (!commandLine && !startedAt) return undefined;
-      return finish({
+      return withVenvPython(pid, {
         commandLine: commandLine || undefined,
         argv: argv.length > 0 ? argv : undefined,
         argvFidelity: "exact",
@@ -438,13 +472,13 @@ export function readProcessIdentity(
       /^\s*(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+([\s\S]*)$/,
     );
     if (!m) {
-      return finish({
+      return withVenvPython(pid, {
         commandLine: out,
         argv: tokenizeCommandLine(out),
         argvFidelity: "flattened",
       });
     }
-    return finish({
+    return withVenvPython(pid, {
       parentPid: parsePid(m[1]),
       startedAt: m[2].replace(/\s+/g, " "),
       commandLine: m[3].trim(),

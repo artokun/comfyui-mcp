@@ -29,7 +29,7 @@ import {
   type BridgeHolderClassification,
   type ListenerOwnership,
 } from "./listener-ownership.js";
-import { processStartTimeMs, readProcessIdentity } from "./live-interpreter.js";
+import { readProcessStartTimeMs } from "./live-interpreter.js";
 import { probePanelOrchestratorOutcome, type PanelProbeOutcome } from "./panel-launcher.js";
 import { DEFAULT_PANEL_BRIDGE_PORT, LEGACY_PANEL_BRIDGE_PORT } from "./bridge-ports.js";
 import { detectInstallMode } from "./self-update.js";
@@ -408,8 +408,7 @@ const defaultAssessDeps: AssessBridgeHolderDeps = {
   processNameOf,
   readLock: readOrchestratorLock,
   pidExists,
-  processStartedAtMs: (pid) =>
-    processStartTimeMs(readProcessIdentity(pid, { venvHints: false })?.startedAt),
+  processStartedAtMs: readProcessStartTimeMs,
 };
 
 async function probeOutcomeOf(
