@@ -6,6 +6,18 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [0.52.211] - 2026-12-15
+
+### MCP
+
+#### Fixed
+- one place to enter CivitAI/HF tokens, and the saved token reaches every download path (#3077)
+- keep a late quick tunnel and say it is waiting on Cloudflare (#3076)
+
+#### Changed
+- point the pairing code at the panel's Connect menu (panel#2362) (#3075)
+
+
 ## [0.52.210] - 2026-12-15
 
 ### MCP
