@@ -53,6 +53,7 @@ import { resolvePrompt } from "../services/prompt-overrides.js";
 import { asRateLimitError, sanitizeDetail, sendWithRateLimitRetry } from "./rate-limit.js";
 import { retiredToolMessage } from "../tools/vocabulary.js";
 import { PANEL_TOOL_MCP_TIMEOUT_MS } from "./panel-tools.js";
+import { TurnHistoryStore, unrestoredResumeNote } from "./turn-history-store.js";
 
 type McpToolInfo = { name: string; description?: string; inputSchema?: unknown };
 type McpCallResult = { isError?: boolean; content?: Array<{ type: string; text?: string }> };
@@ -86,6 +87,10 @@ export interface OllamaBackendDeps {
   /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
   apiKey?: string;
   comfyuiUrl?: string;
+  /** Folder for the durable conversation transcripts (turn-history-store.ts).
+   *  Default: ~/.comfyui-mcp/sessions/transcripts. Tests pass a temp dir; under a
+   *  test runner with none given, nothing is persisted. */
+  historyDir?: string;
   /** Same spec shape the Codex/Gemini backends take: the headless comfyui stdio
    *  MCP + the panel HTTP MCP. The comfyui child spawns COMPACT by default (see
    *  comfyuiSpawnEnv) — an explicit COMFYUI_MCP_TOOL_MODE in the spec or the
@@ -149,6 +154,12 @@ export function comfyuiSpawnEnv(
     COMFYUI_MCP_TOOL_MODE: comfyuiSpawnToolMode(specEnv, env, model).mode,
   };
 }
+
+/** What rides along with the saved messages: the archive of elided messages. */
+type PersistedHistoryExtra = {
+  archive: Array<[string, { role: ChatMessage["role"]; toolName?: string; content: string }]>;
+  archiveSeq: number;
+};
 
 type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -926,6 +937,9 @@ export class OllamaBackend implements AgentBackend {
   readonly id: BackendId;
   readonly capabilities = OLLAMA_CAPABILITIES;
   protected deps: OllamaBackendDeps;
+  /** Durable transcripts, so a `resume` on a NEW instance restores the conversation
+   *  and not just its id. Null = persistence off (see TurnHistoryStore.open). */
+  protected readonly historyStore: TurnHistoryStore | null;
   protected host: string;
   protected model: string;
   protected disposed = false;
@@ -946,6 +960,9 @@ export class OllamaBackend implements AgentBackend {
   private historyArchive = new Map<string, { role: ChatMessage["role"]; toolName?: string; content: string }>();
   private historyArchiveSeq = 0;
   private sessionId: string | null = null;
+  /** Set when a `resume` found no transcript to restore; the next user message
+   *  carries the notice, so the model never believes it remembers what it does not. */
+  private unrestoredResume: string | null = null;
 
   /** Wire dialect (see OllamaBackendDeps.api). */
   protected api: "ollama" | "openai";
@@ -961,6 +978,7 @@ export class OllamaBackend implements AgentBackend {
 
   constructor(deps: OllamaBackendDeps = {}) {
     this.deps = deps;
+    this.historyStore = TurnHistoryStore.open(deps.historyDir ? { dir: deps.historyDir } : {});
     this.id = deps.backendId ?? "ollama";
     this.api = deps.api ?? "ollama";
     this.apiKey = deps.apiKey;
@@ -1835,12 +1853,28 @@ export class OllamaBackend implements AgentBackend {
     );
   }
 
+  /**
+   * Save the conversation (turn-history-store.ts): everything after the system
+   * prompt, plus the elided-message archive the recall tool reads — without it a
+   * restored history would point at archive ids that no longer resolve.
+   */
+  private persistHistory(): void {
+    if (!this.sessionId || !this.historyStore) return;
+    const extra: PersistedHistoryExtra = {
+      archive: [...this.historyArchive.entries()],
+      archiveSeq: this.historyArchiveSeq,
+    };
+    this.historyStore.save(this.sessionId, this.history.slice(1), extra);
+  }
+
   async *run(opts: BackendStartOptions): AsyncIterable<AgentEvent> {
     await this.prepare();
     if (opts.model && acceptsModelId(opts.model, this.api)) this.model = opts.model;
 
-    // Ollama is stateless — "session" is our in-memory history. A resume id is
-    // honored in name (the panel replays the transcript as context anyway).
+    // Ollama is stateless — "session" is our in-memory history. A resume on an
+    // instance that does not hold that history (a restarted orchestrator, a
+    // respawned backend) reloads it from the saved transcript below: nothing
+    // else replays the conversation, and an id alone restores none of it.
     const fresh = !this.sessionId || (opts.resume && opts.resume !== this.sessionId);
     this.sessionId = opts.resume ?? this.sessionId ?? `ollama-${randomUUID()}`;
     if (fresh) {
@@ -1860,6 +1894,29 @@ export class OllamaBackend implements AgentBackend {
       this.history = [{ role: "system", content: this.systemPromptForSurface() }];
       this.historyArchive.clear();
       this.historyArchiveSeq = 0;
+      this.unrestoredResume = null;
+      if (opts.resume) {
+        const saved = this.historyStore?.load<ChatMessage, PersistedHistoryExtra>(opts.resume) ?? null;
+        if (saved) {
+          // The system prompt is never restored: it describes the tool surface
+          // of THIS instance, which is what was just built above.
+          this.history.push(...saved.messages.filter((m) => m.role !== "system"));
+          for (const [id, entry] of saved.extra?.archive ?? []) this.historyArchive.set(id, entry);
+          this.historyArchiveSeq = Math.max(saved.extra?.archiveSeq ?? 0, this.historyArchive.size);
+          logger.info(
+            `[ollama-backend] resumed ${opts.resume}: restored ${saved.messages.length} message(s) from the saved transcript`,
+          );
+        } else {
+          this.unrestoredResume = opts.resume;
+          logger.warn(
+            `[ollama-backend] resume of ${opts.resume} found no saved transcript — the conversation starts EMPTY and the model will be told so`,
+          );
+        }
+      } else {
+        // A new session: write its (empty) transcript now, so a restart before
+        // the first message resumes an honestly empty conversation.
+        this.persistHistory();
+      }
     }
     yield { type: "session", sessionId: this.sessionId, model: this.model };
 
@@ -2355,7 +2412,11 @@ export class OllamaBackend implements AgentBackend {
     // DeepSeek's API rejects image parts outright), so ALWAYS attempt delivery:
     // resolve the ComfyUI refs inline and let the strip-and-retry below handle
     // endpoints that reject them.
-    const userMsg: ChatMessage = { role: "user", content: turn.text };
+    const userMsg: ChatMessage = {
+      role: "user",
+      content: (this.unrestoredResume ? unrestoredResumeNote(this.unrestoredResume) : "") + turn.text,
+    };
+    this.unrestoredResume = null;
     if (turn.images?.length) {
       const resolved = (await Promise.all(turn.images.slice(0, 4).map((r) => this.fetchImageB64(r)))).filter(
         (r): r is { b64: string; mime: string } => r !== null,
@@ -2385,6 +2446,7 @@ export class OllamaBackend implements AgentBackend {
       }
     }
     this.history.push(userMsg);
+    this.persistHistory();
     if (audioOutcomes.length) {
       const notice = audioUserNotice(audioOutcomes, audioConfidence, this.model);
       if (notice) yield { type: "assistant", text: notice };
@@ -2725,6 +2787,9 @@ export class OllamaBackend implements AgentBackend {
             content: text.slice(0, 16000),
           });
         }
+        // Every call of this round has its result: a well-formed point to save, so
+        // a process killed during the NEXT round loses that round, not the task.
+        this.persistHistory();
         const maxDiscovery = Math.max(0, ...discoveryCounts.values());
         if (maxRepeats >= 4 || maxDiscovery >= 8) {
           logger.warn(
@@ -2795,6 +2860,9 @@ export class OllamaBackend implements AgentBackend {
       }
     } finally {
       if (this.turnAbort === abort) this.turnAbort = null;
+      // The turn is over, however it ended. The store drops a final tool round
+      // an interrupt left unanswered, so what is saved is always replayable.
+      this.persistHistory();
       this.dumpTranscript();
     }
   }
