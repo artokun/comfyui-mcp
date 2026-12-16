@@ -138,6 +138,8 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
 
 관련 메시지인 `quick tunnel <name> is no longer reachable`은 동작하던 터널이 사라져 교체 중이라는 뜻이며, 별도의 조치가 필요 없습니다. 릴레이 설정은 [셀프호스팅 릴레이](/docs/ko/self-hosted-relay)를 참고하세요.
 
+`Cloudflare deleted quick tunnel <name>`은 Cloudflare가 터널을 삭제했다는 뜻이며, 머신이 한동안 오프라인이거나 절전 상태였을 때 일어납니다. 이 메시지도 별도의 조치가 필요 없습니다. comfyui-mcp가 더는 동작하지 않는 URL을 알리는 것을 멈추고 새 터널을 열며, 새 URL이 알려지는 즉시 패널이 스스로 다시 연결합니다. Cloudflare가 30분 안에 터널을 네 번 삭제하면 comfyui-mcp는 교체를 멈추고 `has stopped requesting replacements`를 로그에 남깁니다. 네트워크 연결이 안정적인지 확인한 뒤 `connect`를 다시 실행하세요.
+
 ## 새 릴리스가 나왔는데 여전히 예전 동작이 보임
 
 `npx`는 패키지를 적극적으로 캐싱합니다 — `npx -y comfyui-mcp@latest`가

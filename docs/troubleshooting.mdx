@@ -168,6 +168,14 @@ A related message, `quick tunnel <name> is no longer reachable`, means a working
 went away and is being replaced; it needs no action. See
 [Self-hosted relay](./self-hosted-relay) for the relay setup.
 
+`Cloudflare deleted quick tunnel <name>` means Cloudflare removed the tunnel, which it
+does after your machine has been offline or asleep for a while. It needs no action
+either: comfyui-mcp stops advertising the dead URL and opens a new tunnel, and the panel
+reconnects by itself once the new URL is advertised. If Cloudflare deletes four tunnels
+within 30 minutes, comfyui-mcp stops replacing them and logs
+`has stopped requesting replacements`; check that your network connection is stable,
+then run `connect` again.
+
 ## New release is out but I'm still seeing old behavior
 
 `npx` caches packages aggressively — `npx -y comfyui-mcp@latest` can serve a
