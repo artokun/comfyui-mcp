@@ -181,3 +181,15 @@ jobs:
           body_path: ${{ steps.relnotes.outputs.from_changelog == 'true' && 'RELEASE_NOTES.md' || '' }}
           generate_release_notes: ${{ steps.relnotes.outputs.from_changelog != 'true' }}
           prerelease: ${{ steps.disttag.outputs.prerelease == 'true' }}
+
+      # A green release run has to MEAN "installable". `npm publish` returning is
+      # not that: the version is listed minutes later, and checking by hand is
+      # what made 0.52.212 briefly uninstallable (a request for the package file
+      # before the listing plants a 404 the CDN keeps for five minutes, and
+      # `npx comfyui-mcp@latest` then fails with E404). This step waits in the
+      # one order that cannot do that; scripts/lib/npm-live.mjs explains it.
+      #
+      # LAST on purpose: a slow registry must never hold back the GitHub Release,
+      # and a timeout here is a signal to look, not a reason to re-run.
+      - name: Wait until npm serves the release
+        run: node scripts/wait-npm-live.mjs --tag "${{ steps.disttag.outputs.value }}"
