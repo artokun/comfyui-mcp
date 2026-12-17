@@ -253,3 +253,18 @@ describe('get_history (action:"diagnose") — interrupted runs (mobile#23)', () 
     expect(lines.join("\n")).toContain("### Interrupted");
   });
 });
+
+describe("nonfatal execution warnings (ComfyUI frontend #23056)", () => {
+  for (const action of ["list", "diagnose"]) {
+    it(`reports recorded warnings without treating a successful run as failed (${action})`, async () => {
+      const run = entry(1, "p");
+      run.status.messages.push(["execution_warning", { prompt_id: "p", node: "7", text: "Tiled VAE fallback" }]);
+      getHistoryMock.mockResolvedValue({ p: run });
+      const res = await getHandler("get_history")({ action, prompt_id: "p" });
+      expect(res.content[0].text).toContain("**Status**: success");
+      expect(res.content[0].text).toContain("Execution warnings (nonfatal)");
+      expect(res.content[0].text).toContain("Node 7: Tiled VAE fallback");
+      expect(res.content[0].text).not.toContain("### Runtime failure");
+    });
+  }
+});
