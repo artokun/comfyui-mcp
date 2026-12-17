@@ -23,6 +23,7 @@ import {
   historyTerminalTimeMs,
   normalizeHistoryMessages,
   type ExecutionStats,
+  type ExecutionWarningDetails,
   type ExecutionErrorDetails,
   type TextOutput,
 } from "./job-history.js";
@@ -72,6 +73,7 @@ export interface CompletionNotification {
   text_outputs?: TextOutput[];
   cached_nodes: string[];
   execution_stats?: ExecutionStats;
+  execution_warnings?: ExecutionWarningDetails[];
 }
 
 interface WatcherState {
@@ -283,6 +285,7 @@ export function buildCompletionNotification(
     ...(analysis.text_outputs ? { text_outputs: analysis.text_outputs } : {}),
     cached_nodes: cachedNodes,
     execution_stats: analysis.execution_stats,
+      ...(analysis.execution_warnings ? { execution_warnings: analysis.execution_warnings } : {}),
   };
 }
 
