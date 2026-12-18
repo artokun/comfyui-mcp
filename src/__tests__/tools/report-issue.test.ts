@@ -267,8 +267,9 @@ describe("report_issue tool (registered handler) — DISABLED", () => {
     expect(json.reporting_enabled).toBe(false);
     expect(json.filed).toBe(false);
     expect(json.url).toBeUndefined();
-    expect(String(json.note)).toMatch(/limited maintenance/);
-    expect(String(json.note)).toMatch(/reporting remains disabled/);
+    expect(String(json.note)).toMatch(/actively maintained/);
+    expect(String(json.note)).toMatch(/reporting is disabled/);
+    expect(String(json.note)).not.toMatch(/limited maintenance|archived|reassess/i);
     expect(fetchCalls).toHaveLength(0);
   });
 
@@ -297,11 +298,13 @@ describe("report_issue tool (registered handler) — DISABLED", () => {
     expect(fetchCalls).toHaveLength(0);
   });
 
-  it("points at every official surface", async () => {
+  it("points at our own support channels, not at another project", async () => {
     const { json } = await callTool({ title: "t", body: "b" });
-    const official = json.official as Record<string, string>;
-    expect(official.docs).toBe("https://docs.comfy.org/agent-tools");
-    expect(official.comfy_mcp).toBe("https://comfy.org/mcp/");
-    expect(official.repo).toBe("https://github.com/Comfy-Org/comfy-mcp");
+    const support = json.support as Record<string, string>;
+    expect(support.issues).toBe("https://github.com/artokun/comfyui-mcp/issues");
+    expect(support.panel_issues).toBe("https://github.com/artokun/comfyui-mcp-panel/issues");
+    expect(support.discord).toBe("https://discord.gg/cW9arBhzCu");
+    expect(support.docs).toBe("https://comfyui-mcp.artokun.io/docs");
+    expect(json.official).toBeUndefined();
   });
 });
