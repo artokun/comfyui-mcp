@@ -6,6 +6,17 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.0.0] - 2026-12-18
+
+### MCP
+
+#### Changed
+- comfyui-mcp is now version 1.0 and actively maintained, with regular releases for fixes and new features, alongside Agent Panel 1.0. Nothing breaks from 0.52.214: tools, skills, packs and configuration are unchanged.
+
+#### Fixed
+- `report_issue`, the report-bug skill and the Tool Reference no longer describe the project as under limited maintenance. Automatic reporting stays off; the result now points at our GitHub issues and Discord (#3094)
+
+
 ## [0.52.214] - 2026-12-15
 
 ### MCP
