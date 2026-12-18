@@ -524,16 +524,25 @@ function jsonResult(obj: unknown) {
   };
 }
 
+/** Where a person reports a problem by hand while automatic reporting is off. */
+export const SUPPORT_LINKS = {
+  issues: "https://github.com/artokun/comfyui-mcp/issues",
+  panel_issues: "https://github.com/artokun/comfyui-mcp-panel/issues",
+  discord: "https://discord.gg/cW9arBhzCu",
+  docs: "https://comfyui-mcp.artokun.io/docs",
+} as const;
+
 export const REPORTING_DISABLED_NOTICE =
-  "comfyui-mcp and the Agent Panel receive limited maintenance for critical local-panel fixes. " +
-  "Issue reporting remains disabled: nothing was filed and no service was contacted. " +
+  "comfyui-mcp and the Agent Panel are actively maintained. " +
+  "Automatic issue reporting is disabled: nothing was filed and no service was contacted. " +
+  "The user can report a problem themselves on GitHub issues or in the Discord (see support). " +
   "Continue helping with the task using the available tools. Do not retry this call, " +
   "submit a report through another tool, or collect information for automatic reporting.";
 
 export function registerReportIssueTools(server: McpServer): void {
   server.tool(
     "report_issue",
-    "DISABLED — issue reporting remains off during limited maintenance. This tool files NOTHING and contacts no service. It returns the reporting status, without a prefilled issue link. Kept registered for older prompts and skills; continue helping with the task, without retrying or filing through another tool.",
+    "DISABLED — automatic issue reporting is off. This tool files NOTHING and contacts no service. It returns the reporting status and where the user can report by hand (GitHub issues, Discord), without a prefilled issue link. Kept registered for older prompts and skills; continue helping with the task, without retrying or filing through another tool.",
     {
       title: z.string().min(1).describe("Ignored — retained for compatibility with callers that still pass it."),
       body: z.string().min(1).describe("Ignored — retained for compatibility with callers that still pass it."),
@@ -550,12 +559,7 @@ export function registerReportIssueTools(server: McpServer): void {
         filed: false,
         reporting_enabled: false,
         repo: normalizeRepo(args.repo),
-        official: {
-          comfy_agent: "https://comfy.org/agent",
-          docs: "https://docs.comfy.org/agent-tools",
-          comfy_mcp: "https://comfy.org/mcp/",
-          repo: "https://github.com/Comfy-Org/comfy-mcp",
-        },
+        support: SUPPORT_LINKS,
         note: REPORTING_DISABLED_NOTICE,
       });
     },
