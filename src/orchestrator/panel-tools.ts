@@ -722,6 +722,42 @@ function fail(err: unknown): ToolResult {
 }
 
 /**
+ * App windows the panel hosts over the canvas (the three.js editor) reply with
+ * `{ image?, mimeType?, ...state }`: the state goes back as the JSON document and
+ * the picture as an inline IMAGE, so the agent sees what it built. The window is a
+ * desktop panel surface, so a headless-bound session is redirected like
+ * panel_open_civitai (#624). One shot across reconnects: an exec is a write and
+ * must never be applied twice.
+ */
+async function appWindowReply(
+  ctx: PanelToolCtx,
+  cmd: { cmd: string } & Record<string, unknown>,
+  timeoutMs: number,
+  label: string,
+): Promise<ToolResult> {
+  const redirect = desktopCanvasRedirect(ctx, label);
+  if (redirect?.error) return fail(redirect.error);
+  let res: unknown;
+  try {
+    res = await ctx.bridge.send(cmd, {
+      tabId: redirect?.tabId ?? ctx.tabId,
+      timeoutMs,
+      maxReconnectRetries: 0,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  if (!res || typeof res !== "object") {
+    return fail(`${label} returned nothing; update the comfyui-mcp-panel pack to a version with this window.`);
+  }
+  const { image, mimeType, ...state } = res as { image?: string; mimeType?: string; ok?: boolean; error?: string };
+  if (state.ok === false || state.error) return fail(state.error || `${label} command failed`);
+  const content: ToolResult["content"] = [{ type: "text", text: JSON.stringify(state, null, 2) }];
+  if (image) content.push({ type: "image", data: image, mimeType: mimeType ?? "image/jpeg" });
+  return { content };
+}
+
+/**
  * Add a note to a reply the handler has already built — as its OWN content block,
  * never spliced into the first one.
  *
@@ -26527,6 +26563,45 @@ export function buildPanelToolDefs(): PanelToolDef[] {
         if (!isReplyTimeoutResult(res)) return res;
         return settleSetTodoAfterAckTimeout(ctx, res, items, mutationId, targetTab);
       },
+    ),
+    // three.js tab (panel cmcp-three-ui.js): the official three.js editor in a
+    // window over ComfyUI. The user edits in it too, so agent edits go through the
+    // editor's undoable commands.
+    def(
+      "panel_open_three",
+      "Open the three.js editor window over ComfyUI (the official three.js editor, served locally by the panel) so the user can watch and also edit what you build. Returns a scene summary. Call this before a three.js build.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "three_open" }, 40000, "three.js editor"),
+    ),
+    def(
+      "panel_close_three",
+      "Close the three.js editor window. Its scene is kept (the editor autosaves).",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "three_close" }, 10000, "three.js editor"),
+    ),
+    def(
+      "panel_three_exec",
+      "Run JavaScript inside the three.js editor, then return what it printed, a scene summary and a viewport IMAGE. In scope: `editor` (the three.js Editor: editor.scene, editor.select(obj), editor.toJSON(), await editor.fromJSON(json)), `THREE`, `cmd` (the editor's undoable commands; use them for edits so the user can undo: editor.execute(new cmd.AddObjectCommand(editor, mesh)), cmd.SetPositionCommand(editor, obj, new THREE.Vector3(x, y, z)), cmd.SetMaterialCommand, cmd.RemoveObjectCommand) and `print(...)`. Top-level await works. BATCH a whole step into ONE call and name every object you add.",
+      {
+        code: z.string().min(1).describe("JavaScript to run in the editor page. print() what you need back."),
+        look: z.boolean().optional().describe("Return a viewport image afterwards (default true)."),
+      },
+      async (args: A, ctx) =>
+        appWindowReply(ctx, { cmd: "three_exec", code: args.code, look: args.look !== false }, 120000, "three.js editor"),
+    ),
+    def(
+      "panel_three_look",
+      "Return the three.js editor's view (from its viewport camera) as an IMAGE plus a scene summary, without changing anything.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "three_look" }, 40000, "three.js editor"),
+    ),
+    def(
+      "panel_three_select",
+      "Point the user at objects in the three.js editor: select the first match and frame the view on it. Returns the IMAGE and which names were missing.",
+      {
+        names: z.array(z.string()).min(1).describe("Exact object names in the three.js scene."),
+      },
+      async (args: A, ctx) => appWindowReply(ctx, { cmd: "three_select", names: args.names }, 40000, "three.js editor"),
     ),
     def(
       "panel_open_civitai",

@@ -12,6 +12,7 @@ panel_civitai_results
 panel_civitai_search
 panel_civitai_switch_tab
 panel_clear
+panel_close_three
 panel_close_workflow
 panel_configure_app_mode
 panel_connect
@@ -47,6 +48,7 @@ panel_move_rail
 panel_new_workflow
 panel_node_queue_status
 panel_open_civitai
+panel_open_three
 panel_open_workflow
 panel_paste_nodes
 panel_promote_widget
@@ -80,6 +82,9 @@ panel_show_media
 panel_slice_workflow
 panel_strip_workflow
 panel_subgraph_group
+panel_three_exec
+panel_three_look
+panel_three_select
 panel_training_get_state
 panel_training_goto_step
 panel_training_highlight
