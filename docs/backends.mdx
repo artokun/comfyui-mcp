@@ -94,6 +94,13 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   `https://api.atlascloud.ai/v1` endpoint. Override the model with
   `COMFYUI_MCP_ATLASCLOUD_MODEL` or the base URL with
   `COMFYUI_MCP_ATLASCLOUD_BASE_URL`.
+- **Hopscotch**: set `HOPSCOTCH_API_KEY` from
+  [platform.hopscotchlabs.ai/keys](https://platform.hopscotchlabs.ai/keys). The
+  default model is `z-ai/glm-5.3` over the OpenAI-compatible
+  `https://api.hopscotchlabs.ai/v1` endpoint. Model ids are pinned
+  `provider/model` ids (a bare id is rejected); list them with an authenticated
+  `GET /v1/models`. Override the model with `COMFYUI_MCP_HOPSCOTCH_MODEL` or the
+  base URL with `COMFYUI_MCP_HOPSCOTCH_BASE_URL`.
 - **Copilot (experimental)** — sign in from the panel's experimental provider
   row. Off by default; enable experimental backends in Settings first.
 - **Ollama (local)** — no sign-in. Install Ollama and pull a tool-calling
@@ -192,7 +199,7 @@ because a silently dropped attachment is worse than a refused one:
   - The capability is re-checked on every turn that carries audio, because an
     Ollama tag is mutable: `ollama pull` can replace the weights under the same
     name, and a cached verdict could outlive the model it described.
-- **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax /
+- **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch /
   Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
   capability-checked.** These all speak `/v1/chat/completions`,
   which has no capability endpoint to ask, so audio is sent as an `input_audio`
