@@ -722,6 +722,42 @@ function fail(err: unknown): ToolResult {
 }
 
 /**
+ * App windows the panel hosts over the canvas (the three.js editor) reply with
+ * `{ image?, mimeType?, ...state }`: the state goes back as the JSON document and
+ * the picture as an inline IMAGE, so the agent sees what it built. The window is a
+ * desktop panel surface, so a headless-bound session is redirected like
+ * panel_open_civitai (#624). One shot across reconnects: an exec is a write and
+ * must never be applied twice.
+ */
+async function appWindowReply(
+  ctx: PanelToolCtx,
+  cmd: { cmd: string } & Record<string, unknown>,
+  timeoutMs: number,
+  label: string,
+): Promise<ToolResult> {
+  const redirect = desktopCanvasRedirect(ctx, label);
+  if (redirect?.error) return fail(redirect.error);
+  let res: unknown;
+  try {
+    res = await ctx.bridge.send(cmd, {
+      tabId: redirect?.tabId ?? ctx.tabId,
+      timeoutMs,
+      maxReconnectRetries: 0,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  if (!res || typeof res !== "object") {
+    return fail(`${label} returned nothing; update the comfyui-mcp-panel pack to a version with this window.`);
+  }
+  const { image, mimeType, ...state } = res as { image?: string; mimeType?: string; ok?: boolean; error?: string };
+  if (state.ok === false || state.error) return fail(state.error || `${label} command failed`);
+  const content: ToolResult["content"] = [{ type: "text", text: JSON.stringify(state, null, 2) }];
+  if (image) content.push({ type: "image", data: image, mimeType: mimeType ?? "image/jpeg" });
+  return { content };
+}
+
+/**
  * Add a note to a reply the handler has already built — as its OWN content block,
  * never spliced into the first one.
  *
@@ -26527,6 +26563,84 @@ export function buildPanelToolDefs(): PanelToolDef[] {
         if (!isReplyTimeoutResult(res)) return res;
         return settleSetTodoAfterAckTimeout(ctx, res, items, mutationId, targetTab);
       },
+    ),
+    // ── Blender tab (panel cmcp-blender-ui.js + py/blender_routes.py) ──────────
+    // The agent drives a live Blender through the "MCP for Blender" add-on; the
+    // user watches a live, watch-only viewport window in ComfyUI.
+    def(
+      "panel_open_blender",
+      "Open the live Blender viewport window over ComfyUI so the user can WATCH what you build in Blender (watch-only for the user; you drive). Returns whether Blender is online plus a one-line scene summary. Call this before a Blender build so the user sees it happen. Needs Blender running with the 'MCP for Blender' add-on server started; if offline, tell the user that in one sentence.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "blender_open" }, 20000, "Blender"),
+    ),
+    def(
+      "panel_close_blender",
+      "Close the live Blender viewport window.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "blender_close" }, 10000, "Blender"),
+    ),
+    def(
+      "panel_blender_exec",
+      "Run Python (bpy) inside the user's live Blender, then return what it printed, a scene summary, and a viewport IMAGE so you can check your work. The user watches the change live in the Blender window. BATCH a whole step (e.g. 'block out all 7 houses') into ONE code string; every call is a full round trip. print() anything you need to read back. Look shader nodes up by type, not name. Never quit Blender or delete the user's files.",
+      {
+        code: z.string().min(1).describe("Python to run in Blender's main thread (bpy is available). print() results you want back."),
+        look: z.boolean().optional().describe("Return a viewport image afterwards (default true). Set false for quick data-only calls."),
+      },
+      async (args: A, ctx) =>
+        appWindowReply(ctx, { cmd: "blender_exec", code: args.code, look: args.look !== false }, 330000, "Blender"),
+    ),
+    def(
+      "panel_blender_look",
+      "Return the current Blender viewport as an IMAGE plus a scene summary, without changing anything: the read step after the user says they changed something or to re-check your build.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "blender_look" }, 60000, "Blender"),
+    ),
+    def(
+      "panel_blender_select",
+      "Point the user at specific objects: select them in Blender and frame the viewport on them. Returns the framed viewport IMAGE and which names were missing.",
+      {
+        names: z.array(z.string()).min(1).describe("Exact Blender object names to select and frame."),
+      },
+      async (args: A, ctx) => appWindowReply(ctx, { cmd: "blender_select", names: args.names }, 60000, "Blender"),
+    ),
+    // three.js tab (panel cmcp-three-ui.js): the official three.js editor in a
+    // window over ComfyUI. The user edits in it too, so agent edits go through the
+    // editor's undoable commands.
+    def(
+      "panel_open_three",
+      "Open the three.js editor window over ComfyUI (the official three.js editor, served locally by the panel) so the user can watch and also edit what you build. Returns a scene summary. Call this before a three.js build.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "three_open" }, 40000, "three.js editor"),
+    ),
+    def(
+      "panel_close_three",
+      "Close the three.js editor window. Its scene is kept (the editor autosaves).",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "three_close" }, 10000, "three.js editor"),
+    ),
+    def(
+      "panel_three_exec",
+      "Run JavaScript inside the three.js editor, then return what it printed, a scene summary and a viewport IMAGE. In scope: `editor` (the three.js Editor: editor.scene, editor.select(obj), editor.toJSON(), await editor.fromJSON(json)), `THREE`, `cmd` (the editor's undoable commands; use them for edits so the user can undo: editor.execute(new cmd.AddObjectCommand(editor, mesh)), cmd.SetPositionCommand(editor, obj, new THREE.Vector3(x, y, z)), cmd.SetMaterialCommand, cmd.RemoveObjectCommand) and `print(...)`. Top-level await works. BATCH a whole step into ONE call and name every object you add.",
+      {
+        code: z.string().min(1).describe("JavaScript to run in the editor page. print() what you need back."),
+        look: z.boolean().optional().describe("Return a viewport image afterwards (default true)."),
+      },
+      async (args: A, ctx) =>
+        appWindowReply(ctx, { cmd: "three_exec", code: args.code, look: args.look !== false }, 120000, "three.js editor"),
+    ),
+    def(
+      "panel_three_look",
+      "Return the three.js editor's view (from its viewport camera) as an IMAGE plus a scene summary, without changing anything.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "three_look" }, 40000, "three.js editor"),
+    ),
+    def(
+      "panel_three_select",
+      "Point the user at objects in the three.js editor: select the first match and frame the view on it. Returns the IMAGE and which names were missing.",
+      {
+        names: z.array(z.string()).min(1).describe("Exact object names in the three.js scene."),
+      },
+      async (args: A, ctx) => appWindowReply(ctx, { cmd: "three_select", names: args.names }, 40000, "three.js editor"),
     ),
     def(
       "panel_open_civitai",

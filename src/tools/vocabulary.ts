@@ -170,7 +170,7 @@ const PANEL_BASELINE_URL = new URL("../../docs/design/panel-surface.txt", import
  * Sorted rather than in registration order: unlike tools/list, the panel surface has
  * no observable ordering, so sorting keeps the diff readable as names are added.
  */
-export const PANEL_BASELINE_SHA256 = "1464d3c0f2323bc102ec6522753119e57c7c2ee59df764c1649b4b688dbe685d";
+export const PANEL_BASELINE_SHA256 = "8f056f17bb5aada5b13e4196db7258e43e24f01efb498239d67b7687d5bf63ee";
 
 /** Lazy for the same reason as the core baseline — see readBaseline(). */
 export function panelRetirementBaseline(): readonly string[] {
