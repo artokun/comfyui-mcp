@@ -6,6 +6,15 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.0.1] - 2026-12-19
+
+### MCP
+
+#### Fixed
+- explain Node certificate trust failures (#3097)
+- preserve nonfatal ComfyUI execution warnings (#3093)
+
+
 ## [1.0.0] - 2026-12-18
 
 ### MCP
