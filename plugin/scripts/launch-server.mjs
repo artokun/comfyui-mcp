@@ -59,10 +59,10 @@
  */
 
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
  * An npm probe is normally ~100 ms. These bound a wedged npm: never longer than
@@ -771,7 +771,31 @@ function runProxied(spec, deadlineMs) {
   superviseChild(child, spec);
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+/**
+ * Was this file the one node was asked to run?
+ *
+ * Comparing `import.meta.url` with `argv[1]` alone is wrong when the plugin
+ * lives behind a symlink or a Windows junction: node resolves the main module to
+ * its REAL path but leaves `argv[1]` as it was typed. The two then never match,
+ * the guard reads "imported", and the launcher exits 0 without a word — which
+ * the client reports only as "Connection closed".
+ *
+ * The plain comparison stays first because it is the right one under
+ * `--preserve-symlinks-main`, where node does not resolve the link. A path that
+ * cannot be resolved is not a file node could have started, so it answers false
+ * (`node -e` puts an arbitrary argument in `argv[1]`).
+ */
+export function isMainModule(moduleUrl, argvPath, { realpath = realpathSync } = {}) {
+  if (!argvPath) return false;
+  if (moduleUrl === pathToFileURL(argvPath).href) return true;
+  try {
+    return realpath(argvPath) === realpath(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+const isMain = isMainModule(import.meta.url, process.argv[1]);
 if (isMain) {
   const extraArgs = process.argv.slice(2);
   // CONCURRENTLY, and bounded by a slice of the client's budget. Sequential
