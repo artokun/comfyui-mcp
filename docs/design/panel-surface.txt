@@ -4,6 +4,9 @@ panel_add_subgraph
 panel_ask
 panel_audit_prompt_director
 panel_auto_layout
+panel_blender_exec
+panel_blender_look
+panel_blender_select
 panel_canvas
 panel_civitai_clear_highlight
 panel_civitai_highlight
@@ -12,6 +15,7 @@ panel_civitai_results
 panel_civitai_search
 panel_civitai_switch_tab
 panel_clear
+panel_close_blender
 panel_close_three
 panel_close_workflow
 panel_configure_app_mode
@@ -47,6 +51,7 @@ panel_move_node
 panel_move_rail
 panel_new_workflow
 panel_node_queue_status
+panel_open_blender
 panel_open_civitai
 panel_open_three
 panel_open_workflow

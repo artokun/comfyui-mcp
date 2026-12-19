@@ -26564,6 +26564,45 @@ export function buildPanelToolDefs(): PanelToolDef[] {
         return settleSetTodoAfterAckTimeout(ctx, res, items, mutationId, targetTab);
       },
     ),
+    // ── Blender tab (panel cmcp-blender-ui.js + py/blender_routes.py) ──────────
+    // The agent drives a live Blender through the "MCP for Blender" add-on; the
+    // user watches a live, watch-only viewport window in ComfyUI.
+    def(
+      "panel_open_blender",
+      "Open the live Blender viewport window over ComfyUI so the user can WATCH what you build in Blender (watch-only for the user; you drive). Returns whether Blender is online plus a one-line scene summary. Call this before a Blender build so the user sees it happen. Needs Blender running with the 'MCP for Blender' add-on server started; if offline, tell the user that in one sentence.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "blender_open" }, 20000, "Blender"),
+    ),
+    def(
+      "panel_close_blender",
+      "Close the live Blender viewport window.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "blender_close" }, 10000, "Blender"),
+    ),
+    def(
+      "panel_blender_exec",
+      "Run Python (bpy) inside the user's live Blender, then return what it printed, a scene summary, and a viewport IMAGE so you can check your work. The user watches the change live in the Blender window. BATCH a whole step (e.g. 'block out all 7 houses') into ONE code string; every call is a full round trip. print() anything you need to read back. Look shader nodes up by type, not name. Never quit Blender or delete the user's files.",
+      {
+        code: z.string().min(1).describe("Python to run in Blender's main thread (bpy is available). print() results you want back."),
+        look: z.boolean().optional().describe("Return a viewport image afterwards (default true). Set false for quick data-only calls."),
+      },
+      async (args: A, ctx) =>
+        appWindowReply(ctx, { cmd: "blender_exec", code: args.code, look: args.look !== false }, 330000, "Blender"),
+    ),
+    def(
+      "panel_blender_look",
+      "Return the current Blender viewport as an IMAGE plus a scene summary, without changing anything: the read step after the user says they changed something or to re-check your build.",
+      {},
+      async (_args: A, ctx) => appWindowReply(ctx, { cmd: "blender_look" }, 60000, "Blender"),
+    ),
+    def(
+      "panel_blender_select",
+      "Point the user at specific objects: select them in Blender and frame the viewport on them. Returns the framed viewport IMAGE and which names were missing.",
+      {
+        names: z.array(z.string()).min(1).describe("Exact Blender object names to select and frame."),
+      },
+      async (args: A, ctx) => appWindowReply(ctx, { cmd: "blender_select", names: args.names }, 60000, "Blender"),
+    ),
     // three.js tab (panel cmcp-three-ui.js): the official three.js editor in a
     // window over ComfyUI. The user edits in it too, so agent edits go through the
     // editor's undoable commands.
