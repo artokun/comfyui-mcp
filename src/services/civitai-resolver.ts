@@ -160,7 +160,7 @@ function transportError(err: unknown, url: string): ModelError | null {
         { url, credential: true },
       );
     }
-    const { message, code } = describeFetchFailure(err);
+    const { code } = describeFetchFailure(err);
     if (code && ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT",
       "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "DEPTH_ZERO_SELF_SIGNED_CERT",
       "SELF_SIGNED_CERT_IN_CHAIN"].includes(code)) {
@@ -178,7 +178,7 @@ function transportError(err: unknown, url: string): ModelError | null {
       );
     }
     return new ModelError(
-      `CivitAI is unreachable (network error: ${message}) — ` +
+      `CivitAI is unreachable (network error: ${err.message}) — ` +
         `check connectivity and try again.`,
       { url, network: true },
     );

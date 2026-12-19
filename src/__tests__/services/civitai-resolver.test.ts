@@ -192,6 +192,17 @@ describe("civitai request error surfacing (distinct failure modes)", () => {
     );
   });
 
+  it("keeps nested DNS failures separate and does not print private cause details", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", {
+      cause: Object.assign(new Error("private internal hostname"), { code: "ENOTFOUND" }),
+    }));
+    const err = await resolveCivitaiModelVersion(1).catch((error: unknown) => error);
+    expect(err).toBeInstanceOf(Error);
+    const message = (err as Error).message;
+    expect(message).toMatch(/unreachable.*network error/i);
+    expect(message).not.toMatch(/certificate|NODE_EXTRA_CA_CERTS|private internal hostname/);
+  });
+
   it("reports a nested TLS trust failure without printing settings values (#3092)", async () => {
     const oldCa = process.env.NODE_EXTRA_CA_CERTS;
     const oldOptions = process.env.NODE_OPTIONS;
