@@ -332,6 +332,11 @@ import {
 } from "../services/lmstudio-lifecycle.js";
 import { llamacppProps, llamacppToolsReady } from "../services/llamacpp-probe.js";
 import {
+  unloadLlamacppForRender,
+  warmLlamacpp,
+  type LlamacppUnloadResult,
+} from "../services/llamacpp-vram.js";
+import {
   backendSharesRenderGpu,
   isLocalLlamacpp,
   pauseLocalOnGenEnabled,
@@ -3694,9 +3699,12 @@ export async function runPanelOrchestrator(): Promise<void> {
   const anyLocalLmstudio = (): boolean =>
     isLocalLmstudio(LMSTUDIO_BASE_URL) &&
     (defaultBackend === "lmstudio" || [...tabBackends.values()].includes("lmstudio"));
-  // llama.cpp too (issue #874), HOLD-ONLY: llama-server has no unload surface
-  // and llama-swap swaps models upstream on demand, so there is nothing to
-  // free or warm — holding mid-render chats is what stops the contention.
+  // llama.cpp too (issue #874). A single-model llama-server has no unload
+  // surface and llama-swap swaps models upstream on demand, so for those it is
+  // HOLD-ONLY — holding mid-render chats is what stops the contention. A
+  // llama-server in ROUTER mode (or a server given llamacpp unloadUrl/loadUrl
+  // settings) also frees and re-warms VRAM, like Ollama/LM Studio
+  // (services/llamacpp-vram.ts; detection degrades to hold-only).
   // Local server only — a remote COMFYUI_MCP_LLAMACPP_HOST is someone else's
   // VRAM and is never gated.
   const anyLocalLlamacpp = (): boolean =>
@@ -3709,6 +3717,30 @@ export async function runPanelOrchestrator(): Promise<void> {
   // told three times; the report asks for one signal per hold, not one per message.
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
+  // The in-flight llama.cpp unload for the current render (resolved result
+  // decides whether onRunEnd warms the model back). Settings are read FRESH so
+  // an unloadUrl/loadUrl edit applies without an orchestrator restart.
+  let llamacppUnload: Promise<LlamacppUnloadResult> | undefined;
+  const llamacppOverrides = () => {
+    const lc = getAgentSettings().llamacpp;
+    return { unloadUrl: lc?.unloadUrl, loadUrl: lc?.loadUrl };
+  };
+  // llama.cpp: load back only what this render actually unloaded (hold-only
+  // servers have nothing to load). Chained on the unload so a short render
+  // can't race the load ahead of it. Unlike Ollama/LM Studio this runs even
+  // when chats were held: POST /models/load is harmless when the model is
+  // already resident, and a router started with autoload off would otherwise
+  // leave the first held chat with no model.
+  const warmLlamacppAfterRender = (): void => {
+    const pending = llamacppUnload;
+    llamacppUnload = undefined;
+    if (!pending) return;
+    void pending.then((r) => {
+      if (r.state !== "unloaded" || !anyLocalLlamacpp()) return;
+      const model = llamacppModel || r.models[0];
+      if (model) void warmLlamacpp(LLAMACPP_BASE_URL, model, llamacppOverrides());
+    });
+  };
   if (pauseLocalDuringGen) {
     QueueMonitor.setTransitionHandlers({
       onRunStart: () => {
@@ -3722,6 +3754,9 @@ export async function runPanelOrchestrator(): Promise<void> {
         // Free the local model's VRAM for the render (best-effort, fire-and-forget).
         if (ol) void unloadAllOllama(resolveOllamaHost());
         if (ls) void unloadAllLmstudio(LMSTUDIO_BASE_URL);
+        if (lc && !llamacppUnload) {
+          llamacppUnload = unloadLlamacppForRender(LLAMACPP_BASE_URL, llamacppModel, llamacppOverrides());
+        }
       },
       onRunEnd: () => {
         if (!genPauseActive) return;
@@ -3732,6 +3767,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         // loads the model itself — no separate warm needed.
         if (anyLocalOllama() && !hadHeld) void warmOllama(resolveOllamaHost(), ollamaModel);
         if (anyLocalLmstudio() && !hadHeld && lmstudioModel) void warmLmstudio(LMSTUDIO_BASE_URL, lmstudioModel);
+        warmLlamacppAfterRender();
         for (const [key, msgs] of heldDuringGen) {
           // #884 — keys are shared (`orchestrator::<backend>`); the notices fan
           // out to that backend's conversation like any other agent output.
@@ -5233,13 +5269,27 @@ export async function runPanelOrchestrator(): Promise<void> {
       }
       const lccfg = (event as { llamacpp?: unknown }).llamacpp;
       if (lccfg && typeof lccfg === "object") {
-        const o = lccfg as { model?: unknown };
+        const o = lccfg as { model?: unknown; unloadUrl?: unknown; loadUrl?: unknown };
         if (typeof o.model === "string" && o.model.trim()) {
           const m = o.model.trim();
           if (!process.env.COMFYUI_MCP_LLAMACPP_MODEL) llamacppModel = m;
           setAgentSettings({ llamacpp: { model: m } });
           modelsByBackend.delete("llamacpp");
           logger.info(`[panel-orchestrator] llamacpp config → model=${llamacppModel}`);
+        }
+        // Optional render-handoff overrides ("" clears back to router detection).
+        const urlPatch: { unloadUrl?: string; loadUrl?: string } = {};
+        if (typeof o.unloadUrl === "string") urlPatch.unloadUrl = o.unloadUrl.trim();
+        if (typeof o.loadUrl === "string") urlPatch.loadUrl = o.loadUrl.trim();
+        const prevLc = getAgentSettings().llamacpp;
+        if (
+          (urlPatch.unloadUrl !== undefined && urlPatch.unloadUrl !== (prevLc?.unloadUrl ?? "")) ||
+          (urlPatch.loadUrl !== undefined && urlPatch.loadUrl !== (prevLc?.loadUrl ?? ""))
+        ) {
+          setAgentSettings({ llamacpp: urlPatch });
+          logger.info(
+            `[panel-orchestrator] llamacpp VRAM handoff → unloadUrl ${urlPatch.unloadUrl === undefined ? "unchanged" : urlPatch.unloadUrl ? "set" : "cleared"}, loadUrl ${urlPatch.loadUrl === undefined ? "unchanged" : urlPatch.loadUrl ? "set" : "cleared"}`,
+          );
         }
       }
       const lcfg = (event as { lmstudio?: unknown }).lmstudio;
