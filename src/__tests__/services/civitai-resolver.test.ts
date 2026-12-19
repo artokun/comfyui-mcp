@@ -192,6 +192,43 @@ describe("civitai request error surfacing (distinct failure modes)", () => {
     );
   });
 
+  it("keeps nested DNS failures separate and does not print private cause details", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", {
+      cause: Object.assign(new Error("private internal hostname"), { code: "ENOTFOUND" }),
+    }));
+    const err = await resolveCivitaiModelVersion(1).catch((error: unknown) => error);
+    expect(err).toBeInstanceOf(Error);
+    const message = (err as Error).message;
+    expect(message).toMatch(/unreachable.*network error/i);
+    expect(message).not.toMatch(/certificate|NODE_EXTRA_CA_CERTS|private internal hostname/);
+  });
+
+  it("reports a nested TLS trust failure without printing settings values (#3092)", async () => {
+    const oldCa = process.env.NODE_EXTRA_CA_CERTS;
+    const oldOptions = process.env.NODE_OPTIONS;
+    process.env.NODE_EXTRA_CA_CERTS = "/private/trust-chain.pem";
+    process.env.NODE_OPTIONS = "--use-system-ca";
+    try {
+      fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", {
+        cause: Object.assign(new Error("private issuer detail"), {
+          code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        }),
+      }));
+      const err = await resolveCivitaiModelVersion(1).catch((error: unknown) => error);
+      expect(err).toBeInstanceOf(Error);
+      const message = (err as Error).message;
+      expect(message).toMatch(/certificate verification failed.*UNABLE_TO_VERIFY_LEAF_SIGNATURE/);
+      expect(message).toContain("NODE_EXTRA_CA_CERTS is set");
+      expect(message).toContain("--use-system-ca is present");
+      expect(message).not.toMatch(/private|trust-chain/);
+    } finally {
+      if (oldCa === undefined) delete process.env.NODE_EXTRA_CA_CERTS;
+      else process.env.NODE_EXTRA_CA_CERTS = oldCa;
+      if (oldOptions === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = oldOptions;
+    }
+  });
+
   it("a non-ASCII CIVITAI_API_TOKEN is a credential fault, not a network outage (#1702)", async () => {
     // Node's fetch rejects a non-ASCII Authorization header with TypeError
     // *before* any socket opens. The suite-wide fetch stub would hide that

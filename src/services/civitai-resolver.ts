@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { ModelError, ValidationError } from "../utils/errors.js";
+import { describeFetchFailure, ModelError, ValidationError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { htmlToMarkdown } from "../utils/html-to-markdown.js";
 import { civitaiDisabled, CIVITAI_DISABLED_MESSAGE } from "./model-resolver.js";
@@ -158,6 +158,23 @@ function transportError(err: unknown, url: string): ModelError | null {
           `cannot be sent in an HTTP header (non-ASCII). Re-enter CIVITAI_API_TOKEN as the raw ASCII ` +
           `token — no quotes, no "Bearer " prefix, no label or translated text. (raw: ${err.message})`,
         { url, credential: true },
+      );
+    }
+    const { code } = describeFetchFailure(err);
+    if (code && ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT",
+      "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "DEPTH_ZERO_SELF_SIGNED_CERT",
+      "SELF_SIGNED_CERT_IN_CHAIN"].includes(code)) {
+      const nodeOptions = process.env.NODE_OPTIONS?.split(/\s+/) ?? [];
+      const systemCaRequested = [...process.execArgv, ...nodeOptions].includes("--use-system-ca");
+      return new ModelError(
+        `CivitAI HTTPS certificate verification failed (${code}). The MCP process is ` +
+          `running Node ${process.version}; NODE_EXTRA_CA_CERTS is ` +
+          `${process.env.NODE_EXTRA_CA_CERTS ? "set" : "unset"} and --use-system-ca is ` +
+          `${systemCaRequested ? "present in startup options" : "not present in startup options"}. ` +
+          `These settings do not prove a CA loaded or identify the certificate issuer. ` +
+          `Check that the launcher passes your trusted CA configuration to Node at startup, ` +
+          `then restart the launcher. Keep certificate verification enabled.`,
+        { url, network: true, tls: true, code },
       );
     }
     return new ModelError(
