@@ -25,7 +25,14 @@ export interface TextOutput {
   text: string[];
 }
 
+export interface ExecutionWarningDetails {
+  node_id: string;
+  text: string;
+}
+
 export interface HistoryAnalysis {
+  /** Nonterminal warnings recorded in /history, not execution failures. */
+  execution_warnings?: ExecutionWarningDetails[];
   error?: ExecutionErrorDetails;
   execution_stats?: ExecutionStats;
   /** Present only when the run actually produced text (omitted otherwise so
@@ -128,7 +135,7 @@ const executionErrorSchema = z.object({
 export function normalizeHistoryMessages(
   entry: HistoryEntry,
 ): HistoryStatusMessage[] {
-  const rawMessages = entry.status.messages;
+  const rawMessages = entry?.status?.messages;
   if (!Array.isArray(rawMessages)) return [];
 
   const messages: HistoryStatusMessage[] = [];
@@ -317,9 +324,24 @@ export function extractTextOutputs(entry: HistoryEntry): TextOutput[] {
   return results;
 }
 
+/** Read recorded execution_warning payloads (frontend #23056). Older backends
+ * may not persist these events; absence is not proof no warning occurred. */
+export function extractExecutionWarnings(entry: HistoryEntry): ExecutionWarningDetails[] {
+  const warnings: ExecutionWarningDetails[] = [];
+  for (const [type, data] of normalizeHistoryMessages(entry)) {
+    if (type !== "execution_warning") continue;
+    const node = data.node;
+    if ((typeof node !== "string" && typeof node !== "number") || typeof data.text !== "string") continue;
+    warnings.push({ node_id: String(node), text: data.text });
+  }
+  return warnings;
+}
+
 export function analyzeHistoryEntry(entry: HistoryEntry): HistoryAnalysis {
   const text_outputs = extractTextOutputs(entry);
+  const execution_warnings = extractExecutionWarnings(entry);
   return {
+    ...(execution_warnings.length > 0 ? { execution_warnings } : {}),
     error: extractExecutionError(entry),
     execution_stats: extractExecutionStats(entry),
     ...(text_outputs.length > 0 ? { text_outputs } : {}),

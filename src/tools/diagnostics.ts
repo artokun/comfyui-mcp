@@ -7,6 +7,7 @@ import {
   type HistoryEntry,
 } from "../comfyui/client.js";
 import { selectNewestHistoryEntry, extractWorkflowGraph } from "../services/history-select.js";
+import { extractExecutionWarnings } from "../services/job-history.js";
 import { validateWorkflow } from "../services/workflow-validator.js";
 import { errorToToolResult } from "../utils/errors.js";
 import {
@@ -87,6 +88,7 @@ export function formatRunOutcome(entry: HistoryEntry): string[] {
       "_No runtime error recorded for this run_ — if the user still sees a problem, it was likely rejected BEFORE execution (see validation below) or the run simply produced an unwanted result.",
     );
   }
+  appendExecutionWarnings(lines, entry);
   return lines;
 }
 
@@ -145,6 +147,16 @@ function renderOutputValue(value: unknown): string {
   return clipped.includes("\n")
     ? "\n" + clipped.split("\n").map((l) => `    ${l}`).join("\n")
     : clipped;
+}
+
+function appendExecutionWarnings(lines: string[], entry: HistoryEntry): void {
+  const warnings = extractExecutionWarnings(entry);
+  if (warnings.length === 0) return;
+  lines.push("", "### Execution warnings (nonfatal)");
+  for (const warning of warnings.slice(0, 20)) {
+    lines.push(`- Node ${renderOutputValue(warning.node_id)}: ${renderOutputValue(warning.text)}`);
+  }
+  if (warnings.length > 20) lines.push(`- ${warnings.length - 20} additional warnings omitted`);
 }
 
 export function formatHistoryEntry(
@@ -210,6 +222,8 @@ export function formatHistoryEntry(
     lines.push("");
     lines.push("**Execution was interrupted/cancelled**");
   }
+
+  appendExecutionWarnings(lines, entry);
 
   const outputKeys = Object.keys(entry.outputs || {});
   if (outputKeys.length > 0) {

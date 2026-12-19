@@ -19,6 +19,7 @@ import {
   analyzeHistoryEntry,
   type ExecutionErrorDetails,
   type ExecutionStats,
+  type ExecutionWarningDetails,
   type TextOutput,
 } from "./job-history.js";
 import { JobWatcher } from "./job-watcher.js";
@@ -60,6 +61,7 @@ export interface JobStatus {
   status_str?: string;
   error?: ExecutionErrorDetails;
   execution_stats?: ExecutionStats;
+  execution_warnings?: ExecutionWarningDetails[];
   /** Text emitted by preview/show-text nodes (Preview as Text, ShowText, …).
    *  These write no file, so without this a text-producing workflow finishes
    *  with nothing for the agent to report. Omitted when the run produced none. */
@@ -280,6 +282,7 @@ async function cloudJobStatus(promptId: string): Promise<JobStatus> {
       status_str: entry.status?.status_str ?? cloud.status,
       error: analysis.error,
       execution_stats: analysis.execution_stats,
+      ...(analysis.execution_warnings ? { execution_warnings: analysis.execution_warnings } : {}),
     };
   } catch (err) {
     logger.warn("Cloud: could not enrich job status from history", {
@@ -335,6 +338,7 @@ export async function getJobStatus(
       status_str: entry.status.status_str,
       error: analysis.error,
       execution_stats: analysis.execution_stats,
+      ...(analysis.execution_warnings ? { execution_warnings: analysis.execution_warnings } : {}),
       ...(analysis.text_outputs ? { text_outputs: analysis.text_outputs } : {}),
     };
   } catch (err) {

@@ -295,3 +295,26 @@ describe("#2512 interrupted history is a terminal end event", () => {
     expect(historyCompletionTimeMs(entry, INTERRUPT + 1_000)).toBeUndefined();
   });
 });
+
+describe("execution warnings", () => {
+  it("retains multiple warnings, ignores malformed payloads and preserves success", () => {
+    const entry = historyEntry([
+      ["execution_warning", { node: "5:7", text: "Tiled decode" }],
+      ["execution_warning", { node: 8, text: "CPU fallback" }],
+      ["execution_warning", { node: "9", text: 42 }],
+      ["execution_warning", null],
+      ["execution_success", { timestamp: 1700000000000 }],
+    ]);
+    entry.status.status_str = "success";
+    expect(analyzeHistoryEntry(entry).execution_warnings).toEqual([
+      { node_id: "5:7", text: "Tiled decode" },
+      { node_id: "8", text: "CPU fallback" },
+    ]);
+    expect(analyzeHistoryEntry(entry).error).toBeUndefined();
+    expect(hasAffirmativeSuccessStatus(entry)).toBe(true);
+  });
+
+  it("omits the warning field for older backends", () => {
+    expect(analyzeHistoryEntry(historyEntry([]))).not.toHaveProperty("execution_warnings");
+  });
+});
