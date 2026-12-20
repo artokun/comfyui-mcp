@@ -1,0 +1,36 @@
+---
+title: "ComfyUI-MCP 1.0: An agent for the ComfyUI you already use"
+description: "ComfyUI-MCP 1.0 brings an MCP server and a redesigned Agent Panel to the ComfyUI workflows you already use."
+---
+
+_by [artokun](https://github.com/artokun) · December 20, 2026_
+
+A lot of my time in ComfyUI isn’t spent waiting for a render. It’s spent getting back to the part where I can make a creative decision: finding the right workflow, figuring out why a node won’t load, or making the same small change across a graph without breaking the rest of it.
+
+I built ComfyUI-MCP to give an agent access to that part of the work. I wanted to be able to say, “Show me what this workflow depends on,” or “Find where this image gets resized,” and have it look at the actual graph instead of guessing from a screenshot. Just as importantly, I still wanted to be able to grab a node and wire it myself.
+
+That’s what 1.0 is about.
+
+## Two ways into the same workflow
+
+**ComfyUI-MCP** is the server. Connect it to an MCP-capable client and the agent can inspect ComfyUI, work with workflows, and queue runs. If you already do most of your work from a coding agent, you don’t have to move that conversation into another app. [See the MCP setup guide](https://github.com/artokun/comfyui-mcp#readme).
+
+**Agent Panel** is the sidebar inside ComfyUI. It’s for when you want the conversation next to the canvas. You can ask about the graph you’re looking at, watch tool activity, and keep editing by hand. You can use a supported hosted provider or a local model through Ollama. ComfyUI still runs the generation workflow; the model you chat with helps operate it. [See the Agent Panel project](https://github.com/artokun/comfyui-mcp-panel#readme).
+
+## What changed in the panel
+
+The sidebar now fits narrow docks better, keeps the composer available while tools run, and groups related calls into compact rows. Errors expand so you can see what went wrong. Model selection is keyboard-friendly, and you can search and pin conversations.
+
+My favorite change is small: you can open a preview of a saved workflow **without loading it into the live canvas**. When you’re halfway through an edit and just want to see what an earlier graph looked like, that distinction matters. [See the redesign](https://github.com/artokun/comfyui-mcp-panel/pull/2351).
+
+There’s less visible work in the 1.0 line, too. The 1.0.1 update [keeps recorded warnings in the history of successful runs](https://github.com/artokun/comfyui-mcp/pull/3093) and [fixes a case where widget capture could mix up nodes with the same ID in different graphs](https://github.com/artokun/comfyui-mcp-panel/pull/2370). A run can succeed and still have something worth telling you. And the agent needs to be looking at the same graph you are.
+
+## Try it on a workflow you know
+
+Start with a small workflow and ask, “Read this graph and tell me which node controls the final output size. Don’t change anything yet.” Then ask for one edit and inspect it on the canvas. That’s a better first test than asking an agent to build a whole workflow from scratch: you already know what a good answer looks like.
+
+- **MCP server:** [ComfyUI-MCP 1.0.1 is on npm](https://www.npmjs.com/package/comfyui-mcp).
+
+- **Sidebar:** The redesign is in the [Agent Panel v1.0.1 source tag](https://github.com/artokun/comfyui-mcp-panel/tree/v1.0.1). Search for `comfyui-agent-panel` in [ComfyUI Manager](https://registry.comfy.org/nodes/comfyui-agent-panel) and check which version it offers. If it still shows 0.15.188, that build doesn’t include the redesign.
+
+Thanks to everyone who filed an issue, shared a workflow that broke, or sent a PR. If you try 1.0 and the agent says it changed something you can’t see on the canvas, [please file an issue](https://github.com/artokun/comfyui-mcp-panel/issues). Include your versions and the smallest workflow that shows it. That gap between what the agent says and what actually happened is exactly the kind of thing I want to fix.
