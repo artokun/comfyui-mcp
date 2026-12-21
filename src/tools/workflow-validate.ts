@@ -1,6 +1,7 @@
 import type { WorkflowJSON } from "../comfyui/types.js";
 import { validateWorkflow } from "../services/workflow-validator.js";
 import { ValidationError } from "../utils/errors.js";
+import { prefixRepairNotice, repairSplitSaveImagePrefix } from "../utils/save-image-prefix.js";
 
 /**
  * #2950 — what a clean static pass does NOT prove. The validator checks node
@@ -49,11 +50,12 @@ export async function validateWorkflowAction(args: {
   workflow: unknown;
   health?: boolean;
 }): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const workflow = parseWorkflow(args.workflow);
+  const { workflow, repairedNodeIds } = repairSplitSaveImagePrefix(parseWorkflow(args.workflow));
   const result = await validateWorkflow(workflow, { health: args.health });
 
   const lines: string[] = [];
   lines.push(`## ${result.summary}`);
+  if (repairedNodeIds.length) lines.push("", prefixRepairNotice(repairedNodeIds.length));
   lines.push("");
 
   // Health findings are rendered in their own "### Graph health" section —

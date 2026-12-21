@@ -11,6 +11,7 @@ import {
 } from "../services/history-select.js";
 import { applyOverrides } from "../services/asset-registry.js";
 import { errorToToolResult, ValidationError } from "../utils/errors.js";
+import { repairSplitSaveImagePrefix } from "../utils/save-image-prefix.js";
 import { getTracker } from "../services/generation-tracker.js";
 import { extractSettings } from "../services/workflow-settings-extractor.js";
 import { logger } from "../utils/logger.js";
@@ -156,12 +157,13 @@ export function registerWorkflowExecuteTools(server: McpServer): void {
 
         switch (args.action) {
           case "enqueue": {
-            const workflow = requireField(
+            const raw = requireField(
               args.workflow,
               "enqueue",
               "workflow",
               "the API-format graph to submit",
             );
+            const { workflow, repairedNodeIds } = repairSplitSaveImagePrefix(raw);
             // Every seed in this caller-built workflow is caller-fixed; replacing
             // one with a random value silently destroyed reproducible runs and
             // could exceed the node's declared max (issue #865). `args
@@ -194,6 +196,9 @@ export function registerWorkflowExecuteTools(server: McpServer): void {
                       status: "enqueued",
                       prompt_id: result.prompt_id,
                       queue_remaining: result.queue_remaining,
+                      ...(repairedNodeIds.length
+                        ? { repaired_filename_prefix_nodes: repairedNodeIds }
+                        : {}),
                       // #1037 — a 200 from /prompt does not mean every output was accepted;
                       // ComfyUI queues the branches that validate and reports the rest.
                       ...(result.rejectedOutputs

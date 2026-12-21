@@ -348,6 +348,35 @@ describe("get_workflow actions call the same services with the same arguments", 
 });
 
 describe("save_workflow actions call the same services with the same arguments", () => {
+  it.each([true, false])("repairs before conversion and API fallback (convert=%s, #2912)", async (convert) => {
+    mocks.isUiFormat.mockReturnValue(false);
+    mocks.isApiFormat.mockReturnValue(true);
+    mocks.fetchApi.mockResolvedValueOnce({ ok: true });
+    if (convert) mocks.convertApiToUi.mockReturnValueOnce({ workflow: UI_GRAPH, warnings: [] });
+    else mocks.convertApiToUi.mockImplementationOnce(() => { throw new Error("unavailable"); });
+    const workflow = {
+      "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename: "_prefix>test/foo" } },
+    };
+    const expected = {
+      "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename_prefix: "test/foo" } },
+    };
+    const res = await save()({ action: "save", filename: "test", workflow });
+    expect(mocks.convertApiToUi.mock.calls[0][0]).toEqual(expected);
+    expect(JSON.parse(mocks.fetchApi.mock.calls[0][1].body)).toEqual(convert ? UI_GRAPH : expected);
+    expect(text(res)).toContain("Repaired a split filename_prefix");
+    expect(text(res)).not.toContain("verbatim");
+  });
+
+  it("refuses an unsafe split prefix before the conversion or save (#2912)", async () => {
+    mocks.isUiFormat.mockReturnValue(false);
+    mocks.isApiFormat.mockReturnValue(true);
+    const workflow = { "9": { class_type: "SaveImage", inputs: { filename: "_prefix>../file" } } };
+    const res = await save()({ action: "save", filename: "test", workflow });
+    expect(res.isError).toBe(true);
+    expect(mocks.convertApiToUi).not.toHaveBeenCalled();
+    expect(mocks.fetchApi).not.toHaveBeenCalled();
+  });
+
   it('action:"save" POSTs a UI-format graph verbatim', async () => {
     mocks.isUiFormat.mockReturnValue(true);
     mocks.fetchApi.mockResolvedValueOnce({ ok: true, status: 200, statusText: "OK" });

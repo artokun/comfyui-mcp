@@ -6,6 +6,7 @@ import type { UiWorkflow, WorkflowJSON } from "../comfyui/types.js";
 import { getObjectInfo, backfillObjectInfo, comfyApiFetch } from "../comfyui/client.js";
 import { bodyPrefixOf, describeStatus } from "../comfyui/json-guard.js";
 import { errorToToolResult, ValidationError } from "../utils/errors.js";
+import { prefixRepairNotice, repairSplitSaveImagePrefix } from "../utils/save-image-prefix.js";
 import { logger } from "../utils/logger.js";
 import { getComfyUIBaseUrl, isCloudMode, isRemoteMode, targetIsOnThisMachine } from "../config.js";
 import {
@@ -1020,8 +1021,11 @@ async function saveWorkflowAction(
         let toSave: unknown = args.workflow;
         let note = "";
         if (!isUiFormat(args.workflow) && isApiFormat(args.workflow)) {
+          const { workflow: apiGraph, repairedNodeIds } = repairSplitSaveImagePrefix(
+            args.workflow as WorkflowJSON,
+          );
+          toSave = apiGraph;
           try {
-            const apiGraph = args.workflow as WorkflowJSON;
             const bulk = await getObjectInfo();
             const objectInfo = await backfillObjectInfo(
               bulk,
@@ -1038,12 +1042,13 @@ async function saveWorkflowAction(
           } catch (convErr) {
             note =
               `\n\n⚠️ Input was API format and auto-conversion to Web UI format failed ` +
-              `(${convErr instanceof Error ? convErr.message : String(convErr)}) — saved verbatim. ` +
+              `(${convErr instanceof Error ? convErr.message : String(convErr)}) — saved ${repairedNodeIds.length ? "the repaired API graph" : "verbatim"}. ` +
               `The ComfyUI canvas CANNOT open or edit this file. If it is meant to be reopened in ` +
               `the UI, rebuild it in Web UI format ({ nodes: [], links: [] }) — e.g. load the ` +
               `on-canvas graph or an existing file via get_workflow (action:"get", format="ui"), apply your ` +
               `changes to that, and save again.`;
           }
+          if (repairedNodeIds.length) note += "\n\n" + prefixRepairNotice(repairedNodeIds.length);
         } else if (!isUiFormat(args.workflow)) {
           note =
             `\n\n⚠️ This JSON is neither Web UI format ({ nodes: [], links: [] }) nor API format ` +
