@@ -90,7 +90,12 @@ describe("findResumablePartial reports what is ACTUALLY staged (#1370)", () => {
     const src = readFileSync(new URL("../../services/download-cache.ts", import.meta.url), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\/\/.*/g, "");
-    expect(src).toMatch(/const partial = stagedPartialPathForTarget\(target\);/);
+    // Both placements publish the same path the writer consumes. The cache
+    // path is supplied by downloadCacheIdentity, the alternate by the volume plan.
+    expect(src).toMatch(/partialPath: stagedPartialPathForTarget\(cachePath\)/);
+    expect(src).toMatch(/const partial = destination\?\.partialPath \?\? identity\.partialPath;/);
+    expect(src).toMatch(/options\.onStagedPartialPath\?\.\(local \?\? cache\.partialPath\)/);
+    expect(src).toMatch(/local \? \{ partialPath: local, targetPath: options\.targetPath/);
     // …and the hand-rolled expression exists in exactly ONE place: the shared helper.
     const handRolled = src.match(/join\(cacheDir\(\), `\.\$\{basename\([a-z]+\)\}\.partial`\)/g) ?? [];
     expect(handRolled.length, "the staged path must be built in exactly one place").toBe(1);

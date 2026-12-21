@@ -14,6 +14,7 @@ import {
   describeManagerDestination,
   managerJobFilename,
   localDownloadCacheIdentity,
+  localRecoveryIdentity,
   currentLiveModelsRoot,
   MODEL_SUBDIRS,
 } from "../services/model-resolver.js";
@@ -391,6 +392,8 @@ async function progressViewForJob(
 async function exactPartialRecoveryAdvice(
   job: {
     url?: string;
+    target_subfolder?: string;
+    filename?: string;
     partialPath?: string;
     partialIdentity?: DownloadJob["partialIdentity"];
   },
@@ -419,7 +422,9 @@ async function exactPartialRecoveryAdvice(
   const observedPath = partial.state === "present" ? partial.path : scratch.path;
   let currentIdentity: ReturnType<typeof localDownloadCacheIdentity>;
   try {
-    currentIdentity = localDownloadCacheIdentity(job.url);
+    currentIdentity = job.partialIdentity.destination_staging
+      ? await localRecoveryIdentity(job.url, job.partialIdentity, job.target_subfolder, job.filename)
+      : localDownloadCacheIdentity(job.url);
   } catch {
     return partial.state === "present"
       ? `the exact staged ${formatBytes(partial.bytes)} partial is observed at ${partial.path}, but the current local request identity could not be established; do not re-issue it.`
@@ -476,6 +481,8 @@ async function exactPartialRecoveryAdvice(
 async function afterCancelAdvice(
   job: {
     url?: string;
+    target_subfolder?: string;
+    filename?: string;
     viaManager?: boolean;
     viaPack?: boolean;
     partialPath?: string;
@@ -1406,11 +1413,14 @@ async function statusAction(args: {
                 : "re-downloading in full";
             resumeNote = `\n    resume: ${diag.outcome} — ${fate} because ${why}; ${next}`;
           }
+          const stagingNote = j.partialIdentity?.destination_staging
+            ? "\n    Staged on the destination volume. No additional home cache copy."
+            : "";
           const networkRouteNote =
             !j.viaManager && j.downloadRoute
               ? `\n    network: ${j.downloadRoute} (download-only route; ComfyUI API calls are not affected)`
               : "";
-          return `${head}${progress.note}${detail}${collisionNote}${staleNote}${resumeNote}${networkRouteNote}\n    from: ${j.url}`;
+          return `${head}${progress.note}${detail}${collisionNote}${staleNote}${resumeNote}${stagingNote}${networkRouteNote}\n    from: ${j.url}`;
         });
 
         const header =
