@@ -5,6 +5,7 @@ import {
   isCachePayload,
   recordCacheFill,
 } from "./download-cache-entry.js";
+import { cacheFootprintNote } from "./download-cache-footprint.js";
 import { createWriteStream, constants as fsConstants } from "node:fs";
 import {
   copyFile,
@@ -1162,6 +1163,11 @@ function cacheSizeLimitBytes(): number {
   const raw = Number(process.env.COMFYUI_LRU_CACHE_SIZE_GB ?? "0");
   if (!Number.isFinite(raw) || raw <= 0) return 0;
   return raw * 1024 * 1024 * 1024;
+}
+
+/** #1477 — use the writer's exact directory and eviction configuration. */
+export function downloadCacheStatusNote(): Promise<string> {
+  return cacheFootprintNote(cacheDir(), !!configuredCacheDir(), cacheSizeLimitBytes());
 }
 
 /** Representation-affecting request headers, folded into the cache identity so a

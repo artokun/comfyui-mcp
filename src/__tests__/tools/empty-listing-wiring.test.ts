@@ -18,6 +18,7 @@ vi.hoisted(() => {
   const { tmpdir } = require("node:os") as typeof import("node:os");
   const { join } = require("node:path") as typeof import("node:path");
   process.env.COMFYUI_MCP_DATA_DIR = mkdtempSync(join(tmpdir(), "cmcp-1420-"));
+  process.env.COMFYUI_DOWNLOAD_CACHE_DIR = join(process.env.COMFYUI_MCP_DATA_DIR, "cache");
 });
 
 import { registerModelManagementTools } from "../../tools/model-management.js";
@@ -100,4 +101,25 @@ describe("#1420 the SIBLING branch gives the same route advice", () => {
     expect(text).toContain("across a reconnect, confirm first — via the tray if this session has the panel");
     expect(text).not.toContain("across a reconnect, confirm via the tray first");
   });
+});
+
+it("#1477: an unfiltered listing shows retained data even without a tracked job", async () => {
+  const { mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const dir = process.env.COMFYUI_DOWNLOAD_CACHE_DIR!;
+  await mkdir(dir);
+  try {
+    await writeFile(join(dir, "a".repeat(32) + ".bin"), Buffer.alloc(2048));
+    const status = downloadTool();
+    const all = await status({ action: "status" });
+    expect(all.isError).not.toBe(true);
+    expect(all.content[0].text).toContain("THIS session's record store");
+    expect(all.content[0].text).toContain("2 KiB retained (1 file)");
+    for (const selector of [{ id: "missing" }, { url: "https://example.org/missing.bin" }]) {
+      const one = await status({ action: "status", ...selector });
+      expect(one.content[0].text).not.toContain("### Download cache");
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -230,6 +230,13 @@ For model-download proxy routing, set `COMFYUI_DOWNLOAD_PROXY` to an HTTP/HTTPS 
   Pre-existing and unmarked files are left alone, even if their names look like
   cache keys. The directory can therefore exceed the limit. Active transfers and
   resumable partials are excluded.
+
+  Run `download_model` with `action: "status"` and no selector to inspect the
+  shared cache, even after a restart. The summary separates retained files,
+  partial downloads and segmented scratch space. It adds file lengths, so
+  hard links and unwritten ranges in sparse files can overstate disk usage.
+  Large or slow directories may return an incomplete scan. Files staged beside
+  a destination on another drive are outside this summary.
 </ParamField>
 <ParamField path="COMFYUI_DOWNLOAD_CONNECTIONS" type="number" default="4">
   Parallel connections per model download. A single connection is capped by round-trip time and, on many model CDNs, by a per-connection rate limit; fetching byte ranges in parallel lifts both. `1` disables it and downloads over one connection. Used only when the file host advertises byte-range support and proves it on a probe request — otherwise the download runs over a single connection exactly as before.
