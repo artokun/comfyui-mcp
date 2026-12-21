@@ -1,3 +1,4 @@
+import { PNG_B64, pngFixture } from "./vision-fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,7 +47,7 @@ function sse(blocks: Array<{ event: string; data: Record<string, unknown> }>): R
 const defaultFetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input);
   if (url.includes("/view?")) {
-    return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    return new Response(pngFixture(), {
       status: 200,
       headers: { "content-type": "image/png" },
     });
@@ -132,7 +133,7 @@ describe("ChatGptOAuthBackend — Responses-API image delivery (#218)", () => {
     expect(content[0]).toEqual({ type: "input_text", text: "what is in this screenshot?" });
     expect(content[1].type).toBe("input_image");
     expect(String(content[1].image_url)).toBe(
-      `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64")}`,
+      `data:image/png;base64,${PNG_B64}`,
     );
   });
 
@@ -158,7 +159,7 @@ describe("ChatGptOAuthBackend — Responses-API image delivery (#218)", () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/view?")) {
-        return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+        return new Response(pngFixture(), {
           status: 200,
           headers: { "content-type": "image/png" },
         });

@@ -1,3 +1,4 @@
+import { pngFixture } from "./vision-fixtures.js";
 // #2221 — the openai-compatible lane shipped inline images unbounded, and the
 // recovery that should have caught the resulting 413 was unreachable from the
 // state that produced it.
@@ -31,7 +32,7 @@ let openaiChatRequests: Array<{ messages: OpenAiMsg[] }> = [];
  *  An entry of 0 (or an exhausted queue) means "respond normally". */
 let chatStatusQueue: number[] = [];
 /** Raw bytes /view hands back for every image ref. */
-let viewImageRawBytes = 4;
+let viewImageRawBytes = pngFixture().length;
 
 function sseOk(): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -49,7 +50,7 @@ function sseOk(): ReadableStream<Uint8Array> {
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input);
   if (url.includes("/view?")) {
-    return new Response(new Uint8Array(viewImageRawBytes).fill(0x41), {
+    return new Response(pngFixture(viewImageRawBytes), {
       status: 200,
       headers: { "content-type": "image/png" },
     });
@@ -129,7 +130,7 @@ function assistantTexts(events: AgentEvent[]): string[] {
 beforeEach(() => {
   openaiChatRequests = [];
   chatStatusQueue = [];
-  viewImageRawBytes = 4;
+  viewImageRawBytes = pngFixture().length;
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockClear();
 });

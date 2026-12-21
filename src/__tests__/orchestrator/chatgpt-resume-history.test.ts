@@ -1,3 +1,4 @@
+import { PNG_B64, pngFixture } from "./vision-fixtures.js";
 // A `resume` must restore the CONVERSATION, not only its id.
 //
 // The ChatGPT backend is stateless on the provider side: the whole conversation
@@ -68,7 +69,7 @@ function sse(reply: { text?: string; toolCall?: { id: string; name: string; args
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input);
   if (url.includes("/view?")) {
-    return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    return new Response(pngFixture(), {
       status: 200,
       headers: { "content-type": "image/png" },
     });
@@ -238,7 +239,7 @@ describe("ChatGPT backend — a resumed session keeps its conversation across a 
     const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
     expect(files).toHaveLength(1);
     const onDisk = readFileSync(join(dir, files[0]), "utf8");
-    expect(onDisk).not.toContain(Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64"));
+    expect(onDisk).not.toContain(PNG_B64);
     expect(onDisk).not.toContain('"images"');
 
     await run(backend(), { resume: first.sessionId }, { text: "what did it show?" });
