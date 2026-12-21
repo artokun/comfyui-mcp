@@ -668,6 +668,7 @@ export const BACKEND_LABELS: Record<string, string> = {
   moonshot: "Kimi K3 (Moonshot)",
   minimax: "MiniMax",
   atlascloud: "Atlas Cloud",
+  hopscotch: "Hopscotch",
   ollama: "Ollama",
   openrouter: "OpenRouter",
   copilot: "Copilot",

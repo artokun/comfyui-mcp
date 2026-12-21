@@ -274,6 +274,18 @@ describe("backendReadiness", () => {
     else process.env.ATLASCLOUD_API_KEY = real;
   });
 
+  it("hopscotch: ready when HOPSCOTCH_API_KEY is set", () => {
+    const real = process.env.HOPSCOTCH_API_KEY;
+    delete process.env.HOPSCOTCH_API_KEY;
+    expect(backendReadiness("hopscotch", { home: tmp }).ready).toBe(false);
+    process.env.HOPSCOTCH_API_KEY = "hopscotch-test-key";
+    const r = backendReadiness("hopscotch", { home: tmp });
+    expect(r.auth).toBe(true);
+    expect(r.ready).toBe(true);
+    if (real === undefined) delete process.env.HOPSCOTCH_API_KEY;
+    else process.env.HOPSCOTCH_API_KEY = real;
+  });
+
   it("unknown backend is never ready", () => {
     expect(backendReadiness("bogus").ready).toBe(false);
   });

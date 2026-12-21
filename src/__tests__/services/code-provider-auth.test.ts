@@ -8,6 +8,7 @@ import {
   resolveMoonshotCredentials,
   resolveMiniMaxCredentials,
   resolveAtlasCloudCredentials,
+  resolveHopscotchCredentials,
   resolveOpenAICodexOAuth,
   __testing,
 } from "../../services/code-provider-auth.js";
@@ -101,6 +102,30 @@ describe("resolveAtlasCloudCredentials", () => {
 
   it("throws when ATLASCLOUD_API_KEY is not set", () => {
     expect(() => resolveAtlasCloudCredentials()).toThrow(/ATLASCLOUD_API_KEY/);
+  });
+});
+
+describe("resolveHopscotchCredentials", () => {
+  afterEach(() => {
+    delete process.env.HOPSCOTCH_API_KEY;
+    delete process.env.COMFYUI_MCP_HOPSCOTCH_BASE_URL;
+  });
+
+  it("reads HOPSCOTCH_API_KEY and default base URL", () => {
+    process.env.HOPSCOTCH_API_KEY = "hopscotch-test-key";
+    const creds = resolveHopscotchCredentials();
+    expect(creds.apiKey).toBe("hopscotch-test-key");
+    expect(creds.baseUrl).toBe(__testing.HOPSCOTCH_DEFAULT_BASE);
+  });
+
+  it("honors a base URL override (trailing slash stripped)", () => {
+    process.env.HOPSCOTCH_API_KEY = "hopscotch-test-key";
+    process.env.COMFYUI_MCP_HOPSCOTCH_BASE_URL = "https://hopscotch.example/v1/";
+    expect(resolveHopscotchCredentials().baseUrl).toBe("https://hopscotch.example/v1");
+  });
+
+  it("throws when HOPSCOTCH_API_KEY is not set", () => {
+    expect(() => resolveHopscotchCredentials()).toThrow(/HOPSCOTCH_API_KEY/);
   });
 });
 

@@ -30,7 +30,7 @@
 import { processLocale, trFor } from "../i18n/index.js";
 
 /** The simple OpenAI-compatible API-key providers, by id. */
-export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud";
+export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch";
 
 export interface OpenAiKeyProvider {
   /** Panel backend id (a member of orchestrator BackendId). */
@@ -187,6 +187,25 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
       ),
     degradedMessage:
       "⚠️ The background agent isn't responding — Atlas Cloud couldn't start. Set ATLASCLOUD_API_KEY, then Disconnect → Connect to retry.",
+    simpleKeyAuth: true,
+  },
+  {
+    id: "hopscotch",
+    slotLabel: "Hopscotch",
+    slotHelp: "Hopscotch OpenAI-compatible LLM router (pinned provider/model ids)",
+    envKeys: ["HOPSCOTCH_API_KEY"],
+    modelEnv: "COMFYUI_MCP_HOPSCOTCH_MODEL",
+    defaultModel: process.env.COMFYUI_MCP_HOPSCOTCH_MODEL?.trim() || "z-ai/glm-5.3",
+    ackFallbackLabel: "Hopscotch",
+    readyMessage: (agentLabel, locale) =>
+      trFor(
+        locale || processLocale(),
+        "banner.ready.hopscotch",
+        "🟢 comfyui-mcp agent ready: {label} via Hopscotch. Ask away.",
+        { label: agentLabel },
+      ),
+    degradedMessage:
+      "⚠️ The background agent isn't responding. Hopscotch couldn't start. Set HOPSCOTCH_API_KEY from platform.hopscotchlabs.ai/keys, then Disconnect → Connect to retry.",
     simpleKeyAuth: true,
   },
 ];
