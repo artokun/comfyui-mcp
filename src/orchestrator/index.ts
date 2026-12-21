@@ -334,7 +334,7 @@ import { llamacppProps, llamacppToolsReady } from "../services/llamacpp-probe.js
 import {
   unloadLlamacppForRender,
   warmLlamacpp,
-  type LlamacppUnloadResult,
+  LlamacppRenderHandoff,
 } from "../services/llamacpp-vram.js";
 import {
   backendSharesRenderGpu,
@@ -3717,29 +3717,51 @@ export async function runPanelOrchestrator(): Promise<void> {
   // told three times; the report asks for one signal per hold, not one per message.
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
-  // The in-flight llama.cpp unload for the current render (resolved result
-  // decides whether onRunEnd warms the model back). Settings are read FRESH so
-  // an unloadUrl/loadUrl edit applies without an orchestrator restart.
-  let llamacppUnload: Promise<LlamacppUnloadResult> | undefined;
   const llamacppOverrides = () => {
     const lc = getAgentSettings().llamacpp;
     return { unloadUrl: lc?.unloadUrl, loadUrl: lc?.loadUrl };
   };
-  // llama.cpp: load back only what this render actually unloaded (hold-only
-  // servers have nothing to load). Chained on the unload so a short render
-  // can't race the load ahead of it. Unlike Ollama/LM Studio this runs even
-  // when chats were held: POST /models/load is harmless when the model is
-  // already resident, and a router started with autoload off would otherwise
-  // leave the first held chat with no model.
-  const warmLlamacppAfterRender = (): void => {
-    const pending = llamacppUnload;
-    llamacppUnload = undefined;
-    if (!pending) return;
-    void pending.then((r) => {
-      if (r.state !== "unloaded" || !anyLocalLlamacpp()) return;
-      const model = llamacppModel || r.models[0];
-      if (model) void warmLlamacpp(LLAMACPP_BASE_URL, model, llamacppOverrides());
-    });
+  // Only the local operator can configure custom control endpoints. Do not
+  // accept URLs from the browser's set_config message.
+  let llamaReady = true;
+  const llamaHandoff = new LlamacppRenderHandoff(
+    async () => anyLocalLlamacpp()
+      ? unloadLlamacppForRender(LLAMACPP_BASE_URL, llamacppModel, llamacppOverrides())
+      : { state: "skipped", reason: "no local llama.cpp session" },
+    async (models) => {
+      const model = llamacppModel || models[0];
+      llamaReady = false;
+      if (model && anyLocalLlamacpp()) {
+        const overrides = llamacppOverrides();
+        const ok = await warmLlamacpp(LLAMACPP_BASE_URL, model, overrides);
+        llamaReady = ok && !overrides.loadUrl?.trim();
+      }
+    },
+  );
+  const flushHeld = (): void => {
+    if (genPauseActive || QueueMonitor.isBusy()) return;
+    for (const [key, msgs] of heldDuringGen) {
+      if (backendOf(key) === "llamacpp" && llamaHandoff.holding) continue;
+      heldDuringGen.delete(key);
+      // #884 — keys are shared (`orchestrator::<backend>`); the notices fan
+      // out to that backend's conversation like any other agent output.
+      if (msgs.length > 0 && (backendOf(key) !== "llamacpp" || llamaReady)) {
+        // Per tab: this conversation's members may be in different panel languages.
+        pushSayToConversation(
+          key,
+          (locale) =>
+            `✅ ${trFor(
+              locale,
+              "say.local_agent_resumed",
+              "Render finished — the local agent is back. Answering your queued message now.",
+            )}`,
+        );
+      }
+      for (const m of msgs) {
+        pushToConversation(key, { type: "turn", state: "working" });
+        manager.send(key, m.text, m.opts);
+      }
+    }
   };
   if (pauseLocalDuringGen) {
     QueueMonitor.setTransitionHandlers({
@@ -3747,16 +3769,14 @@ export async function runPanelOrchestrator(): Promise<void> {
         const ol = anyLocalOllama();
         const ls = anyLocalLmstudio();
         const lc = anyLocalLlamacpp();
-        if (!ol && !ls && !lc) return;
+        if (!ol && !ls && !lc && !llamaHandoff.holding) return;
         genPauseActive = true;
         // A NEW render is a new wait: whoever was told about the last one is untold again.
         heldNotice.reset();
         // Free the local model's VRAM for the render (best-effort, fire-and-forget).
         if (ol) void unloadAllOllama(resolveOllamaHost());
         if (ls) void unloadAllLmstudio(LMSTUDIO_BASE_URL);
-        if (lc && !llamacppUnload) {
-          llamacppUnload = unloadLlamacppForRender(LLAMACPP_BASE_URL, llamacppModel, llamacppOverrides());
-        }
+        if (lc || llamaHandoff.holding) llamaHandoff.start();
       },
       onRunEnd: () => {
         if (!genPauseActive) return;
@@ -3767,28 +3787,8 @@ export async function runPanelOrchestrator(): Promise<void> {
         // loads the model itself — no separate warm needed.
         if (anyLocalOllama() && !hadHeld) void warmOllama(resolveOllamaHost(), ollamaModel);
         if (anyLocalLmstudio() && !hadHeld && lmstudioModel) void warmLmstudio(LMSTUDIO_BASE_URL, lmstudioModel);
-        warmLlamacppAfterRender();
-        for (const [key, msgs] of heldDuringGen) {
-          // #884 — keys are shared (`orchestrator::<backend>`); the notices fan
-          // out to that backend's conversation like any other agent output.
-          if (msgs.length > 0) {
-            // Per tab: this conversation's members may be in different panel languages.
-            pushSayToConversation(
-              key,
-              (locale) =>
-                `✅ ${trFor(
-                  locale,
-                  "say.local_agent_resumed",
-                  "Render finished — the local agent is back. Answering your queued message now.",
-                )}`,
-            );
-          }
-          for (const m of msgs) {
-            pushToConversation(key, { type: "turn", state: "working" });
-            manager.send(key, m.text, m.opts);
-          }
-        }
-        heldDuringGen.clear();
+        if (llamaHandoff.holding) void llamaHandoff.end(flushHeld);
+        flushHeld(); // other backends need not wait on llama.cpp
         heldNotice.reset();
       },
     });
@@ -5269,27 +5269,13 @@ export async function runPanelOrchestrator(): Promise<void> {
       }
       const lccfg = (event as { llamacpp?: unknown }).llamacpp;
       if (lccfg && typeof lccfg === "object") {
-        const o = lccfg as { model?: unknown; unloadUrl?: unknown; loadUrl?: unknown };
+        const o = lccfg as { model?: unknown };
         if (typeof o.model === "string" && o.model.trim()) {
           const m = o.model.trim();
           if (!process.env.COMFYUI_MCP_LLAMACPP_MODEL) llamacppModel = m;
           setAgentSettings({ llamacpp: { model: m } });
           modelsByBackend.delete("llamacpp");
           logger.info(`[panel-orchestrator] llamacpp config → model=${llamacppModel}`);
-        }
-        // Optional render-handoff overrides ("" clears back to router detection).
-        const urlPatch: { unloadUrl?: string; loadUrl?: string } = {};
-        if (typeof o.unloadUrl === "string") urlPatch.unloadUrl = o.unloadUrl.trim();
-        if (typeof o.loadUrl === "string") urlPatch.loadUrl = o.loadUrl.trim();
-        const prevLc = getAgentSettings().llamacpp;
-        if (
-          (urlPatch.unloadUrl !== undefined && urlPatch.unloadUrl !== (prevLc?.unloadUrl ?? "")) ||
-          (urlPatch.loadUrl !== undefined && urlPatch.loadUrl !== (prevLc?.loadUrl ?? ""))
-        ) {
-          setAgentSettings({ llamacpp: urlPatch });
-          logger.info(
-            `[panel-orchestrator] llamacpp VRAM handoff → unloadUrl ${urlPatch.unloadUrl === undefined ? "unchanged" : urlPatch.unloadUrl ? "set" : "cleared"}, loadUrl ${urlPatch.loadUrl === undefined ? "unchanged" : urlPatch.loadUrl ? "set" : "cleared"}`,
-          );
         }
       }
       const lcfg = (event as { lmstudio?: unknown }).lmstudio;
@@ -6461,12 +6447,15 @@ export async function runPanelOrchestrator(): Promise<void> {
       lmstudio: isLocalLmstudio(LMSTUDIO_BASE_URL),
       llamacpp: isLocalLlamacpp(LLAMACPP_BASE_URL),
     });
-    if (pauseLocalDuringGen && tabIsLocalVram && QueueMonitor.isBusy()) {
+    // With --no-models-autoload, a turn arriving between render end and
+    // confirmed reload must stay behind the turns already waiting.
+    const waitingForLlama = backendForTab(event.tab_id) === "llamacpp" && llamaHandoff.holding;
+    if (pauseLocalDuringGen && tabIsLocalVram && (QueueMonitor.isBusy() || waitingForLlama)) {
       const key = agentKeyFor(event.tab_id);
       const arr = heldDuringGen.get(key) ?? [];
       arr.push({ text: outText, opts: sendOpts });
       heldDuringGen.set(key, arr);
-      if (!genPauseActive) {
+      if (!genPauseActive && QueueMonitor.isBusy()) {
         // The start transition was missed (QueueMonitor saw the run only as "busy").
         // Arm the end transition so the queue still flushes, and treat this as the
         // beginning of a hold episode so the notice below is not suppressed by a
@@ -6478,7 +6467,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       // and repeating the notice for each of them reads worse than the silence it
       // replaced. The echo + ack this handler already pushed still show every message
       // landing, so the later ones are acknowledged without being re-explained.
-      if (heldNotice.claim(event.tab_id)) {
+      if (QueueMonitor.isBusy() && heldNotice.claim(event.tab_id)) {
         const locale = bridge.tabLocale(event.tab_id);
         bridge.push(
           {

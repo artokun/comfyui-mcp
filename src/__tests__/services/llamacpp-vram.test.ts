@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  LlamacppRenderHandoff,
   llamacppRouterSupport,
   llamacppServerRoot,
   resetLlamacppRouterCache,
@@ -79,7 +80,11 @@ describe("llamacppServerRoot", () => {
 describe("router mode supported: unload before, load after", () => {
   it("unloads every loaded model via POST /models/unload and warms via POST /models/load", async () => {
     const calls = mockFetch({
-      [`GET ${ROOT}/models`]: () => routerListing(["gemma-a", "qwen-b"], ["idle-c"]),
+      [`GET ${ROOT}/models`]: () => {
+        if (calls.some((c) => c.url.endsWith("/models/load"))) return routerListing(["gemma-a"]);
+        if (calls.some((c) => c.url.endsWith("/models/unload"))) return routerListing([], ["gemma-a", "qwen-b"]);
+        return routerListing(["gemma-a", "qwen-b"], ["idle-c"]);
+      },
       [`POST ${ROOT}/models/unload`]: () => jsonResponse(200, { success: true }),
       [`POST ${ROOT}/models/load`]: () => jsonResponse(200, { success: true }),
     });
@@ -100,6 +105,7 @@ describe("router mode supported: unload before, load after", () => {
     // 400 {"error":{"message":"model is already running"}}. The reload after every render
     // (also when chats were held) hits this whenever a held chat already loaded the model.
     mockFetch({
+      [`GET ${ROOT}/models`]: () => routerListing(["gemma-a"]),
       [`POST ${ROOT}/models/load`]: () =>
         jsonResponse(400, {
           error: { code: 400, message: "model is already running", type: "invalid_request_error" },
@@ -163,12 +169,16 @@ describe("no router surface: hold-only fallback, never throws", () => {
 
   it("a FAILED probe (server down) is unknown, not 'unsupported', and is not cached", async () => {
     let up = false;
+    let unloaded = false;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
         if (!up) throw new TypeError("fetch failed: ECONNREFUSED");
         const url = String(input);
-        if (url === `${ROOT}/models` && !init?.method) return routerListing(["gemma-a"]);
+        if (url === `${ROOT}/models` && !init?.method) {
+          return unloaded ? routerListing([], ["gemma-a"]) : routerListing(["gemma-a"]);
+        }
+        unloaded = true;
         return jsonResponse(200, { success: true });
       }),
     );
@@ -246,7 +256,7 @@ describe("settings override", () => {
     });
     const overrides = { unloadUrl: UNLOAD, loadUrl: LOAD };
     expect(await unloadLlamacppForRender(HOST, "gemma-a", overrides)).toEqual({
-      state: "unloaded",
+      state: "accepted",
       models: ["gemma-a"],
     });
     expect(await warmLlamacpp(HOST, "gemma-a", overrides)).toBe(true);
@@ -271,7 +281,8 @@ describe("settings override", () => {
 
   it("empty / invalid overrides fall back to router detection (backward compatible)", async () => {
     const calls = mockFetch({
-      [`GET ${ROOT}/models`]: () => routerListing(["gemma-a"]),
+      [`GET ${ROOT}/models`]: () => calls.some((c) => c.method === "POST")
+        ? routerListing([], ["gemma-a"]) : routerListing(["gemma-a"]),
       [`POST ${ROOT}/models/unload`]: () => jsonResponse(200, { success: true }),
     });
     expect(
@@ -280,6 +291,119 @@ describe("settings override", () => {
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       `GET ${ROOT}/models`,
       `POST ${ROOT}/models/unload`,
+      `GET ${ROOT}/models`,
     ]);
+  });
+});
+
+describe("router lifecycle and render overlap", () => {
+  it("waits for shutdown and startup across an immediate render end without replaying requests", async () => {
+    const states = ["loaded", "loaded", "unloaded", "loading", "loaded"];
+    const calls = mockFetch({
+      [`GET ${ROOT}/models`]: () => jsonResponse(200, {
+        data: [{ id: "a", status: { value: states.shift() } }],
+      }),
+      [`POST ${ROOT}/models/unload`]: () => jsonResponse(200, { success: true }),
+      [`POST ${ROOT}/models/load`]: () => jsonResponse(200, { success: true }),
+    });
+    const resume = vi.fn();
+    let ready = false;
+    const handoff = new LlamacppRenderHandoff(
+      () => unloadLlamacppForRender(HOST, "a"),
+      async ([id]) => { ready = await warmLlamacpp(HOST, id); },
+    );
+    handoff.start();
+    const end = handoff.end(resume);
+    expect(handoff.holding).toBe(true);
+    expect(resume).not.toHaveBeenCalled();
+    await end;
+    expect(handoff.holding).toBe(false);
+    expect(resume).toHaveBeenCalledOnce();
+    expect(ready).toBe(true);
+    expect(states).toEqual([]);
+    expect(calls.map((c) => c.url.slice(ROOT.length))).toEqual([
+      "/models", "/models/unload", "/models", "/models", "/models/load", "/models", "/models",
+    ]);
+    for (const [, init] of vi.mocked(fetch).mock.calls) expect(init?.redirect).toBe("error");
+  });
+
+  it("keeps successful unloads when another model refuses and never interrupts a loading child", async () => {
+    let ready = true;
+    const calls = mockFetch({
+      [`GET ${ROOT}/models`]: () => jsonResponse(200, { data: [
+        { id: "a", status: ready ? "loaded" : "unloaded" },
+        { id: "b", status: "loaded" },
+        { id: "c", status: "loading" },
+        { id: "d", status: "downloading" },
+      ] }),
+      [`POST ${ROOT}/models/unload`]: () => {
+        if (!ready) return jsonResponse(404, {});
+        ready = false;
+        return jsonResponse(200, { success: true });
+      },
+    });
+    expect(await unloadLlamacppForRender(HOST, "a")).toEqual({ state: "unloaded", models: ["a"] });
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([{ model: "a" }, { model: "b" }]);
+  });
+
+  it("does not equate a stale already-running response or missing inventory with readiness", async () => {
+    mockFetch({
+      [`GET ${ROOT}/models`]: () => routerListing(["other"]),
+      [`POST ${ROOT}/models/load`]: () => jsonResponse(400, { error: "model is already running" }),
+    });
+    expect(await warmLlamacpp(HOST, "a")).toBe(false);
+  });
+
+  it("does not unload if the restore URL is remote", async () => {
+    const calls = mockFetch({});
+    expect(await unloadLlamacppForRender(HOST, "a", { loadUrl: "https://example.org/load" }))
+      .toMatchObject({ state: "skipped" });
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps the original unload across a second render and resumes only at the final boundary", async () => {
+    const unload = vi.fn(async () => ({ state: "unloaded" as const, models: ["m"] }));
+    const reload = vi.fn(async () => {});
+    const first = vi.fn();
+    const last = vi.fn();
+    const h = new LlamacppRenderHandoff(unload, reload);
+    h.start();
+    h.start();
+    void h.end(first);
+    h.start();
+    await h.end(last);
+    expect(unload).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledExactlyOnceWith(["m"]);
+    expect(first).not.toHaveBeenCalled();
+    expect(last).toHaveBeenCalledOnce();
+    expect(h.holding).toBe(false);
+  });
+
+  it("serializes an already-started warm before the next unload and never resumes early", async () => {
+    const events: string[] = [];
+    const h = new LlamacppRenderHandoff(
+      async () => { events.push("unload"); return { state: "unloaded", models: ["m"] }; },
+      async () => {
+        events.push("reload");
+        if (events.length === 2) h.start();
+      },
+    );
+    h.start();
+    await h.end(() => events.push("stale"));
+    expect(h.holding).toBe(true);
+    await h.end(() => events.push("resume"));
+    expect(events).toEqual(["unload", "reload", "unload", "reload", "resume"]);
+  });
+
+  it("releases chats even when a server fails during reload", async () => {
+    const resume = vi.fn();
+    const h = new LlamacppRenderHandoff(
+      async () => ({ state: "accepted", models: ["m"] }),
+      async () => { throw new Error("offline"); },
+    );
+    h.start();
+    await h.end(resume);
+    expect(resume).toHaveBeenCalledOnce();
+    expect(h.holding).toBe(false);
   });
 });
