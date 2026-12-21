@@ -182,7 +182,7 @@ function rebootsSent(fetchSpy: ReturnType<typeof vi.fn>): string[] {
 }
 
 /** An ordinary portable install whose relaunch command validates on disk. */
-function pythonInstall(): void {
+function pythonInstall(processArgv = [PY, ...SERVER_ARGV], fidelity: "exact" | "flattened" = "exact"): void {
   hoisted.getSystemStats.mockResolvedValue({ system: { argv: SERVER_ARGV } });
   livePortThenFree();
   __processControlTestHooks.setProcessIdentityResolver((pid) =>
@@ -190,9 +190,9 @@ function pythonInstall(): void {
       ? {
           startedAt: "stable-stamp",
           executablePath: PY,
-          commandLine: `"${PY}" ${SERVER_ARGV.join(" ")}`,
-          argv: [PY, ...SERVER_ARGV],
-          argvFidelity: "exact" as const,
+          commandLine: processArgv.join(" "),
+          argv: processArgv,
+          argvFidelity: fidelity,
         }
       : undefined,
   );
@@ -316,6 +316,39 @@ describe('restart_comfyui (action:"restart") on Windows never stops what it cann
     expect(res.restart_hint?.server_argv).toEqual(SERVER_ARGV);
   });
 
+  it("#2693 retains the observed portable invocation without promising a direct restart", async () => {
+    const launch = [PY, "-s", MAIN, "--windows-standalone-build", "--port", "8188"];
+    pythonInstall(launch);
+    stubFetch();
+    const res = await restartComfyUI();
+
+    expect(res.restart_hint).toMatchObject({
+      server_argv: SERVER_ARGV,
+      process_argv: launch,
+      environment_verified: false,
+    });
+    expect(res.message).toContain("PYTHONIOENCODING=utf-8");
+    expect(res.message).toContain("--windows-standalone-build");
+    expect(res.startup).toBe("not-attempted");
+    expect(killsIssued()).toEqual([]);
+    expect(hoisted.spawn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["approximate OS record", [PY, "-s", ...SERVER_ARGV], "flattened"],
+    ["unknown launcher input", [PY, "-s", ...SERVER_ARGV, "--unreported", "private-value"], "exact"],
+    ["module wrapper", [PY, "-m", "private-value", ...SERVER_ARGV], "exact"],
+    ["out-of-order script arguments", [PY, MAIN, "8188", "--port"], "exact"],
+  ] as const)("#2693 keeps only server evidence for an %s", async (_, args, fidelity) => {
+    pythonInstall([...args], fidelity);
+    stubFetch();
+    const res = await restartComfyUI();
+    expect(res.restart_hint?.server_argv).toEqual(SERVER_ARGV);
+    expect(res.restart_hint?.process_argv).toBeUndefined();
+    expect(JSON.stringify(res)).not.toContain("private-value");
+    expect(killsIssued()).toEqual([]);
+  });
+
   it("refuses an unsupervised Desktop self-relaunch BEFORE the Manager stop (#1847)", async () => {
     // Parent alive but unidentifiable, every launch file proven on disk: off
     // Windows this Manager-stops and then spawns the proven command itself.
@@ -422,6 +455,8 @@ describe('restart_comfyui (action:"stop") on Windows stays an explicit, truthful
     expect(res.message).toMatch(/will NOT be able to bring this back/);
     expect(res.message).toMatch(REFUSAL);
     expect(res.restart_hint?.server_argv).toEqual(SERVER_ARGV);
+    expect(res.restart_hint?.process_argv).toEqual([PY, ...SERVER_ARGV]);
+    expect(res.restart_hint?.environment_verified).toBe(false);
     expect(res.message).toContain(MAIN);
     expect(res.auto_restart?.supported).toBe(false);
     expect(hoisted.spawn).not.toHaveBeenCalled();
@@ -529,6 +564,8 @@ describe('restart_comfyui (action:"status") on Windows is read-only and truthful
     expect(status.stop.recoverable_by_start).toBe("no");
     expect(status.stop.manual_recovery_reason).toMatch(REFUSAL);
     expect(status.stop.restart_hint?.server_argv).toEqual(SERVER_ARGV);
+    expect(status.stop.restart_hint?.process_argv).toEqual([PY, ...SERVER_ARGV]);
+    expect(status.stop.restart_hint?.environment_verified).toBe(false);
     expect(status.restart).toMatchObject({ route: "none", will_attempt: "no", evidence: "none" });
     expect(status.restart.reason).toMatch(REFUSAL);
     expect(status.auto_restart.supported).toBe(false);

@@ -63,6 +63,13 @@ mix-and-match.
   `panel_restart_comfyui` routes through it too. Local targets only; remote/cloud targets keep
   the Manager-reboot path. The restart verifies the instance came back healthy and reports the
   cycle as confirmed only when the down→up was actually observed.
+
+  On Windows, check `restart_comfyui` with `action:"status"` before stopping the server.
+  A direct start is blocked. Use the original portable launcher for manual recovery.
+  When the process can be verified, `stop.restart_hint.process_argv` includes the observed
+  interpreter and its flags, such as `-s`. The separate `server_argv` starts at the Python
+  script. Neither array records the console environment. If a custom node fails to print
+  Unicode at startup, check the launcher's `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` settings.
 </ParamField>
 
 ## Remote behind a reverse proxy / API gateway
