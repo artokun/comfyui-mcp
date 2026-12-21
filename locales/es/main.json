@@ -58,6 +58,7 @@
     "help_tagline": "controla ComfyUI desde un agente de IA",
     "help_token": "exigir este secreto compartido en /mcp",
     "help_tunnel": "abrir un túnel rápido de cloudflared (implica --http)",
+    "help_usage_civitai": "gestionar el inicio de sesión de solo lectura para descargar modelos localmente",
     "help_usage_connect": "ejecutar el orquestador del panel contra un ComfyUI (posiblemente remoto)",
     "help_usage_launcher": "administrar el asistente de inicio automático del panel",
     "help_usage_server": "iniciar el servidor MCP",

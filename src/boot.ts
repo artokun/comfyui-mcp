@@ -430,6 +430,18 @@ async function main() {
     return;
   }
 
+  if (process.argv[2] === "civitai") {
+    const { civitaiCommand } = await import("./services/civitai-download-oauth.js");
+    try {
+      const result = await civitaiCommand(process.argv.slice(3));
+      process.stdout.write(result + "\n");
+    } catch (err) {
+      process.stderr.write((err instanceof Error ? err.message : "Civitai command failed.") + "\n");
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   // The panel companion is an explicit, out-of-band install. Handle it before
   // every server/orchestrator branch so launcher management can never start the
   // MCP stdio server by accident.
@@ -722,6 +734,10 @@ async function main() {
       await openTunnelAndAnnounce(cli.host, cli.port, token!);
     }
   } else {
+    if (process.env.COMFYUI_MCP_CIVITAI_CLIENT_ID?.trim()) {
+      const { enableStdioCivitaiDownloads } = await import("./services/civitai-download-oauth.js");
+      enableStdioCivitaiDownloads();
+    }
     const server = await createConfiguredServer(cli.toolMode);
     const transport = new StdioServerTransport();
     await server.connect(transport);

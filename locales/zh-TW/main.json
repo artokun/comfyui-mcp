@@ -58,6 +58,7 @@
     "help_tagline": "用 AI 代理程式驅動 ComfyUI",
     "help_token": "要求 /mcp 帶上這組共用密鑰",
     "help_tunnel": "開啟 cloudflared 快速通道（隱含 --http）",
+    "help_usage_civitai": "管理用於在本機下載模型的唯讀登入",
     "help_usage_connect": "針對（可能是遠端的）ComfyUI 執行面板編排器",
     "help_usage_launcher": "管理面板自動啟動輔助程式",
     "help_usage_server": "啟動 MCP 伺服器",

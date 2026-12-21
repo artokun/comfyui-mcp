@@ -58,6 +58,7 @@
     "help_tagline": "ComfyUI را از یک عامل هوش مصنوعی هدایت کنید",
     "help_token": "الزام این راز مشترک روی ‎/mcp",
     "help_tunnel": "باز کردن تونل سریع cloudflared ‏(شامل ‎--http)",
+    "help_usage_civitai": "مدیریت ورود با دسترسی فقط خواندنی برای دانلود محلی مدل‌ها",
     "help_usage_connect": "اجرای هماهنگ‌کنندهٔ پنل روی یک ComfyUI (که ممکن است دوردست باشد)",
     "help_usage_launcher": "مدیریت راه‌انداز خودکار همراه پنل",
     "help_usage_server": "راه‌اندازی سرور MCP",

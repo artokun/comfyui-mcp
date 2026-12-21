@@ -4644,6 +4644,9 @@ export async function downloadModel(
   const routeToManager =
     dispatchToManager ?? (await shouldDispatchDownloadToManager());
   if (routeToManager) {
+    if (auth?.type === "bearer" && auth.source === "civitai-oauth") {
+      throw new ModelError("A local Civitai sign-in cannot authenticate a server-side download.");
+    }
     // Thread the PRE-rewrite HF identity so the flip probe's credential derivation keeps the
     // HF token flowing to an HF_ENDPOINT mirror (matches the local path below).
     // The route explanation lives INSIDE the dispatch (see downloadModelViaManagerRemote),
@@ -4767,7 +4770,7 @@ export async function downloadModel(
       // #1635 — the failure hint must know a per-request override authenticated
       // this request, so a CivitAI 401 indicts THAT credential instead of
       // claiming no CIVITAI_API_TOKEN is configured.
-      callerAuth: auth !== undefined,
+      callerAuth: auth?.type === "bearer" && auth.source ? auth.source : auth !== undefined,
     });
   } catch (err) {
     // On a user cancel (#515) the transfer was aborted, not a real failure — do NOT

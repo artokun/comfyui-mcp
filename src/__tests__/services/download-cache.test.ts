@@ -2098,6 +2098,38 @@ describe("downloadModel model-payload validation (#473)", () => {
     ).rejects.toThrow(/CIVITAI_API_TOKEN/);
   });
 
+  it.each([
+    "https://civitai.com/storage/temporary",
+    "https://f001.backblazeb2.com/model",
+    "https://civitai-delivery-worker-prod.example.r2.cloudflarestorage.com/model",
+  ])("drops download-only OAuth on every redirect to %s (#3026)", async (location) => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 307, headers: { location } }));
+    fetchMock.mockResolvedValueOnce(okResponse("model bytes"));
+    const file = await downloadModel("https://civitai.com/api/download/models/123", "loras", "m.safetensors",
+      { type: "bearer", token: "download-only", source: "civitai-oauth" }, false);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer download-only");
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBeUndefined();
+    expect(await readFile(file, "utf8")).toBe("model bytes");
+  });
+
+  it("does not follow unexpected OAuth storage redirects or disclose issuer errors (#3026)", async () => {
+    const url = "https://civitai.com/api/download/models/123";
+    const auth = { type: "bearer", token: "download-only", source: "civitai-oauth" } as const;
+    fetchMock.mockResolvedValueOnce(new Response(null, {
+      status: 307, headers: { location: "https://other.example.com/login?token=download-only" },
+    }));
+    await expect(downloadModel(url, "loras", "m.safetensors", auth, false))
+      .rejects.toThrow(/^Civitai returned an invalid storage redirect\.$/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(new Response("download-only", { status: 401, statusText: "download-only" }));
+    await expect(downloadModel(url, "loras", "m.safetensors", auth, false))
+      .rejects.toThrow(/^Civitai download failed \(HTTP 401\)\. Check access to this model and run comfyui-mcp civitai status\.$/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(downloadModel(url, "loras", "m.safetensors", auth, true))
+      .rejects.toThrow(/cannot authenticate a server-side download/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("a CivitAI 401 with a per-request `auth` override blames the override, not a missing token (#1635)", async () => {
     // The override replaced the configured-token handling for this request, so
     // telling the caller to set CIVITAI_API_TOKEN is a misdiagnosis.

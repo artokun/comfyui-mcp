@@ -13,7 +13,7 @@ import { logger } from "../utils/logger.js";
 export type OAuthFlowKind = "loopback_pkce" | "device_code";
 
 export interface OAuthProviderConfig {
-  id: "grok" | "codex" | "copilot";
+  id: "grok" | "codex" | "copilot" | "civitai";
   label: string;
   kind: OAuthFlowKind;
   authorizeUrl: string;
@@ -126,6 +126,7 @@ export function runLoopbackPKCE(cfg: OAuthProviderConfig, deps: OAuthDeps = {}):
 
   return new Promise<OAuthTokens>((resolve, reject) => {
     let settled = false;
+    let exchanging = false;
     const done = (fn: () => void) => {
       if (settled) return;
       settled = true;
@@ -137,22 +138,30 @@ export function runLoopbackPKCE(cfg: OAuthProviderConfig, deps: OAuthDeps = {}):
     const server = createServer(async (req, res) => {
       try {
         const url = new URL(req.url ?? "/", `http://127.0.0.1:${addrPort}`);
-        if (url.pathname !== redirectPath) {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Referrer-Policy", "no-referrer");
+        if (req.method !== "GET" || req.headers.host !== `127.0.0.1:${addrPort}` ||
+            url.origin !== `http://127.0.0.1:${addrPort}` || url.pathname !== redirectPath) {
           res.writeHead(404).end("not found");
+          return;
+        }
+        if (settled || exchanging) {
+          res.writeHead(409).end("callback already used");
           return;
         }
         const code = url.searchParams.get("code");
         const gotState = url.searchParams.get("state");
-        if (!gotState || gotState !== state) {
+        if (!gotState || gotState !== state || url.searchParams.getAll("state").length !== 1) {
           res.writeHead(400).end("state mismatch");
           done(() => reject(new ValidationError("OAuth: callback state did not match — aborting (possible CSRF).")));
           return;
         }
-        if (!code) {
+        if (!code || url.searchParams.has("error") || url.searchParams.getAll("code").length !== 1) {
           res.writeHead(400).end("missing code");
           done(() => reject(new ValidationError("OAuth: callback missing authorization code.")));
           return;
         }
+        exchanging = true;
         res.writeHead(200, { "Content-Type": "text/html" }).end(
           "<html><body style='font:14px system-ui;padding:2rem'>Finishing sign-in — you can close this tab and return to ComfyUI.</body></html>",
         );
@@ -167,6 +176,7 @@ export function runLoopbackPKCE(cfg: OAuthProviderConfig, deps: OAuthDeps = {}):
         });
         const tokRes = await fetchFn(cfg.tokenUrl, {
           method: "POST",
+          redirect: "error",
           headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
           body: body.toString(),
           signal: AbortSignal.timeout(30_000),

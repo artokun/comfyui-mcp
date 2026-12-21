@@ -606,6 +606,8 @@ npx -y comfyui-mcp@latest --comfyui-url http://localhost:8188 --force-remote
 | `COMFYUI_AUTH_HEADER` | `Authorization` | Header name for `COMFYUI_AUTH_TOKEN` (e.g. `X-API-Key`). |
 | `COMFYUI_AUTH_SCHEME` | `Bearer` for `Authorization`, else none | Scheme prefix on the token value (e.g. `Bearer`, `Token`). |
 | `CIVITAI_API_TOKEN` | | CivitAI API token for model downloads |
+| `COMFYUI_MCP_CIVITAI_CLIENT_ID` | | Public client ID for [local download sign-in](#read-only-civitai-downloads) |
+| `COMFYUI_MCP_CIVITAI_PROFILE` | | Optional profile name to separate multiple downloaders on the same ComfyUI instance |
 | `HUGGINGFACE_TOKEN` | | HuggingFace token for higher API rate limits |
 | `COMFYUI_DOWNLOAD_PROXY` | | Optional HTTP/HTTPS proxy for model-download traffic only; standard proxy environment variables and static Windows WinINet settings are also honored |
 | `GITHUB_TOKEN` | | GitHub token for skill generation (avoids rate limits) |
@@ -618,6 +620,19 @@ npx -y comfyui-mcp@latest --comfyui-url http://localhost:8188 --force-remote
 | `COMFYUI_MCP_INTERRUPT_S` | `30` | Seconds `queue` (action:"cancel") waits for an interrupt to actually stop a job before escalating to `/free` and reporting it wedged |
 | `COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS` | | Comma-separated trusted panel origins for a local bridge, e.g. `http://192.168.1.50:8188`. Use exact HTTP(S) origins, without paths or wildcards. The browser can also connect from loopback or the startup `COMFYUI_URL` origin. Restart the bridge after changes. |
 | `LOG_LEVEL` | `info` | Logging verbosity: `debug`, `info`, `warn`, `error` |
+
+### Read-only Civitai downloads
+
+Local stdio users can sign in once to download login-required models with `download_model` and `action: "download_civitai"`. Anonymous downloads still work for public files. An explicit download `auth` or a configured `CIVITAI_API_TOKEN` keeps its existing priority. The panel browser has its own sign-in.
+
+1. In [Civitai Security & Apps](https://civitai.com/user/account), register a dedicated **public** OAuth application for this downloader. Allow only **ModelsRead** and the mandatory **UserRead**. Register `http://127.0.0.1:8188/civitai/download/callback`. The [loopback callback](https://github.com/civitai/civitai/blob/main/apps/auth/src/lib/server/oauth/redirect-uri.ts) uses that path on a temporary free port. No client secret is needed.
+2. Set the same local `COMFYUI_PATH`, `COMFYUI_PORT` and `COMFYUI_MCP_CIVITAI_CLIENT_ID` in your terminal and your MCP client's environment. Optionally set `COMFYUI_MCP_CIVITAI_PROFILE` in both. Restart the stdio client after changing its environment.
+3. Run `comfyui-mcp civitai login` on that machine. For an npx install use `npx -y comfyui-mcp civitai login`. Approve **Stay connected** for automatic renewal. Without [offline access](https://github.com/civitai/civitai/blob/main/docs/auth/oauth-developer-docs.md) the grant lasts until expiry.
+4. Ask the agent to download the model as usual. Keep credentials out of tool arguments. This grant covers only the local model lookup and file request. Search, social actions, spending, remote transfers and the HTTP server do not use it.
+
+Run `comfyui-mcp civitai status` to inspect expiry and renewal without refreshing. Run `comfyui-mcp civitai logout` with the same settings to clear local credentials and request revocation. Civitai can revoke other sessions for the same app. If offline, disconnect the app in Civitai settings as well.
+
+Credentials are scoped by client, local path, instance and profile under `~/.comfyui-mcp/civitai-downloader/`. Storage uses owner-only permissions on macOS and Linux, and Windows DPAPI on Windows. If a refresh response is lost, sign in again. The downloader retires each rotating token before use.
 
 ### Transports
 
@@ -879,7 +894,7 @@ The auto-detection couldn't find your ComfyUI data directory. Set `COMFYUI_PATH`
 This is informational. The server uses the first one found. Set `COMFYUI_PATH` to pick a specific installation.
 
 **Model downloads fail**
-For HuggingFace gated models, set `HUGGINGFACE_TOKEN`. For CivitAI, set `CIVITAI_API_TOKEN`. Panel users enter both in the **API Keys** card (see [Configuration](#configuration)).
+For HuggingFace gated models, set `HUGGINGFACE_TOKEN`. For CivitAI, use [read-only local sign-in](#read-only-civitai-downloads) or set `CIVITAI_API_TOKEN`. Panel users enter both in the **API Keys** card (see [Configuration](#configuration)).
 
 **Workflow execution errors**
 Use `/comfy:debug` to diagnose failures. Or call `get_history` (`action: "diagnose"`) / `get_system_stats (action:"logs")` directly to see the full error messages, including Python tracebacks from ComfyUI.

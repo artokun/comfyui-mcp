@@ -364,6 +364,10 @@ export function renderCliHelp(): string {
     helpRow("comfyui-mcp setup <hermes|openclaw|copilot> [--compact|--full] [--comfyui-url <url>] [--dry-run]", ""),
     helpRow("", tr("cli.help_usage_setup", "write the comfyui entry into that harness's config, then exit")),
     helpRow(
+      "comfyui-mcp civitai <login|status|logout>",
+      tr("cli.help_usage_civitai", "manage read-only local model download sign-in"),
+    ),
+    helpRow(
       "comfyui-mcp launcher <install|status|uninstall>",
       tr("cli.help_usage_launcher", "manage the panel autostart companion"),
     ),

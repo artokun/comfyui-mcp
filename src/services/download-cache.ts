@@ -1125,7 +1125,7 @@ export interface DownloadCacheOptions {
    *  never claim "no CIVITAI_API_TOKEN is configured". Not derivable from
    *  `headers`: query auth rides in the URL, and header presence can't
    *  distinguish an override from the config token. */
-  callerAuth?: boolean;
+  callerAuth?: boolean | "civitai-oauth";
   /** Reports the effective download network route as soon as a physical request starts. */
   onRoute?: (route: DownloadRoute) => void;
 }
@@ -1618,7 +1618,7 @@ async function streamUrlToFile(
   /** A per-request `auth` override authenticated this request (#1635) — threaded
    *  to the CivitAI failure hint so it never blames a missing configured token
    *  for a request that carried the caller's own credential. */
-  callerAuth = false,
+  callerAuth: DownloadCacheOptions["callerAuth"] = false,
   /** Download-only fetch route. Defaults to the proxy-aware dispatcher wrapper. */
   fetchImpl: DownloadFetch = downloadFetch,
 ): Promise<string> {
@@ -1945,8 +1945,18 @@ async function streamUrlToFile(
 
     let nextUrl: string;
     try {
-      nextUrl = new URL(location, currentUrl).toString();
+      const target = new URL(location, currentUrl);
+      if (callerAuth === "civitai-oauth") {
+        const host = target.hostname;
+        if (target.protocol !== "https:" || target.username || target.password || target.port ||
+            !(isCivitaiHost(host) || /(^|\.)backblazeb2\.com$/.test(host) ||
+              /^civitai-delivery-worker-prod\.[a-z0-9-]+\.r2\.cloudflarestorage\.com$/.test(host))) {
+          throw new Error();
+        }
+      }
+      nextUrl = target.toString();
     } catch {
+      if (callerAuth === "civitai-oauth") throw new ModelError("Civitai returned an invalid storage redirect.");
       throw new ModelError(
         `Download failed: the model host returned a ${res.status} redirect to an invalid ` +
           `Location ("${location}"). The redirect chain can't be followed — retry, or set ` +
@@ -1967,8 +1977,10 @@ async function streamUrlToFile(
     // the CDN, so HF Xet resumes always fell back to a full re-download (#467).
     const sameOrigin = new URL(nextUrl).origin === new URL(currentUrl).origin;
     currentUrl = nextUrl;
-    if (!sameOrigin) {
-      crossOriginRedirect = true;
+    if (!sameOrigin || callerAuth === "civitai-oauth") {
+      // A downloader grant is scoped to the original model endpoint. Even
+      // a same-origin redirect cannot carry the bearer to another route.
+      crossOriginRedirect ||= !sameOrigin;
       const preserved: Record<string, string> = {};
       if (currentHeaders.Range) preserved.Range = currentHeaders.Range;
       if (currentHeaders["If-Range"]) preserved["If-Range"] = currentHeaders["If-Range"];
@@ -1981,6 +1993,12 @@ async function streamUrlToFile(
     // with a body explaining itself and we threw it away, so a missing-token
     // failure and a wrong-URL failure were the same sentence. Read a bounded,
     // scrubbed slice of it: it is the only thing that distinguishes them.
+    if (callerAuth === "civitai-oauth") {
+      await res.body?.cancel().catch(() => {});
+      const hint = res.status === 401 || res.status === 403
+        ? " Check access to this model and run comfyui-mcp civitai status." : "";
+      throw new ModelError(`Civitai download failed (HTTP ${res.status}).${hint}`, { status: res.status });
+    }
     const body = await readErrorBody(res, currentUrl);
     const hint = downloadFailureHint({
       status: res.status,
@@ -2682,7 +2700,7 @@ async function downloadIntoCache(
   modelExt = "",
   signal?: AbortSignal,
   /** See DownloadCacheOptions.callerAuth (#1635). */
-  callerAuth = false,
+  callerAuth: DownloadCacheOptions["callerAuth"] = false,
   /** Download-only fetch route. */
   fetchImpl: DownloadFetch = downloadFetch,
   destination?: Pick<DownloadCacheOptions, "targetPath" | "onLanded"> & { partialPath: string },
@@ -3628,7 +3646,7 @@ export async function downloadUrlToFile(
    *  fire the #1701 completion before dest exists (#470/#547/#1701). */
   deferErrorRow = false,
   /** See DownloadCacheOptions.callerAuth (#1635). */
-  callerAuth = false,
+  callerAuth: DownloadCacheOptions["callerAuth"] = false,
   /** Download-only fetch route. */
   fetchImpl: DownloadFetch = downloadFetch,
 ): Promise<void> {
