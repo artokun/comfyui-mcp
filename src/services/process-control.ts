@@ -125,6 +125,8 @@ interface ProcessInfo {
    * user how to start the server by hand.
    */
   osArgv?: string[];
+  /** #2693: evidence for manual recovery only, never a launch or identity input. */
+  portableProcessArgv?: string[];
   /**
    * May `osArgv` be SPAWNED, or only read?
    *
@@ -257,6 +259,10 @@ interface RecoveryHint {
   command_flattened?: boolean;
   /** The server's own `sys.argv` — NO interpreter (Python does not put it there). */
   server_argv?: string[];
+  /** Exact Windows portable invocation, including interpreter flags omitted by Python. */
+  process_argv?: string[];
+  /** An observed process invocation is not proof of the original console environment. */
+  environment_verified?: false;
   /** The working directory the process was running in, when readable. */
   cwd?: string;
 }
@@ -3185,6 +3191,26 @@ function quoteToken(token: string): string {
 }
 
 /**
+ * A healthy Windows portable server reports Python's sys.argv, which drops
+ * interpreter flags. Some launchers also consume --windows-standalone-build.
+ * Keep the already corroborated process vector for the human recovering it.
+ * Never disclose extra OS-only arguments from a wrapper or a different launch.
+ */
+function portableRecoveryArgv(identity: ProcessIdentity, server: string[]): string[] | undefined {
+  const args = identity.argv;
+  if (identity.argvFidelity !== "exact" || !args?.length || !identity.commandLine) return;
+  if (!/(?:^|[\\/])python(?:w)?\.exe$/i.test(args[0])) return;
+  const standalone = "--windows-standalone-build";
+  if (!args.includes(standalone) && !/(?:^|[\\/])python_embedd?ed[\\/]/i.test(args[0])) return;
+  const script = args.findIndex((value, i) => i > 0 && /(?:^|[\\/])main\.py$/i.test(value));
+  if (script < 1 || !args.slice(1, script).every(arg => /^-[bBdEIOPqRsSuvx]+$/.test(arg))) return;
+  const tail = args.slice(script);
+  if (!sameArgv(tail, server) &&
+      (server.includes(standalone) || !sameArgv(tail.filter(arg => arg !== standalone), server))) return;
+  return [...args];
+}
+
+/**
  * Everything we know about how to restart this instance by hand, captured from a
  * LIVE process (#814/#767). Both sources are reported with their provenance rather
  * than merged: see RecoveryHint.
@@ -3200,6 +3226,10 @@ function recoveryHint(info: ProcessInfo): RecoveryHint | undefined {
     hint.command_flattened = true;
   }
   if (info.argv.length > 0) hint.server_argv = info.argv;
+  if (info.portableProcessArgv) {
+    hint.process_argv = [...info.portableProcessArgv];
+    hint.environment_verified = false;
+  }
   if (info.liveCwd) hint.cwd = info.liveCwd;
   return hint.command || hint.server_argv || hint.cwd ? hint : undefined;
 }
@@ -3207,6 +3237,12 @@ function recoveryHint(info: ProcessInfo): RecoveryHint | undefined {
 /** The sentence appended to a refusal so the user can act on it immediately. */
 function describeRecovery(hint: RecoveryHint | undefined): string {
   if (!hint) return "";
+  if (hint.process_argv) {
+    // A JSON array preserves boundaries without presenting a shell command.
+    return " Use the original portable launcher for " + hint.server_argv?.[0] + ". The observed process arguments were " +
+      JSON.stringify(hint.process_argv) + ". The original console environment is unverified. " +
+      "If startup fails with a UnicodeEncodeError, check PYTHONUTF8=1 and PYTHONIOENCODING=utf-8 in that launcher.";
+  }
   if (hint.command) {
     return (
       ` To start it by hand, run: ${hint.command}${
@@ -4353,6 +4389,9 @@ async function gatherProcessInfo(): Promise<ProcessInfo> {
     osArgv,
     osArgvExact,
     osCommandLine,
+    portableProcessArgv: IS_WIN && !desktop && corroboration.kind === "confirmed"
+      ? portableRecoveryArgv(corroboration.identity, argv)
+      : undefined,
     observedInterpreter,
     isDesktopApp: desktop,
     desktopExePath: desktopExe,
