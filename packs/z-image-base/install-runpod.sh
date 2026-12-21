@@ -19,10 +19,30 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-grab() { # relpath url
-  mkdir -p "$(dirname "$1")"
-  if [ ! -f "$1" ]; then echo "  downloading $(basename "$1")"; curl -L -o "$1" "$2"; else echo "  $(basename "$1") present - skip"; fi
+model_ready() { # regular file with at least the expected minimum size
+  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
 }
+grab() ( # relpath url minimum_bytes
+  if [ -e "$1" ]; then
+    if ! model_ready "$1" "$3"; then
+      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
+      exit 1
+    fi
+    echo "  $(basename "$1") present - skip"
+    exit 0
+  fi
+  mkdir -p "$(dirname "$1")"
+  echo "  downloading $(basename "$1")"
+  part=$(mktemp "$1.part.XXXXXXXX")
+  trap 'rm -f -- "$part"' EXIT
+  curl -fL --retry 2 -o "$part" "$2"
+  if ! model_ready "$part" "$3"; then
+    echo "[ERROR] Download for $1 is too small to be a model." >&2
+    exit 1
+  fi
+  mv -n "$part" "$1"
+  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
+)
 
 echo "-------- custom nodes --------"
 clone "ComfyUI-GGUF" "https://github.com/city96/ComfyUI-GGUF"
@@ -38,13 +58,13 @@ clone "ComfyUI-Detail-Daemon" "https://github.com/Jonseed/ComfyUI-Detail-Daemon"
 clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_controlnet_aux"
 
 echo "-------- models --------"
-grab "models/unet/z_image-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q8_0.gguf"
-grab "models/unet/z_image_turbo-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf"
-grab "models/text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf"
-grab "models/vae/z-image-ae.safetensors" "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors"
-grab "models/model_patches/Z-Image-Fun-Controlnet-Union-2.1.safetensors" "https://huggingface.co/alibaba-pai/Z-Image-Fun-Controlnet-Union-2.1/resolve/755999a934909bd5832e20718bb7c639d2a63eb9/Z-Image-Fun-Controlnet-Union-2.1.safetensors"
-grab "models/loras/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors" "https://huggingface.co/UDCAI/Z-Image-Fun-Distill-ComfyUI/resolve/ff6ff5aa4a89c44d6e098c171329ad848ed269df/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI_v1.safetensors"
-grab "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth"
-grab "models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth"
+grab "models/unet/z_image-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q8_0.gguf" 83886080
+grab "models/unet/z_image_turbo-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf" 83886080
+grab "models/text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf" 41943040
+grab "models/vae/z-image-ae.safetensors" "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors" 8388608
+grab "models/model_patches/Z-Image-Fun-Controlnet-Union-2.1.safetensors" "https://huggingface.co/alibaba-pai/Z-Image-Fun-Controlnet-Union-2.1/resolve/755999a934909bd5832e20718bb7c639d2a63eb9/Z-Image-Fun-Controlnet-Union-2.1.safetensors" 262144
+grab "models/loras/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors" "https://huggingface.co/UDCAI/Z-Image-Fun-Distill-ComfyUI/resolve/ff6ff5aa4a89c44d6e098c171329ad848ed269df/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI_v1.safetensors" 524288
+grab "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
+grab "models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

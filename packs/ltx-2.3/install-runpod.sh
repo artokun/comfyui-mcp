@@ -19,10 +19,30 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-grab() { # relpath url
-  mkdir -p "$(dirname "$1")"
-  if [ ! -f "$1" ]; then echo "  downloading $(basename "$1")"; curl -L -o "$1" "$2"; else echo "  $(basename "$1") present - skip"; fi
+model_ready() { # regular file with at least the expected minimum size
+  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
 }
+grab() ( # relpath url minimum_bytes
+  if [ -e "$1" ]; then
+    if ! model_ready "$1" "$3"; then
+      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
+      exit 1
+    fi
+    echo "  $(basename "$1") present - skip"
+    exit 0
+  fi
+  mkdir -p "$(dirname "$1")"
+  echo "  downloading $(basename "$1")"
+  part=$(mktemp "$1.part.XXXXXXXX")
+  trap 'rm -f -- "$part"' EXIT
+  curl -fL --retry 2 -o "$part" "$2"
+  if ! model_ready "$part" "$3"; then
+    echo "[ERROR] Download for $1 is too small to be a model." >&2
+    exit 1
+  fi
+  mv -n "$part" "$1"
+  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
+)
 
 echo "-------- custom nodes --------"
 clone "ComfyUI-GGUF" "https://github.com/city96/ComfyUI-GGUF"
@@ -40,15 +60,15 @@ clone "ComfyMath" "https://github.com/evanspearman/ComfyMath"
 clone "WhatDreamsCost-ComfyUI" "https://github.com/WhatDreamsCost/WhatDreamsCost-ComfyUI"
 
 echo "-------- models --------"
-grab "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors"
-grab "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/resolve/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors"
-grab "models/vae/LTX23_audio_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors"
-grab "models/vae/LTX23_video_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors"
-grab "models/unet/ltx-2.3-22b-dev-Q4_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q4_K_S.gguf"
-grab "models/unet/ltx-2.3-22b-dev-Q5_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf"
-grab "models/unet/ltx-2.3-22b-dev-Q8_0.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf"
-grab "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
-grab "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors"
-grab "models/loras/ltx-2-19b-ic-lora-detailer.safetensors" "https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/resolve/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors"
+grab "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors" 41943040
+grab "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/resolve/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" 41943040
+grab "models/vae/LTX23_audio_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors" 8388608
+grab "models/vae/LTX23_video_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors" 8388608
+grab "models/unet/ltx-2.3-22b-dev-Q4_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q4_K_S.gguf" 83886080
+grab "models/unet/ltx-2.3-22b-dev-Q5_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf" 83886080
+grab "models/unet/ltx-2.3-22b-dev-Q8_0.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf" 83886080
+grab "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" 262144
+grab "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" 524288
+grab "models/loras/ltx-2-19b-ic-lora-detailer.safetensors" "https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/resolve/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors" 524288
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

@@ -5,6 +5,7 @@ on:
     paths:
       - "packs/**"
       - "scripts/gen-pack-installers.mjs"
+      - "scripts/model-size.mjs"
       - "scripts/validate-manifests.mjs"
       - "scripts/test-packs.sh"
       - "scripts/check-model-urls.mjs"
@@ -15,6 +16,7 @@ on:
     paths:
       - "packs/**"
       - "scripts/gen-pack-installers.mjs"
+      - "scripts/model-size.mjs"
       - "scripts/validate-manifests.mjs"
       - "scripts/test-packs.sh"
       - "scripts/check-model-urls.mjs"
