@@ -1,7 +1,6 @@
 # WAN 2.2 Transparent Expressions — install manifest (consumable by apply_manifest, src/services/manifest.ts).
 # Source of truth: WAN2_2-IMG2VID_TRANSPARENT_WORKFLOW.json (a SillyTavern transparent-expression I2V workflow).
-# Base WAN 2.2 models/nodes mirror the ULTRA installer (WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat):
-#   HF mirror: https://huggingface.co/Aitrepreneur/FLX/resolve/main
+# Base WAN 2.2 models/nodes mirror the ULTRA installer (WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat).
 # Only the models the transparent workflow actually references are listed (I2V branch, Q8_0 quant).
 # Transparency is node-based (no LayerDiffuse model): ComfyUI-RMBG "BiRefNetRMBG" node, output mode Alpha,
 #   using the BiRefNet_toonout matting model (NOT covered by the ULTRA installer — added below).
@@ -21,23 +20,23 @@ custom_nodes:
 
 models:
   # --- VAE (ULTRA installer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- Text encoder (ULTRA installer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- WAN 2.2 I2V UNets, Q8_0 (the quant the workflow pins; ULTRA installer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-I2V-A14B-HighNoise-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q8_0.gguf
     local_path: unet/Wan2.2-I2V-A14B-HighNoise-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf
     local_path: unet/Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf
 
   # --- WAN 2.2 Lightning I2V 4-step LoRAs (ULTRA installer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_I2V-A14B-4steps-lora_HIGH_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_I2V-A14B-4steps-lora_HIGH_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_I2V-A14B-4steps-lora_HIGH_fp16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors
 
   # --- Transparency matting model (NOT in the ULTRA installer) ---

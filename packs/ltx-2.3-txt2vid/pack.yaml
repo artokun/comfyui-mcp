@@ -11,7 +11,6 @@ skill: ltxv2-video
 launch_args: []
 sources:
   model: https://huggingface.co/Lightricks/LTX-2
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root.
   - Sliced + un-bypassed from the LTX-2.3 ULTRA workflow.

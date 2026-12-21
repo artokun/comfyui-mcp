@@ -2,7 +2,6 @@
 # Ground truth: Z-IMAGE_BASE_ULTRA-MODELS-NODES_INSTALL-V2.bat
 #   (cross-checked vs ...-COMFYUI-MANAGER_AUTO_INSTALL-V2.bat and ...-AUTO_INSTALL-RUNPOD-V2.sh).
 # Reconciled against Z-IMAGE_BASE_ULTRA_WORKFLOW-V2.json (workflow = source of truth).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main
 #
 # Quantization tier: the installer offers a Q5_K_S / Q6_K / Q8_0 menu; the V2 workflow's
 # UnetLoaderGGUF / CLIPLoaderGGUF widgets pin Q8_0, so the active diffusion models below are Q8_0.
@@ -26,47 +25,47 @@ custom_nodes:
 models:
   # --- Diffusion model: Z-Image BASE (primary for this pack) ---
   # Workflow node 559 (UnetLoaderGGUF, "Z-IMAGE MODEL") -> z_image-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q8_0.gguf
     local_path: unet/z_image-Q8_0.gguf
-  # Alternate tiers (installer menu) — uncomment one to match a lower-VRAM choice:
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image-Q5_K_S.gguf
+  # Optional Unsloth base quantizations. Select one and update the loader to its local filename.
+  # - url: https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q5_K_S.gguf
   #   local_path: unet/z_image-Q5_K_S.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image-Q6_K.gguf
+  # - url: https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q6_K.gguf
   #   local_path: unet/z_image-Q6_K.gguf
 
   # --- Diffusion model: Z-Image TURBO (workflow ships a parallel "Z-IMAGE TURBO MODEL" loader) ---
   # Workflow node 558 (UnetLoaderGGUF, "Z-IMAGE TURBO MODEL") -> z_image_turbo-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf
     local_path: unet/z_image_turbo-Q8_0.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q5_K_S.gguf
+  # - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/Z-IMG/Z-Image-Turbo-Q5_K_S.gguf
   #   local_path: unet/z_image_turbo-Q5_K_S.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q6_K.gguf
+  # - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/Z-IMG/Z-Image-Turbo-Q6_K.gguf
   #   local_path: unet/z_image_turbo-Q6_K.gguf
 
   # --- Text encoder (Qwen3 4B, GGUF) ---
   # Workflow node 556 (CLIPLoaderGGUF) -> Qwen3-4B-UD-Q6_K_XL.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf
+  - url: https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf
     local_path: text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf
 
   # --- VAE ---
   # Workflow node 557 (VAELoader) -> z-image-ae.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors
     local_path: vae/z-image-ae.safetensors
 
   # --- ControlNet (Z-Image-Fun Union, loaded via ModelPatchLoader) ---
   # Workflow node 685 (ModelPatchLoader) -> Z-Image-Fun-Controlnet-Union-2.1.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Fun-Controlnet-Union-2.1.safetensors
+  - url: https://huggingface.co/alibaba-pai/Z-Image-Fun-Controlnet-Union-2.1/resolve/755999a934909bd5832e20718bb7c639d2a63eb9/Z-Image-Fun-Controlnet-Union-2.1.safetensors
     local_path: model_patches/Z-Image-Fun-Controlnet-Union-2.1.safetensors
 
   # --- LoRA (8-step distill, used by all LoraLoader nodes in the workflow) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors
+  - url: https://huggingface.co/UDCAI/Z-Image-Fun-Distill-ComfyUI/resolve/ff6ff5aa4a89c44d6e098c171329ad848ed269df/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI_v1.safetensors
     local_path: loras/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors
 
   # --- Upscaler (used by UpscaleModelLoader, node ~ id for 4x-ClearRealityV1) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
   # Installer also fetches this extra upscaler; not referenced by the V2 workflow:
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/RealESRGAN_x4plus_anime_6B.pth
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth
     local_path: upscale_models/RealESRGAN_x4plus_anime_6B.pth
 
   # NOTE: ControlNet preprocessor weights referenced by the workflow

@@ -17,7 +17,6 @@ launch_args: []
 sources:
   workflow: WAN2_2-IMG2VID_TRANSPARENT_WORKFLOW.json
   base_installer: WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   transparency_model: https://huggingface.co/1038lab/BiRefNet
   rmbg_node: https://github.com/1038lab/ComfyUI-RMBG
 notes:
@@ -28,8 +27,7 @@ notes:
     BiRefNet_toonout model; VHS_VideoCombine then exports a lossless pingpong WebP
     and a GIF with the alpha preserved.
   - Base WAN 2.2 weights (VAE, umt5 text encoder, I2V high/low UNets, Lightning I2V
-    LoRAs) come from the WAN 2.2 ULTRA installer mirror; this pack only pulls the
-    subset the transparent workflow references (I2V branch, Q8_0).
+    LoRAs) match the subset used by the transparent workflow (I2V branch, Q8_0).
   - expression-renamer.bat is a post-processing utility — drop it into your output
     folder and run it to strip ComfyUI's numeric suffix from each exported file
     (e.g. happy_00001.webp -> happy.webp). It keeps everything before the first

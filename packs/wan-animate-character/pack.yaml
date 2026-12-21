@@ -16,7 +16,6 @@ workflow: workflow.json
 skill: wan-t2v-video
 launch_args: []
 sources:
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   wanvideo_wrapper: https://github.com/kijai/ComfyUI-WanVideoWrapper
   wan_animate_preprocess: https://github.com/kijai/ComfyUI-WanAnimatePreprocess
   secnodes: https://github.com/9nate-drake/Comfyui-SecNodes

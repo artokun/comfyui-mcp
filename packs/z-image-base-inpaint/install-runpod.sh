@@ -38,9 +38,9 @@ clone "ComfyUI-Detail-Daemon" "https://github.com/Jonseed/ComfyUI-Detail-Daemon"
 clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_controlnet_aux"
 
 echo "-------- models --------"
-grab "models/unet/z_image-Q8_0.gguf" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image-Q8_0.gguf"
-grab "models/text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf"
-grab "models/vae/z-image-ae.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors"
-grab "models/loras/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors"
+grab "models/unet/z_image-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q8_0.gguf"
+grab "models/text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf"
+grab "models/vae/z-image-ae.safetensors" "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors"
+grab "models/loras/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors" "https://huggingface.co/UDCAI/Z-Image-Fun-Distill-ComfyUI/resolve/ff6ff5aa4a89c44d6e098c171329ad848ed269df/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI_v1.safetensors"
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

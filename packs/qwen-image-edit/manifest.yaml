@@ -3,7 +3,6 @@
 #   COMFYUI-MANAGER_AUTO_INSTALL.bat + AUTO_INSTALL-RUNPOD.sh) and reconciled against
 #   QWEN_IMAGE_EDIT_WORKFLOW.json / QWEN_IMAGE_EDIT_SUPER_INPAINTING.json (the workflows
 #   are the source of truth for which files actually load).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main
 # Official weights: https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI
 # Diffusion model is loaded as a city96 GGUF; the workflows select the Q8_0 tier.
 #   Q4_K_S (< 12 GB) and Q5_K_S (12-16 GB) tiers are commented below — swap the
@@ -34,40 +33,40 @@ custom_nodes:
 models:
   # --- Diffusion model (Qwen-Image-Edit, GGUF via ComfyUI-GGUF UnetLoaderGGUF) ---
   # Q8_0 is what the shipped workflows reference (UnetLoaderGGUF widget).
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen_Image_Edit-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q8_0.gguf
     local_path: unet/Qwen_Image_Edit-Q8_0.gguf
   # Other tiers (swap in for lower VRAM; edit the UnetLoaderGGUF widget to match):
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen_Image_Edit-Q4_K_S.gguf
+  # - url: https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q4_K_S.gguf
   #   local_path: unet/Qwen_Image_Edit-Q4_K_S.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen_Image_Edit-Q5_K_S.gguf
+  # - url: https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q5_K_S.gguf
   #   local_path: unet/Qwen_Image_Edit-Q5_K_S.gguf
 
   # --- Text encoders (Qwen2.5-VL-7B-Instruct, GGUF via CLIPLoaderGGUF, type "qwen_image") ---
   # IMPORTANT: BOTH of these must live in models/text_encoders/ (per city96 ComfyUI-GGUF
   #   guidance) or you hit "mat1 and mat2 shapes cannot be multiplied". The CLIPLoaderGGUF
   #   widget points at the UD quant; the mmproj-BF16 vision projector is auto-paired for image edit.
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf
+  - url: https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/mmproj/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf
     local_path: text_encoders/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q8_K_XL.gguf
     local_path: text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf
   # Other text-encoder tiers (pair with the matching UNet tier):
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen2.5-VL-7B-Instruct-UD-Q4_K_S.gguf
+  # - url: https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q4_K_XL.gguf
   #   local_path: text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q4_K_S.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen2.5-VL-7B-Instruct-UD-Q5_K_S.gguf
+  # - url: https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q5_K_XL.gguf
   #   local_path: text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q5_K_S.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_image_vae.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
 
   # --- Lightning LoRAs (4-step is enabled in the workflows; 8-step shipped as an option) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen-Image-Lightning-4steps-V1.0.safetensors
+  - url: https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors
     local_path: loras/Qwen-Image-Lightning-4steps-V1.0.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen-Image-Lightning-8steps-V1.1.safetensors
+  - url: https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.1.safetensors
     local_path: loras/Qwen-Image-Lightning-8steps-V1.1.safetensors
 
   # --- Upscalers ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/RealESRGAN_x4plus_anime_6B.pth
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth
     local_path: upscale_models/RealESRGAN_x4plus_anime_6B.pth

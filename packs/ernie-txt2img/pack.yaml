@@ -22,7 +22,6 @@ sources:
   model: https://huggingface.co/Comfy-Org/ERNIE-Image
   original: https://github.com/baidu/ERNIE-Image
   docs: https://docs.comfy.org/tutorials/image/ernie-image/ernie-image
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (folder with custom_nodes/
     and models/).
@@ -30,8 +29,6 @@ notes:
     string in quotes) and structured layouts.
   - Turbo defaults (from the shipped graph) — 8 steps, cfg 1, euler/simple,
     1920x1088. Sliced + un-bypassed from the monolith's "ERNIE TEXT TO IMAGE".
-  - Weights mirrored from huggingface.co/Aitrepreneur/FLX; prefer the official
-    Comfy-Org/ERNIE-Image repo (same filenames) when possible.
 post_install:
   - Restart ComfyUI (or ComfyUI-Manager -> Install missing custom nodes for any
     node Python deps).

@@ -3,10 +3,8 @@
 #   (cross-checked vs Z-IMAGE-TURBO-ULTRA-COMFYUI-MANAGER_AUTO_INSTALL-V2.bat
 #    and Z-IMAGE-TURBO-AUTO_INSTALL-RUNPOD-V2.sh).
 # Reconciled against Z-IMAGE_TURBO_ULTRA_WORKFLOW-V2.json (workflow = source of truth).
-# Mirror base (%HF%): https://huggingface.co/Aitrepreneur/FLX/resolve/main
-# Note: the installer's interactive menu offers Q5_K_S / Q6_K / Q8_0, but a Q6_K
-#   GGUF does NOT exist on the Aitrepreneur/FLX mirror. The workflow ships pinned
-#   to z_image_turbo-Q8_0.gguf; Q5_K_S is the <8GB-VRAM pick (commented below).
+# The workflow uses Q8_0. To use Q5_K_S, select the commented entry below
+# and update the loader to use its local filename.
 
 pip: []
 
@@ -27,31 +25,30 @@ custom_nodes:
 models:
   # --- Diffusion model (UNet GGUF) ---
   # Workflow is pinned to Q8_0 (UnetLoaderGGUF widget = z_image_turbo-Q8_0.gguf).
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf
     local_path: unet/z_image_turbo-Q8_0.gguf
   # <8GB VRAM tier (swap the UnetLoaderGGUF widget to this filename):
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q5_K_S.gguf
+  # - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/Z-IMG/Z-Image-Turbo-Q5_K_S.gguf
   #   local_path: unet/z_image_turbo-Q5_K_S.gguf
-  # Q6_K is offered by the installer menu but is NOT published on the mirror — use Q5_K_S or Q8_0.
 
   # --- Text encoder (Qwen3-4B GGUF) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf
+  - url: https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf
     local_path: text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors
     local_path: vae/z-image-ae.safetensors
 
   # --- ControlNet (loaded via ModelPatchLoader → QwenImageDiffsynthControlnet) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors
+  - url: https://huggingface.co/BlackStone-Yu/Z-Image-Turbo-GGUF/resolve/f20ffd95694b03c7ec70dc7650cebcc738816463/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors
     local_path: model_patches/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors
 
   # --- Upscalers ---
   # 4x-ClearRealityV1 is the upscaler wired into the workflow (UpscaleModelLoader).
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
   # RealESRGAN anime 4x — shipped by the installer as an alternate upscaler.
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/RealESRGAN_x4plus_anime_6B.pth
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth
     local_path: upscale_models/RealESRGAN_x4plus_anime_6B.pth
 
   # NOTE: comfyui_controlnet_aux preprocessors (depth_anything_v2_vitl.pth,

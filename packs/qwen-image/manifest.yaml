@@ -1,6 +1,5 @@
 # Qwen-Image (20B T2I + WAN 2.2 refine combo) install manifest — consumable by apply_manifest (src/services/manifest.ts).
 # Ground truth: QWEN-ULTRA-MODELS-NODES_INSTALL.bat (cross-checked: QWEN-ULTRA-COMFYUI-MANAGER_AUTO_INSTALL.bat, QWEN-WAN-AUTO_INSTALL-RUNPOD.sh).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main
 # Official Qwen-Image ComfyUI weights: https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI
 #
 # GGUF QUANT TIER: the installer prompts for Q4_K_S (under 12GB, recommended) /
@@ -24,53 +23,53 @@ custom_nodes:
 models:
   # --- Text encoders ---
   # Qwen2.5-VL 7B — Qwen-Image text/vision encoder
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen2.5-VL-7B-Instruct-UD-Q4_K_S.gguf
+  - url: https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q4_K_XL.gguf
     local_path: text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q4_K_S.gguf
   # umt5-xxl — WAN 2.2 text encoder (combo refine stage)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_image_vae.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
   # WAN 2.1 VAE — used by the WAN 2.2 combo refine stage
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- Diffusion UNets (GGUF) — Q4_K_S tier active ---
   # Qwen-Image 20B distilled diffusion model
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen_Image_Distill-Q4_K_S.gguf
+  - url: https://huggingface.co/QuantStack/Qwen-Image-Distill-GGUF/resolve/775cf6720f00e179754364952b1015ccc85c2927/Qwen_Image_Distill-Q4_K_S.gguf
     local_path: unet/Qwen_Image_Distill-Q4_K_S.gguf
   # WAN 2.2 T2V A14B low-noise — combo refine stage
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf
     local_path: unet/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf
   # Q5_K_S tier (12-24GB) — uncomment to use, comment the Q4_K_S pair above
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen_Image_Distill-Q5_K_S.gguf
+  # - url: https://huggingface.co/QuantStack/Qwen-Image-Distill-GGUF/resolve/775cf6720f00e179754364952b1015ccc85c2927/Qwen_Image_Distill-Q5_K_S.gguf
   #   local_path: unet/Qwen_Image_Distill-Q5_K_S.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-T2V-A14B-LowNoise-Q5_K_S.gguf
+  # - url: https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q5_K_S.gguf
   #   local_path: unet/Wan2.2-T2V-A14B-LowNoise-Q5_K_S.gguf
   # Q8_0 tier (24GB+, best quality) — uncomment to use, comment the Q4_K_S pair above
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen_Image_Distill-Q8_0.gguf
+  # - url: https://huggingface.co/QuantStack/Qwen-Image-Distill-GGUF/resolve/775cf6720f00e179754364952b1015ccc85c2927/Qwen_Image_Distill-Q8_0.gguf
   #   local_path: unet/Qwen_Image_Distill-Q8_0.gguf
-  # - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-T2V-A14B-LowNoise-Q8_0.gguf
+  # - url: https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q8_0.gguf
   #   local_path: unet/Wan2.2-T2V-A14B-LowNoise-Q8_0.gguf
 
   # --- LoRAs ---
   # Qwen-Image Lightning 8-step (shipped default acceleration LoRA)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen-Image-Lightning-8steps-V1.0.safetensors
+  - url: https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.0.safetensors
     local_path: loras/Qwen-Image-Lightning-8steps-V1.0.safetensors
   # Qwen-Image Lightning 4-step (faster alt)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen-Image-Lightning-4steps-V1.0.safetensors
+  - url: https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors
     local_path: loras/Qwen-Image-Lightning-4steps-V1.0.safetensors
   # WAN 2.1 FusionX LoRA — combo refine stage
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
+  - url: https://huggingface.co/vrgamedevgirl84/Wan14BT2VFusioniX/resolve/b9793a1f84727f2f69bdffecc2f50f0abfa746a6/FusionX_LoRa/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
     local_path: loras/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
   # WAN 2.2 Lightning 4-step low-noise LoRA — combo refine stage
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_LOW_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_LOW_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_LOW_fp16.safetensors
 
   # --- Upscalers ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/RealESRGAN_x4plus_anime_6B.pth
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth
     local_path: upscale_models/RealESRGAN_x4plus_anime_6B.pth

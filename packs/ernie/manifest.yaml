@@ -1,7 +1,6 @@
 # ERNIE-Image Ultra install manifest — consumable by apply_manifest (src/services/manifest.ts).
 # Ground truth: ERNIE-IMAGE_ULTRA-MODELS-NODES_INSTALL.bat (cross-checked against
 # ...-COMFYUI-MANAGER_AUTO_INSTALL.bat, ...-AUTO_INSTALL-RUNPOD.sh, and the workflow).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main  (third-party mirror)
 # Official weights: https://huggingface.co/Comfy-Org/ERNIE-Image  (same filenames, Apache-2.0)
 #
 # NOTE: this workflow is more than plain ERNIE — 10 of its 20 groups are
@@ -31,34 +30,34 @@ models:
   # --- UNet (GGUF) — ERNIE-Image-Turbo DiT ---
   # Quant guidance from installer: Q5_K_S <8GB · Q6_K 8-12GB · Q8_0 12-16GB+.
   # Workflow ships the Q8_0 variant; swap the quant in the filename for smaller VRAM.
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/ERNIE-Image-Turbo-GGUF/resolve/a38270280633a5d318a9f51c18ef95eefb07c423/ernie-image-turbo-Q8_0.gguf
     local_path: unet/ernie-image-turbo-Q8_0.gguf
 
   # --- Text encoder — Ministral-3-3B (loaded with CLIP type flux2) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ministral-3-3b.safetensors
+  - url: https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ministral-3-3b.safetensors
     local_path: text_encoders/ministral-3-3b.safetensors
 
   # --- Prompt enhancer — 3B LLM that auto-expands short prompts (optional, toggled per-pipeline) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-prompt-enhancer.safetensors
+  - url: https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ernie-image-prompt-enhancer.safetensors
     local_path: text_encoders/ernie-image-prompt-enhancer.safetensors
 
   # --- VAE — ERNIE reuses the Flux 2 VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/flux2-vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors
     local_path: vae/flux2-vae.safetensors
 
   # --- Z-Image-Turbo models — required by the ERNIE×ZIT COMBO groups (workflow
   #     nodes 65/66/67). Same files the standalone z-image-turbo pack ships;
   #     the VAE is saved as z-image-ae.safetensors to avoid colliding with the
   #     Flux/ERNIE VAEs (its weights differ despite the same size). ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf
     local_path: unet/z_image_turbo-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf
+  - url: https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf
     local_path: text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors
     local_path: vae/z-image-ae.safetensors
 
   # --- Upscaler (used by the workflow's SIMPLE UPSCALE / UpscaleModelLoader) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/RealESRGAN_x4plus_anime_6B.pth
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth
     local_path: upscale_models/RealESRGAN_x4plus_anime_6B.pth  # verify: in installer but not referenced by the ERNIE workflow

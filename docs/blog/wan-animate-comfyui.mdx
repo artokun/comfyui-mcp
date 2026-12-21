@@ -10,7 +10,7 @@ keywords:
   - video to video ComfyUI
   - motion transfer AI video
   - kijai WanVideoWrapper
-verified: 2026-08-14
+verified: 2026-12-21
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · wan · video · ComfyUI · model highlight_
@@ -27,7 +27,7 @@ Below: what it's genuinely best at (with the paper's receipts), how it works und
 the hood, where it sits relative to **WAN VACE** and the rest of the WAN stack, the
 VRAM you need, and the fastest way to get it running — a one-command install with
 [comfyui-mcp](https://github.com/artokun/comfyui-mcp) and the [sidebar Panel](../panel),
-instead of hand-cloning six custom-node repos and chasing dtype errors.
+instead of hand-cloning seven custom-node repos and chasing dtype errors.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply the `wan-animate` pack
 > (`apply_manifest --path packs/wan-animate/manifest.yaml`, or run the generated
@@ -121,7 +121,7 @@ with clip length, resolution, and offload settings — flag this as approximate.
 
 ## Install WAN Animate 2.2 in ComfyUI
 
-The manual route is real work: clone the **WanVideoWrapper**, **KJNodes**,
+The manual route is real work: clone the **WanVideoWrapper**, **rgthree**, **KJNodes**,
 **VideoHelperSuite**, **segment-anything-2**, **SecNodes**, and
 **WanAnimatePreprocess** custom-node repos, then download the diffusion model,
 encoder, VAE, CLIP-vision, two LoRAs, the SeC model, and the ViTPose/YOLO ONNX
@@ -141,6 +141,8 @@ apply_manifest --path packs/wan-animate/manifest.yaml
 
 # or run the generated installer from your ComfyUI root
 # (the folder containing custom_nodes/ and models/)
+packs/wan-animate/install-windows.bat    # Windows
+bash packs/wan-animate/install-runpod.sh # Linux / RunPod
 ```
 
 > **The shipped graph asks for SageAttention.** `WanVideoModelLoader` is set to
@@ -161,9 +163,10 @@ apply_manifest --path packs/wan-animate/manifest.yaml
 Because the pack ships with the [plugin](../plugin), your **own Claude session can
 drive the live graph through the [Panel](../panel)** — load the reference image,
 point at the driving video, pick the SeC vs. auto-mask path, set widgets, and
-iterate conversationally, with full Ctrl+Z undo and no extra API keys. Every model
-URL in the pack is CI-validated for reachability and size, so a link never quietly
-rots ([here's why that matters](./installer-packs-that-cant-rot)).
+iterate conversationally, with full Ctrl+Z undo and no extra API keys. CI
+[checks the model URLs](./installer-packs-that-cant-rot) for reachability and size
+when a pack changes. Run `npm run packs:check-urls` from the repository root to
+check the current links.
 
 ## How WAN Animate works
 
@@ -275,9 +278,9 @@ to roughly 8–12 GB at 480p with more system RAM and slower runs.
 (better identity and blending); VACE for general all-in-one video editing. The
 Animate paper notes VACE is unstable on character-specific tasks.
 
-**Why does it need SageAttention and Triton?** The WanVideoWrapper sampler depends
-on them. The pack ships an auto-installer that matches your Torch/CUDA — run it once
-before your first generation.
+**Can I run without SageAttention and Triton?** Yes. Set `attention_mode` to
+`sdpa` in `WanVideoModelLoader`. The graph defaults to `sageattn`, which requires
+a separate installation of SageAttention and its dependencies.
 
 **Is it better than Runway Act-Two or DreamActor-M1?** In the authors' human
 study, yes — users preferred WAN Animate. That study is vendor-run, so read it as

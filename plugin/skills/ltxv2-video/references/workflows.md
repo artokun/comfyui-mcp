@@ -12,13 +12,13 @@ need the exact install commands or a full graph to build from.
 
 ## Install scripts (step-by-step source of truth)
 
-Three installers (by "Aitrepreneur") were used; they all download from `HF = https://huggingface.co/Aitrepreneur/FLX/resolve/main`:
+These three historical installers by Aitrepreneur used a retired model mirror. For current sources use `apply_manifest` with the appropriate LTX-2.3 pack.
 
 - `LTX-2-3-MODELS-NODES_INSTALL-V2.bat` runs from `...\ComfyUI_windows_portable\ComfyUI\`. It locks the current pip env into a constraints file, sanitizes each node's `requirements.txt` (strips torch/file-wheels/extra-index lines), clones nodes, downloads models. Flags: `/update`, `/force`, `/dryrun`, `/restore`.
 - `LTX-2-3-ULTRA-COMFYUI-MANAGER_AUTO_INSTALL-V2.bat` is the full one-click install: it downloads ComfyUI portable `v0.22.0`, installs 7-Zip/Git if missing, clones the same nodes, downloads the same models, then launches ComfyUI.
 - `LTX-2-3-AUTO_INSTALL-RUNPOD-V2.sh` is for Linux/RunPod. It recreates a clean venv, pins **torch 2.4.0 / torchvision 0.19.0 / torchaudio 2.4.0 / xformers 0.0.27.post2 on cu121**, transformers 4.51.3, tokenizers >=0.21,<0.22, timm 1.0.15. Pins **ComfyUI-LTXVideo to commit `cd5d371518afb07d6b3641be8012f644f25269fc`** for workflow compatibility, and verifies the LTXVideo import at the end.
 
-Exact model download URLs (all `?download=true` from the `FLX` mirror), grouped by target folder:
+The graphs expect these local model paths. Use each [manifest entry](https://github.com/artokun/comfyui-mcp/blob/main/packs/ltx-2.3/manifest.yaml) to match the source filename to its destination.
 
 ```
 models/text_encoders/ltx-2.3_text_projection_bf16.safetensors

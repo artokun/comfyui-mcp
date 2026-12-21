@@ -14,7 +14,6 @@ skill: qwen-txt2img
 launch_args: []
 sources:
   model: https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - >-
     Run the generated installer from your ComfyUI root (the folder containing

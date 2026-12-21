@@ -4,7 +4,6 @@
 # into a standalone graph. Verified: convert-only static check passes (the
 # DWPreprocessor / DepthAnythingV2Preprocessor / DetailDaemonSamplerNode nodes
 # need their custom-node packs installed).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main  (third-party)
 
 # comfyui-vrgamedevgirl's nodes.py (FastFilmGrain / FastLaplacianSharpen) imports
 # librosa at module load; pin it so the post-proc nodes register.
@@ -27,22 +26,22 @@ custom_nodes:
 
 models:
   # UNet (GGUF) — Z-Image BASE DiT (node UnetLoaderGGUF -> z_image-Q8_0.gguf)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q8_0.gguf
     local_path: unet/z_image-Q8_0.gguf
   # UNet (GGUF) — Z-Image TURBO DiT (controlnet combo chains base + turbo)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf
     local_path: unet/z_image_turbo-Q8_0.gguf
   # Text encoder — Qwen3-4B (CLIPLoaderGGUF, CLIP type qwen_image)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf
+  - url: https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf
     local_path: text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf
   # VAE — z-image VAE (saved as z-image-ae.safetensors to avoid the Flux ae clash)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors
     local_path: vae/z-image-ae.safetensors
   # ControlNet — Z-Image-Fun Union (ModelPatchLoader)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Fun-Controlnet-Union-2.1.safetensors
+  - url: https://huggingface.co/alibaba-pai/Z-Image-Fun-Controlnet-Union-2.1/resolve/755999a934909bd5832e20718bb7c639d2a63eb9/Z-Image-Fun-Controlnet-Union-2.1.safetensors
     local_path: model_patches/Z-Image-Fun-Controlnet-Union-2.1.safetensors
   # LoRA — 8-step distill (Power Lora Loader)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors
+  - url: https://huggingface.co/UDCAI/Z-Image-Fun-Distill-ComfyUI/resolve/ff6ff5aa4a89c44d6e098c171329ad848ed269df/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI_v1.safetensors
     local_path: loras/Z-Image-Fun-Lora-Distill-8-Steps_ComfyUI.safetensors
 
   # NOTE: ControlNet preprocessor weights referenced by the workflow

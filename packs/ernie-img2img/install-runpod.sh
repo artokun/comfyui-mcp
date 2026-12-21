@@ -38,9 +38,9 @@ echo "-------- pip (manifest extras) --------"
 "$PY" -m pip install "librosa"
 
 echo "-------- models --------"
-grab "models/unet/ernie-image-turbo-Q8_0.gguf" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-turbo-Q8_0.gguf"
-grab "models/text_encoders/ministral-3-3b.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/ministral-3-3b.safetensors"
-grab "models/text_encoders/ernie-image-prompt-enhancer.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-prompt-enhancer.safetensors"
-grab "models/vae/flux2-vae.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/flux2-vae.safetensors"
+grab "models/unet/ernie-image-turbo-Q8_0.gguf" "https://huggingface.co/unsloth/ERNIE-Image-Turbo-GGUF/resolve/a38270280633a5d318a9f51c18ef95eefb07c423/ernie-image-turbo-Q8_0.gguf"
+grab "models/text_encoders/ministral-3-3b.safetensors" "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ministral-3-3b.safetensors"
+grab "models/text_encoders/ernie-image-prompt-enhancer.safetensors" "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ernie-image-prompt-enhancer.safetensors"
+grab "models/vae/flux2-vae.safetensors" "https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors"
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

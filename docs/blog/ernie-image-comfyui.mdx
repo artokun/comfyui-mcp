@@ -10,7 +10,7 @@ keywords:
   - ERNIE vs Z-Image
   - Baidu ERNIE Image
   - open source AI image model
-verified: 2026-08-14
+verified: 2026-12-21
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · ernie · image · ComfyUI · model highlight_
@@ -140,8 +140,8 @@ Which pack you want depends on whether you actually want the combos:
 
 The difference from the third-party installer isn't the file list — it's that when a
 comfyui-mcp pack downloads `z_image_turbo-Q8_0.gguf`, a group in the graph loads it.
-Nothing lands unused. If you want ERNIE and nothing else, take `ernie-txt2img` rather
-than the monolith.
+The full pack also includes an optional RealESRGAN upscaler. For just the
+text-to-image pipeline, use `ernie-txt2img`.
 
 ### The fast way — comfyui-mcp + the Panel
 
@@ -164,9 +164,9 @@ packs/ernie/install-runpod.sh        # RunPod / Linux
 Then load `packs/ernie/workflow.json`. Because the pack ships with the
 [plugin](../plugin), your **own Claude session can drive the live graph through the
 [Panel](../panel)** — add/wire nodes, set widgets, and iterate on prompts
-conversationally, with full Ctrl+Z undo and no extra API keys. Every model URL in
-the pack is CI-validated for reachability and size, so a link never quietly rots
-([here's why that matters](./installer-packs-that-cant-rot)).
+conversationally, with full Ctrl+Z undo and no extra API keys. CI [checks the model URLs](./installer-packs-that-cant-rot) for reachability
+and size when a pack changes. To check the current links, run `npm run packs:check-urls`
+from the repository root.
 
 ## Why text and layout are its superpower
 

@@ -16,7 +16,6 @@ workflow: workflow.json
 skill: krea2-txt2img
 launch_args: []
 sources:
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   ideokrea: https://huggingface.co/Aitrepreneur/IdeoKrea
 notes:
   - Needs ComfyUI with native KREA 2 support (comfy/text_encoders/krea2.py,

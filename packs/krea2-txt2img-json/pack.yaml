@@ -16,7 +16,7 @@ workflow: workflow.json
 skill: krea2-txt2img
 launch_args: []
 sources:
-  mirror: https://huggingface.co/Aitrepreneur/FLX
+  model: https://huggingface.co/Comfy-Org/Krea-2
 notes:
   - Needs ComfyUI with native KREA 2 support (comfy/text_encoders/krea2.py,
     ComfyUI >= v0.26.0) — the CLIPLoader uses type=krea2.

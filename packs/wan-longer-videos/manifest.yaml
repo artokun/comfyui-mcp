@@ -2,7 +2,6 @@
 # Ground truth: WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat (cross-checked against
 #   WAN2_2-ULTRA-COMFYUI-MANAGER_AUTO_INSTALL.bat and WAN2_2-ULTRA-AUTO_INSTALL-RUNPOD.sh).
 # Model set reconciled against WAN2_2-LONGER_VIDEOS_WORKFLOW.json (the workflow is the source of truth).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main
 #
 # The interactive installer offers three GGUF quant tiers:
 #   1) Q4_K_S  – GPUs < 12 GB
@@ -10,7 +9,7 @@
 #   3) Q8_0    – best quality, GPUs 24 GB+
 # This pack pins Q8_0 because that is exactly what the workflow references.
 # For lower-VRAM GPUs, swap the `-Q8_0` UNet filenames below for `-Q5_K_S` or `-Q4_K_S`
-# (same Aitrepreneur/FLX repo) and update the matching node in workflow.json.
+# from the corresponding QuantStack repo and update the matching node in workflow.json.
 
 pip: []
 
@@ -28,39 +27,39 @@ custom_nodes:
 
 models:
   # --- Text encoder (GGUF) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- UNets / diffusion models (GGUF, Q8_0 tier — see header for other tiers) ---
   # ComfyUI-GGUF's UnetLoaderGGUF reads from models/unet/.
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-I2V-A14B-HighNoise-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q8_0.gguf
     local_path: unet/Wan2.2-I2V-A14B-HighNoise-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf
     local_path: unet/Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-T2V-A14B-HighNoise-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/HighNoise/Wan2.2-T2V-A14B-HighNoise-Q8_0.gguf
     local_path: unet/Wan2.2-T2V-A14B-HighNoise-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-T2V-A14B-LowNoise-Q8_0.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q8_0.gguf
     local_path: unet/Wan2.2-T2V-A14B-LowNoise-Q8_0.gguf
 
   # --- LoRAs (Lightning 4-step + FusionX) ---
   # I2V uses the plain Lightning 4-step LoRAs; T2V uses the v1.1 variant — both as referenced by the workflow.
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_I2V-A14B-4steps-lora_HIGH_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_I2V-A14B-4steps-lora_HIGH_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_I2V-A14B-4steps-lora_HIGH_fp16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_HIGH_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_HIGH_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_HIGH_fp16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_LOW_fp16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/LoRAs/Wan22-Lightning/old/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_LOW_fp16.safetensors
     local_path: loras/Wan2.2-Lightning_T2V-v1.1-A14B-4steps-lora_LOW_fp16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
+  - url: https://huggingface.co/vrgamedevgirl84/Wan14BT2VFusioniX/resolve/b9793a1f84727f2f69bdffecc2f50f0abfa746a6/FusionX_LoRa/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
     local_path: loras/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
 
   # --- Upscaler ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
 
   # --- Frame interpolation ---

@@ -15,7 +15,6 @@ skill: z-image-txt2img
 launch_args: []
 sources:
   model: https://huggingface.co/Comfy-Org/z_image_turbo
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (folder with custom_nodes/
     and models/).

@@ -12,7 +12,6 @@ workflow: workflow.json
 skill: z-image-txt2img
 launch_args: []
 sources:
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   controlnet_aux: https://github.com/Fannovel16/comfyui_controlnet_aux
   detail_daemon: https://github.com/Jonseed/ComfyUI-Detail-Daemon
 notes:
@@ -23,8 +22,8 @@ notes:
     The model is GGUF — it loads through ComfyUI-GGUF (UnetLoaderGGUF /
     CLIPLoaderGGUF). The workflow ships pinned to the Q8_0 UNet quant.
   - >-
-    The installer menu offers a Q6_K quant, but no Q6_K GGUF exists on the
-    Aitrepreneur/FLX mirror. Pick Q5_K_S (<8GB VRAM) or Q8_0 (best quality).
+    The workflow uses Q8_0. For Q5_K_S, select the alternate URL in
+    manifest.yaml and point UnetLoaderGGUF at the corresponding local filename.
   - >-
     Pascal / Maxwell (GTX 10xx / 9xx) GPUs need the cu126 PyTorch build —
     reinstall torch from https://download.pytorch.org/whl/cu126 if generation

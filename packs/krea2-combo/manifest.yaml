@@ -4,7 +4,6 @@
 # denoise 0.3), with the krea2 turbo LoRA @0.2 on both passes + the Krea2T-Enhancer
 # model detail-boost patch. JSON/Ideogram-style prompting (Ideogram4PromptBuilderKJ).
 # Needs native ComfyUI KREA 2 support (ComfyUI >= v0.26.0) — CLIPLoader type=krea2.
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main  (third-party)
 
 pip: []
 
@@ -18,19 +17,19 @@ custom_nodes:
 models:
   # --- Diffusion model (krea2_turbo) — fp8 for RTX 4000/3000/2000.
   #     On RTX 5000 (Blackwell) use krea2_turbo_mxfp8.safetensors instead. ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/krea2_turbo_fp8.safetensors
+  - url: https://huggingface.co/Comfy-Org/Krea-2/resolve/588feaf955b08b9ac4723eeb751752ab045dba71/diffusion_models/krea2_turbo_fp8.safetensors
     local_path: diffusion_models/krea2_turbo_fp8.safetensors
 
   # --- Text encoder (Qwen3-VL 4B, fp8_scaled) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen3vl_4b_fp8_scaled.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors
     local_path: text_encoders/qwen3vl_4b_fp8_scaled.safetensors
 
   # --- VAE (Qwen image VAE) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_image_vae.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
 
   # --- Turbo LoRA (rank 64, bf16) — wired ACTIVE @0.2 on both combo passes ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/krea2_turbo_lora_rank_64_bf16.safetensors
+  - url: https://huggingface.co/Comfy-Org/Krea-2/resolve/588feaf955b08b9ac4723eeb751752ab045dba71/loras/krea2_turbo_lora_rank_64_bf16.safetensors
     local_path: loras/krea2_turbo_lora_rank_64_bf16.safetensors
 
   # --- IdeoKrea LoRA (test) — OPTIONAL Ideogram-4-style add-in. Ships available

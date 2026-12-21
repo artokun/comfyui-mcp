@@ -20,7 +20,6 @@ launch_args: []
 sources:
   workflow: WAN2_2-IMG2VID_TRANSPARENT_WORKFLOW.json
   base_installer: WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   transparency_model: https://huggingface.co/1038lab/BiRefNet
   rmbg_node: https://github.com/1038lab/ComfyUI-RMBG
 notes:
@@ -32,7 +31,7 @@ notes:
     BiRefNet_toonout model; VHS_VideoCombine then exports a lossless pingpong WebP
     and a GIF with the alpha preserved.
   - Base WAN 2.2 weights (VAE, umt5 text encoder, Lightning I2V LoRAs) come from
-    the WAN 2.2 ULTRA installer mirror; the I2V high/low UNets are the full fp16
+    the sources in manifest.yaml. The I2V high/low UNets are the full fp16
     Comfy-Org repackaged weights (diffusion_models/wan2.2_i2v_*_14B_fp16.safetensors,
     26.6GB each, loaded with UNETLoader). Launch ComfyUI with --highvram. For
     anything smaller than a 96GB card, install wan-transparent-img2vid instead.

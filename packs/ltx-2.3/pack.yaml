@@ -16,7 +16,6 @@ sources:
   patreon: https://www.patreon.com/Aitrepreneur
   model: https://huggingface.co/Lightricks
   nodes: https://github.com/Lightricks/ComfyUI-LTXVideo
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (the folder containing
     custom_nodes/ and models/).

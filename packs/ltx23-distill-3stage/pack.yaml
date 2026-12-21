@@ -17,7 +17,6 @@ launch_args: []
 sources:
   model: https://huggingface.co/Lightricks/LTX-2.3
   transformer: https://huggingface.co/Kijai/LTX2.3_comfy
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   origin: https://github.com/jcd315/comfyui-mcp-muse
 notes:
   - Run the generated installer from your ComfyUI root.

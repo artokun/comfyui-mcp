@@ -15,7 +15,6 @@ skill: qwen-image-edit
 launch_args: []
 sources:
   model: https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (folder with custom_nodes/
     and models/).

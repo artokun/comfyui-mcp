@@ -29,12 +29,12 @@ call :clone "ComfyUI-Detail-Daemon" "https://github.com/Jonseed/ComfyUI-Detail-D
 call :clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_controlnet_aux"
 
 echo -------- models --------
-call :grab "models\unet\z_image_turbo-Q8_0.gguf" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q8_0.gguf"
-call :grab "models\text_encoders\Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf"
-call :grab "models\vae\z-image-ae.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors"
-call :grab "models\model_patches\Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors"
-call :grab "models\upscale_models\4x-ClearRealityV1.pth" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth"
-call :grab "models\upscale_models\RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/RealESRGAN_x4plus_anime_6B.pth"
+call :grab "models\unet\z_image_turbo-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf"
+call :grab "models\text_encoders\Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf"
+call :grab "models\vae\z-image-ae.safetensors" "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors"
+call :grab "models\model_patches\Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors" "https://huggingface.co/BlackStone-Yu/Z-Image-Turbo-GGUF/resolve/f20ffd95694b03c7ec70dc7650cebcc738816463/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors"
+call :grab "models\upscale_models\4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth"
+call :grab "models\upscale_models\RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth"
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause

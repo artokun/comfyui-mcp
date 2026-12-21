@@ -1,7 +1,6 @@
 # ERNIE-Image txt2img install manifest — consumable by apply_manifest.
 # Sliced from the ernie monolith's "ERNIE TEXT TO IMAGE" pipeline (groups
 # un-bypassed into a standalone graph). Verified: renders headlessly via /prompt.
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main  (third-party)
 # Official weights: https://huggingface.co/Comfy-Org/ERNIE-Image  (same filenames)
 
 # comfyui-vrgamedevgirl's nodes.py (FastFilmGrain / FastLaplacianSharpen) imports
@@ -21,14 +20,14 @@ custom_nodes:
 
 models:
   # UNet (GGUF) — ERNIE-Image-Turbo DiT
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/ERNIE-Image-Turbo-GGUF/resolve/a38270280633a5d318a9f51c18ef95eefb07c423/ernie-image-turbo-Q8_0.gguf
     local_path: unet/ernie-image-turbo-Q8_0.gguf
   # Text encoder — Ministral-3-3B (CLIP type flux2)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ministral-3-3b.safetensors
+  - url: https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ministral-3-3b.safetensors
     local_path: text_encoders/ministral-3-3b.safetensors
   # Prompt enhancer — 3B LLM (optional, toggled by the ENHANCE PROMPT boolean)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-prompt-enhancer.safetensors
+  - url: https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ernie-image-prompt-enhancer.safetensors
     local_path: text_encoders/ernie-image-prompt-enhancer.safetensors
   # VAE — Flux 2 VAE
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/flux2-vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors
     local_path: vae/flux2-vae.safetensors

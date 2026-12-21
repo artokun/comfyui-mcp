@@ -17,7 +17,6 @@ launch_args:
   - "--reserve-vram"
   - "2"
 sources:
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   installer: WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat
   wan: https://huggingface.co/Wan-AI
 notes:
@@ -26,7 +25,7 @@ notes:
   - GGUF VRAM tiers — the installer is interactive and offers Q4_K_S (<12GB),
     Q5_K_S (12-24GB) and Q8_0 (24GB+). This pack ships Q8_0 (what the workflow
     references). For less VRAM, replace the unet/Wan2.2-*-Q8_0.gguf models with
-    the -Q5_K_S or -Q4_K_S variants from the same Aitrepreneur/FLX repo and
+    the -Q5_K_S or -Q4_K_S variants from the corresponding QuantStack repos and
     re-point the UnetLoaderGGUF nodes in workflow.json.
   - "Torch not compiled with CUDA fix: if generation errors with \"Torch not
     compiled with CUDA enabled\", a CPU-only torch was installed. Reinstall the

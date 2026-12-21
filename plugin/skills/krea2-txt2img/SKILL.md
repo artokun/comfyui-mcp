@@ -41,7 +41,9 @@ v0.26.0). The `CLIPLoader` uses **`type=krea2`**, with a **Qwen3-VL 4B** text
 encoder and the **Qwen image VAE**. The Qwen3-VL encoder drives strong prompt
 adherence and structured-JSON prompts.
 
-## Models (all from the `Aitrepreneur/FLX` mirror; official: `krea/Krea-2-Turbo`)
+## Models
+
+Use the [Krea-2 pack manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/krea2-txt2img-json/manifest.yaml) for exact local paths. The repackaged files are available from [Comfy-Org](https://huggingface.co/Comfy-Org/Krea-2).
 
 | Slot | File | Notes |
 |---|---|---|
