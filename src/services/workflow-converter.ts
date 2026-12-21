@@ -1552,6 +1552,8 @@ export function collectNodeTypes(ui: UiWorkflow): string[] {
 }
 
 interface ExpandResult {
+  /** Original component, port and inner producer for diagnostics on a lost edge. */
+  outputSources: Map<number, string>;
   expanded: UiWorkflow;
   warnings: string[];
 }
@@ -1567,8 +1569,9 @@ interface ExpandResult {
  */
 export function expandComponents(ui: UiWorkflow): ExpandResult {
   const subgraphs = ui.definitions?.subgraphs;
+  const outputSources = new Map<number, string>();
   if (!subgraphs || subgraphs.length === 0) {
-    return { expanded: ui, warnings: [] };
+    return { expanded: ui, warnings: [], outputSources };
   }
 
   // Build subgraph lookup: UUID → definition
@@ -1617,6 +1620,7 @@ export function expandComponents(ui: UiWorkflow): ExpandResult {
         links,
         nextNodeId,
         nextLinkId,
+        outputSources,
       );
       nodes = result.nodes;
       links = result.links;
@@ -1626,12 +1630,19 @@ export function expandComponents(ui: UiWorkflow): ExpandResult {
     }
   }
 
-  const expanded: UiWorkflow = {
-    ...ui,
-    nodes,
-    links,
-  };
-  return { expanded, warnings };
+  // Rebuild reverse indexes once, after every nested instance has expanded.
+  // The cloned outputs still remember links to the removed boundary nodes.
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  for (const node of nodes) {
+    for (const output of node.outputs ?? []) {
+      if (output.links) output.links = [];
+    }
+  }
+  for (const [id, source, slot] of links) {
+    const port = byId.get(source)?.outputs?.[slot];
+    if (port) (port.links ??= []).push(id);
+  }
+  return { expanded: { ...ui, nodes, links }, warnings, outputSources };
 }
 
 /**
@@ -1644,6 +1655,7 @@ function expandSingleComponent(
   outerLinks: UiLink[],
   nextNodeId: number,
   nextLinkId: number,
+  outputSources: Map<number, string>,
 ): {
   nodes: UiNode[];
   links: UiLink[];
@@ -1776,14 +1788,9 @@ function expandSingleComponent(
         const newId = nextLinkId++;
         linksToAdd.push([newId, srcNodeId, srcSlot, remappedTarget, il.target_slot, il.type]);
 
-        // If the external source is ITSELF a component instance (expanded in a
-        // later iteration), register this new link on its output slot so its own
-        // step-7 output rewiring re-targets it. Without this, an A→B subgraph
-        // edge dangles when B expands before A (A's original output link to B was
-        // removed here, but the replacement isn't on A's output list).
-        const srcNode = outerNodes.find((n) => n.id === srcNodeId);
-        const srcOut = srcNode?.outputs?.[srcSlot];
-        if (srcOut) (srcOut.links ??= []).push(newId);
+        // Preserve the original output context across a component → component link.
+        const inherited = outputSources.get(compInput.link);
+        if (inherited) outputSources.set(newId, inherited);
 
         // Update the cloned inner node's input to point to the new link
         const targetNode = newNodes.find((n) => n.id === remappedTarget);
@@ -1801,61 +1808,78 @@ function expandSingleComponent(
   }
 
   // ── 7. Rewire external outputs (inner → component → outer) ─────────────
-  if (compNode.outputs) {
-    for (let slotIdx = 0; slotIdx < compNode.outputs.length; slotIdx++) {
-      const compOutput = compNode.outputs[slotIdx];
-      if (!compOutput.links || compOutput.links.length === 0) continue;
-
-      // Find the matching subgraph output by name
-      const sgOutput = sg.outputs.find((out) => out.name === compOutput.name);
-      if (!sgOutput) {
-        warnings.push(
-          `Component "${sg.name}": could not match output "${compOutput.name}" — skipping rewire.`,
-        );
+  // The canonical edges are in the graph's link table. Names can repeat,
+  // reverse indexes can be stale, and a nested component may have just been
+  // rewired by its parent (#2896). Retain the consumer's link ID, replacing
+  // only its source. This also handles fan-out and chains of components.
+  const boundary = new Map<number, SubgraphLink[]>();
+  for (const link of sg.links) {
+    if (link.target_id !== outputNodeId) continue;
+    const candidates = boundary.get(link.target_slot) ?? [];
+    candidates.push(link);
+    boundary.set(link.target_slot, candidates);
+  }
+  for (const outer of outerLinks) {
+    if (outer[1] !== compNode.id) continue;
+    const [id, , slot, target] = outer;
+    const port = sg.outputs?.[slot];
+    const name = port?.name ?? compNode.outputs?.[slot]?.name ?? "?";
+    const label = `Component "${sg.name}" (node ${compNode.id}) output "${name}" (slot ${slot})`;
+    const consumer = outerNodes.find((n) => n.id === target);
+    // A previously removed, bypassed component no longer consumes anything.
+    if (!consumer) {
+      linksToRemove.add(id);
+      continue;
+    }
+    const input = consumer.inputs?.find((i) => i.link === id);
+    const drop = (why: string) => {
+      linksToRemove.add(id);
+      if (input) input.link = null;
+      warnings.push(
+        `${label} could not feed node ${target} input "${input?.name ?? outer[4]}" because ${why}. The connection was DROPPED.`,
+      );
+    };
+    if (!input) {
+      drop(`the target no longer references link ${id}`);
+      continue;
+    }
+    const candidates = boundary.get(slot);
+    if (!port || !candidates?.length) {
+      drop("there is no inner link to this output slot");
+      continue;
+    }
+    // Like LiteGraph, prefer the output's first link, but only if it really
+    // terminates here. A stale index is recoverable for a unique producer.
+    const active = candidates.find((link) => link.id === port.linkIds?.[0]);
+    const edge = active ?? candidates[0];
+    if (
+      !active &&
+      candidates.some((l) => l.origin_id !== edge.origin_id || l.origin_slot !== edge.origin_slot)
+    ) {
+      drop("multiple inner producers claim this slot with no active link");
+      continue;
+    }
+    if (edge.origin_id === inputNodeId) {
+      // A direct input → output wire has no executable inner node at all.
+      const entry = sg.inputs[edge.origin_slot];
+      const incoming = compNode.inputs?.find((i) => i.name === entry?.name);
+      const source = incoming?.link != null ? outerLinkMap.get(incoming.link) : undefined;
+      if (!source || source[3] !== compNode.id || source[1] === compNode.id) {
+        drop(`pass-through input ${edge.origin_slot} has no external source`);
         continue;
       }
-
-      // Find the inner node that produces this output
-      let innerSrcId: number | null = null;
-      let innerSrcSlot = 0;
-      for (const innerLinkId of sgOutput.linkIds) {
-        const il = innerLinkById.get(innerLinkId);
-        if (il && il.target_id === outputNodeId) {
-          innerSrcId = il.origin_id;
-          innerSrcSlot = il.origin_slot;
-          break;
-        }
+      outer[1] = source[1];
+      outer[2] = source[2];
+      outputSources.set(id, `${label} via input ${edge.origin_slot}`);
+    } else {
+      const source = nodeRemap.get(edge.origin_id);
+      if (source == null) {
+        drop(`inner node ${edge.origin_id} does not exist`);
+        continue;
       }
-      if (process.env.DEBUG_EXPAND) logger.info(`EXPAND ${sg.name} out '${compOutput.name}' links=${JSON.stringify(compOutput.links)} sgLinkIds=${JSON.stringify(sgOutput.linkIds)} innerSrc=${innerSrcId}`);
-      if (innerSrcId == null) continue;
-      const remappedSrc = nodeRemap.get(innerSrcId);
-      if (remappedSrc == null) continue;
-
-      // Rewire each outer link that consumes this component output
-      for (const outerLinkId of compOutput.links) {
-        const outerLink = outerLinkMap.get(outerLinkId);
-        if (process.env.DEBUG_EXPAND) logger.info(`  rewire link ${outerLinkId}: ${outerLink ? "found -> tgt "+outerLink[3] : "NOT in outerLinkMap"}`);
-        if (!outerLink) continue;
-
-        const tgtNodeId = outerLink[3];
-        const tgtSlot = outerLink[4];
-        const linkType = outerLink[5];
-
-        const newId = nextLinkId++;
-        linksToAdd.push([newId, remappedSrc, innerSrcSlot, tgtNodeId, tgtSlot, linkType]);
-
-        // Update the outer target node's input to reference the new link
-        const tgtNode = outerNodes.find((n) => n.id === tgtNodeId);
-        if (tgtNode?.inputs) {
-          for (const inp of tgtNode.inputs) {
-            if (inp.link === outerLinkId) {
-              inp.link = newId;
-            }
-          }
-        }
-
-        linksToRemove.add(outerLinkId);
-      }
+      outer[1] = source;
+      outer[2] = edge.origin_slot;
+      outputSources.set(id, `${label} from inner node ${edge.origin_id}`);
     }
   }
 
@@ -2559,7 +2583,7 @@ export function convertUiToApi(
   const liveSubgraphs = reachableSubgraphs(cleaned);
   materializeUeLinks(cleaned, warnings, liveSubgraphs);
   deVirtualize(cleaned, warnings, liveSubgraphs);
-  const { expanded, warnings: expandWarnings } = expandComponents(cleaned);
+  const { expanded, warnings: expandWarnings, outputSources } = expandComponents(cleaned);
   warnings.push(...expandWarnings);
 
   const workflow: WorkflowJSON = {};
@@ -3485,6 +3509,11 @@ export function convertUiToApi(
         const resolvedSrc = resolveSource(input.link);
         if (resolvedSrc.ok) {
           inputs[input.name] = [resolvedSrc.id, resolvedSrc.slot];
+        } else if (outputSources.has(input.link)) {
+          // A mode-0 wrapper can contain a muted or bypassed producer.
+          warnings.push(
+            `${outputSources.get(input.link)} could not feed node ${nodeId} input "${input.name}" because ${resolvedSrc.reason}. The connection was DROPPED.`,
+          );
         } else if (resolvedSrc.toggle) {
           // ComfyUI's own queue drops these too — count, don't spam.
           toggleDropped++;
