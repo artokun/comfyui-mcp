@@ -6786,6 +6786,10 @@ const SAVE_TIMEOUT_OUTCOME_UNKNOWN =
  * is clean on the first list returns immediately.
  */
 const SAVE_TIMEOUT_SETTLE_GRACE_MS = 5_000;
+// With a dispatched rid and a receipt-capable panel, a 19s save can be
+// proved without a second POST. Keep the combined panel and polling budget
+// at 25s (13s in the panel, up to 12s here), backing off on slow saves.
+const SAVE_TIMEOUT_RECEIPT_GRACE_MS = 12_000;
 const SAVE_TIMEOUT_SETTLE_POLL_MS = 200;
 let saveTimeoutSettleGraceMsOverride: number | null = null;
 function saveTimeoutSettleGraceMs(): number {
@@ -6793,10 +6797,13 @@ function saveTimeoutSettleGraceMs(): number {
 }
 
 function saveAckAfterTimeout(list: Record<string, unknown> | null): ToolResult {
+  const flags = saveTimeoutFlagRecord(list);
+  const sameTab = flags && (flags === list?.active || identityVerdict(flags, list?.active) === true);
   return ok({
     saved: true,
     late_ack: true,
     acknowledged_after_timeout: true,
+    ...(sameTab && typeof flags.modified === "boolean" ? { unsaved_changes: flags.modified } : {}),
     active: list?.active,
   });
 }
@@ -6820,24 +6827,37 @@ async function settleWorkflowSaveTimeout(
   saveRid: string | undefined,
 ): Promise<ToolResult> {
   if (!isWorkflowSaveBudgetTimeout(res)) return res;
-  const deadline = Date.now() + saveTimeoutSettleGraceMs();
+  const started = Date.now();
+  let deadline = started + saveTimeoutSettleGraceMs();
+  let pollMs = SAVE_TIMEOUT_SETTLE_POLL_MS;
+  let receiptCapable = false;
   for (;;) {
     try {
-      const listRes = await ctx.call({ cmd: "workflow_list" }, 6000);
+      const remaining = Math.max(1, deadline - Date.now());
+      const listRes = await ctx.call({ cmd: "workflow_list" }, Math.min(6000, remaining));
       const list = parseToolResultJson(listRes);
+      if (Array.isArray(list?.late_save_receipts)) {
+        receiptCapable = true;
+        if (saveRid && saveTimeoutSettleGraceMsOverride === null) {
+          deadline = started + SAVE_TIMEOUT_RECEIPT_GRACE_MS;
+        }
+      }
       if (saveProbeMatchesLateReceipt(saveRid, list)) {
         return saveAckAfterTimeout(list);
       }
       // Older panel: no receipt field. Flags on the active row are the only probe.
-      if (!Array.isArray(list?.late_save_receipts) && saveLandedAfterTimeout(list)) {
+      if (!receiptCapable && saveLandedAfterTimeout(list)) {
         return saveAckAfterTimeout(list);
       }
     } catch {
       /* keep polling until the grace; the note below is the honest remainder */
     }
     const left = deadline - Date.now();
-    if (left <= 0) break;
-    await sleep(Math.max(1, Math.min(SAVE_TIMEOUT_SETTLE_POLL_MS, left)));
+    // Leave time for the last list to answer. Sending with a 1 ms
+    // deadline just as the window expires can trigger bridge recovery.
+    if (left <= 100) break;
+    await sleep(Math.min(pollMs, left - 100));
+    pollMs = Math.min(1000, pollMs * 2);
   }
   return appendToolResultText(res, SAVE_TIMEOUT_OUTCOME_UNKNOWN);
 }

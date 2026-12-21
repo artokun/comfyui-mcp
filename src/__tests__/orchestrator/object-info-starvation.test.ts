@@ -6,7 +6,7 @@
 // sizeSane and schema oracle live in the other repo; these compensations are
 // what this orchestrator can still do for a caller who has not updated the panel.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_NODE_BODY_HEIGHT,
@@ -306,6 +306,59 @@ describe("panel_save_workflow acknowledges a save that landed after the budget (
     expect(text).toMatch(/"acknowledged_after_timeout": true/);
     expect(calls.map((c) => c.cmd)).toContain("workflow_save");
     expect(calls.map((c) => c.cmd)).toContain("workflow_list");
+  });
+
+  it.each([true, false])("waits for a 19s correlated save without replay (receipt=%s, #1434)", async (landed) => {
+    vi.useFakeTimers();
+    try {
+      const started = Date.now();
+      let writes = 0;
+      let reads = 0;
+      const active = { routing_key: "wf:workflows/graph.json", path: "workflows/graph.json" };
+      const ctx: PanelToolCtx = {
+        call: async (cmd, _ms, dispatched) => {
+          if (cmd.cmd === "workflow_save") {
+            writes++;
+            dispatched?.("rid-1434");
+            return errorResult(SAVE_TIMEOUT_2078);
+          }
+          if (cmd.cmd !== "workflow_list") return jsonResult({ ok: true });
+          reads++;
+          if (!landed && reads > 1) {
+            // The newer panel was seen. A later incomplete list must never
+            // downgrade the proof requirement to a clean flag alone.
+            return jsonResult({ active: { ...active, persisted: true, modified: false } });
+          }
+          return jsonResult({
+            active,
+            open: [{ ...active, active: true, persisted: true, modified: true }],
+            late_save_receipts: Date.now() - started >= 6300
+              ? [{ rid: "rid-1434", cmd: "workflow_save", result: { ...active, saved: true } }]
+              : [],
+          });
+        },
+        confirm: async () => "yes" as const,
+        bridge: {} as PanelToolCtx["bridge"],
+        tabId: "test-tab",
+      };
+      const pending = defByName("panel_save_workflow").handler({}, ctx);
+      await vi.advanceTimersByTimeAsync(12_100);
+      const response = await pending;
+      expect(writes).toBe(1);
+      expect(reads).toBeLessThan(20);
+      if (landed) {
+        expect(response.isError).toBeFalsy();
+        const text = textOf(response);
+        expect(text).toContain('"saved": true');
+        expect(text).toContain('"late_ack": true');
+        expect(text).toContain('"unsaved_changes": true');
+      } else {
+        expect(response.isError).toBe(true);
+        expect(textOf(response)).toContain("OUTCOME UNKNOWN");
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("#2880 THE REPORTED CASE: matching late receipt on the real workflow_list shape is saved, not unknown", async () => {
