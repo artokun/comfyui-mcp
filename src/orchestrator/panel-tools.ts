@@ -125,7 +125,7 @@ import {
 } from "./panel-screenshot-persist.js";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { parse as parseYaml } from "yaml";
-import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
+import type { PanelSdkServer } from "./claude-panel-recovery.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type {
   UiBridge,
@@ -31092,7 +31092,7 @@ export function createPanelMcpServer(
   manifestOutcomeTarget?: () =>
     | { url: string; generation: number }
     | undefined,
-): McpSdkServerConfigWithInstance {
+): PanelSdkServer {
   // #2311 — record whether this agent was handed the user's own MCP servers, so
   // panel_list_mcp / panel_add_mcp report the session and not the config file.
   // Derived from the agent key rather than hardcoded to `true`: this function is
@@ -31172,11 +31172,16 @@ export function createPanelMcpServer(
     // types as `any` because the server normalizes a schema or a shape itself.
     return { ...def, inputSchema: strictPanelSchema(d.schema) };
   });
-  const server = createSdkMcpServer({
+  // A replacement must retain the per-conversation routing, original grants
+  // and policy, including a deliberately empty tool allowlist (#1524).
+  const freshTransport = () => createSdkMcpServer({
     name: "comfyui-panel",
     version: "1.0.0",
     tools,
-  }) as McpSdkServerConfigWithInstance & { rebindTab?: (newTabId: string) => void };
+  });
+  const server: PanelSdkServer = freshTransport();
+  server.freshTransport = freshTransport;
+  server.panelToolCount = tools.length;
   // Re-point this server's bound tab after a panel tab-id migration (#568 Defect
   // 1). ctx.tabId is read LIVE by every handler (and by call/confirm), so updating
   // it in place moves ALL panel_* routing onto the migrated tab — no stale id that

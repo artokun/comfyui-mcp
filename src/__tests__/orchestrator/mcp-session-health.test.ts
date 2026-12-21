@@ -190,7 +190,7 @@ describe("unrecoveredMcpNotice — says which dead end this is, and stops", () =
   it("names the failed reconnect when one was tried", () => {
     const note = unrecoveredMcpNotice([{ name: "panel", status: "failed" }], "reconnect-failed");
     expect(note).toContain("panel");
-    expect(note).toMatch(/automatic reconnect did not bring it back/);
+    expect(note).toMatch(/automatic reconnect did not bring it back/i);
   });
 
   it("claims no outcome when the reconnect's verdict could not be read back (#1228)", () => {
@@ -214,13 +214,13 @@ describe("unrecoveredMcpNotice — says which dead end this is, and stops", () =
     expect(notRetriable).toMatch(/cannot clear this status/);
     expect(notRetriable).not.toMatch(/did not bring/);
     const unsupported = unrecoveredMcpNotice([{ name: "panel", status: "failed" }], "unsupported");
-    expect(unsupported).toMatch(/no reconnect to ask for/);
+    expect(unsupported).toMatch(/no safe automatic reconnect/i);
     expect(unsupported).not.toMatch(/did not bring/);
   });
 
   it("does not promise a new session fixes it", () => {
     const note = unrecoveredMcpNotice([{ name: "panel", status: "failed" }], "reconnect-failed");
-    expect(note).toMatch(/whether it succeeds depends on why the server is down/);
+    expect(note).toMatch(/whether it succeeds depends on why the server is down/i);
     expect(note).not.toMatch(/will fix|will restore/i);
   });
 });
@@ -502,7 +502,7 @@ describe("the connected-but-empty notice (#2742)", () => {
   });
 
   it("does not claim to know why", () => {
-    expect(emptyToolsMcpNotice(["panel"])).toContain("observation only");
+    expect(emptyToolsMcpNotice(["panel"])).toContain("cause is unknown");
   });
 });
 

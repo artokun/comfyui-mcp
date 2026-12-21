@@ -82,3 +82,33 @@ describe("#2963: the Claude in-process panel server lists every panel tool over 
     expect((res.content as Array<{ text?: string }>)[0]?.text ?? "").toContain(bogus);
   });
 });
+
+it("#2904: a replacement transport keeps the live tab binding and original tool surface", async () => {
+  const routes: string[] = [];
+  const panel = createPanelMcpServer({
+    ...bridge,
+    send: async (cmd: { cmd: string }, opts: { tabId: string }) => {
+      if (cmd.cmd === "graph_outline") routes.push(opts.tabId);
+      return { ok: true, outline: "Empty" };
+    },
+  } as unknown as UiBridge, TAB);
+  const replacement = panel.freshTransport!();
+  expect(replacement.instance).not.toBe(panel.instance);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "test-2904-claude", version: "1" });
+  const server = replacement.instance as unknown as McpServer;
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toHaveLength(panel.panelToolCount!);
+    expect(names).toContain("panel_graph_outline");
+    for (const id of ["wf:a", "wf:b"]) {
+      panel.rebindTab!(id);
+      const reply = await client.callTool({ name: "panel_graph_outline", arguments: {} });
+      expect(reply.isError ?? false).toBe(false);
+    }
+    expect(routes).toEqual(["wf:a", "wf:b"]);
+  } finally {
+    await client.close();
+  }
+});
