@@ -616,6 +616,7 @@ npx -y comfyui-mcp@latest --comfyui-url http://localhost:8188 --force-remote
 | `COMFYUI_ALWAYS_RESTART` | `false` | Auto-restart a crashed local ComfyUI (bounded by `COMFYUI_RESTART_MAX_ATTEMPTS` / `COMFYUI_RESTART_WINDOW_S`) |
 | `COMFYUI_MCP_STALL_S` | `180` | Render-wedge watchdog: seconds a sampler step can re-emit the same progress before a STALL/BACKLOG note is prepended to the agent's next turn (clamped 15–3600s; live-tunable from the panel) |
 | `COMFYUI_MCP_INTERRUPT_S` | `30` | Seconds `queue` (action:"cancel") waits for an interrupt to actually stop a job before escalating to `/free` and reporting it wedged |
+| `COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS` | | Comma-separated trusted panel origins for a local bridge, e.g. `http://192.168.1.50:8188`. Use exact HTTP(S) origins, without paths or wildcards. The browser can also connect from loopback or the startup `COMFYUI_URL` origin. Restart the bridge after changes. |
 | `LOG_LEVEL` | `info` | Logging verbosity: `debug`, `info`, `warn`, `error` |
 
 ### Transports
@@ -628,8 +629,9 @@ npx -y comfyui-mcp@latest
 
 # streamable-HTTP on http://127.0.0.1:9100/mcp
 npx -y comfyui-mcp@latest --http
-npx -y comfyui-mcp@latest --http --host 0.0.0.0 --port 9100   # bind/port overrides
 ```
+
+The default HTTP listener accepts native clients using a loopback Host and no browser Origin. For a reverse proxy or a non-loopback bind, set `COMFYUI_MCP_HTTP_TOKEN` and send it as a bearer credential over HTTPS.
 
 | Flag | Env | Default | Description |
 |------|-----|---------|-------------|

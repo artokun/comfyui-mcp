@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { unreachableHostMessage, ValidationError } from "../utils/errors.js";
+import { guardedDispatcher } from "./outbound-url-guard.js";
 import { logger } from "../utils/logger.js";
 
 /** Default cap on how long we wait for a workflow URL to respond. */
@@ -257,21 +258,32 @@ export async function fetchWorkflowFromUrl(
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = opts?.maxBytes ?? DEFAULT_MAX_BYTES;
 
+  // Check the addresses used by the actual socket as well as the preflight.
+  // The opt-in for private upload targets never applies to shared workflows.
+  const dispatcher = guardedDispatcher({ allowPrivate: false });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  let res: Response;
   try {
-    res = await fetch(u, {
+    const init: RequestInit = {
       signal: controller.signal,
       // Do NOT auto-follow redirects — a public URL could 30x to an internal
       // target that bypasses the DNS/host checks above.
       redirect: "manual",
       headers: { Accept: "application/json, text/plain;q=0.9, */*;q=0.5" },
-    });
+    };
+    // The bundled Node fetch and installed undici declare different copies
+    // of Dispatcher. Keep the other fetch options type-checked above.
+    const routed: Record<string, unknown> = { ...init, dispatcher };
+    const res = await fetch(u, routed as RequestInit);
+    return await readWorkflowResponse(res, u, maxBytes);
   } catch (err) {
+    if (err instanceof ValidationError) throw err;
+    if (err instanceof Error && err.cause instanceof ValidationError) {
+      throw new ValidationError("Refusing to fetch workflow from a blocked network address.");
+    }
     const e = err as Error;
-    if (e?.name === "AbortError") {
+    if (controller.signal.aborted || e?.name === "AbortError") {
       throw new ValidationError(
         `Timed out after ${timeoutMs}ms fetching workflow from "${u.hostname}".`,
       );
@@ -288,8 +300,11 @@ export async function fetchWorkflowFromUrl(
     );
   } finally {
     clearTimeout(timer);
+    await dispatcher.destroy();
   }
+}
 
+async function readWorkflowResponse(res: Response, u: URL, maxBytes: number): Promise<FetchWorkflowResult> {
   // redirect:"manual" surfaces redirects as an opaqueredirect response (status 0
   // in Node/undici) or, in test doubles, a literal 3xx. Reject either rather
   // than following into a possibly-internal Location.
@@ -319,11 +334,28 @@ export async function fetchWorkflowFromUrl(
     );
   }
 
-  const text = await res.text();
-  if (text.length > maxBytes) {
-    throw new ValidationError(
-      `Workflow payload too large (${text.length} bytes > ${maxBytes} byte limit).`,
-    );
+  // Content-Length is optional and may describe compressed bytes. Enforce the
+  // limit on the decoded stream and keep the request deadline through EOF.
+  let bytes = 0;
+  let text = "";
+  if (res.body) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new ValidationError(`Workflow payload too large (${bytes} bytes > ${maxBytes} byte limit).`);
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
   }
 
   let json: unknown;
@@ -337,6 +369,6 @@ export async function fetchWorkflowFromUrl(
     );
   }
 
-  logger.info("Fetched workflow from URL", { finalUrl: u.toString(), bytes: text.length });
+  logger.info("Fetched workflow from URL", { host: u.hostname, bytes });
   return { json, finalUrl: u.toString() };
 }

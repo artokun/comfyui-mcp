@@ -19,6 +19,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { resolveLocale, trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
+import { loopbackAuthorities } from "../transport/loopback-authority.js";
 import { attachPanelAnswered, inheritPanelAnswered } from "./panel-answered.js";
 import { attachPanelRefusal, hasOwnField, readPanelRefusal } from "./panel-refusal.js";
 import { attachPanelFetchImageCode, readPanelFetchImageCode } from "./panel-fetch-image-code.js";
@@ -1904,6 +1905,35 @@ function normalizeHandshakeOrigin(raw: string | string[] | undefined): string | 
   }
 }
 
+/** Capture explicit trust at startup, before any tab can retarget ComfyUI.
+ * Only exact HTTP(S) origins are accepted, never wildcards or URL prefixes. */
+function configuredPanelOrigins(): Set<string> {
+  const origins = new Set<string>();
+  for (const entry of (process.env.COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS ?? "").split(",")) {
+    const origin = normalizeHandshakeOrigin(entry.trim());
+    if (origin) origins.add(origin);
+  }
+  try {
+    const target = process.env.COMFYUI_URL;
+    const origin = target && normalizeHandshakeOrigin(new URL(target).origin);
+    if (origin) origins.add(origin);
+  } catch {
+    // A malformed target grants no browser access.
+  }
+  return origins;
+}
+
+function acceptsLocalPanelOrigin(raw: string | undefined, configured: ReadonlySet<string>): boolean {
+  // Native clients omit Origin. This gate restricts browsers, it cannot
+  // authenticate software already running on the same machine.
+  if (raw === undefined) return true;
+  const origin = normalizeHandshakeOrigin(raw);
+  if (!origin) return false;
+  const { hostname } = new URL(origin);
+  return hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "localhost" ||
+    configured.has(origin);
+}
+
 /** AUTHORITATIVE, TYPED dispatch outcome carried on a bridge command REJECTION so a
  *  caller never has to infer it from message text:
  *   - `false` = the command was NEVER written to the socket (a PRE-write send() failure);
@@ -2816,6 +2846,7 @@ export class UiBridge {
    *  cloudflared tunnel, where the endpoint is publicly reachable. null in the
    *  default loopback-only mode (no auth needed — not reachable off-box). */
   private token: string | null;
+  private readonly configuredOrigins = configuredPanelOrigins();
   /** Bind host. Default loopback; a LAN/all-interfaces bind (0.0.0.0, a LAN IP)
    *  is allowed ONLY together with a token — panel #54: browsers on OTHER
    *  machines reaching a 24/7 server-side orchestrator. */
@@ -3156,7 +3187,15 @@ export class UiBridge {
             logger.warn("[ui-bridge] rejected a bridge connection with a missing/invalid token");
             cb(false, 401, "Unauthorized");
           }
-        : undefined,
+        : (info, cb) => {
+            const { headers, socket } = info.req;
+            if (socket.localPort && loopbackAuthorities(socket.localPort).includes(headers.host ?? "") &&
+                acceptsLocalPanelOrigin(headers.origin, this.configuredOrigins)) {
+              return cb(true);
+            }
+            logger.warn("[ui-bridge] refused local handshake. Check the Host and COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS.");
+            cb(false, 403, "Forbidden");
+          },
     });
 
     wss.on("listening", () => {

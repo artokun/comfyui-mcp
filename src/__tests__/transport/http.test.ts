@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
 import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
+import { request, type Server } from "node:http";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -68,6 +68,27 @@ describe("startHttpServer (streamable-HTTP)", () => {
       (c) => c.type === "text",
     );
     expect(text?.text).toBe("hi there");
+  });
+
+  it.each(["GET", "POST", "DELETE", "OPTIONS"])("checks local Host and Origin before %s dispatch", async (method) => {
+    const createServer = vi.fn(stubServerFactory);
+    httpServer = await startHttpServer({ host: "127.0.0.1", port: 0, createServer });
+    const { port } = httpServer.address() as AddressInfo;
+    const status = (headers: Record<string, string>) => new Promise<number | undefined>((resolve, reject) => {
+      const req = request({ hostname: "127.0.0.1", port, method, path: "/mcp", headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    expect(await status({ Host: `localhost.example:${port}` })).toBe(403);
+    expect(await status({ Host: "127.0.0.1:1" })).toBe(403);
+    expect(await status({ Origin: "https://other.example" })).toBe(403);
+    expect(await status({ Origin: "null" })).toBe(403);
+    expect(await status({ Origin: "" })).toBe(403);
+    expect(await status({ Host: `localhost:${port}`, "Mcp-Session-Id": "expired" })).toBe(404);
+    expect(createServer).not.toHaveBeenCalled();
   });
 
   it("returns 404 for non-/mcp paths", async () => {
