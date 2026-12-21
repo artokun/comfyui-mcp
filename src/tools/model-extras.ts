@@ -454,7 +454,7 @@ export async function downloadCivitaiModelAction(args: {
               : [
                   `CivitAI model ${placement.pathLabel}${placement.pathQualifier}:`,
                   `  ${savedPath}`,
-                  `  NOTE: ${placement.warning}`,
+                  `  ${placement.unverifiedRoot ? "WARNING" : "NOTE"}: ${placement.warning}`,
                 ];
         if (resolved.modelName) lines.push(`  Model: ${resolved.modelName}`);
         lines.push(`  Version id: ${resolved.versionId}`);
