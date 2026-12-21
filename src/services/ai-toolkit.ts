@@ -1,6 +1,6 @@
-// Drives the headless GPU trainer container (docker/trainer/Dockerfile) that runs
+// Drives a compatible headless GPU trainer container that runs
 // ostris ai-toolkit's `run.py`. This is the runtime half of the trainer: preflight
-// docker + GPU, build the image once, then `docker run --gpus all` a generated
+// Docker, image availability and GPU, then `docker run --gpus all` a generated
 // config and stream ai-toolkit's progress back out.
 //
 // Modeled on src/services/comfy-cli.ts (external-CLI wrapper): quick probes via
@@ -43,12 +43,11 @@ export const TRAINER_COMMAND = {
   buildImage: "train_build_image",
 } as const;
 
-/** Image tag we build/run. */
+/** Image tag to run on the Docker host. */
 export const TRAINER_IMAGE = process.env.COMFYUI_MCP_TRAINER_IMAGE?.trim() || "comfyui-mcp-trainer:latest";
 
 /** The ai-toolkit commit every trainer surface pins to — the one the P1 E2E
- *  run was validated against. Single source of truth (Dockerfile ARG mirrors
- *  it; the bootstrap service clones it). */
+ *  run was validated against. The bootstrap service clones this ref. */
 export const AI_TOOLKIT_REF = "a0224793cef5d5073c8ed0b8cdb838a84fd1cba0";
 export const AI_TOOLKIT_REPO = "https://github.com/ostris/ai-toolkit.git";
 
@@ -116,7 +115,7 @@ export async function trainerDoctor(): Promise<TrainerEnvelope<{
   const docker = await dockerAvailable();
   const hints: string[] = [];
   if (!docker) {
-    hints.push("Docker daemon not reachable — install/start Docker Desktop (Windows) or the docker engine.");
+    hints.push("Docker daemon not reachable. Start Docker to use a compatible trainer image, or use the native trainer.");
     return ok("train_doctor", { docker, gpu: false, image: false, image_tag: TRAINER_IMAGE, hints });
   }
   // Serial probes, and one retry on the image check: on a cold Docker Desktop
@@ -131,7 +130,9 @@ export async function trainerDoctor(): Promise<TrainerEnvelope<{
   }
   const gpu = await gpuDockerAvailable();
   if (!gpu) hints.push("`docker run --gpus all` failed — install the NVIDIA Container Toolkit and enable GPU support in Docker.");
-  if (!image) hints.push(`Trainer image ${TRAINER_IMAGE} not built yet — run train_doctor (action:"build_image") (one-time, several minutes).`);
+  if (!image) hints.push(
+    `Could not verify trainer image ${TRAINER_IMAGE}. Set COMFYUI_MCP_TRAINER_IMAGE to a compatible image already on the Docker host and restart MCP, or use the native trainer.`,
+  );
   return ok("train_doctor", { docker, gpu, image, image_tag: TRAINER_IMAGE, hints });
 }
 

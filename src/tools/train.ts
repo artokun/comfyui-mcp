@@ -36,7 +36,7 @@ function textEnvelope(envelope: unknown) {
   };
 }
 
-/** Package root — dist/tools/train.js → ../../ (ships docker/trainer). */
+/** Package root. Only custom installations may still include docker/trainer. */
 function packageRoot(): string {
   return fileURLToPath(new URL("../../", import.meta.url));
 }
@@ -44,6 +44,11 @@ function packageRoot(): string {
 function trainerContextDir(): string {
   return join(packageRoot(), "docker", "trainer");
 }
+
+const LOCAL_TRAINER_SETUP =
+  'For native training, use train_doctor with action:"bootstrap" and target:"local". ' +
+  'For Docker, set COMFYUI_MCP_TRAINER_IMAGE to a compatible image already on the Docker host and restart MCP. ' +
+  'Check readiness with train_doctor action:"doctor" before starting a job.';
 
 /** Resolve the pod for a pod-targeted train call: explicit pod_id, else the
  *  connector's connected/watched pod. Returns the pod record or an error string. */
@@ -450,7 +455,8 @@ export function registerTrainTools(server: McpServer): void {
               // (action:"bootstrap") already prepared the local venv (issue
               // #275 — native bootstrap used to be a dead end: ready, but
               // starting a job still demanded docker).
-              const dockerOk = (await dockerAvailable()) && (await trainerImageExists());
+              const dockerReady = await dockerAvailable();
+              const dockerOk = dockerReady && (await trainerImageExists());
               if (!dockerOk) {
                 const { nativeToolkitReady } = await import("../services/ai-toolkit.js");
                 if (await nativeToolkitReady()) {
@@ -467,10 +473,10 @@ export function registerTrainTools(server: McpServer): void {
                     }
                   }
                   nativeLocal = true;
-                } else if (!(await dockerAvailable())) {
-                  return textEnvelope({ ok: false, error: { code: "no_docker", message: "No docker daemon AND no native trainer — either start docker + run train_doctor (action:\"build_image\"), or run train_doctor (action:\"bootstrap\", target local) for the dockerless trainer. See train_doctor (action:\"doctor\")." } });
+                } else if (!dockerReady) {
+                  return textEnvelope({ ok: false, error: { code: "no_docker", message: `Docker and the native trainer are unavailable. ${LOCAL_TRAINER_SETUP}` } });
                 } else {
-                  return textEnvelope({ ok: false, error: { code: "no_image", message: `Trainer image ${TRAINER_IMAGE} not built and no native trainer ready — run train_doctor (action:"build_image") for docker or train_doctor (action:"bootstrap", target local) for native, then re-run train_start (action:"start").` } });
+                  return textEnvelope({ ok: false, error: { code: "no_image", message: `Could not verify trainer image ${TRAINER_IMAGE} and the native trainer is unavailable. ${LOCAL_TRAINER_SETUP}` } });
                 }
               }
             }
@@ -575,7 +581,7 @@ export function registerTrainTools(server: McpServer): void {
     "Preflight and set up the TRAINER ITSELF — the docker/GPU/venv machinery every training job needs. Touches no dataset and no job. Driven by the `action` parameter:\n" +
       '- action:"doctor" — Preflight the local trainer: docker daemon reachable, `--gpus all` GPU passthrough working (NVIDIA Container Toolkit), trainer image built. Read-only, takes no other parameters. Returns per-check booleans + setup hints. Also reports the training data root and whether HF_TOKEN is set (needed to download FLUX.1-dev on first run), the native (dockerless) bootstrap status, and the connected pod. Run this first when a training start fails.\n' +
       '- action:"bootstrap" — Set up the NATIVE (dockerless) trainer on this machine (`target` \'local\', the default) or on a pod (`target` \'pod\', optional `pod_id`): clone ai-toolkit at the pinned commit, create its venv, install torch + requirements. One-time per machine/pod (~10 min fresh, idempotent; a pod\'s /workspace persists it across restarts). Needed before a target \'pod\' train_start on a fresh pod (no docker there). Long-running.\n' +
-      `- action:"build_image" — Build the headless GPU trainer image (${TRAINER_IMAGE}) from docker/trainer/Dockerfile — one-time, several minutes (CUDA + torch + ai-toolkit). Requires a reachable docker daemon. \`aiToolkitRef\` pins the ai-toolkit commit/tag for reproducibility. The docker alternative to action:"bootstrap".`,
+      `- action:"build_image" — Legacy synchronous build for custom installs that include docker/trainer/Dockerfile. The published package omits this file. For a long custom build, build outside the MCP request and select the image with COMFYUI_MCP_TRAINER_IMAGE (default: ${TRAINER_IMAGE}). Use action:"doctor" to check build_context_available.`,
     {
       action: z
         .enum(["doctor", "bootstrap", "build_image"])
@@ -625,6 +631,7 @@ export function registerTrainTools(server: McpServer): void {
               ...doctor,
               data: {
                 ...doctor.data,
+                build_context_available: existsSync(join(trainerContextDir(), "Dockerfile")),
                 trainingRoot: trainingRoot(),
                 hfCache: hfCacheRoot(),
                 hfTokenSet: !!config.huggingfaceToken?.trim(),
@@ -669,11 +676,11 @@ export function registerTrainTools(server: McpServer): void {
           }
           case "build_image": {
             if (!(await dockerAvailable())) {
-              return textEnvelope({ ok: false, error: { code: "no_docker", message: "Docker daemon not reachable — start Docker Desktop / the docker engine first." } });
+              return textEnvelope({ ok: false, error: { code: "no_docker", message: `Docker daemon not reachable. ${LOCAL_TRAINER_SETUP}` } });
             }
             const contextDir = trainerContextDir();
             if (!existsSync(join(contextDir, "Dockerfile"))) {
-              return textEnvelope({ ok: false, error: { code: "no_dockerfile", message: `Trainer Dockerfile not found at ${contextDir} — the docker/ dir may not be shipped in this install.` } });
+              return textEnvelope({ ok: false, error: { code: "no_dockerfile", message: `No trainer Dockerfile at ${contextDir}. The published package omits the build context. ${LOCAL_TRAINER_SETUP}` } });
             }
             const result = await buildTrainerImage({ contextDir, aiToolkitRef: args.aiToolkitRef });
             return textEnvelope(result);
