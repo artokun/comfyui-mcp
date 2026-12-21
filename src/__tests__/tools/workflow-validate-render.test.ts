@@ -29,6 +29,19 @@ beforeEach(() => {
 });
 
 describe("create_workflow action:\"validate\" render — verdict is derived from errors (#342)", () => {
+  it("validates the same repaired API input that will be saved and queued (#2912)", async () => {
+    validateWorkflowMock.mockResolvedValue({ valid: true, summary: "OK", issues: [] });
+    const result = await validateWorkflowAction({
+      workflow: JSON.stringify({
+        "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename: "_prefix>test/foo" } },
+      }),
+    });
+    expect(validateWorkflowMock.mock.calls[0][0]["9"].inputs).toEqual({
+      images: ["8", 0], filename_prefix: "test/foo",
+    });
+    expect(result.content[0].text).toContain("Repaired a split filename_prefix");
+  });
+
   it("never says 'ready to execute' when the result is invalid with a real error", async () => {
     const text = await run({
       valid: false,

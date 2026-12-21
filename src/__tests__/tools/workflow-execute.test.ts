@@ -160,6 +160,27 @@ describe("enqueue_workflow — schema shape", () => {
 });
 
 describe("enqueue_workflow — per-action dispatch", () => {
+  it("queues the repaired SaveImage and lists only the affected IDs (#2912)", async () => {
+    const { handler } = capture();
+    const workflow = {
+      "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename: "_prefix>test/foo" } },
+    };
+    const res = await handler({ action: "enqueue", workflow });
+    expect(enqueueWorkflowMock).toHaveBeenCalledWith(
+      { "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename_prefix: "test/foo" } } },
+      { disable_random_seed: true },
+    );
+    expect(JSON.parse(res.content[0].text).repaired_filename_prefix_nodes).toEqual(["9"]);
+  });
+
+  it("refuses unsafe split prefixes before submission (#2912)", async () => {
+    const { handler } = capture();
+    const workflow = { "9": { class_type: "SaveImage", inputs: { filename: "_prefix>../file" } } };
+    const res = await handler({ action: "enqueue", workflow });
+    expect(res.isError).toBe(true);
+    expect(enqueueWorkflowMock).not.toHaveBeenCalled();
+  });
+
   it('action:"enqueue" submits the given graph', async () => {
     const { handler } = capture();
     const res = await handler({ action: "enqueue", workflow: GRAPH, disable_random_seed: true });
