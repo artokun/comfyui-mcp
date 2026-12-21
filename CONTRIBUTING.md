@@ -140,7 +140,11 @@ install stays small.
 
 - Branch off `main` (`feat/…`, `fix/…`, `docs/…`).
 - Use Conventional Commit prefixes (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`).
-- Keep PRs focused; include tests for behavior changes.
+- Keep PRs focused and include tests for behavior changes.
+- Give the PR a short title describing the user-visible change. The release generator
+  reads squash commit subjects and their PR numbers. Leave `CHANGELOG.md` for the
+  release PR so independent changes can merge without competing for the same lines.
+  Put migration instructions or suggested release notes in the PR description.
 - Before opening the PR, check that `npm run build` passes, `npm test` passes, the docs are
   regenerated if tools changed, and the description says what changed and why.
 - When you add or touch a predicate, ask what it returns when the observation
@@ -159,18 +163,39 @@ Open a GitHub issue first for large or potentially breaking changes so we can al
 
 ## Releases (maintainers)
 
-Releases are automated. Never run `npm publish` by hand. Bump and tag; pushing the `v*` tag
-triggers the GitHub Actions workflow that publishes to npm with provenance (OIDC):
+Prepare a stable release on a fresh branch from `origin/main` with the full history
+and tags available. Only the release PR edits the shared changelog. Choose the bump
+for the batch and let the npm version hook generate the section.
 
 ```bash
-npm run release        # patch
-npm run release:minor  # minor
-npm run release:major  # major
-npm run release:beta   # prerelease on the `beta` channel (see below)
+git fetch origin main --tags
+git switch -c release/next origin/main
+npm version patch --no-git-tag-version  # use minor or major when appropriate
+git diff HEAD -- package.json package-lock.json CHANGELOG.md
+node scripts/check-changelog.mjs
 ```
 
-Each script runs `npm version <bump>` (creating the commit and tag) and `git push --follow-tags`.
-Update `CHANGELOG.md` (Keep a Changelog) and rebuild the docs before tagging.
+Review the notes for clarity, keep the PR numbers, and run the build and tests.
+Commit the version files and changelog together and open a `chore(release): X.Y.Z`
+PR. If more work merges before the release, update the branch and check that every
+PR since the previous tag is covered. Merge after CI passes on the final revision.
+
+Fetch the merge commit and check its notes again before tagging. Replace the
+example values with the release PR's actual merge SHA and version.
+
+```bash
+git fetch origin main --tags
+commit='<merge-sha>'
+version=X.Y.Z
+git merge-base --is-ancestor "$commit" origin/main &&
+  node scripts/check-changelog.mjs "$version" --ref "$commit" &&
+  git tag -a "v$version" "$commit" -m "ComfyUI MCP v$version" &&
+  git push origin "refs/tags/v$version"
+```
+
+Pushing the tag triggers the Release workflow, which uses npm trusted publishing
+with provenance. Never run `npm publish` by hand. The `npm run release*` shortcuts
+tag and push immediately, so skip them for this reviewed release flow.
 
 A release is installable when the **release run is green**, not when its publish step is. npm
 lists a version several minutes after `npm publish` returns, and the run's last step
