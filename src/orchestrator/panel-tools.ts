@@ -9370,11 +9370,33 @@ function linkDrivenPromotedInnerWarning(res: ToolResult): boolean {
     parseLinkDrivenPromotedWriteWarning(payload.warning) != null;
 }
 
-function promotedHostAppliedNote(plan: PromotedWritePlan): string {
+function promotedHostAppliedNote(
+  plan: PromotedWritePlan,
+  payload: Record<string, unknown> | null,
+): string {
+  // The host controls the queued value. Its receipt cannot establish that the
+  // shared inner widget, its preview or its callback changed (panel #435).
+  const set = isPlainObject(payload?.set) ? payload.set : undefined;
+  const source = set?.promoted_from ?? payload?.promoted_from;
+  const instance = isPlainObject(source) && source.value_scope === "instance";
+  const mapping = `inner mapping node ${plan.inner.innerNodeId} "${plan.inner.widget}"`;
+  let scope = `The promoted ${mapping} is driven by this host at render time.`;
+  if (instance) {
+    scope = `This instance supplies the render value. The shared ${mapping} keeps its own value.`;
+    if (
+      plan.innerNodeType === "LoadImage" &&
+      plan.inner.widget === "image" &&
+      set?.value !== set?.inner_previous
+    ) {
+      scope +=
+        " The inner preview and MaskEditor can still open the old image. " +
+        "For masking, load the selected file in a standalone LoadImage, edit it there, " +
+        "then set the saved mask filename on this subgraph instance.";
+    }
+  }
   return (
     `\n\n(Applied on the enclosing subgraph node ${plan.outerNodeId} widget ` +
-    `"${plan.hostWidget}". The promoted inner mapping node ${plan.inner.innerNodeId} ` +
-    `"${plan.inner.widget}" is synchronized from that host rail.)`
+    `"${plan.hostWidget}". ${scope})`
   );
 }
 
@@ -9383,7 +9405,7 @@ function promotedHostAppliedNote(plan: PromotedWritePlan): string {
  * inner scope (#2500/#2533 host-first), matching the remapped-inner path. */
 function promotedHostWriteReceipt(res: ToolResult, plan: PromotedWritePlan): ToolResult {
   const payload = parseToolResultJson(res);
-  const note = promotedHostAppliedNote(plan);
+  const note = promotedHostAppliedNote(plan, payload);
   if (!payload) return appendToolResultText(res, note);
   const shaped = shapeParentAuthoritativePromotedWrite(payload, {
     nodeId: plan.outerNodeId,
