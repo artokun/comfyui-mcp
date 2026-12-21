@@ -91,6 +91,7 @@ All notable changes to this project are documented here. This project adheres to
 #### Added
 - opt-in idle HTTP session expiry: set `COMFYUI_MCP_SESSION_IDLE_MS` (e.g. `1800000`) to reap HTTP sessions a gateway never closes; unset or `0` keeps it off (#3019, co-authored by @rwlove) (#3037)
 - forward opt-in close_stranded_transaction on panel_save_workflow (#3055)
+- The llama.cpp panel backend now frees VRAM during a ComfyUI render when llama-server runs in router mode (multi-model): the loaded model is unloaded with `POST /models/unload` before the render and loaded back with `POST /models/load` after, also when chats were held (the load is harmless if the model is already resident, and covers servers started with autoload off). Router support is probed with `GET /models`; a single-model server (404/405, or a listing without per-model status) keeps the hold-only handoff, logged once. Optional `llamacpp.unloadUrl` / `llamacpp.loadUrl` settings point a custom OpenAI-compatible server at its own endpoints. Remote `COMFYUI_MCP_LLAMACPP_HOST` servers are still never touched.
 
 #### Fixed
 - Building from source with pnpm no longer needs a C++ toolchain. better-sqlite3 13 ships prebuilt binaries and declares no build step, but `pnpm.onlyBuiltDependencies` still listed it, so pnpm ran `node-gyp rebuild` and failed wherever `make` is missing, which broke the Glama listing's build. It now sits in `pnpm.ignoredBuiltDependencies`; npm installs are unaffected.
