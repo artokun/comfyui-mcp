@@ -1,12 +1,20 @@
 import { createHash, randomBytes } from "node:crypto";
+import {
+  CACHE_HASH_CHARS as HASH_CHARS,
+  cacheEvictionCandidate,
+  isCachePayload,
+  recordCacheFill,
+} from "./download-cache-entry.js";
 import { createWriteStream, constants as fsConstants } from "node:fs";
 import {
   copyFile,
   link,
+  lstat,
   mkdir,
   open,
   readFile,
   readdir,
+  realpath,
   rename,
   rm,
   stat,
@@ -56,7 +64,6 @@ import {
 } from "./download-proxy.js";
 
 const DEFAULT_CACHE_DIR = join(homedir(), ".comfyui-mcp", "cache");
-const HASH_CHARS = 32;
 const MAX_HTTP_REDIRECTS = 5;
 const inflight = new Map<string, Promise<string>>();
 
@@ -3192,11 +3199,24 @@ async function downloadIntoCache(
           await safeRm(rejectedMarker);
           return destination.targetPath;
         }
+        const fill = cacheSizeLimitBytes() > 0 && configuredCacheDir()
+          // unknown-ok: no proven writer identity means no permission to evict.
+          ? await lstat(partial, { bigint: true }).catch(() => undefined)
+          : undefined;
         await downloadCacheFs.rename(partial, target);
         await touch(target);
         // Persist the response Content-Type beside the cache file so a later cache-HIT /
         // coalesced caller re-validates with it (#473 reuse gap).
         await writeCacheContentType(target, contentType);
+        if (fill) {
+          try {
+            await recordCacheFill(target, fill);
+          } catch (err) {
+            logger.warn("Could not mark a new cache entry for optional eviction", {
+              code: (err as NodeJS.ErrnoException)?.code,
+            });
+          }
+        }
         // Clean any stale poison marker now that a CLEAN payload finalized under this
         // key — the partial is gone (renamed) and the bytes passed validation.
         await safeRm(rejectedMarker);
@@ -3512,36 +3532,45 @@ async function materializeCacheFile(
   }
 }
 
-async function evictLruIfNeeded(): Promise<void> {
+async function evictLruIfNeeded(installedPath: string): Promise<void> {
   const limit = cacheSizeLimitBytes();
   if (limit <= 0) return;
 
   const dir = cacheDir();
+  const custom = !!configuredCacheDir();
+  const installed = await realpath(installedPath);
   const entries = await downloadCacheFs.readdir(dir, { withFileTypes: true });
-  const files = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
-      .map(async (entry) => {
-        const path = join(dir, entry.name);
-        const info = await downloadCacheFs.stat(path);
-        return {
-          path,
-          size: info.size,
-          time: Math.max(info.atimeMs, info.mtimeMs),
-        };
-      }),
-  );
+  const files = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !isCachePayload(entry.name)) continue;
+    const file = await cacheEvictionCandidate(join(dir, entry.name), custom);
+    if (file) files.push(file);
+  }
 
   let total = files.reduce((sum, file) => sum + file.size, 0);
   if (total <= limit) return;
-
   files.sort((a, b) => a.time - b.time);
   for (const file of files) {
-    await downloadCacheFs.rm(file.path, { force: true });
-    // Evict the Content-Type sidecar with its cache file so it can't outlive it.
-    await downloadCacheFs.rm(cacheCtSidecar(file.path), { force: true }).catch(() => undefined);
-    total -= file.size;
     if (total <= limit) break;
+    // Skip an active writer. Claim and re-check the observed file before
+    // deletion, including the special cache === install destination case.
+    if (inflight.has(file.path)) continue;
+    const claim = await acquireStagedWriterLock(stagedPartialPathForTarget(file.path), "cache eviction")
+      // unknown-ok: a busy or unprovable claim both prohibit deleting this candidate.
+      .catch(() => undefined);
+    if (!claim) continue;
+    try {
+      const current = await cacheEvictionCandidate(file.path, custom);
+      if (!current || current.info.dev !== file.info.dev || current.info.ino !== file.info.ino ||
+          current.info.ctimeNs !== file.info.ctimeNs || current.time !== file.time ||
+          (await realpath(file.path)) === installed) continue;
+      await downloadCacheFs.rm(file.path, { force: true });
+      await safeRm(cacheCtSidecar(file.path));
+      if (file.marker) await safeRm(file.marker);
+      total -= file.size;
+    } finally {
+      await claim.release();
+    }
   }
 }
 
@@ -3713,7 +3742,13 @@ export async function downloadWithCache(
     // Dest exists (onLanded already committed the job). This is the first honest
     // "done" — downloadModel emits another after its own dest stat, which is fine.
     await reportProgressDoneIfLanded(options.progress, options.targetPath);
-    await evictLruIfNeeded();
+    // The installation is committed. Never treat a failed housekeeping
+    // scan as a cache miss and replay the entire network transfer.
+    await evictLruIfNeeded(options.targetPath).catch((err) => {
+      logger.warn("Could not enforce the optional download cache limit", {
+        code: (err as NodeJS.ErrnoException)?.code,
+      });
+    });
     return {
       targetPath: options.targetPath,
       usedCache: true,
