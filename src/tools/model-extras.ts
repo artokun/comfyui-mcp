@@ -180,11 +180,9 @@ export async function searchCivitaiModelsAction(args: {
             `   model_id: ${h.model_id} · model_version_id: ${h.version_id ?? "?"} (${h.version_name ?? "latest"})${words}`
           );
         });
-        // Civitai downloads are token-gated even though search is open — warn
-        // BEFORE the model burns rounds on 401s (live E2E failure shape).
         const tokenNote = config.civitaiApiToken
           ? ""
-          : `\nNOTE: no CIVITAI_API_TOKEN is configured — downloads WILL fail with 401 until the user sets one in ${tokenEntryPlaces("CIVITAI_API_TOKEN")} (created at civitai.com/user/account). Ask them to set it before attempting a download.`;
+          : `\nNOTE: no CIVITAI_API_TOKEN is configured. Login-required downloads need a local read-only sign-in (comfyui-mcp civitai login) or a token in ${tokenEntryPlaces("CIVITAI_API_TOKEN")}.`;
         return {
           content: [
             {
@@ -298,10 +296,17 @@ export async function downloadCivitaiModelAction(args: {
           );
         }
 
+        // #3026. Only this action can use local download OAuth. Explicit auth,
+        // the existing API token and every remote transfer keep their old routes.
+        const oauth = !args.auth && process.env.COMFYUI_MCP_CIVITAI_CLIENT_ID?.trim()
+          ? await import("../services/civitai-download-oauth.js") : undefined;
+        const access = await oauth?.downloadAccess();
+        const grant: [string] | [] = access ? [access] : [];
         const resolved =
           args.model_id !== undefined
-            ? await resolveCivitaiModel(args.model_id, args.model_version_id)
-            : await resolveCivitaiModelVersion(args.model_version_id!);
+            ? await resolveCivitaiModel(args.model_id, args.model_version_id, ...grant)
+            : await resolveCivitaiModelVersion(args.model_version_id!, ...grant);
+        if (access) oauth!.assertDownloadEndpoint(resolved.downloadUrl, resolved.versionId);
 
         const filename = args.filename ?? resolved.filename;
 
@@ -370,9 +375,9 @@ export async function downloadCivitaiModelAction(args: {
           resolved.downloadUrl,
           args.target_subfolder,
           filename,
-          args.auth,
+          access ? { type: "bearer", token: access, source: "civitai-oauth" } : args.auth,
           postDownload,
-          undefined,
+          access ? false : undefined, // pin the local route selected by downloadAccess
           args.model_root,
         );
 

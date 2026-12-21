@@ -1,7 +1,7 @@
 import { ValidationError } from "../utils/errors.js";
 
 export type DownloadAuth =
-  | { type: "bearer"; token: string }
+  | { type: "bearer"; token: string; source?: "civitai-oauth" }
   | { type: "basic"; username: string; password: string }
   | { type: "header"; header_name: string; header_value: string }
   | { type: "query"; query_param: string; query_value: string }

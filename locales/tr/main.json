@@ -58,6 +58,7 @@
     "help_tagline": "ComfyUI'yi bir yapay zeka aracısından sürün",
     "help_token": "/mcp üzerinde bu paylaşılan gizli anahtarı iste",
     "help_tunnel": "cloudflared hızlı tüneli aç (--http gerektirir)",
+    "help_usage_civitai": "yerel model indirmeleri için salt okunur oturum açmayı yönet",
     "help_usage_connect": "panel orkestratörünü (uzak da olabilen) bir ComfyUI'ye karşı çalıştır",
     "help_usage_launcher": "panel otomatik başlatma yardımcısını yönet",
     "help_usage_server": "MCP sunucusunu başlat",

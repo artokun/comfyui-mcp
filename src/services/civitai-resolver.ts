@@ -269,7 +269,7 @@ async function parseCivitaiJson<T>(res: Response, url: string): Promise<T> {
   }
 }
 
-async function civitaiGet<T>(path: string): Promise<T> {
+async function civitaiGet<T>(path: string, downloadAccess?: string): Promise<T> {
   // User-initiated Civitai actions fail FAST with the config explanation when
   // the kill-switch is set (issue #127) — never a hang against a blocked host.
   if (civitaiDisabled()) {
@@ -278,6 +278,29 @@ async function civitaiGet<T>(path: string): Promise<T> {
   const url = `${CIVITAI_API_BASE}${path}`;
   logger.debug("CivitAI API request", { url });
 
+  if (downloadAccess) {
+    // Read-only metadata for the requested download. Never expose the issuer's
+    // raw responses, headers or redirect targets to the tool caller.
+    if (!/^\/(?:models|model-versions)\/[1-9][0-9]*$/.test(path)) {
+      throw new ModelError("Expected a positive Civitai model or version ID.");
+    }
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        headers: { Authorization: `Bearer ${downloadAccess}` },
+        redirect: "error", signal: AbortSignal.timeout(CIVITAI_TIMEOUT_MS),
+      });
+    } catch {
+      throw new ModelError("Civitai model lookup failed. Check connectivity to civitai.com.");
+    }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      const hint = res.status === 401 || res.status === 403
+        ? " Check your model access and run comfyui-mcp civitai status." : "";
+      throw new ModelError(`Civitai model lookup failed (HTTP ${res.status}).${hint}`, { status: res.status });
+    }
+    return parseCivitaiJson<T>(res, url);
+  }
   const headers = authHeaders();
   const res = await civitaiFetch(url, headers);
   if (res.status === 404) {
@@ -369,9 +392,10 @@ function resolveFromVersion(
  */
 export async function resolveCivitaiModelVersion(
   versionId: number,
+  downloadAccess?: string,
 ): Promise<CivitaiResolved> {
   const version = await civitaiGet<CivitaiModelVersion>(
-    `/model-versions/${versionId}`,
+    `/model-versions/${versionId}`, downloadAccess,
   );
   return resolveFromVersion(version);
 }
@@ -458,8 +482,9 @@ function formatMeta(meta: Record<string, unknown>): string {
 export async function resolveCivitaiModel(
   modelId: number,
   versionId?: number,
+  downloadAccess?: string,
 ): Promise<CivitaiResolved> {
-  const model = await civitaiGet<CivitaiModel>(`/models/${modelId}`);
+  const model = await civitaiGet<CivitaiModel>(`/models/${modelId}`, downloadAccess);
   const versions = model.modelVersions ?? [];
 
   if (versions.length === 0) {

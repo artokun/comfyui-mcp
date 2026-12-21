@@ -58,6 +58,7 @@
     "help_tagline": "AI 에이전트로 ComfyUI 제어하기",
     "help_token": "/mcp 에 이 공유 비밀 요구",
     "help_tunnel": "cloudflared 퀵 터널 열기 (--http 포함)",
+    "help_usage_civitai": "로컬 모델 다운로드용 읽기 전용 로그인 관리",
     "help_usage_connect": "(원격일 수도 있는) ComfyUI에 대해 패널 오케스트레이터 실행",
     "help_usage_launcher": "패널 자동 시작 도우미 관리",
     "help_usage_server": "MCP 서버 시작",

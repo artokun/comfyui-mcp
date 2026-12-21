@@ -58,6 +58,7 @@
     "help_tagline": "AI エージェントから ComfyUI を操作",
     "help_token": "/mcp にこの共有シークレットを要求",
     "help_tunnel": "cloudflared のクイックトンネルを開く（--http を含む）",
+    "help_usage_civitai": "ローカルでのモデルダウンロード用に読み取り専用のログインを管理",
     "help_usage_connect": "（リモートかもしれない）ComfyUI に対してパネルのオーケストレーターを実行",
     "help_usage_launcher": "パネルの自動起動コンパニオンを管理",
     "help_usage_server": "MCP サーバーを起動",

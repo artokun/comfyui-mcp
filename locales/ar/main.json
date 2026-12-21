@@ -58,6 +58,7 @@
     "help_tagline": "قُد ComfyUI من وكيل ذكاء اصطناعي",
     "help_token": "اشتراط هذا السر المشترك على ‎/mcp",
     "help_tunnel": "فتح نفق cloudflared سريع (يتضمّن ‎--http)",
+    "help_usage_civitai": "إدارة تسجيل الدخول بصلاحية القراءة فقط لتنزيل النماذج محليًا",
     "help_usage_connect": "تشغيل منسّق اللوحة مقابل ComfyUI (قد يكون بعيدًا)",
     "help_usage_launcher": "إدارة أداة التشغيل التلقائي المساعدة للوحة",
     "help_usage_server": "بدء خادم MCP",

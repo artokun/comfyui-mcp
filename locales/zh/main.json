@@ -58,6 +58,7 @@
     "help_tagline": "用 AI 智能体驱动 ComfyUI",
     "help_token": "要求 /mcp 携带此共享密钥",
     "help_tunnel": "打开 cloudflared 快速隧道（隐含 --http）",
+    "help_usage_civitai": "管理用于本地下载模型的只读登录",
     "help_usage_connect": "针对（可能是远程的）ComfyUI 运行面板编排器",
     "help_usage_launcher": "管理面板自动启动助手",
     "help_usage_server": "启动 MCP 服务器",

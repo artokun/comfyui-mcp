@@ -58,6 +58,7 @@
     "help_tagline": "drive ComfyUI from an AI agent",
     "help_token": "require this shared secret on /mcp",
     "help_tunnel": "open a cloudflared quick tunnel (implies --http)",
+    "help_usage_civitai": "manage read-only local model download sign-in",
     "help_usage_connect": "run the panel orchestrator against a (possibly remote) ComfyUI",
     "help_usage_launcher": "manage the panel autostart companion",
     "help_usage_server": "start the MCP server",
