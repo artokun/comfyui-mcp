@@ -3200,6 +3200,7 @@ async function downloadIntoCache(
           return destination.targetPath;
         }
         const fill = cacheSizeLimitBytes() > 0 && configuredCacheDir()
+          // unknown-ok: no proven writer identity means no permission to evict.
           ? await lstat(partial, { bigint: true }).catch(() => undefined)
           : undefined;
         await downloadCacheFs.rename(partial, target);
@@ -3207,7 +3208,15 @@ async function downloadIntoCache(
         // Persist the response Content-Type beside the cache file so a later cache-HIT /
         // coalesced caller re-validates with it (#473 reuse gap).
         await writeCacheContentType(target, contentType);
-        if (fill) await recordCacheFill(target, fill);
+        if (fill) {
+          try {
+            await recordCacheFill(target, fill);
+          } catch (err) {
+            logger.warn("Could not mark a new cache entry for optional eviction", {
+              code: (err as NodeJS.ErrnoException)?.code,
+            });
+          }
+        }
         // Clean any stale poison marker now that a CLEAN payload finalized under this
         // key — the partial is gone (renamed) and the bytes passed validation.
         await safeRm(rejectedMarker);
@@ -3547,6 +3556,7 @@ async function evictLruIfNeeded(installedPath: string): Promise<void> {
     // deletion, including the special cache === install destination case.
     if (inflight.has(file.path)) continue;
     const claim = await acquireStagedWriterLock(stagedPartialPathForTarget(file.path), "cache eviction")
+      // unknown-ok: a busy or unprovable claim both prohibit deleting this candidate.
       .catch(() => undefined);
     if (!claim) continue;
     try {

@@ -27,20 +27,28 @@ function markerPath(target: string, info: BigIntStats): string | undefined {
 export async function recordCacheFill(target: string, partial: BigIntStats): Promise<void> {
   // Capture birth time *after* the rename and the first touch. An mtime
   // rounded down to milliseconds can also round down birth time on APFS.
-  const current = await lstat(target, { bigint: true }).catch(() => undefined);
+  const current = await lstat(target, { bigint: true });
   if (!current || !partial.isFile() || partial.dev !== current.dev ||
       partial.ino !== current.ino || partial.size !== current.size) return;
   const marker = markerPath(target, current);
-  if (marker) await writeFile(marker, "", { flag: "wx", mode: 0o600 }).catch(() => undefined);
+  if (marker) await writeFile(marker, "", { flag: "wx", mode: 0o600 });
 }
 
 export async function cacheEvictionCandidate(path: string, custom: boolean) {
-  const info = await lstat(path, { bigint: true }).catch(() => undefined);
-  if (!info?.isFile() || !isCachePayload(basename(path))) return;
-  const marker = custom ? markerPath(path, info) : undefined;
-  if (custom) {
-    const proof = marker && await lstat(marker).catch(() => undefined);
-    if (!proof || !proof.isFile() || proof.size !== 0 || proof.nlink !== 1) return;
+  let info: BigIntStats;
+  let marker: string | undefined;
+  try {
+    info = await lstat(path, { bigint: true });
+    if (!info.isFile() || !isCachePayload(basename(path))) return;
+    if (custom) {
+      marker = markerPath(path, info);
+      if (!marker) return;
+      const proof = await lstat(marker);
+      if (!proof.isFile() || proof.size !== 0 || proof.nlink !== 1) return;
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return;
+    throw err; // Report a failed scan without retrying the download.
   }
   return {
     path,
