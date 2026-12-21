@@ -34,7 +34,7 @@ const indexSrc = (): string =>
 /** The hold branch itself — everything the send path does when it withholds a message. */
 function holdBranch(): string {
   const src = indexSrc();
-  const start = src.indexOf("if (pauseLocalDuringGen && tabIsLocalVram && QueueMonitor.isBusy()) {");
+  const start = src.indexOf("if (pauseLocalDuringGen && tabIsLocalVram && (QueueMonitor.isBusy() || waitingForLlama)) {");
   expect(start).toBeGreaterThan(-1);
   // Ends at the un-held path — the send this branch exists to skip.
   const end = src.indexOf("manager.send(agentKeyFor(event.tab_id), outText, sendOpts);", start);
@@ -51,7 +51,7 @@ function holdBranch(): string {
  */
 function claimBlock(): string {
   const branch = holdBranch();
-  const head = "if (heldNotice.claim(event.tab_id)) {";
+  const head = "if (QueueMonitor.isBusy() && heldNotice.claim(event.tab_id)) {";
   const at = branch.indexOf(head);
   expect(at).toBeGreaterThan(-1);
   let depth = 0;
@@ -95,7 +95,7 @@ describe("#2290 — the orchestrator consults it at the hold and resets it at ev
     expect(pushes).toHaveLength(1);
 
     const branch = holdBranch();
-    const claimAt = branch.indexOf("if (heldNotice.claim(event.tab_id)) {");
+    const claimAt = branch.indexOf("if (QueueMonitor.isBusy() && heldNotice.claim(event.tab_id)) {");
     const sayAt = branch.indexOf('"say.message_queued_during_render"');
     expect(claimAt).toBeGreaterThan(-1);
     expect(sayAt).toBeGreaterThan(claimAt);
@@ -132,13 +132,17 @@ describe("#2290 — the orchestrator consults it at the hold and resets it at ev
     // The render ENDS — the flush clears the queue, and the notice with it.
     const endAt = src.indexOf("      onRunEnd: () => {");
     const endBlock = src.slice(endAt, endAt + 1800);
-    expect(endBlock).toContain("heldDuringGen.clear();");
+    expect(endBlock).toContain("llamaHandoff.end(flushHeld)");
+    expect(endBlock).toContain("flushHeld();");
+    const flush = src.slice(src.indexOf("const flushHeld ="), startAt);
+    expect(flush).toContain("llamaHandoff.holding) continue;");
+    expect(flush).toContain("heldDuringGen.delete(key);");
     expect(endBlock).toContain("heldNotice.reset();");
     // The start transition was MISSED (the monitor only ever saw "busy"): the hold site
     // arms the flush itself, and must open the episode there too — otherwise a stale mark
     // from the previous render swallows this render's only notice.
     const branch = holdBranch();
-    const fallbackAt = branch.indexOf("if (!genPauseActive) {");
+    const fallbackAt = branch.indexOf("if (!genPauseActive && QueueMonitor.isBusy()) {");
     expect(fallbackAt).toBeGreaterThan(-1);
     expect(branch.slice(fallbackAt, branch.indexOf("if (heldNotice.claim("))).toContain(
       "heldNotice.reset();",

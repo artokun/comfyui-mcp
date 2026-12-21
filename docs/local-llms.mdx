@@ -349,11 +349,27 @@ default in current builds; **older builds need `--jinja`** (the panel detects a
 tools-incapable server at connect and says exactly that). The single loaded
 model is adopted automatically — no picking needed.
 
-On a single-GPU box a **local** llama-server (or llama-swap in front of it)
-joins the same VRAM handoff as Ollama and LM Studio: while a ComfyUI render
-runs, your chat is held and answered the moment the render finishes. Since
-llama-server has no unload API (and llama-swap swaps models upstream on
-demand), the handoff is hold-only — nothing is explicitly unloaded or warmed.
+When a local llama.cpp session shares a GPU with ComfyUI, the panel queues
+chat messages during a render.
+
+- In **router mode**, the panel checks `GET /models` and asks the server to
+  unload every fully loaded model when the render starts. This affects other
+  clients of the same local router. Only the active chat model is loaded again
+  when the queue drains. Models that are still loading are left alone.
+- With a **single-model server** or a proxy without the router endpoints,
+  the panel holds messages until the render finishes and leaves models alone.
+
+The router can acknowledge a request while the old process is still shutting
+down. The panel checks the model state before requesting a reload and waits
+for startup before releasing queued chats. These checks time out so a server
+failure cannot hold messages indefinitely. The render itself never waits.
+
+For servers with custom endpoints, set `llamacpp.unloadUrl` and
+`llamacpp.loadUrl` in the local agent settings file to loopback URLs accepting
+`POST {"model": "<id>"}`. Set them to empty strings to restore automatic
+detection. A custom unload targets only the active model. Custom endpoints
+may lack a status API, so only request acceptance can be checked.
+
 A **remote** `COMFYUI_MCP_LLAMACPP_HOST` is someone else's GPU and is never
 gated. The handoff is on by default for all three local backends; opt out with
 `COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0` (the legacy
