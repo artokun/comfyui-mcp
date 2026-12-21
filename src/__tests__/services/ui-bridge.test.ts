@@ -218,6 +218,7 @@ beforeEach(async () => {
   // start() binds asynchronously, and a fixed-range random port could collide with
   // a parallel test file on loaded CI, leaving whenReady() false (the #486/#619
   // Windows bind flake). startBridgeOnFreePort awaits `listening` internally.
+  vi.stubEnv("COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS", "http://192.168.1.50:8188, http://10.0.0.9:8188");
   ({ bridge, port } = await startBridgeOnFreePort());
   // #570 P0c — by default a tab has a trusted workflow identity (current panels always send a
   // valid workflow_uuid), so mutating graph/workflow commands carry a stamp and pass the gate.
@@ -227,6 +228,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await bridge.stop();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -4636,13 +4638,49 @@ describe("tabServerOrigin (server-observed handshake Origin — #509 spoof gate)
     "http://127.0.0.1:8188?token=secret",
     "http://user:pass@127.0.0.1:8188",
     "ws://127.0.0.1:8188",
-  ])("rejects a non-origin handshake value %s", async (origin) => {
+    "null",
+    "https://other.example",
+    "http://localhost.example:8188",
+    "http://192.168.1.50:8190",
+    "https://192.168.1.50:8188",
+  ])("rejects an untrusted local bridge Origin %s", async (origin) => {
     // A tokenless local client can write the HTTP header, so syntax normalization
     // must not turn a path/query/userinfo/unsupported scheme into origin data.
-    const s = await connectWithOrigin("tab-origin-3", origin);
-    await waitFor(() => expect(bridge.canReach("tab-origin-3")).toBe(true));
-    expect(bridge.tabServerOrigin("tab-origin-3")).toBeUndefined();
+    await expect(connectWithOrigin("tab-origin-3", origin)).rejects.toThrow(/403/);
+    expect(bridge.tabs()).toHaveLength(0);
+  });
+
+  it("rejects a non-loopback Host before registration even for native clients", async () => {
+    await expect(new Promise((resolve, reject) => {
+      const sock = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { Host: "other.example" } });
+      sock.once("error", reject);
+      sock.once("open", () => { sock.close(); resolve(true); });
+    })).rejects.toThrow(/403/);
+    expect(bridge.tabs()).toHaveLength(0);
+  });
+
+  it.each(["http://localhost:8000", "https://[::1]:8188"])("accepts local ComfyUI at %s", async (origin) => {
+    const s = await connectWithOrigin("tab-local", origin);
+    await waitFor(() => expect(bridge.tabServerOrigin("tab-local")).toBe(origin));
     s.close();
+  });
+
+  it("uses the configured server origin at boot and ignores later target changes", async () => {
+    vi.stubEnv("COMFYUI_URL", "https://comfy.example/base");
+    vi.stubEnv("COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS", "*, https://other.example/path");
+    const other = await startBridgeOnFreePort();
+    vi.stubEnv("COMFYUI_URL", "https://other.example");
+    const connect = (origin: string) => new Promise<void>((resolve, reject) => {
+      const sock = new WebSocket(`ws://127.0.0.1:${other.port}`, { origin });
+      sock.once("error", reject);
+      sock.once("open", () => { sock.close(); resolve(); });
+    });
+    try {
+      await connect("https://comfy.example");
+      await expect(connect("https://other.example")).rejects.toThrow(/403/);
+    } finally {
+      await other.bridge.stop();
+    }
   });
 });
 

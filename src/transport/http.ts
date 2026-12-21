@@ -1,4 +1,5 @@
 import http from "node:http";
+import { loopbackAuthorities } from "./loopback-authority.js";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -149,7 +150,8 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
     });
   }
 
-  if (!token && !LOOPBACK_HOSTS.has(opts.host.toLowerCase())) {
+  const loopback = LOOPBACK_HOSTS.has(opts.host.toLowerCase());
+  if (!token && !loopback) {
     if (!opts.allowUnauthenticated) {
       throw new Error(
         `Refusing to start: HTTP MCP transport bound on non-loopback host ${opts.host} ` +
@@ -171,7 +173,15 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
 
   const httpServer = http.createServer(async (req, res) => {
     try {
-      const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+      // Token-authenticated clients can use a public reverse proxy. Without a
+      // token, reject browser requests before looking at a session or body.
+      const allowedHosts = !token && loopback ? loopbackAuthorities(req.socket.localPort ?? 0) : undefined;
+      if (!token && (req.headers.origin !== undefined ||
+          (allowedHosts && !allowedHosts.includes(req.headers.host ?? "")))) {
+        sendJsonError(res, 403, "Forbidden host or browser origin");
+        return;
+      }
+      const url = new URL(req.url ?? "/", "http://localhost");
       if (url.pathname !== path) {
         sendJsonError(res, 404, `Not found. MCP endpoint is ${path}`);
         return;
@@ -217,6 +227,11 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
             return;
           }
           const newTransport = new StreamableHTTPServerTransport({
+            ...(allowedHosts && {
+              enableDnsRebindingProtection: true,
+              allowedHosts,
+              allowedOrigins: [],
+            }),
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (sid) => {
               sessions.set(sid, newSession);
