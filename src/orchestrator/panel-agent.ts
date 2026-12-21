@@ -16,6 +16,7 @@
 // mode, so it talks to the live ComfyUI over COMFYUI_URL and never contends for
 // the bridge port the orchestrator owns.
 
+import { SHARED_SESSION_SCOPE, backendOfAgentKey } from "../services/session-scope.js";
 import type {
   Options,
   ModelInfo,
@@ -3504,8 +3505,12 @@ export class PanelAgentManager {
     const agent = this.makeAgent(tabId);
     if (spawnOpts?.forkSession) agent.requestForkOnResume();
     this.agents.set(tabId, agent);
+    // The shared conversation key is not a workflow id (#884, #2904).
+    const scope = tabId.startsWith(SHARED_SESSION_SCOPE + "::")
+      ? `shared ${backendOfAgentKey(tabId)} conversation (active workflow at dispatch)`
+      : `tab ${tabId.slice(0, 8)}`;
     logger.info(
-      `[panel-orchestrator] spawning agent for tab ${tabId.slice(0, 8)}${resume ? " (resume)" : ""} (${this.agents.size} active)`,
+      `[panel-orchestrator] spawning agent for ${scope}${resume ? " (resume)" : ""} (${this.agents.size} active)`,
     );
     // Re-deliver mail orphaned by a previous FAILED start on this key (issue
     // #256): the doomed agent's still-queued messages were captured at

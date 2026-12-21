@@ -17,9 +17,16 @@ import type {
   Options,
   ModelInfo,
   SlashCommand,
-  McpSdkServerConfigWithInstance,
+  McpServerStatus,
 } from "@anthropic-ai/claude-agent-sdk";
 import { logger } from "../utils/logger.js";
+import {
+  canReplacePanel,
+  EMPTY_PANEL,
+  panelInventory,
+  replacePanel,
+  type PanelSdkServer,
+} from "./claude-panel-recovery.js";
 import { errorText } from "./error-text.js";
 import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
 import { loadTurnRegistry, saveTurnRegistry, tombstoneTurn } from "./turn-registry.js";
@@ -238,7 +245,7 @@ export interface ClaudeBackendDeps {
   /** Persona appended to the claude_code system-prompt preset. */
   systemAppend: string;
   /** In-process MCP server giving the agent LIVE control of this tab's graph. */
-  panelServer?: McpSdkServerConfigWithInstance;
+  panelServer?: PanelSdkServer;
   /** Absolute path to the bundled comfyui-mcp plugin dir (skills), if found. */
   pluginPath?: string;
   /** Live Blind-mode predicate (issue #90, conversation-wide per #884). Read at
@@ -269,6 +276,7 @@ export class ClaudeBackend implements AgentBackend {
   readonly capabilities = CLAUDE_CAPABILITIES;
   private deps: ClaudeBackendDeps;
   private q: Query | null = null;
+  private panelAttached = false;
   // #740 turn-truthfulness, with TURN IDENTITY (#745 r2 review): every submitted
   // turn gets a trace; stream messages accrue to the LATEST trace, and each
   // terminal result is classified against the trace it belongs to (results
@@ -468,7 +476,7 @@ export class ClaudeBackend implements AgentBackend {
    * throws, or an empty report all land here, and all three must leave the
    * session exactly as informed as before: silent, never guessed at.
    */
-  private async pollMcpStatus(q: Query): Promise<Array<{ name: string; status: string }> | undefined> {
+  private async pollMcpStatus(q: Query): Promise<McpServerStatus[] | undefined> {
     try {
       const reported = await q.mcpServerStatus?.();
       return Array.isArray(reported) && reported.length > 0 ? reported : undefined;
@@ -505,43 +513,76 @@ export class ClaudeBackend implements AgentBackend {
     const names = this.watchedMcpNames();
     if (names.length === 0) return [];
     let reported = await this.pollMcpStatus(q);
-    if (!reported) return [];
+    if (!reported || this.q !== q) return [];
     const events: AgentEvent[] = [];
+    const panel = this.deps.panelServer;
+    const watchTools = (panel?.panelToolCount ?? 0) > 0;
+    const drops = (rows: McpServerStatus[]) => {
+      const { degraded } = inspectMcpServers(names, rows);
+      if (watchTools && panelInventory(rows) === 0) {
+        degraded.push({ name: "panel", status: EMPTY_PANEL });
+      }
+      return degraded;
+    };
+    const canRetry = (d: DegradedMcpServer) =>
+      d.status === EMPTY_PANEL || reconnectableMcpStatus(d.status);
 
-    // Attempt the one reconnect each down server is owed BEFORE reporting, so a
-    // drop the reconnect fixes right away is narrated once and accurately,
-    // instead of "gone" followed by "back". Servers just found down (no open
-    // episode) and episodes opened at init (attempt owed to this turn boundary)
-    // are both due; an episode already retried is not.
-    const triable = inspectMcpServers(names, reported).degraded.filter(
-      (d) => this.mcpDown.get(d.name) !== true && reconnectableMcpStatus(d.status),
-    );
+    // One attempt per outage. Only rebuild an in-process panel we own. Never
+    // disconnect a deliberately disabled or policy-filtered server, or an
+    // unrelated agent's tools. No replay of the turn that found the outage.
     const attempted = new Set<string>();
-    // Whether the post-attempt status re-read was READ. "Reconnect failed" is
-    // only claimable when it was — otherwise the still-down reading is the
-    // pre-attempt one and the notice must not assert an outcome nobody saw.
-    let verdictRead = true;
-    if (typeof q.reconnectMcpServer === "function") {
-      for (const d of triable) {
-        attempted.add(d.name);
-        this.mcpDown.set(d.name, true); // the attempt is spent, whatever it returns
-        try {
+    for (const d of drops(reported)) {
+      if (!canRetry(d) || this.mcpDown.get(d.name) === true) continue;
+      const fresh = d.name === "panel" && panel?.freshTransport;
+      if (fresh) {
+        if (
+          !watchTools ||
+          typeof q.setMcpServers !== "function" ||
+          !canReplacePanel(this.deps.mcpServers, reported)
+        ) continue;
+      } else if (typeof q.reconnectMcpServer !== "function") continue;
+      attempted.add(d.name);
+      this.mcpDown.set(d.name, true);
+      try {
+        if (fresh) {
+          logger.info(`[claude-backend] re-registering panel (${d.status ?? "absent"}, expected ${panel?.panelToolCount} tools)`);
+          await replacePanel(q, fresh);
+        } else {
           await q.reconnectMcpServer(d.name);
-        } catch (err) {
-          logger.debug(`[claude-backend] reconnectMcpServer(${d.name}): ${msgOf(err)}`);
         }
+      } catch (err) {
+        logger.debug(`[claude-backend] MCP reconnect (${d.name}): ${msgOf(err)}`);
       }
-      if (attempted.size > 0) {
-        // The verdict on the attempts: re-read once. A failed re-read keeps the
-        // pre-attempt reading — the servers stay "down" — the safe direction.
-        const after = await this.pollMcpStatus(q);
-        if (after) reported = after;
-        else verdictRead = false;
-      }
+      if (this.q !== q) return [];
     }
 
-    const degraded = inspectMcpServers(names, reported).degraded;
+    let verdictRead = true;
+    if (attempted.size) {
+      let after = await this.pollMcpStatus(q);
+      // setMcpServers acknowledges registration before the SDK publishes the
+      // inventory. Bound the extra reads to this single reconnect, not every
+      // turn. Pending and unreadable never close an episode.
+      if (attempted.has("panel") && watchTools) {
+        for (const delay of [75, 150, 300, 500]) {
+          if (!after || this.q !== q) break;
+          const row = after.find((s) => s.name === "panel");
+          if (row && row.status !== "pending") break;
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          if (this.q !== q) return [];
+          after = await this.pollMcpStatus(q);
+        }
+      }
+      if (this.q !== q) return [];
+      if (after) reported = after;
+      else verdictRead = false;
+    }
+
+    const degraded = drops(reported);
     const downNow = new Set(degraded.map((d) => d.name));
+    const connected = (name: string) => {
+      if (name === "panel" && watchTools) return (panelInventory(reported) ?? 0) > 0;
+      return reported.some((row) => row.name === name && row.status === "connected");
+    };
 
     // Episodes that CLOSED: the server reads connected again. An episode our
     // own attempt just closed says so; one the harness healed on its own
@@ -551,6 +592,16 @@ export class ClaudeBackend implements AgentBackend {
     const backOnItsOwn: string[] = [];
     for (const name of [...this.mcpDown.keys()]) {
       if (downNow.has(name)) continue;
+      if (!connected(name)) {
+        if (attempted.has(name)) {
+          events.push({
+            type: "error",
+            sessionNotice: true,
+            message: `The automatic reconnect for MCP server \`${name}\` was attempted. Its tools have not yet been confirmed.`,
+          });
+        }
+        continue;
+      }
       this.mcpDown.delete(name);
       (attempted.has(name) ? backByUs : backOnItsOwn).push(name);
     }
@@ -571,10 +622,10 @@ export class ClaudeBackend implements AgentBackend {
     const unreported = degraded.filter((d) => attempted.has(d.name) || !this.mcpDown.has(d.name));
     const failedAttempt = unreported.filter((d) => attempted.has(d.name));
     const notRetriable = unreported.filter(
-      (d) => !attempted.has(d.name) && !reconnectableMcpStatus(d.status),
+      (d) => !attempted.has(d.name) && !canRetry(d),
     );
     const unsupported = unreported.filter(
-      (d) => !attempted.has(d.name) && reconnectableMcpStatus(d.status),
+      (d) => !attempted.has(d.name) && canRetry(d),
     );
     for (const d of unreported) this.mcpDown.set(d.name, true);
     if (failedAttempt.length) {
@@ -624,7 +675,8 @@ export class ClaudeBackend implements AgentBackend {
    * narrated in the chat — see PANEL_OWN_MCP_SERVERS.
    */
   private watchedMcpNames(): string[] {
-    return panelOwnMcpServers(Object.keys(this.mcpServersForRun() ?? {}));
+    return panelOwnMcpServers(Object.keys(this.mcpServersForRun() ?? {}))
+      .filter((name) => name !== "panel" || this.deps.panelServer?.panelToolCount !== 0);
   }
 
   private mcpServersForRun(): Options["mcpServers"] {
@@ -783,7 +835,16 @@ export class ClaudeBackend implements AgentBackend {
         yield msg;
       }
     }
-    const q = query({ prompt: prompt(), options: this.buildOptions(opts) });
+    const options = this.buildOptions(opts);
+    const panel = this.deps.panelServer;
+    if (panel?.freshTransport && options.mcpServers) {
+      // A backend can survive a query restart. Never attach the previous
+      // query's already-bound SDK instance to a new transport.
+      if (this.panelAttached) options.mcpServers.panel = panel.freshTransport();
+      this.panelAttached = true;
+      logger.info(`[claude-backend] registering in-process panel with ${panel.panelToolCount} tools`);
+    }
+    const q = query({ prompt: prompt(), options });
     this.q = q;
     // TURN MARKERS (#728): stamp every event with the marker of the turn it
     // BELONGS to, derived from the #745 per-turn trace FIFO (the SDK's input

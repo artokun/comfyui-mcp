@@ -7,8 +7,7 @@
 // in-process panel server, and since `init` is the only MCP report a session
 // PUSHES, nothing host-side ever learned of it. There is no mid-session push
 // to listen for, so the watch ASKS — one mcpServerStatus() poll per turn end —
-// and recovery is the SDK's own verb, reconnectMcpServer(), tried once per
-// down-episode.
+// and recovery uses the appropriate process vs in-process API once per drop.
 //
 // Harness pattern follows claude-init-mcp-degraded.test.ts: the optional Agent
 // SDK is mocked, the backend is driven through run(), and the canonical
@@ -52,7 +51,10 @@ const hoisted = vi.hoisted(() => ({
   })(),
   /** Poll answers, in order; the LAST one repeats when the script runs out.
    *  The entry "throw" makes that poll throw (an unreadable status report). */
-  statusScript: [] as Array<Array<{ name: string; status: string }> | "throw">,
+  statusScript: [] as Array<Array<{
+    name: string; status: string; source?: string; tools?: { name: string }[];
+  }> | "throw">,
+  setServers: vi.fn(async (_config: unknown) => ({ added: [], removed: [], errors: {} })),
   polls: 0,
   /** Servers the harness was asked to reconnect, in order. */
   reconnectCalls: [] as string[],
@@ -71,6 +73,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
       supportedCommands: async () => [],
       interrupt: async () => {},
       setModel: async () => {},
+      setMcpServers: hoisted.setServers,
       mcpServerStatus: async () => {
         hoisted.polls += 1;
         const script = hoisted.statusScript;
@@ -96,6 +99,7 @@ beforeEach(() => {
   hoisted.polls = 0;
   hoisted.reconnectCalls = [];
   hoisted.omitReconnect = false;
+  hoisted.setServers.mockReset();
 });
 
 const CONNECTED = [
@@ -138,12 +142,12 @@ interface Drive {
 /** Drives a session turn by turn, so a scenario controls what each poll — one
  *  per turn end — answers. The run loop is a single consumer, so polls are
  *  taken from the script in turn order. */
-async function startDrive(init: unknown): Promise<Drive> {
+async function startDrive(init: unknown, panel: unknown = DEPS.panelServer): Promise<Drive> {
   const { ClaudeBackend } = await import("../../orchestrator/claude-backend.js");
   const backend = new ClaudeBackend({
     mcpServers: DEPS.mcpServers as never,
     systemAppend: "",
-    panelServer: DEPS.panelServer as never,
+    panelServer: panel as never,
   });
   const events: AgentEvent[] = [];
   async function* turns(): AsyncGenerator<{ text: string }> {
@@ -220,7 +224,7 @@ describe("a mid-session MCP drop is met with one bounded reconnect (#1524)", () 
 
     const notices = noticesOf(drive.events);
     expect(notices).toHaveLength(2);
-    expect(notices[0].message).toMatch(/no reconnect to ask for/);
+    expect(notices[0].message).toMatch(/no safe automatic reconnect/i);
     expect(notices[1].message).toMatch(/connected again/);
     expect(notices[1].message).not.toMatch(/reconnect brought/);
   });
@@ -313,5 +317,105 @@ describe("a mid-session MCP drop is met with one bounded reconnect (#1524)", () 
     expect(notices[0].message).toMatch(/reconnect was attempted/);
     expect(notices[0].message).toMatch(/could not be read back/);
     expect(notices[0].message).not.toMatch(/did not bring it back/);
+  });
+});
+
+describe("Claude in-process panel recovery (#1524, #2742, #2904)", () => {
+  const sdkPanel = (count = 1) => ({
+    type: "sdk",
+    name: "comfyui-panel",
+    instance: {},
+    panelToolCount: count,
+    freshTransport: vi.fn(() => ({ type: "sdk", name: "comfyui-panel", instance: { replacement: true } })),
+  });
+  const empty = [CONNECTED[0], { ...CONNECTED[1], source: "sdk", tools: [] }];
+  const pending = [CONNECTED[0], { name: "panel", status: "pending", source: "sdk" }];
+  const restored = [CONNECTED[0], {
+    ...CONNECTED[1], source: "sdk", tools: [{ name: "panel_graph_outline" }],
+  }];
+
+  it("replaces only the empty in-process registration and waits for its inventory", async () => {
+    const panel = sdkPanel();
+    hoisted.statusScript = [empty, pending, restored];
+    const d = await startDrive(INIT_HEALTHY, panel);
+    await d.endTurn();
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.reconnectCalls).toEqual([]);
+    expect(panel.freshTransport).toHaveBeenCalledOnce();
+    expect(hoisted.setServers.mock.calls).toEqual([
+      [{}], [{ panel: panel.freshTransport.mock.results[0].value }],
+    ]);
+    expect(noticesOf(d.events)).toHaveLength(1);
+    expect(noticesOf(d.events)[0].message).toContain("reconnect brought it back");
+  });
+
+  it("does not treat a connected but still empty re-registration as recovery or retry every turn", async () => {
+    hoisted.statusScript = [PANEL_DOWN, empty, empty, restored];
+    const d = await startDrive(INIT_HEALTHY, sdkPanel());
+    await d.endTurn();
+    await d.endTurn();
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.setServers).toHaveBeenCalledTimes(2);
+    expect(noticesOf(d.events)).toHaveLength(2);
+    expect(noticesOf(d.events)[0].message).toMatch(/zero tools.*did not bring/);
+    expect(noticesOf(d.events)[1].message).toContain("connected again");
+  });
+
+  it("neither infers a drop nor confirms recovery from a missing inventory", async () => {
+    hoisted.statusScript = [CONNECTED, empty, CONNECTED, CONNECTED, restored];
+    const d = await startDrive(INIT_HEALTHY, sdkPanel());
+    await d.endTurn();
+    await d.endTurn();
+    await d.endTurn();
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.setServers).toHaveBeenCalledTimes(2);
+    expect(noticesOf(d.events)).toHaveLength(2);
+    expect(noticesOf(d.events)[0].message).toContain("not yet been confirmed");
+    expect(noticesOf(d.events)[1].message).toContain("connected again");
+  });
+
+  it("never undoes a zero-tool policy, including on init", async () => {
+    hoisted.statusScript = [empty];
+    const d = await startDrive({ ...INIT_HEALTHY, tools: ["mcp__comfyui__health"] }, sdkPanel(0));
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.setServers).not.toHaveBeenCalled();
+    expect(noticesOf(d.events)).toEqual([]);
+  });
+
+  it.each(["sdk", "dynamic"])("does not displace another %s registration", async (source) => {
+    hoisted.statusScript = [[...empty, { name: "elsewhere", status: "connected", source }]];
+    const d = await startDrive(INIT_HEALTHY, sdkPanel());
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.setServers).not.toHaveBeenCalled();
+    expect(hoisted.reconnectCalls).toEqual([]);
+    expect(noticesOf(d.events)[0].message).toContain("zero tools");
+  });
+
+  it("restores a missing server even if the detach response gets lost", async () => {
+    hoisted.setServers.mockRejectedValueOnce(new Error("lost control reply"));
+    hoisted.statusScript = [[CONNECTED[0]], restored];
+    const d = await startDrive(INIT_HEALTHY, sdkPanel());
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.setServers).toHaveBeenCalledTimes(2);
+    expect(noticesOf(d.events)[0].message).toContain("reconnect brought it back");
+  });
+
+  it("does not spend a second attempt on a pending reconnect", async () => {
+    hoisted.statusScript = [PANEL_DOWN, pending, PANEL_DOWN, CONNECTED];
+    const d = await startDrive(INIT_HEALTHY);
+    await d.endTurn();
+    await d.endTurn();
+    await d.endTurn();
+    await d.finish();
+    expect(hoisted.reconnectCalls).toEqual(["panel"]);
+    expect(noticesOf(d.events)).toHaveLength(2);
+    expect(noticesOf(d.events)[0].message).toContain("not yet been confirmed");
+    expect(noticesOf(d.events)[1].message).toContain("connected again");
   });
 });
