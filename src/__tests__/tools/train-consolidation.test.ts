@@ -321,6 +321,23 @@ describe("train_prepare_dataset actions call the same services with the same arg
 });
 
 describe("train_start actions call the same services with the same arguments", () => {
+  it.each([true, false])("gives usable local setup steps without a trainer (daemon: %s)", async (daemon) => {
+    mocks.dockerAvailable.mockResolvedValueOnce(daemon);
+    mocks.trainerImageExists.mockResolvedValue(false);
+    mocks.nativeToolkitReady.mockResolvedValueOnce(false);
+    const res = await handler("train_start")({
+      action: "start", name: "aria", datasetPath: "/train/datasets/aria", target: "local",
+    });
+    const { error } = JSON.parse(text(res));
+    expect(error.code).toBe(daemon ? "no_image" : "no_docker");
+    expect(error.message).toContain('action:"bootstrap"');
+    expect(error.message).toContain("COMFYUI_MCP_TRAINER_IMAGE");
+    expect(error.message).not.toContain("build_image");
+    expect(mocks.dockerAvailable).toHaveBeenCalledTimes(1);
+    expect(mocks.trainerImageExists).toHaveBeenCalledTimes(daemon ? 1 : 0);
+    expect(mocks.startTrainingJob).not.toHaveBeenCalled();
+  });
+
   it('action:"start" preflights docker and forwards the whole job spec', async () => {
     mocks.dockerAvailable.mockResolvedValue(true);
     mocks.trainerImageExists.mockResolvedValue(true);
@@ -434,6 +451,7 @@ describe("train_doctor actions call the same services with the same arguments", 
     const body = JSON.parse(text(res));
     expect(body.data).toMatchObject({
       docker: true,
+      build_context_available: false,
       trainingRoot: "/train",
       hfCache: "/hf",
       hfTokenSet: false,
@@ -475,6 +493,8 @@ describe("train_doctor actions call the same services with the same arguments", 
     const out = JSON.parse(text(res));
     expect(out.ok).toBe(false);
     expect(out.error?.code).toBe("no_dockerfile");
+    expect(out.error?.message).toContain('action:"bootstrap"');
+    expect(out.error?.message).toContain("COMFYUI_MCP_TRAINER_IMAGE");
     expect(mocks.buildTrainerImage).not.toHaveBeenCalled();
   });
 });
