@@ -265,13 +265,10 @@ export function emptyToolsMcpNotice(names: readonly string[]): string {
   const plural = names.length > 1 ? "servers" : "server";
   const their = names.length > 1 ? "their" : "its";
   return (
-    `This session's MCP ${plural} ${named} reported \`connected\` but contributed ZERO tools, ` +
-    `so ${their} tools are not available to the agent even though every status signal says the ` +
-    `${plural} ${names.length > 1 ? "are" : "is"} healthy. Anything that needs them will fail or ` +
-    `be worked around silently. This is not a connection failure and reconnecting the panel tab ` +
-    `does not clear it: Disconnect → Connect keeps the same orchestrator process, which is where ` +
-    `the registration lives. Stopping and restarting the orchestrator process re-runs it. ` +
-    `Why the registration comes up empty is open on #2742; this reports the observation only.`
+    `The MCP ${plural} ${named} reported \`connected\` but contributed ZERO tools. ` +
+    `The agent cannot use ${their} tools right now. The cause is unknown. ` +
+    `If the tools stay unavailable, update comfyui-mcp and restart the orchestrator process. ` +
+    `Disconnect → Connect alone keeps that process running.`
   );
 }
 
@@ -453,14 +450,12 @@ export function unrecoveredMcpNotice(
         ? "an automatic reconnect was attempted, but its outcome could not be read back"
         : why === "not-retriable"
           ? "an automatic reconnect cannot clear this status, so none was attempted"
-          : "this harness offers no reconnect to ask for";
+          : "no safe automatic reconnect is available";
   return (
-    `MCP ${plural ? "servers" : "server"} ${namedDegraded(degraded)} ${plural ? "are" : "is"} ` +
-    `unavailable to the agent — ${reason}. ` +
-    `Anything that needs ${plural ? "their" : "its"} tools will fail or be worked around ` +
-    `silently for the rest of this session. ` +
-    `Starting a new session (Disconnect → Connect) re-runs the connection; ` +
-    `whether it succeeds depends on why the server is down, which this message does not know.`
+    `MCP ${plural ? "servers" : "server"} ${namedDegraded(degraded)} ${plural ? "were" : "was"} ` +
+    `unavailable to the agent. ${reason[0].toUpperCase()}${reason.slice(1)}. ` +
+    `If the tools stay unavailable, you can start a new session. ` +
+    `Whether it succeeds depends on why the server is down.`
   );
 }
 
@@ -480,8 +475,8 @@ export function recoveredMcpNotice(names: readonly string[], byReconnect: boolea
     ? `the automatic reconnect brought ${plural ? "them" : "it"} back`
     : `${plural ? "they are" : "it is"} connected again`;
   return (
-    `MCP ${plural ? "servers" : "server"} ${named}: ${how} — ` +
-    `${plural ? "their" : "its"} tools are available to the agent. ` +
+    `MCP ${plural ? "servers" : "server"} ${named} — ${how}. ` +
+    `${plural ? "Their" : "Its"} tools are available to the agent. ` +
     `Anything the agent reported as unreachable while the server was down may be worth another try.`
   );
 }
