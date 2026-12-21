@@ -75,6 +75,7 @@ type Outcome = "contradict" | "ok" | "fail";
 
 function bridge(opts: {
   firstWrite?: Outcome;
+  hostReceipt?: Record<string, unknown>;
   remappedWrite?: Outcome;
   innerWrite?: Outcome;
   subgraph?: Record<string, unknown> | Error;
@@ -448,7 +449,9 @@ function bridge(opts: {
         if (which === "contradict") throw new Error(CONTRADICTORY);
         if (which === "fail") throw new Error("inner write rejected");
         mutations += 1;
-        const applied = { set: { node_id: cmd.node_id, widget: cmd.widget, value: cmd.value } };
+        const applied = {
+          set: { node_id: cmd.node_id, widget: cmd.widget, value: cmd.value, ...opts.hostReceipt },
+        };
         if (
           opts.innerWriteLinkDriven &&
           String(cmd.node_id) !== String(opts.ownerNodeId ?? 78)
@@ -1202,6 +1205,40 @@ describe("panel_set_widget promoted subgraph input routing (#2488)", () => {
       expect(text).not.toMatch(/validated promoted inner widget/);
     },
   );
+
+  it("does not claim a shared LoadImage or its MaskEditor followed an instance edit (panel #435)", async () => {
+    const { text, isError, mutations } = await setWidget(
+      { node_id: 78, widget: "image", value: "new.png" },
+      {
+        firstWrite: "ok",
+        promotedTerminalWitnesses: true,
+        promotedDetail: hostDetail,
+        hostReceipt: {
+          inner_previous: "old.png",
+          promoted_from: { value_scope: "instance", inner_callback_not_invoked: true },
+        },
+        subgraph: {
+          ...FRAME_COUNTS_PROMOTED_SUBGRAPH,
+          nodes: [{
+            id: 68, type: "LoadImage", widgets: { image: "old.png" },
+            inputs: [{ name: "image", type: "COMBO" }],
+          }],
+          promoted_terminals: [{
+            widget: "image",
+            parent_rail: { authoritative: true, widget: "image" },
+            immediate_node_id: 68, immediate_widget: "image",
+            terminal_node_id: 68, terminal_node_type: "LoadImage", terminal_widget: "image",
+            terminal_inputs: [{ name: "image", type: "COMBO" }], chain_depth: 0,
+          }],
+        },
+      },
+    );
+    expect(isError, text).toBe(false);
+    expect(mutations).toBe(1);
+    expect(text).toMatch(/shared inner mapping node 68 "image" keeps its own value/);
+    expect(text).toMatch(/MaskEditor.*standalone LoadImage/);
+    expect(text).not.toContain("is synchronized");
+  });
 
   it("writes the host rail when the inner PrimitiveInt keeps the same widget name", async () => {
     const sameName = {
