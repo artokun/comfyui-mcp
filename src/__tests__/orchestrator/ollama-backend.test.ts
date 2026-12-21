@@ -1,3 +1,4 @@
+import { PNG_B64, pngFixture } from "./vision-fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   OllamaBackend,
@@ -91,7 +92,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   }
   if (url.includes("/view?")) {
     // ComfyUI image fetch for inline vision delivery: 4 PNG-ish bytes suffice.
-    return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    return new Response(pngFixture(), {
       status: 200,
       headers: { "content-type": "image/png" },
     });
@@ -1658,7 +1659,7 @@ describe("inline image delivery (per-model vision, graceful degradation)", () =>
     };
     expect(user.images).toHaveLength(1);
     // base64 of the mocked PNG magic bytes
-    expect(user.images?.[0]).toBe(Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64"));
+    expect(user.images?.[0]).toBe(PNG_B64);
   });
 
   it("openai dialect: images become image_url data-URL content parts", async () => {

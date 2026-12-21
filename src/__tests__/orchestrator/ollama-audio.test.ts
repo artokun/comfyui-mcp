@@ -1,3 +1,4 @@
+import { pngFixture } from "./vision-fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OllamaBackend, type McpToolClient } from "../../orchestrator/ollama-backend.js";
 import type { AgentEvent, NeutralTurn } from "../../orchestrator/agent-backend.js";
@@ -74,6 +75,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return new Response(JSON.stringify({ capabilities: showCapabilities }), { status: 200 });
   }
   if (url.includes("/view?")) {
+    if (url.includes("shot.png")) return new Response(pngFixture(), { headers: { "content-type": "image/png" } });
     if (viewStatus !== 200) return new Response("gone", { status: viewStatus });
     return new Response(viewBody, { status: 200, headers: { "content-type": viewContentType } });
   }

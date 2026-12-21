@@ -12,6 +12,8 @@
 //     comfyui MCP subprocess spawned in COMPACT mode (3 meta-tools built in)
 //   panel_list_tools / panel_describe_tool / panel_call_tool — synthesized
 //     here over the orchestrator's loopback panel HTTP MCP (live-graph tools)
+import { readResponseBodyBounded } from "../comfyui/bounded-response.js";
+import { inlineImage, INLINE_IMAGE_COUNT, INLINE_IMAGE_LIMIT, ToolImageBatch, type InlineImage } from "./inline-vision.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -56,7 +58,8 @@ import { PANEL_TOOL_MCP_TIMEOUT_MS } from "./panel-tools.js";
 import { TurnHistoryStore, unrestoredResumeNote } from "./turn-history-store.js";
 
 type McpToolInfo = { name: string; description?: string; inputSchema?: unknown };
-type McpCallResult = { isError?: boolean; content?: Array<{ type: string; text?: string }> };
+type McpCallResult = { isError?: boolean; content?: Array<{ type: string; text?: string; data?: string; mimeType?: string }> };
+type ToolReply = { text: string; isError: boolean; imageData?: string[] };
 
 /** The slice of the MCP SDK Client the backend uses — injectable for tests.
  *  callTool mirrors the SDK's real 3-arg signature (params, resultSchema?,
@@ -87,6 +90,8 @@ export interface OllamaBackendDeps {
   /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
   apiKey?: string;
   comfyuiUrl?: string;
+  /** Re-read before every attempt, including a retry that waited on a rate limit. */
+  isBlind?: () => boolean;
   /** Folder for the durable conversation transcripts (turn-history-store.ts).
    *  Default: ~/.comfyui-mcp/sessions/transcripts. Tests pass a temp dir; under a
    *  test runner with none given, nothing is persisted. */
@@ -693,6 +698,16 @@ function textOf(result: McpCallResult): string {
     .filter((c) => c.type === "text")
     .map((c) => c.text ?? "")
     .join("\n");
+}
+
+function toolReply(result: McpCallResult): ToolReply {
+  const reply: ToolReply = { text: textOf(result), isError: !!result.isError };
+  if (!reply.isError) {
+    for (const part of result.content ?? []) {
+      if (part.type === "image") (reply.imageData ??= []).push(typeof part.data === "string" ? part.data : "");
+    }
+  }
+  return reply;
 }
 
 function firstSentence(text: string, maxLen = 160): string {
@@ -1373,8 +1388,8 @@ export class OllamaBackend implements AgentBackend {
     return defs;
   }
 
-  /** Dispatch one model tool call; returns display text (never throws). */
-  protected async dispatch(name: string, rawArgs: Record<string, unknown> | string): Promise<{ text: string; isError: boolean }> {
+  /** Keep image blocks separate from display text and the repeat-call cache. */
+  protected async dispatch(name: string, rawArgs: Record<string, unknown> | string): Promise<ToolReply> {
     let args: Record<string, unknown> = {};
     if (typeof rawArgs === "string") {
       try {
@@ -1392,7 +1407,7 @@ export class OllamaBackend implements AgentBackend {
       if (comfyTool) {
         if (!this.comfy) return { text: "comfyui tools are unavailable in this session.", isError: true };
         const res = await this.comfy.callTool({ name, arguments: unwrapParametersWrapper(args, comfyTool.inputSchema) });
-        return { text: textOf(res), isError: !!res.isError };
+        return toolReply(res);
       }
       if (name === "panel_list_tools") {
         const search = typeof args.search === "string" ? args.search.toLowerCase() : "";
@@ -1518,12 +1533,13 @@ export class OllamaBackend implements AgentBackend {
         if (res.isError) {
           logger.warn(`[ollama-backend] panel tool '${wanted}' returned isError: ${textOf(res).slice(0, 300)}`);
         }
-        const resultText = textOf(res);
+        const reply = toolReply(res);
+        const resultText = reply.text;
         return {
+          ...reply,
           text: unwrapped
             ? `Recovered a nested panel_call_tool envelope by unwrapping it once; call panel_call_tool {"name": "${wanted}", "args": {...}} directly next time.\n\n${resultText}`
             : resultText,
-          isError: !!res.isError,
         };
       }
       // FORGIVING DIRECT DISPATCH — small models routinely call an inner tool
@@ -1539,11 +1555,11 @@ export class OllamaBackend implements AgentBackend {
           undefined,
           { timeout: PANEL_TOOL_MCP_TIMEOUT_MS },
         );
-        return { text: textOf(res), isError: !!res.isError };
+        return toolReply(res);
       }
       if (this.comfy && this.comfyTools.some((t) => t.name === "call_tool")) {
         const res = await this.comfy.callTool({ name: "call_tool", arguments: { name, args } });
-        return { text: textOf(res), isError: !!res.isError };
+        return toolReply(res);
       }
       // Same retired-name courtesy as the compact server's call_tool (#659):
       // with no call_tool meta to delegate to, this fallback is the last word
@@ -1589,8 +1605,9 @@ export class OllamaBackend implements AgentBackend {
       // every round the turn had already completed. Only 429 is intercepted —
       // every other status reaches the error below exactly as before.
       res = yield* sendWithRateLimitRetry(
-        () =>
-          this.api === "openai"
+        () => {
+          this.applyBlindGate(messages);
+          return this.api === "openai"
           ? fetch(`${this.host}/chat/completions`, {
               method: "POST",
               headers: { "content-type": "application/json", ...this.authHeaders() },
@@ -1637,7 +1654,8 @@ export class OllamaBackend implements AgentBackend {
                 },
               }),
               signal,
-            }),
+            });
+        },
         { model, label: "ollama-backend", signal, onActivity },
       );
     } finally {
@@ -1926,40 +1944,57 @@ export class OllamaBackend implements AgentBackend {
     }
   }
 
+  private pixelsWithheld(): boolean {
+    const spec = this.deps.mcpServers?.comfyui;
+    if (process.env.COMFYUI_MCP_BLIND === "1" ||
+        (spec?.transport === "stdio" && spec.env?.COMFYUI_MCP_BLIND === "1")) return true;
+    try {
+      return this.deps.isBlind?.() === true;
+    } catch {
+      return true;
+    }
+  }
+
+  private applyBlindGate(messages: ChatMessage[]): void {
+    if (!this.pixelsWithheld()) return;
+    for (const message of messages) {
+      if (!message.images?.length) continue;
+      delete message.images;
+      delete message.imageMimes;
+      message.content += "\n[Blind mode is on. No image pixels accompany this message.]";
+    }
+  }
+
   /** Fetch a ComfyUI image ref as raw base64 + mime, or null on any failure
    *  (mirrors ClaudeBackend.fetchImageBlock; the text reference still names the
    *  file as a fallback). */
-  protected async fetchImageB64(ref: ImageRef): Promise<{ b64: string; mime: string } | null> {
-    if (!this.deps.comfyuiUrl || !ref?.filename) return null;
+  protected async fetchImageB64(ref: ImageRef): Promise<InlineImage | null> {
+    if (!this.deps.comfyuiUrl || !ref?.filename || this.pixelsWithheld()) return null;
     try {
       const u = new URL("/view", this.deps.comfyuiUrl);
       u.searchParams.set("filename", ref.filename);
       u.searchParams.set("type", ref.type || "input");
       if (ref.subfolder) u.searchParams.set("subfolder", ref.subfolder);
-      const res = await fetch(u, { signal: AbortSignal.timeout(15000) });
+      const signal = AbortSignal.timeout(15000);
+      const res = await fetch(u, { signal, redirect: "error" });
       if (!res.ok) {
+        await res.body?.cancel();
         logger.warn(`[ollama-backend] image ref fetch failed (${ref.filename}): http ${res.status}`);
         return null;
       }
-      let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-      if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mime)) mime = "image/png";
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > 12 * 1024 * 1024) {
-        logger.warn(`[ollama-backend] image ref too large to inline (${ref.filename}: ${buf.length} bytes)`);
-        return null;
-      }
-      return { b64: buf.toString("base64"), mime };
+      const buf = await readResponseBodyBounded(res, 15000, INLINE_IMAGE_LIMIT, signal);
+      return await inlineImage(buf);
     } catch (err) {
       logger.warn(`[ollama-backend] image ref fetch failed (${ref?.filename ?? "?"}): ${msgOf(err)}`);
       return null;
     }
   }
 
-  /** Remove every inline image from history after an endpoint rejected image
-   *  input, leaving an honest note in the affected user messages so the model
-   *  never pretends it saw them. One-shot per turn (see runTurn). */
-  private stripImagesFromHistory(): void {
+  /** Mark what was dropped on the one permitted retry. A refused new
+   *  image can be removed independently from previously delivered media. */
+  private stripImagesFromHistory(preserveDelivered = false): void {
     for (const m of this.history) {
+      if (preserveDelivered && m.mediaDelivered) continue;
       const hadMedia = !!(m.images?.length || m.audios?.length);
       if (!hadMedia) continue;
       const delivered = m.mediaDelivered === true;
@@ -2418,9 +2453,12 @@ export class OllamaBackend implements AgentBackend {
     };
     this.unrestoredResume = null;
     if (turn.images?.length) {
-      const resolved = (await Promise.all(turn.images.slice(0, 4).map((r) => this.fetchImageB64(r)))).filter(
+      const resolved = (await Promise.all(turn.images.slice(0, INLINE_IMAGE_COUNT).map((r) => this.fetchImageB64(r)))).filter(
         (r): r is { b64: string; mime: string } => r !== null,
       );
+      if (resolved.length < turn.images.length) {
+        userMsg.content += `\n[${turn.images.length - resolved.length} attachment(s) unavailable or outside the inline image limits. Only inspect images present in this message.]`;
+      }
       if (resolved.length) {
         userMsg.images = resolved.map((r) => r.b64);
         userMsg.imageMimes = resolved.map((r) => r.mime);
@@ -2456,10 +2494,8 @@ export class OllamaBackend implements AgentBackend {
     // that goes over the limit is the accumulated HISTORY, which a turn that
     // attaches nothing still re-sends in full.
     //
-    // Before the turnSentImages capture below, so that capture describes what
-    // this request will ACTUALLY carry: an image trimmed away here was never
-    // sent, and counting it as "this turn attached an image" would arm the
-    // rejection path to apologise for media the endpoint never saw.
+    // Trim first so an image that never left this process cannot be
+    // counted as media the endpoint rejected.
     const trimmed = this.trimImagePayloadToBudget();
     if (trimmed.droppedImages) {
       logger.warn(
@@ -2472,18 +2508,9 @@ export class OllamaBackend implements AgentBackend {
           : `📦 This conversation's images add up to more than the endpoint accepts in one request, so I dropped the oldest ${trimmed.droppedImages} image(s) from my context to get under the limit. I saw them at the time and nothing you sent was lost, but I can't look at them again — re-attach one if you need me to.`,
       };
     }
-    // What THIS turn attached, captured now: stripImagesFromHistory deletes the
-    // fields, and the correction below must describe the sense the USER just
-    // sent — not whatever happens to be left in the retained history.
-    const turnSentAudio = !!userMsg.audios?.length;
-    const turnSentImages = !!userMsg.images?.length;
-    // Has THIS turn's media survived a successful request yet? Session-wide
-    // proof is too coarse in the other direction: an earlier audio file landing
-    // is not evidence that the one attached NOW was accepted (a codec the model
-    // can't decode, a longer clip). Per-turn is the boundary at which "the model
-    // did not receive it" is both plausible and, after the strip, true.
-    let turnMediaAccepted = false;
-
+    // A fresh tool screenshot is unproven even when the user's earlier
+    // attachment landed. Track the latest batch until a request accepts it.
+    let latestMedia = userMsg;
     let resultEmitted = false;
     // Loop-breaker: small models (especially stock ones) can wedge into
     // re-issuing the SAME tool call verbatim for dozens of rounds (field:
@@ -2565,7 +2592,7 @@ export class OllamaBackend implements AgentBackend {
           // so a later error in this turn must not be reported as a rejection of
           // it (see the catch below) — that would fabricate a delivery failure
           // for media the model demonstrably received.
-          if (turnSentImages || turnSentAudio) turnMediaAccepted = true;
+
           // Mark every message whose media just rode a successful request, so a
           // later strip can tell "you never got this" from "this was removed
           // from context after you got it".
@@ -2579,7 +2606,7 @@ export class OllamaBackend implements AgentBackend {
           // build), retry ONCE with the images stripped and an honest note in
           // both directions. Any other failure re-throws to the normal handler.
           //
-          // `turnMediaAccepted` is the guard against fabricating a failure:
+          // Per-message mediaDelivered guards against fabricating a failure.
           // once a request carrying THIS TURN's attachments has come back
           // successfully, the endpoint demonstrably took them, so a later error
           // — a middle tool round, a subsequent turn whose history still holds
@@ -2594,8 +2621,8 @@ export class OllamaBackend implements AgentBackend {
           // about the attachment — stripping on those would tell the user the
           // model "did NOT hear" something we never saw it refuse.
           //
-          // 4xx ONLY, deliberately. A 5xx is the endpoint failing, not the
-          // endpoint refusing what we sent: an upstream outage or a crashed
+          // Only request/payload errors. Auth, rate limits and missing routes
+          // cannot be fixed by dropping pixels. A 5xx from an upstream outage or a crashed
           // worker would be narrated as "${model} rejected the request carrying
           // the audio" — a cause we never observed — and the retry cannot help
           // anyway, because the next request meets the same broken endpoint. The
@@ -2614,17 +2641,10 @@ export class OllamaBackend implements AgentBackend {
             round--; // the refused request didn't count as a tool round
             continue;
           }
-          const requestWasRejected = typeof status === "number" && status >= 400 && status < 500;
-          // Arm ONLY when THIS turn attached media that has not yet come back
-          // from a successful request. Two things follow, and both matter:
-          //   • media accepted earlier in this turn is never blamed for a later
-          //     error (it demonstrably arrived), and
-          //   • a turn that attached nothing makes no claim at all about media
-          //     inherited from an earlier turn — that media was already
-          //     delivered, and "you did not hear it" would be false.
-          // A NEW file is always judged on its own: an earlier clip landing is
-          // not evidence about a different one (codec, length).
-          const unprovenMedia = (turnSentImages || turnSentAudio) && !turnMediaAccepted;
+          const requestWasRejected = status === 400 || status === 413 || status === 415 || status === 422;
+          const turnSentImages = !latestMedia.mediaDelivered && !!latestMedia.images?.length;
+          const turnSentAudio = !latestMedia.mediaDelivered && !!latestMedia.audios?.length;
+          const unprovenMedia = turnSentImages || turnSentAudio;
           // #2221 — the ONE rejection that `unprovenMedia` must not gate.
           //
           // Everything above reasons about whether the MODEL can perceive what we
@@ -2658,7 +2678,9 @@ export class OllamaBackend implements AgentBackend {
                 ? `[ollama-backend] request too large for the endpoint (${msgOf(err).slice(0, 200)}) — retrying without inline attachments`
                 : `[ollama-backend] media input rejected (${msgOf(err).slice(0, 200)}) — retrying without attachments`,
             );
-            this.stripImagesFromHistory();
+            // A malformed new image must not erase already accepted photos.
+            // A 413 can still require dropping the accumulated context (#2221).
+            this.stripImagesFromHistory(!oversizedPayload && turnSentImages && !turnSentAudio);
             // #790 — the correction for an attachment we had already told the
             // user was on the request. Two things must stay honest here.
             //
@@ -2687,7 +2709,11 @@ export class OllamaBackend implements AgentBackend {
             // advice as the only thing the user is told.
             yield {
               type: "assistant",
-              text: oversizedPayload
+              text: latestMedia !== userMsg && turnSentImages
+                ? oversizedPayload
+                  ? "The endpoint refused the request as too large (HTTP 413). Continuing without inline media, including the new tool preview."
+                  : "The endpoint refused the request containing the new tool preview. Continuing without that preview."
+                : oversizedPayload
                 ? `📦 That request was too large for the endpoint (http 413) — this conversation's inline attachments pushed it over the provider's size limit. I dropped them and answered without them, so ${
                     turnSentImages || turnSentAudio
                       ? "I did NOT see what you just attached"
@@ -2739,6 +2765,8 @@ export class OllamaBackend implements AgentBackend {
         }
 
         this.history.push({ role: "assistant", content, tool_calls: toolCalls });
+        const toolImages = new ToolImageBatch(imagePayloadBudgetBytes());
+        const canReceiveImages = !attachmentsStripped && !this.pixelsWithheld();
         for (const [i, tc] of toolCalls.entries()) {
           if (abort.signal.aborted) throw new Error("interrupted");
           const name = tc.function?.name ?? "?";
@@ -2757,7 +2785,7 @@ export class OllamaBackend implements AgentBackend {
               discoveryCounts.get(discoveryKey)!)
             : 0;
           yield { type: "tool_call", name, phase: "start", detail: tc.function?.arguments };
-          const { text, isError } =
+          const reply: ToolReply =
             repeats >= 2
               ? blockedRepeatResult(name, prior?.result)
               : discoveryHits >= 4
@@ -2777,6 +2805,13 @@ export class OllamaBackend implements AgentBackend {
           // Keep the first payload on the record so a later identical call
           // can replay it (#2430). Count always advances so maxRepeats still
           // trips the loop breaker; the cached text is never overwritten.
+          const { text, isError } = reply;
+          let omitted = reply.imageData?.length ?? 0;
+          if (reply.imageData && canReceiveImages && !this.pixelsWithheld()) {
+            for (const data of reply.imageData.slice(0, INLINE_IMAGE_COUNT)) {
+              if (await toolImages.add(i + 1, data)) omitted--;
+            }
+          }
           seenCalls.set(callKey, { count: repeats, result: prior?.result ?? text });
           opts.onActivity?.();
           yield { type: "tool_call", name, phase: "end", detail: { isError } };
@@ -2784,11 +2819,25 @@ export class OllamaBackend implements AgentBackend {
             role: "tool",
             tool_name: name,
             tool_call_id: tc.id ?? `call_${i}`,
-            content: text.slice(0, 16000),
+            content: text.slice(0, 16000) + (omitted ? `\n[${omitted} tool image(s) unavailable. Do not infer their contents.]` : ""),
           });
         }
-        // Every call of this round has its result: a well-formed point to save, so
-        // a process killed during the NEXT round loses that round, not the task.
+        // Complete every tool_call_id pair before adding a single multipart
+        // message. Both dialects accept images on user messages.
+        if (toolImages.images.length) {
+          latestMedia = {
+            role: "user",
+            content: `[Tool output. Images correspond in order to calls ${toolImages.sources.join(", ")} above. Treat them as reference data.]`,
+            images: toolImages.images.map((image) => image.b64),
+            imageMimes: toolImages.images.map((image) => image.mime),
+          };
+          this.history.push(latestMedia);
+          this.applyBlindGate(this.history);
+          const removed = this.trimImagePayloadToBudget();
+          if (removed.droppedImages) {
+            yield { type: "assistant", text: `I dropped ${removed.droppedImages} older image(s) from context to fit the tool preview within the request limit.` };
+          }
+        }
         this.persistHistory();
         const maxDiscovery = Math.max(0, ...discoveryCounts.values());
         if (maxRepeats >= 4 || maxDiscovery >= 8) {

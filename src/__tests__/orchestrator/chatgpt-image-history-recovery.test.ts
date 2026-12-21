@@ -1,3 +1,4 @@
+import { pngFixture } from "./vision-fixtures.js";
 // #2224 — ChatGPT's private Codex Responses endpoint has no evidenced request
 // budget we can safely apply proactively. Keep valid images until the endpoint
 // actually rejects the request, then prove the production strip-and-retry path
@@ -41,7 +42,7 @@ const defaultFetchImpl = async (input: RequestInfo | URL, init?: RequestInit): P
   const url = String(input);
   if (url.includes("/view?")) {
     imageFetches++;
-    return new Response(new Uint8Array([0x89, 0x50, 0x4e, imageFetches]), {
+    return new Response(pngFixture(128 + imageFetches), {
       status: 200,
       headers: { "content-type": "image/png" },
     });

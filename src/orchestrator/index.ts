@@ -2730,6 +2730,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         model: ollamaModel,
         systemAppend: sysAppend,
         comfyuiUrl,
+        isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
         ...ollamaDeps(),
       });
@@ -2740,6 +2741,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         model: openrouterModel,
         systemAppend: sysAppend,
         comfyuiUrl,
+        isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
         ...openrouterDeps(),
       });
@@ -2750,6 +2752,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         model: lmstudioModel,
         systemAppend: sysAppend,
         comfyuiUrl,
+        isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
         ...lmstudioDeps(),
       });
@@ -2760,6 +2763,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         model: llamacppModel,
         systemAppend: sysAppend,
         comfyuiUrl,
+        isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
         ...llamacppDeps(),
       });
@@ -2770,6 +2774,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         model: customModel,
         systemAppend: sysAppend,
         comfyuiUrl,
+        isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
         ...customDeps(),
       });
@@ -2787,6 +2792,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     if (simpleKeyReg) {
       // glm/moonshot (and any future simple api-key provider) share one factory.
       return makeOpenAiKeyBackend(simpleKeyReg, {
+        isBlind: anyTabBlind,
         systemAppend: sysAppend,
         comfyuiUrl,
         mcpServers: makeHttpBackendMcpServers(key),
@@ -2794,6 +2800,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     }
     if (backend === "kimi") {
       return new KimiBackend({
+        isBlind: anyTabBlind,
         cwd: comfyuiPath ?? process.cwd(),
         model: kimiModel,
         systemAppend: sysAppend,
@@ -2807,6 +2814,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       // so simply being selectable here does not make it USABLE without the
       // panel's experimental opt-in sign-in flow having already run.
       return new CopilotBackend({
+        isBlind: anyTabBlind,
         cwd: comfyuiPath ?? process.cwd(),
         model: copilotModel,
         systemAppend: sysAppend,

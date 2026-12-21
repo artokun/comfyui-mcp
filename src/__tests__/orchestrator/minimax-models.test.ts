@@ -1,3 +1,4 @@
+import { PNG_B64, pngFixture } from "./vision-fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OllamaBackend } from "../../orchestrator/ollama-backend.js";
 import { openAiKeyProvider, openAiKeyProviderModel } from "../../services/openai-provider-registry.js";
@@ -23,7 +24,7 @@ beforeEach(() => {
       return new Response(JSON.stringify({ data: catalog.map((id) => ({ id })) }), { status: catalogStatus });
     }
     if (url.includes("/view?")) {
-      return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "content-type": "image/png" } });
+      return new Response(pngFixture(), { headers: { "content-type": "image/png" } });
     }
     if (url.endsWith("/chat/completions")) {
       requests.push({ url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
@@ -81,7 +82,7 @@ describe("MiniMax text choices and actual serialized requests", () => {
     }
     const messages = request.body.messages as Array<{ role: string; content: unknown }>;
     expect(messages.find((m) => m.role === "user")?.content).toEqual(expect.arrayContaining([
-      { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } },
+      { type: "image_url", image_url: { url: `data:image/png;base64,${PNG_B64}` } },
     ]));
   });
 
