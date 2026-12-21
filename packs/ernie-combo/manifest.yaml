@@ -2,7 +2,6 @@
 # Sliced from the ernie monolith's combo pipelines (ERNIE chained with
 # Z-Image-Turbo), un-bypassed into a standalone graph. Verified: renders
 # headlessly via /prompt (6 images, ERNIE + z-image).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main  (third-party)
 
 # comfyui-vrgamedevgirl's nodes.py (FastFilmGrain / FastLaplacianSharpen) imports
 # librosa at module load; pin it so the post-proc nodes register.
@@ -21,19 +20,19 @@ custom_nodes:
 
 models:
   # --- ERNIE-Image set ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/ERNIE-Image-Turbo-GGUF/resolve/a38270280633a5d318a9f51c18ef95eefb07c423/ernie-image-turbo-Q8_0.gguf
     local_path: unet/ernie-image-turbo-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ministral-3-3b.safetensors
+  - url: https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ministral-3-3b.safetensors
     local_path: text_encoders/ministral-3-3b.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ernie-image-prompt-enhancer.safetensors
+  - url: https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ernie-image-prompt-enhancer.safetensors
     local_path: text_encoders/ernie-image-prompt-enhancer.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/flux2-vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors
     local_path: vae/flux2-vae.safetensors
   # --- Z-Image-Turbo set (the ZIT half of the combo). VAE saved as
   #     z-image-ae.safetensors to avoid colliding with Flux/ERNIE's VAE. ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/z_image_turbo-Q8_0.gguf
+  - url: https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf
     local_path: unet/z_image_turbo-Q8_0.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Qwen3-4B-UD-Q6_K_XL.gguf
+  - url: https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf
     local_path: text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors
     local_path: vae/z-image-ae.safetensors

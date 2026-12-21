@@ -10,7 +10,7 @@ keywords:
   - BiRefNet ComfyUI RMBG
   - animated VTuber overlay
   - transparent WebP GIF AI
-verified: 2026-08-14
+verified: 2026-12-21
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · wan · video · ComfyUI · model highlight_
@@ -72,11 +72,10 @@ repeatable little factory for living character sprites.
 Two different licenses meet in this pipeline, and only one of them is stated by the
 repo the pack downloads from:
 
-- **WAN 2.2** (the video model doing the work) is **Apache 2.0** — commercial use
-  included, no revenue threshold. Confirmed on
-  [Wan-AI/Wan2.2-T2V-A14B](https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B). The GGUF
-  builds this pack pulls are quantizations of those weights, redistributed via a
-  community mirror.
+- **WAN 2.2 I2V** supplies the two video experts. Both the
+  [Wan-AI model card](https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B) and the
+  [QuantStack GGUF repository](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF)
+  used by this pack list Apache 2.0.
 - **BiRefNet** (the matting model that produces the alpha channel) is **MIT**
   upstream at
   [ZhengPeng7/BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet). Note that the
@@ -147,9 +146,9 @@ sprite names for SillyTavern.
 Because the pack ships with the [plugin](../plugin), your **own Claude session can
 drive the live graph through the [Panel](../panel)** — swap the input image, edit
 the motion prompt, set frame count, and re-run conversationally, with full undo
-and no API keys. Every model URL in the pack is CI-validated for reachability
-and size, so links don't quietly rot
-([why that matters](./installer-packs-that-cant-rot)).
+and no API keys. CI [checks the model URLs](./installer-packs-that-cant-rot) for reachability
+and size when a pack changes. To check the current links, run `npm run packs:check-urls`
+from the repository root.
 
 ## How it works (the pipeline)
 

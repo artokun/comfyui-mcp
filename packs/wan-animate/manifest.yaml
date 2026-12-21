@@ -1,7 +1,6 @@
 # WAN Animate 2.2 install manifest — consumable by apply_manifest (src/services/manifest.ts).
 # Ground truth: WAN-ANIMATE-MODELS-NODES_INSTALL.bat (cross-checked against
 #   WAN-ANIMATE-COMFYUI-MANAGER_AUTO_INSTALL.bat and WAN-ANIMATE-AUTO_INSTALL-RUNPOD.sh).
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main
 # Official ecosystem: kijai WanVideoWrapper (https://github.com/kijai/ComfyUI-WanVideoWrapper)
 #   model card: https://huggingface.co/Kijai/WanVideo_comfy
 
@@ -18,39 +17,39 @@ custom_nodes:
 
 models:
   # --- Diffusion model (WAN Animate 2.2 14B, fp8 scaled, KJ v2) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors?download=true
+  - url: https://huggingface.co/Kijai/WanVideo_comfy_fp8_scaled/resolve/033a4e487f60220b3d6e469599a6aebc46e13cee/Wan22Animate/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors
     local_path: diffusion_models/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors
 
   # --- Text encoder (umT5-XXL) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-enc-bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/umt5-xxl-enc-bf16.safetensors
     local_path: text_encoders/umt5-xxl-enc-bf16.safetensors
 
   # --- VAE (Wan 2.1 VAE) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2_1_VAE_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/Wan2_1_VAE_bf16.safetensors
     local_path: vae/Wan2_1_VAE_bf16.safetensors
 
   # --- CLIP vision ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/clip_vision_h.safetensors?download=true
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/clip_vision/clip_vision_h.safetensors
     local_path: clip_vision/clip_vision_h.safetensors
 
   # --- LoRAs ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/WanAnimate_relight_lora_fp16.safetensors?download=true
+  - url: https://huggingface.co/AtelierDarren/Wan2.2_Animate/resolve/a08c2e9c170ec6d83f9da87a2b94533491bdc92a/WanAnimate_relight_lora_fp16.safetensors
     local_path: loras/WanAnimate_relight_lora_fp16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors
     local_path: loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors
 
   # --- Masking / segmentation model (SeC, Comfyui-SecNodes) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/SeC-4B-fp16.safetensors?download=true
+  - url: https://huggingface.co/VeryAladeen/Sec-4B/resolve/a12650f0b0c8def0b61c88a7bdcfe774e6b502f7/SeC-4B-fp16.safetensors
     local_path: sams/SeC-4B-fp16.safetensors
 
   # --- Pose / detection models (ComfyUI-WanAnimatePreprocess) ---
   # Active workflow path: vitpose-l-wholebody.onnx + yolov10m.onnx
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/vitpose-l-wholebody.onnx?download=true
+  - url: https://huggingface.co/JunkyByte/easy_ViTPose/resolve/e83805274e89428969355ec4afffcbc413e79188/onnx/wholebody/vitpose-l-wholebody.onnx
     local_path: detection/vitpose-l-wholebody.onnx
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/yolov10m.onnx?download=true
+  - url: https://huggingface.co/onnx-community/yolov10m/resolve/ccbc5b387ba1bf7352fdd75c6fc2fec4220d6486/onnx/model.onnx
     local_path: detection/yolov10m.onnx
   # Larger ViTPose-H variant (installer also fetches these; alternate to the -l model)
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/vitpose_h_wholebody_model.onnx?download=true
+  - url: https://huggingface.co/Kijai/vitpose_comfy/resolve/ae68f4e542151cebec0995b8469c70b07b8c3df4/onnx/vitpose_h_wholebody_model.onnx
     local_path: detection/vitpose_h_wholebody_model.onnx
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/vitpose_h_wholebody_data.bin?download=true
+  - url: https://huggingface.co/Kijai/vitpose_comfy/resolve/ae68f4e542151cebec0995b8469c70b07b8c3df4/onnx/vitpose_h_wholebody_data.bin
     local_path: detection/vitpose_h_wholebody_data.bin

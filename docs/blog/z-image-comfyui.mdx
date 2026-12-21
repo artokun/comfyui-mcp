@@ -100,11 +100,9 @@ Z-Image is distributed here as **GGUF** quants, loaded through
 | **Q8_0** | ~12–16 GB | Best quality; what both V2 workflows ship pinned to |
 | BF16 (full) | ~14–16 GB | Top-tier consumer cards |
 
-**Heads-up on quants:** the installer menu offers a **Q6_K** option, but **no Q6_K
-GGUF exists on the Aitrepreneur/FLX mirror** — use **Q5_K_S** (under 8 GB) or
-**Q8_0** (best quality) instead. The shipped workflows pin Q8_0; to drop to the
-low-VRAM tier, just point the `UnetLoaderGGUF` widget at the `Q5_K_S` filename (or
-uncomment that tier in the pack's `manifest.yaml`). The text encoder is
+The shipped workflows use **Q8_0**. For **Q5_K_S**, select the alternate entry in
+the pack's `manifest.yaml` and point the `UnetLoaderGGUF` widget at the new
+local filename. The text encoder is
 `Qwen3-4B-UD-Q6_K_XL.gguf` and the VAE is the Flux `ae.safetensors`.
 
 ## Install Z-Image in ComfyUI
@@ -302,8 +300,9 @@ Turbo workflow too.
 in, so the negative conditioning has little effect. Use Base for real negative
 prompts, or steer Turbo via the positive prompt.
 
-**Why is there no Q6_K download?** The installer menu lists it, but no Q6_K GGUF is
-published on the Aitrepreneur/FLX mirror — use Q5_K_S or Q8_0.
+**Can I use Q6_K?** The [Unsloth Turbo repository](https://huggingface.co/unsloth/Z-Image-Turbo-GGUF)
+includes a Q6_K build. Save it under `models/unet/` and select the downloaded
+filename in `UnetLoaderGGUF`.
 
 ---
 

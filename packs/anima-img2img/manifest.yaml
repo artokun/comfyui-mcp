@@ -5,7 +5,6 @@
 # need their custom-node packs installed). The depth/openpose preprocessor weights
 # (depth_anything_v2_vitl.pth, dw-ll_ucoco_384_bs5.torchscript.pt) are fetched
 # automatically by comfyui_controlnet_aux on first run.
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main  (third-party)
 # Official weights: https://huggingface.co/circlestone-labs/Anima
 
 pip: []
@@ -22,47 +21,47 @@ custom_nodes:
 
 models:
   # --- Diffusion model ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-base-v1.0.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors
     local_path: diffusion_models/anima-base-v1.0.safetensors
 
   # --- Text encoder ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_3_06b_base.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors
     local_path: text_encoders/qwen_3_06b_base.safetensors
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_image_vae.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
 
   # --- ControlNet / Anima-LLLite (openpose) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-lllite-pose-1.safetensors
+  - url: https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-pose-1.safetensors
     local_path: controlnet/anima-lllite-pose-1.safetensors
 
   # --- LoRAs (Power Lora Loader stack) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-turbo-lora-v0.1.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-turbo-lora-v0.1.safetensors
     local_path: loras/anima-turbo-lora-v0.1.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-highres-aesthetic-boost.safetensors
+  - url: https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors
     local_path: loras/anima-highres-aesthetic-boost.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-preview-3-masterpieces-v5.safetensors
+  - url: https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima-preview-3-masterpieces-v5.safetensors
     local_path: loras/anima-preview-3-masterpieces-v5.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima_p3_rdbt_v0.29.b.122.safetensors
+  - url: https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima_p3_rdbt_v0.29.b.122.safetensors
     local_path: loras/anima_p3_rdbt_v0.29.b.122.safetensors
 
   # --- Upscalers ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x_foolhardy_Remacri.pth
+  - url: https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/cc321d560d74ac924feac463373b8fc4f59fee31/4x_foolhardy_Remacri.pth
     local_path: upscale_models/4x_foolhardy_Remacri.pth
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x-ClearRealityV1.pth
+  - url: https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth
     local_path: upscale_models/4x-ClearRealityV1.pth
 
   # --- Detector models (Impact-Pack FaceDetailer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/face_yolov9c.pt
+  - url: https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov9c.pt
     local_path: ultralytics/bbox/face_yolov9c.pt
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/hand_yolov9c.pt
+  - url: https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/hand_yolov9c.pt
     local_path: ultralytics/bbox/hand_yolov9c.pt
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Eyeful_v2-Paired.pt
+  - url: https://huggingface.co/adbrasi/wanlotest/resolve/bce047074cbc961801ef765186e4b0b091b9c8e1/Eyeful_v2-paired.pt
     local_path: ultralytics/bbox/Eyeful_v2-Paired.pt
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ntd11_anime_nsfw_segm_v5-variant1.pt
+  - url: https://huggingface.co/adbrasi/wanlotest/resolve/bce047074cbc961801ef765186e4b0b091b9c8e1/ntd11_anime_nsfw_segm_v5-variant1.pt
     local_path: ultralytics/segm/ntd11_anime_nsfw_segm_v5-variant1.pt
   - url: https://huggingface.co/Ultralytics/YOLO11/resolve/main/yolo11m-seg.pt
     local_path: ultralytics/segm/yolo11m-seg.pt
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/sam_vit_b_01ec64.pth
+  - url: https://huggingface.co/ybelkada/segment-anything/resolve/7790786db131bcdc639f24a915d9f2c331d843ee/checkpoints/sam_vit_b_01ec64.pth
     local_path: sams/sam_vit_b_01ec64.pth

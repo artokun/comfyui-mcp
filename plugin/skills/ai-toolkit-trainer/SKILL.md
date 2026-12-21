@@ -25,10 +25,10 @@ For low-VRAM anime image LoRAs on a different stack (kohya `sd-scripts`), see th
 
 ## Install
 
-The installer comes in two generations. Both clone `ostris/ai-toolkit`, set up Torch for your GPU, and launch the web UI. Put it in a folder whose full path has no spaces (e.g. `C:\AI-Toolkit`).
+The older Windows installers depend on launcher downloads that now return HTTP 401. For a fresh setup, follow the [AI Toolkit installation guide](https://github.com/ostris/ai-toolkit#readme). The versions below identify existing installations.
 
 - V1, `AI-TOOLKIT_AUTO_INSTALL.bat`, expects Git, Python 3.10.x, and Node 18+ already in PATH.
-- V2, `AI-TOOLKIT_AUTO_INSTALL-V2.bat` (recommended), uses an embedded Python 3.10.11, auto-installs Git and Node, builds a clean PATH without your system Python, and adds aggressive pip/curl retries. It has far fewer prerequisites and fails less often. The Z-Image Turbo LoRA training release used it.
+- V2, `AI-TOOLKIT_AUTO_INSTALL-V2.bat`, uses an embedded Python 3.10.11, auto-installs Git and Node, builds a separate PATH and adds pip/curl retries.
 
 Both are CUDA-aware and select the Torch wheel by GPU generation:
 
@@ -37,7 +37,7 @@ Both are CUDA-aware and select the Torch wheel by GPU generation:
 | 1 | RTX 50-series (Blackwell) | **12.8** | `https://download.pytorch.org/whl/cu128` | `torch==2.7.0 torchvision==0.22.0` |
 | 2 | RTX 40 / 30 / 20 and older | **12.6** | `https://download.pytorch.org/whl/cu126` | `torch==2.7.0 torchvision==0.22.0` |
 
-Each then clones `ostris/ai-toolkit`, downloads two launcher scripts (`LAUNCHER-TOOLKIT.bat`, `SECURE_LAUNCHER-TOOLKIT.bat`, from `https://huggingface.co/Aitrepreneur/FLX/resolve/main/`), makes the venv, installs Torch from the chosen index, runs `pip install -r requirements.txt`, then `cd ui && npm run build_and_start`.
+Both installers clone `ostris/ai-toolkit` and try to fetch two Windows launchers from the retired mirror. A retry cannot recover those files. Check the local checkout, virtual environment and UI dependencies before resuming an interrupted install.
 
 ### RunPod / Linux — `AI-TOOLKIT_AUTO_INSTALL-RUNPOD.sh` (and `-V2.sh`)
 
@@ -52,7 +52,7 @@ The UI listens on 8675 and Jupyter on 8888. Set `AI_TOOLKIT_AUTH` (UI password) 
 
 ## Launching the web UI
 
-- On Windows, run `LAUNCHER-TOOLKIT.bat` (local) or `SECURE_LAUNCHER-TOOLKIT.bat` (password-protected) from the `ai-toolkit` folder.
+- On Windows, an existing installation may already have `LAUNCHER-TOOLKIT.bat` or `SECURE_LAUNCHER-TOOLKIT.bat`. With a working backend environment and UI dependencies installed, the original UI command from the checkout is `cd ui` followed by `npm run build_and_start`.
 - On RunPod, rerun the `.sh`. It detects the install and starts the UI on :8675.
 
 In the UI, create a Job, point it at a dataset folder, pick the model (WAN variant or Z-Image), set params, and start. Jobs run in the Python backend, so you can close the browser. To bypass the UI, copy a `config/examples/*.yml`, edit it, and run `python run.py config/<job>.yml`.
@@ -141,7 +141,7 @@ Z-Image is a ~6B single-stream model with no hi/lo multi-stage. Leave Multi-stag
 - The param tables (both WAN and Z-Image) are synthesized starting points, not read from the repo's `config/examples/*.yml`. Open the actual example config in your clone and adjust.
 - The release notes describe the Z-Image training VRAM floor only qualitatively ("very low VRAM"). Confirm against your card; quantization plus 512 to 768 res is the lever.
 - The Windows UI port is whatever the launcher binds (the installer doesn't print it; check the launcher window). RunPod 8675/8888 are per the template.
-- The launcher `.bat` files are downloaded from a third-party HuggingFace repo (`Aitrepreneur/FLX`); review before running on a security-sensitive machine.
+- Check the contents of any existing third-party launcher before running it.
 - Model weights are fetched at job time by AI-Toolkit/HF, not by the installer. Confirm the model selector lists your target WAN variant or Z-Image model before a long run.
 
 ## Sources

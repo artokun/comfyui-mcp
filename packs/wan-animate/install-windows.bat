@@ -24,17 +24,17 @@ call :clone "Comfyui-SecNodes" "https://github.com/9nate-drake/Comfyui-SecNodes"
 call :clone "ComfyUI-WanAnimatePreprocess" "https://github.com/kijai/ComfyUI-WanAnimatePreprocess"
 
 echo -------- models --------
-call :grab "models\diffusion_models\Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors?download=true"
-call :grab "models\text_encoders\umt5-xxl-enc-bf16.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-enc-bf16.safetensors?download=true"
-call :grab "models\vae\Wan2_1_VAE_bf16.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2_1_VAE_bf16.safetensors?download=true"
-call :grab "models\clip_vision\clip_vision_h.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/clip_vision_h.safetensors?download=true"
-call :grab "models\loras\WanAnimate_relight_lora_fp16.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/WanAnimate_relight_lora_fp16.safetensors?download=true"
-call :grab "models\loras\lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors?download=true"
-call :grab "models\sams\SeC-4B-fp16.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/SeC-4B-fp16.safetensors?download=true"
-call :grab "models\detection\vitpose-l-wholebody.onnx" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/vitpose-l-wholebody.onnx?download=true"
-call :grab "models\detection\yolov10m.onnx" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/yolov10m.onnx?download=true"
-call :grab "models\detection\vitpose_h_wholebody_model.onnx" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/vitpose_h_wholebody_model.onnx?download=true"
-call :grab "models\detection\vitpose_h_wholebody_data.bin" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/vitpose_h_wholebody_data.bin?download=true"
+call :grab "models\diffusion_models\Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors" "https://huggingface.co/Kijai/WanVideo_comfy_fp8_scaled/resolve/033a4e487f60220b3d6e469599a6aebc46e13cee/Wan22Animate/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors"
+call :grab "models\text_encoders\umt5-xxl-enc-bf16.safetensors" "https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/umt5-xxl-enc-bf16.safetensors"
+call :grab "models\vae\Wan2_1_VAE_bf16.safetensors" "https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/Wan2_1_VAE_bf16.safetensors"
+call :grab "models\clip_vision\clip_vision_h.safetensors" "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/clip_vision/clip_vision_h.safetensors"
+call :grab "models\loras\WanAnimate_relight_lora_fp16.safetensors" "https://huggingface.co/AtelierDarren/Wan2.2_Animate/resolve/a08c2e9c170ec6d83f9da87a2b94533491bdc92a/WanAnimate_relight_lora_fp16.safetensors"
+call :grab "models\loras\lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors" "https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors"
+call :grab "models\sams\SeC-4B-fp16.safetensors" "https://huggingface.co/VeryAladeen/Sec-4B/resolve/a12650f0b0c8def0b61c88a7bdcfe774e6b502f7/SeC-4B-fp16.safetensors"
+call :grab "models\detection\vitpose-l-wholebody.onnx" "https://huggingface.co/JunkyByte/easy_ViTPose/resolve/e83805274e89428969355ec4afffcbc413e79188/onnx/wholebody/vitpose-l-wholebody.onnx"
+call :grab "models\detection\yolov10m.onnx" "https://huggingface.co/onnx-community/yolov10m/resolve/ccbc5b387ba1bf7352fdd75c6fc2fec4220d6486/onnx/model.onnx"
+call :grab "models\detection\vitpose_h_wholebody_model.onnx" "https://huggingface.co/Kijai/vitpose_comfy/resolve/ae68f4e542151cebec0995b8469c70b07b8c3df4/onnx/vitpose_h_wholebody_model.onnx"
+call :grab "models\detection\vitpose_h_wholebody_data.bin" "https://huggingface.co/Kijai/vitpose_comfy/resolve/ae68f4e542151cebec0995b8469c70b07b8c3df4/onnx/vitpose_h_wholebody_data.bin"
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause

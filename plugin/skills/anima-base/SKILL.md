@@ -28,7 +28,7 @@ ComfyUI loads it with standard split-file loaders, not a single checkpoint:
 
 ## Installation
 
-The "Anima Base Ultra" pack (by Aitrepreneur) installs custom nodes and downloads all models. Models are mirrored on `https://huggingface.co/Aitrepreneur/FLX/resolve/main`; the official source is `https://huggingface.co/circlestone-labs/Anima`.
+Install the `anima` pack with `apply_manifest`. The base model comes from [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima).
 
 ### Custom nodes (git clone into `ComfyUI/custom_nodes/`)
 
@@ -44,29 +44,29 @@ The "Anima Base Ultra" pack (by Aitrepreneur) installs custom nodes and download
 | comfyui_controlnet_aux | `https://github.com/Fannovel16/comfyui_controlnet_aux` | DWPreprocessor, DepthAnythingV2 |
 | **ComfyUI-Anima-LLLite** | `https://github.com/kohya-ss/ComfyUI-Anima-LLLite` | **`AnimaLLLiteApply_sdscripts`** (ControlNet + inpainting) |
 
-### Models (download URLs from the pack's .bat / .sh)
+### Models
 
-Base `$HF = https://huggingface.co/Aitrepreneur/FLX/resolve/main`, `$YOLO11 = https://huggingface.co/Ultralytics/YOLO11/resolve/main`. Append `?download=true`.
+The [pack manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/anima/manifest.yaml) supplies the download URL and exact local path for each file. Some repositories use different names.
 
 | Folder | File | Source |
 |--------|------|--------|
-| `diffusion_models/` | `anima-base-v1.0.safetensors` | `$HF` |
-| `text_encoders/` | `qwen_3_06b_base.safetensors` | `$HF` |
-| `vae/` | `qwen_image_vae.safetensors` | `$HF` |
-| `controlnet/` | `anima-lllite-inpainting-v1.safetensors` | `$HF` |
-| `controlnet/` | `anima-lllite-depth-1.safetensors` | `$HF` |
-| `controlnet/` | `anima-lllite-lineart-1.safetensors` | `$HF` |
-| `controlnet/` | `anima-lllite-pose-1.safetensors` | `$HF` |
-| `controlnet/` | `anima-lllite-any-test-like-1-step2000.safetensors` | `$HF` |
-| `loras/` | `anima-turbo-lora-v0.1.safetensors` | `$HF` |
-| `loras/` | `anima-highres-aesthetic-boost.safetensors` | `$HF` |
-| `loras/` | `anima-preview-3-masterpieces-v5.safetensors` | `$HF` |
-| `loras/` | `anima_p3_rdbt_v0.29.b.122.safetensors` | `$HF` |
-| `upscale_models/` | `4x_foolhardy_Remacri.pth`, `4x-ClearRealityV1.pth` | `$HF` |
-| `ultralytics/bbox/` | `face_yolov9c.pt`, `hand_yolov9c.pt`, `Eyeful_v2-Paired.pt` | `$HF` |
-| `ultralytics/segm/` | `ntd11_anime_nsfw_segm_v5-variant1.pt` | `$HF` |
-| `ultralytics/segm/` | `yolo11m-seg.pt` | `$YOLO11` |
-| `sams/` | `sam_vit_b_01ec64.pth` | `$HF` |
+| `diffusion_models/` | `anima-base-v1.0.safetensors` | `circlestone-labs/Anima` |
+| `text_encoders/` | `qwen_3_06b_base.safetensors` | `circlestone-labs/Anima` |
+| `vae/` | `qwen_image_vae.safetensors` | `circlestone-labs/Anima` |
+| `controlnet/` | `anima-lllite-inpainting-v1.safetensors` | `Comfy-Org/Anima-LLLite` |
+| `controlnet/` | `anima-lllite-depth-1.safetensors` | `Comfy-Org/Anima-LLLite` |
+| `controlnet/` | `anima-lllite-lineart-1.safetensors` | `Comfy-Org/Anima-LLLite` |
+| `controlnet/` | `anima-lllite-pose-1.safetensors` | `Comfy-Org/Anima-LLLite` |
+| `controlnet/` | `anima-lllite-any-test-like-1-step2000.safetensors` | `Comfy-Org/Anima-LLLite` |
+| `loras/` | `anima-turbo-lora-v0.1.safetensors` | `circlestone-labs/Anima-Official-LoRAs` |
+| `loras/` | `anima-highres-aesthetic-boost.safetensors` | `circlestone-labs/Anima-Official-LoRAs` |
+| `loras/` | `anima-preview-3-masterpieces-v5.safetensors` | `Kutches/Anim4` |
+| `loras/` | `anima_p3_rdbt_v0.29.b.122.safetensors` | `Kutches/Anim4` |
+| `upscale_models/` | `4x_foolhardy_Remacri.pth`, `4x-ClearRealityV1.pth` | `FacehugmanIII/4x_foolhardy_Remacri`, `Kim2091/ClearRealityV1` |
+| `ultralytics/bbox/` | `face_yolov9c.pt`, `hand_yolov9c.pt`, `Eyeful_v2-Paired.pt` | `Bingsu/adetailer`, `adbrasi/wanlotest` |
+| `ultralytics/segm/` | `ntd11_anime_nsfw_segm_v5-variant1.pt` | `adbrasi/wanlotest` |
+| `ultralytics/segm/` | `yolo11m-seg.pt` | `Ultralytics/YOLO11` |
+| `sams/` | `sam_vit_b_01ec64.pth` | `ybelkada/segment-anything` |
 
 `comfyui_controlnet_aux` fetches the DWPreprocessor/DepthAnythingV2 aux models (`dw-ll_ucoco_384_bs5.torchscript.pt`, `yolox_l.onnx`, `depth_anything_v2_vitl.pth`) on first use.
 

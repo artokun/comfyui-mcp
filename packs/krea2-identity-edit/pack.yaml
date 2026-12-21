@@ -17,7 +17,6 @@ sources:
   model: https://huggingface.co/Comfy-Org/Krea-2
   lora: https://huggingface.co/conradlocke/krea2-identity-edit
   nodes: https://github.com/lbouaraba/comfyui-krea2edit
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - >-
     Run the generated installer from your ComfyUI root (the folder containing custom_nodes/

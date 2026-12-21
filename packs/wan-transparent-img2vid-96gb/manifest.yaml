@@ -2,7 +2,7 @@
 # WAN 2.2 Transparent Expressions (image-to-video) — install manifest (consumable by apply_manifest, src/services/manifest.ts).
 # Sliced from the wan-transparent monolith's single "WAN 2.2 IMAGE TO VIDEO" pipeline
 # (groups un-bypassed into a standalone graph). Static-checked: CONVERT-OK (custom nodes pending install).
-# Base WAN 2.2 models/nodes mirror the ULTRA installer (HF mirror: https://huggingface.co/Aitrepreneur/FLX/resolve/main).
+# Base WAN 2.2 models/nodes mirror the ULTRA installer.
 # Only the models the sliced workflow actually references are listed (I2V branch, Q8_0 quant).
 # Transparency is node-based (no LayerDiffuse model): ComfyUI-RMBG "BiRefNetRMBG" node, output mode Alpha,
 #   using the BiRefNet_toonout matting model.
@@ -21,11 +21,11 @@ custom_nodes:
 
 models:
   # --- VAE (ULTRA installer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- Text encoder (ULTRA installer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- WAN 2.2 I2V UNets, Q8_0 (the quant the workflow pins; ULTRA installer) ---

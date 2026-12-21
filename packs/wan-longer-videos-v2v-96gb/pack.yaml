@@ -19,7 +19,6 @@ launch_args:
   - "--reserve-vram"
   - "2"
 sources:
-  mirror: https://huggingface.co/Aitrepreneur/FLX
   installer: WAN2_2-ULTRA-MODELS-NODES_INSTALL.bat
   wan: https://huggingface.co/Wan-AI
 notes:

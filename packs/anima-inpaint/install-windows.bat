@@ -25,15 +25,15 @@ call :clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_cont
 call :clone "ComfyUI-Anima-LLLite" "https://github.com/kohya-ss/ComfyUI-Anima-LLLite"
 
 echo -------- models --------
-call :grab "models\diffusion_models\anima-base-v1.0.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-base-v1.0.safetensors"
-call :grab "models\text_encoders\qwen_3_06b_base.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_3_06b_base.safetensors"
-call :grab "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/qwen_image_vae.safetensors"
-call :grab "models\controlnet\anima-lllite-inpainting-v1.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-lllite-inpainting-v1.safetensors"
-call :grab "models\loras\anima-turbo-lora-v0.1.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-turbo-lora-v0.1.safetensors"
-call :grab "models\loras\anima-highres-aesthetic-boost.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-highres-aesthetic-boost.safetensors"
-call :grab "models\loras\anima-preview-3-masterpieces-v5.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima-preview-3-masterpieces-v5.safetensors"
-call :grab "models\loras\anima_p3_rdbt_v0.29.b.122.safetensors" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/anima_p3_rdbt_v0.29.b.122.safetensors"
-call :grab "models\upscale_models\4x_foolhardy_Remacri.pth" "https://huggingface.co/Aitrepreneur/FLX/resolve/main/4x_foolhardy_Remacri.pth"
+call :grab "models\diffusion_models\anima-base-v1.0.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors"
+call :grab "models\text_encoders\qwen_3_06b_base.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors"
+call :grab "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors"
+call :grab "models\controlnet\anima-lllite-inpainting-v1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-inpainting-v1.safetensors"
+call :grab "models\loras\anima-turbo-lora-v0.1.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-turbo-lora-v0.1.safetensors"
+call :grab "models\loras\anima-highres-aesthetic-boost.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors"
+call :grab "models\loras\anima-preview-3-masterpieces-v5.safetensors" "https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima-preview-3-masterpieces-v5.safetensors"
+call :grab "models\loras\anima_p3_rdbt_v0.29.b.122.safetensors" "https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima_p3_rdbt_v0.29.b.122.safetensors"
+call :grab "models\upscale_models\4x_foolhardy_Remacri.pth" "https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/cc321d560d74ac924feac463373b8fc4f59fee31/4x_foolhardy_Remacri.pth"
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause

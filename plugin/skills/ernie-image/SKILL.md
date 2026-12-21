@@ -37,7 +37,7 @@ This skill is derived from the actual pack files in `C:\Users\Artokun\Downloads\
 - `ERNIE-IMAGE-ULTRA-WORKFLOW.json` (authoritative; the ComfyUI graph)
 - `ERNIE-IMAGE_ULTRA-MODELS-NODES_INSTALL.bat`, `...-COMFYUI-MANAGER_AUTO_INSTALL.bat`, `...-AUTO_INSTALL-RUNPOD.sh`
 
-> Installer warning (verified). The three install scripts are copy-pasted from a Z-Image pack. Their headers literally say "Z-IMAGE-BASE"/"Z-IMAGE Base", and they download both ERNIE *and* Z-Image files. The model URLs/folders below are taken from those scripts but mirror this confusion. They pull `z_image_turbo-*.gguf`, `Qwen3-4B-*.gguf`, and `ae.safetensors`, which belong to the Z-Image half of the combo, not ERNIE. The ERNIE-only files are flagged below. All weights come from a third-party mirror `huggingface.co/Aitrepreneur/FLX`, not the official `huggingface.co/Comfy-Org/ERNIE-Image` (which hosts the same filenames; see Official sources).
+The full ERNIE pack also downloads the Z-Image models for its combo pipelines. For a smaller installation, use the `ernie-txt2img` or `ernie-img2img` pack. Older installers reference a retired mirror.
 
 ## Models
 
@@ -92,30 +92,23 @@ All three installers clone the same set:
 
 The graph also uses `TextGenerate`, `TextBox1`, `StringReplace`, `ComfySwitchNode`, `PreviewAny`, `SetNode`/`GetNode`, `PrimitiveBoolean`, `ModelSamplingAuraFlow`, `ConditioningZeroOut`, `EmptySD3LatentImage`, `EmptyFlux2LatentImage`. Most are builtin or come from the packs above. `SetNode`/`GetNode` are from KJNodes. `TextGenerate` (runs the prompt-enhancer LLM) has an unverified pack origin; verify which pack provides it via ComfyUI-Manager if it shows as missing.
 
-### Model downloads (exact URLs from the installer)
+### Model downloads
 
-Base URL `HF = https://huggingface.co/Aitrepreneur/FLX/resolve/main` (third-party mirror). `!MODEL_VERSION!` ∈ `{Q5_K_S, Q6_K, Q8_0}`.
+Use the [ERNIE manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/ernie/manifest.yaml) for each download URL. Preserve `local_path` even when the remote file has another name. The full pack includes these files.
 
-```
-# ERNIE (the files ERNIE actually uses)
-unet/ernie-image-turbo-<Q>.gguf                <HF>/ernie-image-turbo-<Q>.gguf?download=true
-text_encoders/ministral-3-3b.safetensors       <HF>/ministral-3-3b.safetensors?download=true
-text_encoders/ernie-image-prompt-enhancer.safetensors  <HF>/ernie-image-prompt-enhancer.safetensors?download=true
-vae/flux2-vae.safetensors                       <HF>/flux2-vae.safetensors?download=true
+| Local path under `models/` | Source repository |
+| --- | --- |
+| `unet/ernie-image-turbo-Q8_0.gguf` | `unsloth/ERNIE-Image-Turbo-GGUF` |
+| `text_encoders/ministral-3-3b.safetensors` | `Comfy-Org/ERNIE-Image` |
+| `text_encoders/ernie-image-prompt-enhancer.safetensors` | `Comfy-Org/ERNIE-Image` |
+| `vae/flux2-vae.safetensors` | `Comfy-Org/Flux-2-Dev` |
+| `unet/z_image_turbo-Q8_0.gguf` | `unsloth/Z-Image-Turbo-GGUF` |
+| `text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf` | `unsloth/Qwen3-4B-GGUF` |
+| `vae/z-image-ae.safetensors` | `Comfy-Org/Z-Image-Turbo` |
+| `upscale_models/4x-ClearRealityV1.pth` | `Kim2091/ClearRealityV1` |
+| `upscale_models/RealESRGAN_x4plus_anime_6B.pth` | `UmeAiRT/ComfyUI-Auto-Installer-Assets` |
 
-# Z-Image half (bundled; only needed for the ZIT combo pipelines)
-unet/z_image_turbo-<Q>.gguf                      <HF>/z_image_turbo-<Q>.gguf?download=true
-text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf          <HF>/Qwen3-4B-UD-Q6_K_XL.gguf?download=true
-vae/ae.safetensors                               <HF>/ae.safetensors?download=true
-
-# Upscalers
-upscale_models/4x-ClearRealityV1.pth            <HF>/4x-ClearRealityV1.pth?download=true
-upscale_models/RealESRGAN_x4plus_anime_6B.pth   <HF>/RealESRGAN_x4plus_anime_6B.pth?download=true
-```
-
-### Official sources (prefer these over the mirror)
-
-The same filenames are hosted officially at `huggingface.co/Comfy-Org/ERNIE-Image` (`unet|diffusion_models/`, `text_encoders/`, `vae/`). Apache-2.0. Original model: `github.com/baidu/ERNIE-Image`. Comfy day-0 docs: `docs.comfy.org/tutorials/image/ernie-image/ernie-image`. The official repo also ships non-GGUF `ernie-image.safetensors` / `ernie-image-turbo.safetensors` (load with `UNETLoader` instead of `UnetLoaderGGUF`).
+Use the [Comfy-Org release](https://huggingface.co/Comfy-Org/ERNIE-Image) for repackaged weights and the [original model repository](https://github.com/baidu/ERNIE-Image) for upstream information.
 
 ## How the pipeline works (at a glance)
 

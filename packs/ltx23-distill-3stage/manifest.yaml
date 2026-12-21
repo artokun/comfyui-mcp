@@ -1,11 +1,8 @@
 # LTX-2.3 3-stage distill install manifest — consumable by apply_manifest (src/services/manifest.ts).
 # Ground truth: jcd315/comfyui-mcp-muse workflows/ltx23_distill_3stage.json
 #   (commits 63f3b2a feat, 6d2ccd2 rename, d087cdf resolution-defaults fix).
-# Every model below is referenced by a loader node in workflow.json; URLs verified
-# via HEAD request 2026-07-12. Sources: Lightricks (official), Kijai/LTX2.3_comfy
-# (transformer-only fp8 split + taeltx preview VAE), Comfy-Org/ltx-2 (gemma +
-# heretic LoRA), Aitrepreneur/FLX mirror (split VAEs + text projection, same
-# files the sibling ltx-2.3 packs pull).
+# Kijai supplies the split VAEs, text projection, transformer and preview VAE.
+# See each entry below for its source and the filename the graph expects.
 
 pip:
   - imageio-ffmpeg   # VHS_VideoCombine needs an ffmpeg for the mux
@@ -38,13 +35,13 @@ models:
   # --- Text encoder: Gemma-3-12B (bf16) + LTX text projection ---
   - url: https://huggingface.co/Comfy-Org/ltx-2/resolve/main/split_files/text_encoders/gemma_3_12B_it.safetensors
     local_path: text_encoders/gemma_3_12B_it.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3_text_projection_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors
     local_path: text_encoders/ltx-2.3_text_projection_bf16.safetensors
 
   # --- VAE (separate video + audio, plus taeltx fast preview decoder) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/LTX23_video_vae_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors
     local_path: vae/LTX23_video_vae_bf16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/LTX23_audio_vae_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors
     local_path: vae/LTX23_audio_vae_bf16.safetensors
   - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/main/vae/taeltx2_3.safetensors
     local_path: vae/taeltx2_3.safetensors

@@ -15,7 +15,6 @@ launch_args: []
 sources:
   patreon: https://www.patreon.com/Aitrepreneur
   model: https://huggingface.co/Comfy-Org/Ideogram-4
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (the folder containing
     custom_nodes/ and models/).
@@ -27,7 +26,7 @@ notes:
     (ideogram4_unconditional_fp8_scaled) UNets. Keep both downloads and the LoRA
     wired to both UNETLoaders or guidance will break.
   - The fp8_scaled weights are the official Comfy-Org Ideogram-4 release; the
-    text encoders and VAE are mirrored on Aitrepreneur/FLX.
+    text encoders and VAE come from Comfy-Org/Qwen3-VL, gemma-4 and Flux-2-Dev.
 post_install:
   - Restart ComfyUI (or use ComfyUI-Manager → Install missing custom nodes for
     any node Python deps).

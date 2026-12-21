@@ -19,11 +19,11 @@ custom_nodes:
 
 models:
   # --- Text encoder (GGUF) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- UNets / diffusion models (full fp16, 96GB tier — UNETLoader) ---
@@ -45,5 +45,5 @@ models:
     local_path: loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors
   - url: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors
     local_path: loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
+  - url: https://huggingface.co/vrgamedevgirl84/Wan14BT2VFusioniX/resolve/b9793a1f84727f2f69bdffecc2f50f0abfa746a6/FusionX_LoRa/Wan2.1_T2V_14B_FusionX_LoRA.safetensors
     local_path: loras/Wan2.1_T2V_14B_FusionX_LoRA.safetensors

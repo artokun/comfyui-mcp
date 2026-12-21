@@ -24,7 +24,6 @@ sources:
   model: https://huggingface.co/Comfy-Org/ERNIE-Image
   original: https://github.com/baidu/ERNIE-Image
   docs: https://docs.comfy.org/tutorials/image/ernie-image/ernie-image
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (the folder containing
     custom_nodes/ and models/).
@@ -42,9 +41,6 @@ notes:
     ernie-image-turbo-*.gguf + ministral-3-3b + flux2-vae (+ optional enhancer);
     the combo groups ship bypassed — toggle one on via the rgthree group
     bypassers, and expect higher VRAM since both models load.
-  - Weights are mirrored from the third-party huggingface.co/Aitrepreneur/FLX
-    repo; prefer the official Comfy-Org/ERNIE-Image repo (same filenames) when
-    possible.
 post_install:
   - Restart ComfyUI (or use ComfyUI-Manager → Install missing custom nodes for
     any node Python deps).

@@ -1,7 +1,6 @@
 # LTX-2.3 Video install manifest — consumable by apply_manifest (src/services/manifest.ts).
 # Ground truth: LTX-2-3-MODELS-NODES_INSTALL-V2.bat
 #   (cross-checked: LTX-2-3-ULTRA-COMFYUI-MANAGER_AUTO_INSTALL-V2.bat, LTX-2-3-AUTO_INSTALL-RUNPOD-V2.sh).
-# Mirror base (all weights below): https://huggingface.co/Aitrepreneur/FLX/resolve/main
 # Official weights: https://huggingface.co/Lightricks (LTX-Video / LTX-2)
 #
 # UNet ships as a GGUF quant of the 22B dev model. The upstream installer prompts for one of
@@ -27,31 +26,31 @@ custom_nodes:
 
 models:
   # --- Text projection + Gemma text encoder ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3_text_projection_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors
     local_path: text_encoders/ltx-2.3_text_projection_bf16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/gemma_3_12B_it_fp4_mixed.safetensors?download=true
+  - url: https://huggingface.co/Comfy-Org/ltx-2/resolve/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors
     local_path: text_encoders/gemma_3_12B_it_fp4_mixed.safetensors
 
   # --- VAE (separate video + audio) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/LTX23_audio_vae_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors
     local_path: vae/LTX23_audio_vae_bf16.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/LTX23_video_vae_bf16.safetensors?download=true
+  - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors
     local_path: vae/LTX23_video_vae_bf16.safetensors
 
   # --- UNet (GGUF, 22B dev) — pick the quant for your VRAM ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3-22b-dev-Q4_K_S.gguf?download=true
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q4_K_S.gguf
     local_path: unet/ltx-2.3-22b-dev-Q4_K_S.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3-22b-dev-Q5_K_S.gguf?download=true
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf
     local_path: unet/ltx-2.3-22b-dev-Q5_K_S.gguf
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3-22b-dev-Q8_0.gguf?download=true
+  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf
     local_path: unet/ltx-2.3-22b-dev-Q8_0.gguf
 
   # --- Spatial upscaler ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3-spatial-upscaler-x2-1.1.safetensors?download=true
+  - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors
     local_path: latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors
 
   # --- LoRAs (distilled speed LoRA + IC detailer) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2.3-22b-distilled-lora-384-1.1.safetensors?download=true
+  - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors
     local_path: loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/ltx-2-19b-ic-lora-detailer.safetensors?download=true
+  - url: https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/resolve/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors
     local_path: loras/ltx-2-19b-ic-lora-detailer.safetensors

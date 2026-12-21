@@ -3,7 +3,6 @@
 # Sliced from the wan-longer-videos monolith's "WAN 2.2 LONGER VIDEO BASE TO VIDEO"
 # pipeline (groups un-bypassed into a standalone graph). Loads a source video
 # (VHS_LoadVideo) and extends it with the I2V A14B UNets + I2V Lightning LoRAs.
-# Mirror base: https://huggingface.co/Aitrepreneur/FLX/resolve/main
 
 pip: []
 
@@ -19,11 +18,11 @@ custom_nodes:
 
 models:
   # --- Text encoder (GGUF) ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/Aitrepreneur/FLX/resolve/main/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- UNets / diffusion models (full fp16, 96GB tier — UNETLoader) ---

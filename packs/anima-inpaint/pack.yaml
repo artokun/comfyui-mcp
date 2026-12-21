@@ -15,7 +15,6 @@ launch_args: []
 sources:
   patreon: https://www.patreon.com/posts/157355820
   model: https://huggingface.co/circlestone-labs/Anima
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (folder with custom_nodes/
     and models/).

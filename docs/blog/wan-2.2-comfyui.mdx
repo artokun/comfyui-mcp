@@ -10,7 +10,7 @@ keywords:
   - open source video model
   - WAN 2.2 Lightning LoRA
   - WAN 2.2 vs LTX
-verified: 2026-08-14
+verified: 2026-12-21
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · wan · video · ComfyUI · model highlight_
@@ -117,8 +117,8 @@ a 12 GB card this pack will OOM as shipped — that is not a tuning problem, it 
 wrong tier for the GPU.
 
 To run it smaller, swap the four `unet/Wan2.2-*-Q8_0.gguf` files for the `-Q5_K_S` or
-`-Q4_K_S` builds from the same
-[`Aitrepreneur/FLX`](https://huggingface.co/Aitrepreneur/FLX) repo and re-point the
+`-Q4_K_S` builds from QuantStack’s [T2V](https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF)
+and [I2V](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF) repositories. Point the
 `UnetLoaderGGUF` nodes at the new filenames. Nothing else in the graph changes.
 
 The `-96gb` variants are **not** the higher-quality GGUF step — they load
@@ -142,7 +142,7 @@ of files in a lot of exact places.
 | `Wan2.2-T2V-A14B-HighNoise-Q8_0.gguf` / `-LowNoise-Q8_0.gguf` | `models/unet/` |
 | `umt5-xxl-encoder-Q5_K_S.gguf` (text encoder) | `models/text_encoders/` |
 | `wan_2.1_vae.safetensors` | `models/vae/` |
-| `wan2.2_{t2v,i2v}_lightx2v_4steps_lora_*_{high,low}_noise` + `Wan2.1_T2V_14B_FusionX_LoRA` | `models/loras/` |
+| `Wan2.2-Lightning_*_fp16.safetensors` and `Wan2.1_T2V_14B_FusionX_LoRA.safetensors` | `models/loras/` |
 | `4x-ClearRealityV1.pth` | `models/upscale_models/` |
 
 ### The fast way — comfyui-mcp + the Panel
@@ -168,9 +168,10 @@ Then restart ComfyUI and load `packs/wan-longer-videos/workflow.json` (the first
 RIFE run auto-downloads `rife49.pth`). Because the pack ships with the
 [plugin](../plugin), your **own Claude session can drive the live graph through the
 [Panel](../panel)** — add/wire nodes, set the hi/lo split, swap LoRAs, and iterate on
-prompts conversationally, with full Ctrl+Z undo and no extra API keys. Every model
-URL in the pack is CI-validated for reachability and size, so a link never quietly
-rots ([here's why that matters](./installer-packs-that-cant-rot)).
+prompts conversationally, with full Ctrl+Z undo and no extra API keys. CI
+[checks the model URLs](./installer-packs-that-cant-rot) for reachability and size
+when a pack changes. Run `npm run packs:check-urls` from the repository root to
+check the current links.
 
 ## How the high-noise and low-noise experts work
 
@@ -234,11 +235,11 @@ variant on the Lo path. That's true for:
   Lo LoRA → Lo model.
 - **FusionX, style, and concept LoRAs** — same rule, match the variant to the pass.
 
-The `wan-longer-videos` pack ships the matched pairs already — the official
-**lightx2v** 4-step LoRAs from `Comfy-Org/Wan_2.2_ComfyUI_Repackaged`:
-`wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise` / `_low_noise` for I2V and the
-`wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise` / `_low_noise` pair for T2V, plus the
-`Wan2.1_T2V_14B_FusionX_LoRA`. Mismatch the halves and you'll get muddy structure
+The full `wan-longer-videos` pack uses the HIGH and LOW fp16 Lightning pairs
+from [Kijai](https://huggingface.co/Kijai/WanVideo_comfy), plus
+`Wan2.1_T2V_14B_FusionX_LoRA.safetensors`. The individual T2V and I2V packs
+use the filenames from the Comfy-Org repackaging. Follow the manifest for
+the graph you installed. Mismatch the halves and you'll get muddy structure
 or mushy detail — the symptom maps directly to which expert got the wrong LoRA.
 
 ### I2V, T2V, and longer-video extend

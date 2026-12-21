@@ -68,7 +68,7 @@ The official template exercised several `convertUiToApi` gaps, all now fixed. Ke
 
 ---
 
-> Source note: the install scripts below pull LTX-2.3 files from a third-party mirror repo `huggingface.co/Aitrepreneur/FLX`, not the official `Lightricks/LTX-2.3` repo. The official weights live at `huggingface.co/Lightricks/LTX-2.3`. Filenames/quants match what those scripts download.
+> Use the current [LTX-2.3 pack manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/ltx-2.3/manifest.yaml) for downloads and local filenames. The historical installer mirror is offline. Official weights are available from [Lightricks](https://huggingface.co/Lightricks/LTX-2.3).
 
 ## Overview
 

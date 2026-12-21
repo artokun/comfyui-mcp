@@ -16,7 +16,6 @@ skill: ideogram-txt2img
 launch_args: []
 sources:
   model: https://huggingface.co/Comfy-Org/Ideogram-4
-  mirror: https://huggingface.co/Aitrepreneur/FLX
 notes:
   - Run the generated installer from your ComfyUI root (folder with custom_nodes/
     and models/).
