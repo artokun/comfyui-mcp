@@ -1,3 +1,4 @@
+import { resolveToolSurfacePolicy, toolAllowed } from "../tools/tool-surface-filter.js";
 import type { ToolMode } from "../transport/cli.js";
 
 /**
@@ -40,4 +41,20 @@ export function resolveHttpLaneComfyToolMode(
   env: NodeJS.ProcessEnv = process.env,
 ): ToolMode {
   return env.COMFYUI_MCP_TOOL_MODE === "full" ? "full" : "compact";
+}
+
+/** The stable stdio facade and only the panel tools this operator enabled.
+ * A deployment with no panel HTTP listener has no panel registration to repair. */
+export function codexRequiredTools(
+  mode: ToolMode,
+  panelNames: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, readonly string[]> {
+  const policy = resolveToolSurfacePolicy(env);
+  const panel = panelNames.filter((name) => !policy.active || toolAllowed(name, policy));
+  return {
+    ...(mode === "full" && env.COMFYUI_MCP_NO_FACADE === "1"
+      ? {} : { comfyui: ["call_tool", "describe_tool", "list_tools"] }),
+    ...(panel.length ? { panel } : {}),
+  };
 }

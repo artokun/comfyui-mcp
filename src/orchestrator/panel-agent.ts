@@ -4116,6 +4116,14 @@ export class PanelAgentManager {
     return !!agent && !agent.isStopped && (agent.isBusy || agent.hasPending);
   }
 
+  /** Catalog recovery cannot interrupt work or move a different session.
+   * An unreadable transfer inventory is not permission to restart. */
+  canResumeIdleSession(key: string, sessionId: string): boolean {
+    const agent = this.agents.get(key);
+    return !!agent && !agent.isStopped && agent.sessionId === sessionId &&
+      !agent.isBusy && !agent.hasPending && this.atRiskNow()?.length === 0;
+  }
+
   /** True when NO agent is mid-turn or holding queued messages AND no failed-
    *  start mail is parked for re-delivery — the only moment a self-restart may
    *  replace the process without eating a reply (or erasing held mail). */

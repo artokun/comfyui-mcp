@@ -284,7 +284,7 @@ import { buildStartFailureNotice, startFailureSay } from "./start-failure-notice
 import { readyBannerText, bannerCorrection, greetingLabel } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
 import { startPanelMcpHttpServer, type PanelMcpHttpServer } from "./panel-mcp-http.js";
-import { resolveHttpLaneComfyToolMode } from "./http-backend-tools.js";
+import { codexRequiredTools, resolveHttpLaneComfyToolMode } from "./http-backend-tools.js";
 import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
@@ -2653,11 +2653,10 @@ export async function runPanelOrchestrator(): Promise<void> {
         systemAppend: sysAppend,
         comfyuiUrl,
         mcpServers: makeHttpBackendMcpServers(key),
-        // The headless MCP registration always layers the stable facade. If
-        // Codex publishes a partial aggregate during a ComfyUI reconnect,
-        // this exact invariant gives the bounded status watch something safe
-        // to repair without guessing about arbitrary MCP servers.
-        requiredMcpTools: { comfyui: ["call_tool"] },
+        requiredMcpTools: codexRequiredTools(httpLaneComfyToolMode,
+          panelMcpHttp ? buildPanelToolDefs().map((def) => def.name) : []),
+        canResumeAfterCatalogLoss: (threadId) =>
+          !QueueMonitor.isBusy() && manager.canResumeIdleSession(key, threadId),
       });
     }
     if (backend === "gemini") {
