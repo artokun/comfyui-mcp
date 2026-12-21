@@ -6,7 +6,7 @@
 // an explicit COMFYUI_MCP_TOOL_MODE=full opts back into the full surface.
 
 import { describe, expect, it } from "vitest";
-import { resolveHttpLaneComfyToolMode } from "../../orchestrator/http-backend-tools.js";
+import { codexRequiredTools, resolveHttpLaneComfyToolMode } from "../../orchestrator/http-backend-tools.js";
 
 describe("resolveHttpLaneComfyToolMode (#291)", () => {
   it("defaults to compact so comfyui never crowds panel_* out of codex", () => {
@@ -27,4 +27,14 @@ describe("resolveHttpLaneComfyToolMode (#291)", () => {
     expect(resolveHttpLaneComfyToolMode({ COMFYUI_MCP_TOOL_MODE: "FULL" })).toBe("compact");
     expect(resolveHttpLaneComfyToolMode({ COMFYUI_MCP_TOOL_MODE: "verbose" })).toBe("compact");
   });
+});
+
+it("only requires tools the operator actually exposes", () => {
+  expect(codexRequiredTools("full", [], { COMFYUI_MCP_NO_FACADE: "1" })).toEqual({});
+  expect(codexRequiredTools("compact", ["panel_set_widget", "panel_graph_outline"], {
+    COMFYUI_MCP_TOOL_DENY: "panel_set_widget",
+    COMFYUI_MCP_NO_FACADE: "1",
+  })).toEqual({ comfyui: ["call_tool", "describe_tool", "list_tools"], panel: ["panel_graph_outline"] });
+  expect(codexRequiredTools("compact", ["panel_run"], { COMFYUI_MCP_TOOL_PRESET: "readonly" }))
+    .not.toHaveProperty("panel");
 });

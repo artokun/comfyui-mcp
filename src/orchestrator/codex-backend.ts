@@ -160,6 +160,21 @@ const CODEX_HOST_SPAWN_RETRY_MS =
 // or scanned (#2045). A single retry died on that second failure.
 const CODEX_HOST_SPAWN_RETRIES = 2;
 
+/** A failed probe must never park the user's next message indefinitely. */
+async function boundedCatalogRequest<T>(request: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Codex MCP catalog check timed out.")), 10_000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function settlesWithin(promise: Promise<unknown>, timeoutMs: number): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -767,6 +782,8 @@ export interface CodexBackendDeps {
    * server without changing reload behavior for arbitrary MCP servers.
    */
   requiredMcpTools?: Readonly<Record<string, readonly string[]>>;
+  /** Supplied only by the owning panel conversation. Omission disables process replacement. */
+  canResumeAfterCatalogLoss?: (threadId: string) => boolean;
   /**
    * Panel system prompt (persona). The app-server's thread/start has no
    * instructions field, so this is PREPENDED to the first turn's input as a
@@ -803,12 +820,9 @@ function mcpToolNames(tools: unknown): Set<string> | undefined {
 }
 
 /**
- * Find the one safe partial-catalog shape this backend knows how to repair:
- * the app-server says the explicitly-owned server is connected, but its
- * present, non-empty status inventory omits a tool the orchestrator explicitly
- * guarantees. An absent or empty inventory is not enough to create this signal
- * because the caller must provide the guarantee and the row must say
- * `connected`.
+ * Only the registration owner can guarantee tool names. Codex 0.179 reports
+ * a successful empty tools/list as {runtimeStatus:"connected",tools:{},toolsError:null}.
+ * Older clients can supply an empty placeholder even before discovery.
  */
 function missingRequiredMcpTools(
   listed: readonly CodexMcpServerListing[],
@@ -823,7 +837,8 @@ function missingRequiredMcpTools(
     const runtime = typeof entry.runtimeStatus === "string" ? entry.runtimeStatus.trim().toLowerCase() : "";
     if (runtime !== "connected") continue;
     const actual = mcpToolNames(entry.tools);
-    if (!actual || actual.size === 0) continue;
+    if (!actual || entry.toolsError != null) continue;
+    if (!actual.size && (entry.toolsError !== null || Array.isArray(entry.tools))) continue;
     const missing = expected.filter((name) => typeof name === "string" && !actual.has(name));
     if (missing.length) gaps.push({ name: entry.name, missing });
   }
@@ -845,7 +860,7 @@ function presentRequiredMcpTools(
     const runtime = typeof entry.runtimeStatus === "string" ? entry.runtimeStatus.trim().toLowerCase() : "";
     if (runtime !== "connected") continue;
     const actual = mcpToolNames(entry.tools);
-    if (actual && actual.size > 0 && expected.every((name) => actual.has(name))) present.add(entry.name);
+    if (entry.toolsError == null && actual && actual.size > 0 && expected.every((name) => actual.has(name))) present.add(entry.name);
   }
   return present;
 }
@@ -1383,6 +1398,10 @@ export class CodexBackend implements AgentBackend {
   async prepare(): Promise<void> {
     if (this.disposed) throw new Error("codex backend is closed.");
     if (this.client) return;
+    await this.startClient();
+  }
+
+  private async startClient(replace?: { previous: AppServerClient; threadId: string }): Promise<void> {
     const bin = this.resolveBin();
     const cwd = this.deps.cwd ?? process.cwd();
     // Declare the comfyui + panel MCP servers as `-c` overrides so Codex has the
@@ -1424,7 +1443,8 @@ export class CodexBackend implements AgentBackend {
     };
     try {
       try {
-        await client.initialize({ title: "comfyui-mcp panel", name: "comfyui-mcp", version: "0.16.0" });
+        const starting = client.initialize({ title: "comfyui-mcp panel", name: "comfyui-mcp", version: "0.16.0" });
+        await (replace ? boundedCatalogRequest(starting) : starting);
       } catch (err) {
         await client.close().catch(() => {});
         throw new Error(
@@ -1435,10 +1455,11 @@ export class CodexBackend implements AgentBackend {
       // Auth check: account/read tells us whether a ChatGPT login or API key is
       // present. Mirror the plugin's app-server auth probe.
       try {
-        const account = await client.request<{
+        const reading = client.request<{
           account?: { type?: string } | null;
           requiresOpenaiAuth?: boolean;
         }>("account/read", { refreshToken: false });
+        const account = await (replace ? boundedCatalogRequest(reading) : reading);
         const loggedIn = !!account?.account || account?.requiresOpenaiAuth === false;
         if (!loggedIn) {
           await client.close().catch(() => {});
@@ -1451,6 +1472,31 @@ export class CodexBackend implements AgentBackend {
         throw err instanceof Error ? err : new Error(msgOf(err));
       }
       await abortIfDisposed();
+      if (replace) {
+        const { previous, threadId } = replace;
+        // Codex allows one writer per persisted thread. Authenticate the new
+        // client first and check ownership one last time before releasing it.
+        if (!this.mayReplace(previous, threadId)) {
+          await client.close();
+          return;
+        }
+        await this.beginClientClose(previous, "stale MCP catalog teardown failed");
+        try {
+          await abortIfDisposed();
+          const resumed = await boundedCatalogRequest(client.request<{ thread: { id: string } }>(
+            "thread/resume", {
+              threadId, cwd, model: this.resolveTurnModel(), approvalPolicy: "never",
+              sandbox: this.sandbox, excludeTurns: true,
+            },
+          ));
+          if (resumed.thread?.id !== threadId) throw new Error("Codex did not resume the requested thread.");
+          await abortIfDisposed();
+        } catch (err) {
+          if (this.client === previous) this.client = null;
+          await client.close().catch(() => {});
+          throw err;
+        }
+      }
       this.client = client;
       logger.info("[codex-backend] app-server ready (logged in)");
     } finally {
@@ -1566,6 +1612,72 @@ export class CodexBackend implements AgentBackend {
       } catch (err) {
         logger.debug(`[codex-backend] checkMcpServers: ${msgOf(err)}`);
       }
+      // A failed same-thread resume must leave the next input in the channel.
+      if (!this.client) return;
+    }
+  }
+
+  private mayReplace(client: AppServerClient, threadId: string): boolean {
+    try {
+      return !this.disposed && !this.turnId && !this.abortActiveTurn &&
+        this.client === client && this.threadId === threadId &&
+        this.deps.canResumeAfterCatalogLoss?.(threadId) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * #2139 / panel #291. Codex 0.179 can keep the thread's first tool list
+   * through config/mcpServer/reload and notifications/tools/list_changed.
+   * A named lookup WITHOUT threadId starts independent discovery. Only a
+   * proven mismatch after the ordinary reload warrants replacing the idle
+   * app-server. Never issue turn/start or a tool call as part of recovery.
+   */
+  private async resumeStaleCatalog(
+    client: AppServerClient,
+    listed: CodexMcpServerListing[],
+    lost: string[],
+  ): Promise<boolean> {
+    const threadId = this.threadId;
+    const required = this.deps.requiredMcpTools;
+    if (!threadId || !required || !lost.length || !this.mayReplace(client, threadId)) return false;
+    // Leave user-configured servers, ambiguous registrations and pre-0.179
+    // placeholders alone. Only replace an app-server we own in its entirety.
+    if (listed.some((row) => row.name !== "panel" && row.name !== "comfyui") ||
+        new Set(listed.map((row) => row.name)).size !== listed.length) return false;
+    try {
+      for (const name of lost) {
+        if (!required[name]?.length || listed.find((row) => row.name === name)?.toolsError !== null) return false;
+        const fresh = await boundedCatalogRequest(client.request<{
+          data: CodexMcpServerListing[]; nextCursor?: string | null;
+        }>("mcpServerStatus/list", { serverName: name, detail: "toolsAndAuthOnly", limit: 2 }));
+        const row = fresh.data?.[0];
+        if (fresh.nextCursor || fresh.data?.length !== 1 || row?.name !== name ||
+            row.toolsError !== null || row.runtimeStatus !== null) return false;
+        const names = mcpToolNames(row.tools);
+        if (!names || !required[name].every((n) => names.has(n))) return false;
+      }
+      const loaded = await boundedCatalogRequest(client.request<{ data: string[]; nextCursor?: string | null }>(
+        "thread/loaded/list", { limit: 2 },
+      ));
+      if (loaded.nextCursor || loaded.data?.length !== 1 || loaded.data[0] !== threadId) return false;
+      const { thread } = await boundedCatalogRequest(client.request<{
+        thread: { id: string; path?: string; ephemeral?: boolean; status?: { type?: string } };
+      }>("thread/read", { threadId, includeTurns: false }));
+      if (thread?.id !== threadId || !thread.path || thread.ephemeral !== false ||
+          thread.status?.type !== "idle" || !this.mayReplace(client, threadId)) return false;
+      await this.startClient({ previous: client, threadId });
+      const replacement = this.client;
+      if (!replacement || replacement === client || this.threadId !== threadId) return false;
+      // A fresh process alone proves nothing. Require this thread to report the
+      // tools, not just the independent probe that justified trying it.
+      const observed = await boundedCatalogRequest(this.pollMcpStatus(replacement));
+      const restored = presentRequiredMcpTools(observed?.listed ?? [], required);
+      return this.client === replacement && lost.every((name) => restored.has(name));
+    } catch {
+      logger.debug("[codex-backend] could not verify same-thread MCP catalog recovery");
+      return false;
     }
   }
 
@@ -1579,8 +1691,8 @@ export class CodexBackend implements AgentBackend {
    * Detection is one `mcpServerStatus/list` poll per turn end (with this
    * thread's id, so `runtimeStatus` is filled) against the servers this
    * session was given. Cached `tools` do not prove connected; an explicitly
-   * configured required wrapper missing from a non-absent connected inventory
-   * is the only partial-catalog case this watch repairs. Recovery is
+   * configured required wrapper missing from a confirmed connected inventory
+   * is also evidence of a drop. Recovery is
    * `config/mcpServer/reload`, which the app-server applies on the NEXT
    * turn — so this turn does not claim a verdict from an immediate re-read.
    * The next poll is the verdict.
@@ -1646,6 +1758,17 @@ export class CodexBackend implements AgentBackend {
     }
 
     const stillDownAfterReload = degraded.filter((d) => pendingVerdict.includes(d.name));
+    if (stillDownAfterReload.length && stillDownAfterReload.length === degraded.length &&
+        stillDownAfterReload.every((d) => catalogGapNames.has(d.name)) &&
+        await this.resumeStaleCatalog(client, listed, stillDownAfterReload.map((d) => d.name))) {
+      const restored = stillDownAfterReload.map((d) => d.name);
+      for (const name of restored) {
+        this.mcpDown.delete(name);
+        this.mcpCatalogRecovery.delete(name);
+      }
+      events.push({ type: "error", sessionNotice: true, message: recoveredMcpNotice(restored, true) });
+      return events;
+    }
     if (stillDownAfterReload.length) {
       this.reportDegradedMcp(stillDownAfterReload, "lost");
       events.push({

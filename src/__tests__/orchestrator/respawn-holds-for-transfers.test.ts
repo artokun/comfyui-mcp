@@ -455,3 +455,25 @@ describe("a queued credential respawn waits for in-flight transfers (#1567 item 
     await waitFor(() => backend.runCount >= 3);
   });
 });
+
+it("allows a catalog repair only for the same idle conversation with no transfer at risk", async () => {
+  const backend = new RecordingBackend();
+  const manager = makeManager(backend);
+  const tab = "tab-catalog";
+  try {
+    await busyTab(manager, backend, tab);
+    expect(manager.canResumeIdleSession(tab, "sess-x")).toBe(false);
+    backend.autoComplete = true;
+    backend.release();
+    await waitFor(() => !manager.isTurnActive(tab));
+    expect(manager.canResumeIdleSession(tab, "sess-x")).toBe(true);
+    expect(manager.canResumeIdleSession(tab, "other")).toBe(false);
+    atRisk.jobs = [job(300)];
+    expect(manager.canResumeIdleSession(tab, "sess-x")).toBe(false);
+    atRisk.jobs = [];
+    atRisk.throws = true;
+    expect(manager.canResumeIdleSession(tab, "sess-x")).toBe(false);
+  } finally {
+    await manager.stopAll();
+  }
+});

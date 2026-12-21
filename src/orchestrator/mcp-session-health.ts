@@ -288,6 +288,9 @@ export interface CodexMcpServerListing {
   runtimeStatus?: unknown;
   authStatus?: unknown;
   tools?: unknown;
+  /** Only current app-servers tell a successful empty list (null) from an
+   * unknown inventory (field omitted) or failed discovery (string). */
+  toolsError?: unknown;
 }
 
 /**
