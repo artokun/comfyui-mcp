@@ -36,6 +36,8 @@ export interface PersistedPartialIdentity {
   cache_key: string;
   /** Whether a restart would need an auth value that is not persisted here. */
   auth_mode: DownloadPartialAuthMode;
+  /** Re-resolve the live model destination when checking this writer's partial. */
+  destination_staging?: true;
 }
 
 export interface DownloadProgress {
@@ -282,6 +284,8 @@ export function migrateInFlightJobs(fromDir: string, toDir: string): number {
           typeof raw.partial_identity === "object" &&
           (raw.partial_identity as Record<string, unknown>).version === 1 &&
           typeof (raw.partial_identity as Record<string, unknown>).cache_key === "string" &&
+          ((raw.partial_identity as Record<string, unknown>).destination_staging === undefined ||
+            (raw.partial_identity as Record<string, unknown>).destination_staging === true) &&
           ((raw.partial_identity as Record<string, unknown>).auth_mode === "none" ||
             (raw.partial_identity as Record<string, unknown>).auth_mode === "configured" ||
             (raw.partial_identity as Record<string, unknown>).auth_mode === "explicit")

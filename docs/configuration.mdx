@@ -204,11 +204,26 @@ environment variables below.
 ## Model downloads
 
 <ParamField path="COMFYUI_DOWNLOAD_CACHE_DIR" type="string" default="~/.comfyui-mcp/cache">
-  Content-addressed cache for model downloads. Repeat or concurrent downloads of the same URL reuse the cached file; the target model path is materialized via hardlink (falling back to copy).
+  Local model downloads normally share a content-addressed cache. The destination
+  is a hardlink where supported and a copy otherwise.
+
+  When the destination is on another volume and this setting is unset, new transfers
+  use a private `.comfyui-mcp-staging` directory in the destination folder. A completed
+  download is renamed into place without a second full copy in your home directory.
+  An interrupted transfer can resume when the same request and destination still match
+  and the server confirms the file is unchanged.
+
+  Existing cache hits and partials stay in place. If the volume cannot be determined,
+  the normal cache path still applies. Set this variable explicitly to keep a shared
+  cache on a drive you choose. Cross-volume installs from an explicit cache require
+  space for a copy on both drives. Restart the MCP server after changing the setting.
 </ParamField>
 For model-download proxy routing, set `COMFYUI_DOWNLOAD_PROXY` to an HTTP/HTTPS proxy. This applies only to model-download requests, including redirect probes, payload sniffing, and segmented ranges. When unset, standard `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` settings are honored; on Windows, a static WinINet proxy from Internet Settings is used when environment proxy variables are absent. Loopback hosts stay direct, and ComfyUI API requests are never routed through this setting.
 <ParamField path="COMFYUI_LRU_CACHE_SIZE_GB" type="number" default="0">
-  Max size of the download cache in GB. `0` disables eviction; above the limit, least-recently-used cached files are deleted after a download completes.
+  The default `0` retains completed cache entries without a size limit. A positive
+  limit enables least-recently-used eviction after cached downloads. A cached
+  hardlink shares its data with the installed model, so its listed size may be
+  larger than the space removing that link would free. Use a dedicated cache directory.
 </ParamField>
 <ParamField path="COMFYUI_DOWNLOAD_CONNECTIONS" type="number" default="4">
   Parallel connections per model download. A single connection is capped by round-trip time and, on many model CDNs, by a per-connection rate limit; fetching byte ranges in parallel lifts both. `1` disables it and downloads over one connection. Used only when the file host advertises byte-range support and proves it on a probe request — otherwise the download runs over a single connection exactly as before.

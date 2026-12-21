@@ -1,37 +1,11 @@
 /**
  * #1477 — a download filled the SYSTEM drive and would have driven it to zero.
  *
- * `download_model` stages the whole file in the content-addressed cache before it
- * lands at its destination, and the cache path comes only from `homedir()`:
- *
- *   const DEFAULT_CACHE_DIR = join(homedir(), ".comfyui-mcp", "cache");
- *
- * On Windows `homedir()` is essentially always the system drive, while ComfyUI models
- * are almost always on a big secondary volume. The reporter's ComfyUI lives on `F:`
- * with 1 TB free; `C:` had 0.7 GB free of 232 GB. A 32.29 GB download to the roomy
- * volume was written to the full one, and the `.partial` reached 22.62 GB before it
- * died.
- *
- * ## Why this is worse than a failed download
- *
- * Taking a Windows system drive to zero risks the page file and general OS stability,
- * not just this transfer. The failure is not confined to the thing that failed.
- *
- * ## What this module does, and deliberately does not do
- *
- * It REFUSES up front when the staging volume cannot hold what we already know is
- * coming — `Content-Length` is parsed before the first byte is written, so the check
- * costs nothing and needs no new network work.
- *
- * It does NOT relocate the cache. Choosing a staging directory on the destination
- * volume is the deeper fix the reporter also asks for, and it changes where files
- * land, how the cache is addressed, and whether the final move is a rename or a copy.
- * That deserves its own change. Refusing before the disk fills is the part that stops
- * the harm, and it is the part that can be made safe now.
- *
- * Every check here FAILS SOFT. If free space cannot be measured, the download proceeds
- * exactly as before: this exists to prevent a known-bad write, never to invent a new
- * way for a good one to be blocked.
+ * The original cache lived on the home drive. New cross-volume transfers now
+ * use a destination-side partial (download-staging.ts). Check the volume
+ * actually selected by the writer, including explicit cache overrides and
+ * older resumable transfers. When free space cannot be measured, preserve
+ * the existing behavior.
  */
 
 import { statfs } from "node:fs/promises";

@@ -29,6 +29,7 @@ import {
   resolveEffectiveComfyUIBase,
   resolveLiveServerRoot,
 } from "./workspace-env.js";
+import { destinationStagingFor } from "./download-staging.js";
 import { installModelViaManager } from "./node-management.js";
 import { ModelError, ValidationError, unreachableHostMessage } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
@@ -3772,6 +3773,27 @@ export function localDownloadCacheIdentity(
   };
 }
 
+/** Re-evaluate the current target and volume before promising or starting a
+ * destination-side resume. Never derive a write location from persisted paths. */
+export async function localRecoveryIdentity(
+  url: string,
+  proof: PersistedPartialIdentity,
+  subfolder?: string,
+  filename?: string,
+): Promise<LocalDownloadCacheIdentity> {
+  const current = localDownloadCacheIdentity(url);
+  if (!proof.destination_staging) return current;
+  if (!subfolder) throw new Error("Missing model destination for resume");
+  const target = await resolveDownloadTarget(current.rewrittenUrl, subfolder, filename);
+  const partialPath = await destinationStagingFor({
+    cacheKey: current.partialIdentity.cache_key,
+    cachePath: current.cachePath,
+    partialPath: current.partialPath,
+  }, target.targetPath);
+  if (!partialPath) throw new Error("The download staging volume changed");
+  return { ...current, partialPath };
+}
+
 /**
  * #1567 (item 3) — the resumable `.partial` a LOCAL writer for `url` would pick up
  * if the download were re-issued RIGHT NOW, or null when none is found.
@@ -4725,10 +4747,10 @@ export async function downloadModel(
   onTrayId?.(progressId);
   // Publish the exact cache identity selected above. Status/restart recovery must
   // inspect this path, not approximate it from the persisted original URL.
-  onStagedPartialPath?.(localIdentity.partialPath);
 
   try {
     await downloadWithCache({
+      onStagedPartialPath,
       url: localIdentity.requestUrl,
       headers: localIdentity.headers,
       targetPath,

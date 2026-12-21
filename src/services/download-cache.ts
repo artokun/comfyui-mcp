@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { normalizeInstallPathEnv } from "../utils/install-path-env.js";
+import { configuredCacheDir, destinationStagingFor, prepareDestinationStaging } from "./download-staging.js";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -1087,6 +1087,8 @@ export interface ProgressMeta {
 }
 
 export interface DownloadCacheOptions {
+  /** Exact path selected by the physical writer, including destination-volume staging. */
+  onStagedPartialPath?: (partialPath: string) => void;
   url: string;
   headers: Record<string, string>;
   targetPath: string;
@@ -1138,10 +1140,7 @@ function cacheDir(): string {
   // also stripped and the malformed value is REPORTED once at ingestion. It is
   // non-destructive by construction: a directory that genuinely ends in a space
   // is left alone, and no filesystem probe happens when nothing would change.
-  const configured = normalizeInstallPathEnv(process.env.COMFYUI_DOWNLOAD_CACHE_DIR, {
-    varName: "COMFYUI_DOWNLOAD_CACHE_DIR",
-  }).path;
-  return resolve(configured || DEFAULT_CACHE_DIR);
+  return resolve(configuredCacheDir() || DEFAULT_CACHE_DIR);
 }
 
 /** #1526 — expose the env-derived cache root so its normalization is testable
@@ -2660,6 +2659,7 @@ async function streamUrlToFile(
 }
 
 async function downloadIntoCache(
+  identity: DownloadCacheIdentity,
   url: string,
   headers: Record<string, string>,
   logUrl?: string,
@@ -2672,14 +2672,14 @@ async function downloadIntoCache(
   callerAuth = false,
   /** Download-only fetch route. */
   fetchImpl: DownloadFetch = downloadFetch,
+  destination?: Pick<DownloadCacheOptions, "targetPath" | "onLanded"> & { partialPath: string },
 ): Promise<string> {
   // Representation-aware identity (#467): a same-URL download with different HTTP
   // auth headers OR different cloud (S3/Azure) credentials gets its OWN cache file,
   // partial and in-flight slot — never coalesced onto another caller's stream.
-  const identity = downloadCacheIdentity(url, headers, storageAuth);
   const target = identity.cachePath;
-  const partial = stagedPartialPathForTarget(target);
-  const key = target;
+  const partial = destination?.partialPath ?? identity.partialPath;
+  const key = destination ? partial : target;
 
   const existing = inflight.get(key);
   // A job COALESCING onto an in-flight physical download gets no resume decision
@@ -2701,7 +2701,14 @@ async function downloadIntoCache(
   // The deliberate trade-off is prompt stream-abort for the common SOLE-caller case at
   // the cost of a rare redundant re-download when a shared owner is cancelled; no caller
   // can ever false-complete or be corrupted by another's cancel.
-  if (existing) return existing;
+  if (existing) {
+    const landed = await existing;
+    if (destination) {
+      if (signal?.aborted) throw new DOMException("The download was cancelled.", "AbortError");
+      destination.onLanded?.(landed);
+    }
+    return landed;
+  }
 
   // `inflight` deduplicates callers in THIS process. The atomic staged claim is
   // the cross-process gate: a second session must refuse before it can observe,
@@ -2710,28 +2717,31 @@ async function downloadIntoCache(
   // before either one reaches the filesystem.
   let stagedLock: StagedWriterLock | undefined;
   const promise = (async () => {
-    await downloadCacheFs.mkdir(cacheDir(), { recursive: true });
+    if (destination) await prepareDestinationStaging(partial);
+    else await downloadCacheFs.mkdir(dirname(target), { recursive: true });
     stagedLock = await acquireStagedWriterLock(partial, logUrl ?? redactUrlForLogs(url));
-    try {
-      const info = await downloadCacheFs.stat(target);
-      if (info.isFile()) {
-        // #343 edge: never serve a 0-byte cache entry as a hit. One could exist
-        // from an interrupted rename, an older build without the size gate, or
-        // external tampering — treat it as a miss and re-download rather than
-        // materializing an empty file that reports success.
-        if (info.size === 0) {
-          await downloadCacheFs.rm(target, { force: true }).catch(() => undefined);
-          // Drop its stale Content-Type sidecar too — it now describes nothing.
-          await downloadCacheFs.rm(cacheCtSidecar(target), { force: true }).catch(() => undefined);
-        } else {
-          await touch(target);
-          // Cache hit ⇒ no resume/discard this attempt; onResume is never called,
-          // so the job's resume field stays empty (nothing to surface).
-          return target;
+    if (!destination) {
+      try {
+        const info = await downloadCacheFs.stat(target);
+        if (info.isFile()) {
+          // #343 edge: never serve a 0-byte cache entry as a hit. One could exist
+          // from an interrupted rename, an older build without the size gate, or
+          // external tampering — treat it as a miss and re-download rather than
+          // materializing an empty file that reports success.
+          if (info.size === 0) {
+            await downloadCacheFs.rm(target, { force: true }).catch(() => undefined);
+            // Drop its stale Content-Type sidecar too — it now describes nothing.
+            await downloadCacheFs.rm(cacheCtSidecar(target), { force: true }).catch(() => undefined);
+          } else {
+            await touch(target);
+            // Cache hit ⇒ no resume/discard this attempt; onResume is never called,
+            // so the job's resume field stays empty (nothing to surface).
+            return target;
+          }
         }
+      } catch {
+        // Cache miss.
       }
-    } catch {
-      // Cache miss.
     }
 
     // Deterministic .partial filename so a crashed/interrupted download
@@ -3174,6 +3184,14 @@ async function downloadIntoCache(
           callerAuth,
           fetchImpl,
         );
+        if (destination) {
+          // The writer has already validated the complete body against the
+          // destination extension. Keep the staged lock through the commit.
+          if (signal?.aborted) throw new DOMException("The download was cancelled.", "AbortError");
+          await renameTempOverDestination(partial, destination.targetPath, destination.onLanded, signal);
+          await safeRm(rejectedMarker);
+          return destination.targetPath;
+        }
         await downloadCacheFs.rename(partial, target);
         await touch(target);
         // Persist the response Content-Type beside the cache file so a later cache-HIT /
@@ -3613,24 +3631,33 @@ export async function downloadWithCache(
   // body is checked against what the destination IS (a `.safetensors` etc.).
   const modelExt = extname(options.targetPath);
   const fetchImpl = createDownloadFetch(options.onRoute);
+  const cache = downloadCacheIdentity(options.url, options.headers, options.storageAuth);
+  if (options.signal?.aborted) throw new DOMException("The download was cancelled.", "AbortError");
+  const local = await destinationStagingFor(cache, options.targetPath);
+  options.onStagedPartialPath?.(local ?? cache.partialPath);
+  const transfer = () => downloadIntoCache(
+    cache,
+    options.url,
+    options.headers,
+    logUrl,
+    options.storageAuth,
+    options.progress,
+    options.onResume,
+    modelExt,
+    options.signal,
+    options.callerAuth,
+    fetchImpl,
+    local ? { partialPath: local, targetPath: options.targetPath, onLanded: options.onLanded } : undefined,
+  );
+  if (local) {
+    // This is already the destination-volume writer. A cache fallback here
+    // would replay a failed or cancelled transfer and abandon its partial.
+    await transfer();
+    await reportProgressDoneIfLanded(options.progress, options.targetPath);
+    return { targetPath: options.targetPath, usedCache: false };
+  }
   try {
-    const cachePath = await downloadIntoCache(
-      options.url,
-      options.headers,
-      logUrl,
-      options.storageAuth,
-      options.progress,
-      options.onResume,
-      modelExt,
-      options.signal,
-      options.callerAuth,
-      fetchImpl,
-    );
-    // CANCEL GUARD (#515): a COALESCED caller (or a CACHE HIT) reaches here without
-    // ever streaming — it awaited another job's shared physical download. If THIS
-    // caller was cancelled meanwhile, it must NOT materialize its destination: bail
-    // BEFORE validation/materialization so a cancelled download never lands a completed
-    // file at its models path (which we'd then misreport as "cancelled, partial left").
+    const cachePath = await transfer();
     if (options.signal?.aborted) throw new DOMException("The download was cancelled.", "AbortError");
     // Validate the CACHE FILE itself before materializing it to this destination —
     // this is the authoritative per-caller gate (#473). It covers four cases the

@@ -22,6 +22,7 @@ import {
   liveListingHasEntry,
   managerJobFilename,
   localDownloadCacheIdentity,
+  localRecoveryIdentity,
   resolveDownloadTarget,
   resolveServerSideRoute,
   shouldDispatchDownloadToManager,
@@ -51,6 +52,7 @@ import {
   type PersistedDownloadJob,
 } from "./download-progress.js";
 import { logger } from "../utils/logger.js";
+import { destinationPartialPath } from "./download-staging.js";
 import { observeStagedPartialAtPath } from "./download-cache.js";
 
 export interface DownloadJob {
@@ -498,6 +500,7 @@ export async function startDownloadJob(
   // too (the local callback race is inherently local, but this keeps the server
   // write single-writer and the last-started result deterministic).
   let serializeKey: string;
+  let localTargetPath: string | undefined;
   /** Did the live server ALREADY list this exact entry before we started? Filled in
    *  by `captureListingBaseline` inside `settled` — NOT here. See #1374 review P1-2
    *  at the capture site for why the position matters. */
@@ -511,6 +514,7 @@ export async function startDownloadJob(
   if (!dispatchToManager) {
     const target = await resolveDownloadTarget(url, targetSubfolder, filename, modelRoot);
     baselineName = target.filename;
+    localTargetPath = target.targetPath;
     // Fold auth into the destination key too (#467 P1-A): two concurrent calls to
     // the SAME on-disk destination with DIFFERENT auth are DIFFERENT downloads
     // (different representations) and must NOT dedup to one writer/one job.
@@ -794,6 +798,9 @@ export async function startDownloadJob(
               const identity = localDownloadCacheIdentity(url, auth);
               if (identity.partialPath === partialPath) {
                 job.partialIdentity = identity.partialIdentity;
+              } else if (localTargetPath &&
+                  partialPath === destinationPartialPath(identity.partialIdentity.cache_key, localTargetPath)) {
+                job.partialIdentity = { ...identity.partialIdentity, destination_staging: true };
               } else {
                 job.partialIdentity = undefined;
                 logger.warn(
@@ -2108,7 +2115,9 @@ export async function adoptOrphanedDownloadJobs(): Promise<OrphanedDownloadAdopt
     // choose a different path or turn a redacted record into a recovery request.
     let currentIdentity: ReturnType<typeof localDownloadCacheIdentity>;
     try {
-      currentIdentity = localDownloadCacheIdentity(rec.url);
+      currentIdentity = persistedIdentity.destination_staging
+        ? await localRecoveryIdentity(rec.url, persistedIdentity, rec.target_subfolder, rec.filename)
+        : localDownloadCacheIdentity(rec.url);
     } catch {
       continue;
     }
