@@ -33,6 +33,7 @@ import {
   type DownloadJob,
 } from "../services/download-jobs.js";
 import {
+  downloadCacheStatusNote,
   observeSegmentScratchAtPath,
   observeStagedPartialAtPath,
   type StagedPartialObservation,
@@ -1197,6 +1198,10 @@ async function statusAction(args: {
             ? [byId ?? byUrl].filter((j): j is DownloadJob => !!j)
             : listDownloadJobs();
 
+        // Unfiltered status is the one place old cache entries remain visible
+        // after a restart. Keep individual progress polls free of directory IO.
+        const cacheNote = args.id || args.url || args.tray_id ? "" : await downloadCacheStatusNote();
+
         if (list.length === 0) {
           // #822: an id that answers to SEVERAL downloads resolved to none. That is
           // not "no such download" — reporting it as one turns "could not determine
@@ -1251,7 +1256,7 @@ async function statusAction(args: {
                   // reconnect empties it while transfers keep streaming.
                   : emptyDownloadListingNote({
                       storeCreatedMs: describeRecordStore().createdMs,
-                    }),
+                    }) + cacheNote,
               },
             ],
           };
@@ -1427,7 +1432,7 @@ async function statusAction(args: {
           collidingIds.length > 0
             ? `## Downloads\n\nNOTE: ${collidingIds.length} id(s) below name MORE THAN ONE download (same destination file, different source URLs). Use the \`tray_id\` shown on each row — not the id alone — with \`action:"status"\` and \`action:"cancel"\`.\n`
             : "## Downloads\n";
-        return { content: [{ type: "text", text: `${header}\n${lines.join("\n")}` }] };
+        return { content: [{ type: "text", text: `${header}\n${lines.join("\n")}${cacheNote}` }] };
       } catch (err) {
         return errorToToolResult(err);
       }

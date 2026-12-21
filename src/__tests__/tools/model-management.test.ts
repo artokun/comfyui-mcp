@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const downloadModelMock = vi.fn();
 const listLocalModelsMock = vi.fn();
@@ -94,6 +94,18 @@ function makeServer() {
     listLocalModels: (args: Record<string, unknown>) => inventory({ ...args, action: "list" }),
   };
 }
+
+// Unfiltered status inspects the cache. Keep listing tests away from the
+// developer's cache, including tests that have no staged transfer at all.
+let tempCache: string;
+beforeAll(async () => {
+  tempCache = await mkdtemp(join(tmpdir(), "model-management-cache-"));
+  vi.stubEnv("COMFYUI_DOWNLOAD_CACHE_DIR", tempCache);
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(tempCache, { recursive: true, force: true });
+});
 
 beforeEach(() => {
   downloadModelMock.mockReset();
@@ -296,6 +308,10 @@ describe('download_model action:"status"', () => {
       expect(text).toContain("(10%)");
       expect(text).not.toContain("(90%)");
       expect(text).toContain("reconciled to the durable .partial");
+      expect(text).not.toContain("### Download cache");
+      const listing = (await downloadStatus({})).content[0].text;
+      expect(listing).toContain("**downloading**");
+      expect(listing).toContain("1000 B staged partials (2 files)");
     } finally {
       setProgressDir("");
       if (savedCache === undefined) delete process.env.COMFYUI_DOWNLOAD_CACHE_DIR;
