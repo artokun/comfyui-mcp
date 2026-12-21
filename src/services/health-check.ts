@@ -4,6 +4,7 @@
 // joaolvivas/comfyui-mcp-byjlucas@de82ecda (2026-05-12). Refactored to
 // match this repo's service/tool split.
 
+import { nodeTrustSummary } from "./node-trust.js";
 import { ConnectionError } from "../utils/errors.js";
 import { isCloudMode } from "../config.js";
 import { getQueue, getSystemStats, comfyApiFetch } from "../comfyui/client.js";
@@ -100,6 +101,8 @@ export async function runHealthCheck(
       `ComfyUI unreachable: ${err instanceof Error ? err.message : err}`,
     );
   }
+
+  lines.push(`**MCP HTTPS**: ${nodeTrustSummary()}`);
 
   try {
     const q = await getQueue();

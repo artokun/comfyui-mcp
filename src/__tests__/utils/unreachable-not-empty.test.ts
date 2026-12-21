@@ -104,6 +104,17 @@ describe("the search surfaces use it", () => {
     await expect(searchNodes("impact pack")).rejects.toThrow(/api\.comfy\.org/);
   });
 
+  it("diagnoses HuggingFace certificate trust separately from DNS or an empty search (#3092)", async () => {
+    const { searchHuggingFaceModels } = await import("../../services/model-resolver.js");
+    globalThis.fetch = vi.fn().mockRejectedValue(fetchFailure("UNABLE_TO_VERIFY_LEAF_SIGNATURE", "private detail"));
+    const error = await searchHuggingFaceModels("flux").catch((err: Error) => err);
+    expect(error).toBeInstanceOf(Error);
+    const message = String(error);
+    expect(message).toContain("HuggingFace HTTPS certificate verification failed");
+    expect(message).toContain("NODE_EXTRA_CA_CERTS");
+    expect(message).not.toMatch(/HF_ENDPOINT|private detail/);
+  });
+
   it("searchHuggingFaceModels reports HuggingFace as unreachable, and does NOT return []", async () => {
     const { searchHuggingFaceModels } = await import("../../services/model-resolver.js");
     await expect(searchHuggingFaceModels("flux")).rejects.toThrow(/NOT an empty result/);

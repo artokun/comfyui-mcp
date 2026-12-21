@@ -10,6 +10,7 @@ import {
   isRemoteMode,
 } from "../config.js";
 import { getClient, getLogs, getSystemStats, comfyApiFetch } from "../comfyui/client.js";
+import { modelTrustError } from "./node-trust.js";
 import { isComfyTransportFailure } from "../comfyui/fetch.js";
 import {
   PanelComfyUIReadRelayError,
@@ -275,6 +276,8 @@ export async function searchHuggingFaceModels(
   // take this path; an HTTP status is a real answer and keeps its own wording.
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) }).catch(
     (err: unknown) => {
+      const trustError = modelTrustError(err, "HuggingFace");
+      if (trustError) throw trustError;
       const { message, code } = unreachableHostMessage(err, url, "the HuggingFace model search", {
         remedy:
           "If huggingface.co is blocked in your region, set HF_ENDPOINT to a reachable mirror " +

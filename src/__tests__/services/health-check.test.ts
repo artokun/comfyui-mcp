@@ -43,6 +43,23 @@ describe("runHealthCheck", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("describes the MCP process CA and proxy settings without disclosing their values (#3092)", async () => {
+    vi.stubEnv("NODE_EXTRA_CA_CERTS", "/sensitive/root.pem");
+    vi.stubEnv("NODE_OPTIONS", "--use-system-ca --require=/sensitive/start.js");
+    vi.stubEnv("NODE_USE_SYSTEM_CA", "1");
+    vi.stubEnv("HTTPS_PROXY", "http://username:secret@proxy.example:8123");
+    vi.stubEnv("no_proxy", "internal.example");
+    const text = await runHealthCheck({ modelCategories: [], recentErrors: 0 });
+    expect(text).toContain(`MCP HTTPS**: Node ${process.version}`);
+    expect(text).toMatch(/NODE_EXTRA_CA_CERTS is set .*extra CA count: (?:[0-9]+|unknown)/);
+    expect(text).toContain("--use-system-ca is present");
+    expect(text).toContain("NODE_USE_SYSTEM_CA=1: yes");
+    expect(text).toContain("HTTPS_PROXY");
+    expect(text).toContain("NO_PROXY");
+    expect(text).not.toMatch(/sensitive|secret|username|proxy\.example|internal\.example/);
   });
 
   it("reports version, GPU, queue, and populated model categories", async () => {
