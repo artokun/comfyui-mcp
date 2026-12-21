@@ -224,6 +224,12 @@ For model-download proxy routing, set `COMFYUI_DOWNLOAD_PROXY` to an HTTP/HTTPS 
   limit enables least-recently-used eviction after cached downloads. A cached
   hardlink shares its data with the installed model, so its listed size may be
   larger than the space removing that link would free. Use a dedicated cache directory.
+
+  With an explicit `COMFYUI_DOWNLOAD_CACHE_DIR`, only cache files downloaded while
+  the limit is enabled count toward it. MCP marks those files when it fills the cache.
+  Pre-existing and unmarked files are left alone, even if their names look like
+  cache keys. The directory can therefore exceed the limit. Active transfers and
+  resumable partials are excluded.
 </ParamField>
 <ParamField path="COMFYUI_DOWNLOAD_CONNECTIONS" type="number" default="4">
   Parallel connections per model download. A single connection is capped by round-trip time and, on many model CDNs, by a per-connection rate limit; fetching byte ranges in parallel lifts both. `1` disables it and downloads over one connection. Used only when the file host advertises byte-range support and proves it on a probe request — otherwise the download runs over a single connection exactly as before.
