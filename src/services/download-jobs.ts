@@ -1246,6 +1246,8 @@ export interface PlacementReport {
   confirmed: boolean;
   /** True when the file exists on disk but the live server will NOT read it. */
   wrongPlace: boolean;
+  /** A local file is on disk but the server's models root is unverified. */
+  unverifiedRoot?: boolean;
   /** How to introduce the path. "landed at" is reserved for a CONFIRMED placement —
    *  an unverified state must not borrow the settled-sounding phrase (codex gate). */
   pathLabel: string;
@@ -1469,15 +1471,21 @@ export function describePlacement(
         warning:
           `NOT VISIBLE to the connected ComfyUI — ${job.verify_note ?? "the running server does not list this file."}`,
       };
-    case "unknown":
+    case "unknown": {
+      const unverifiedRoot = job.disk_verified === true && !job.verified_root;
       return {
         confirmed: false,
         wrongPlace: false,
+        ...(unverifiedRoot ? { unverifiedRoot: true } : {}),
         pathLabel: "written to",
         pathQualifier: diskQualifier(job),
         warning:
-          `visibility to the connected ComfyUI is UNCONFIRMED${noteClause(job.verify_note)}. Check list_local_models before relying on it.`,
+          (unverifiedRoot
+            ? "Model directory unverified. Check COMFYUI_PATH against the running install or launch ComfyUI with an absolute --base-directory before downloading more files. "
+            : "") +
+          `Visibility to the connected ComfyUI is UNCONFIRMED${noteClause(job.verify_note)}. Check list_local_models before relying on it.`,
       };
+    }
     default:
       // "pending" and undefined (pre-fix record) alike: the file landed, the check
       // has not concluded. Never rendered as a confirmed success.

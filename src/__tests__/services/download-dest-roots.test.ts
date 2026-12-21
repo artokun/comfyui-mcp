@@ -31,6 +31,7 @@ import { join, resolve } from "node:path";
 const h = vi.hoisted(() => ({
   config: { comfyuiPath: "/comfy" as string | undefined },
   isRemoteMode: false,
+  liveInstall: undefined as string | undefined,
   /** Whether the configured base corroborates the server's relative `main.py`. True for
    *  every pre-existing test; the #851 case is precisely the one where it does NOT (a
    *  Docker data dir holds no main.py), which is what reaches the inventory rescue. */
@@ -42,13 +43,13 @@ vi.mock("../../config.js", () => ({
 }));
 
 // resolveModelsDirWithBases consults existsSync only for an argv-derived live root;
-// not exercised here (base-directory / fallback paths). Default false.
+// only #2900 declares one present.
 // `statSync` backs the #851 inventory rescue's `<base>/models` probe. Reporting it as a
 // directory is what lets the rescue get as far as asking the server, which is the wiring
 // the test below pins; the per-entry probes are irrelevant here because the listing is
 // never satisfied.
 vi.mock("node:fs", () => ({
-  existsSync: () => false,
+  existsSync: (p: string) => p === h.liveInstall,
   statSync: () => ({ isDirectory: () => true, isFile: () => false }),
 }));
 
@@ -147,6 +148,7 @@ function symlinkTo(linkDir: string, realTarget: string): void {
 beforeEach(() => {
   h.config.comfyuiPath = COMFYUI_PATH;
   h.isRemoteMode = false;
+  h.liveInstall = undefined;
   h.baseHasEntrypoint = true;
   getSystemStats.mockReset();
   getExtraModelRootsMock.mockReset().mockResolvedValue([]);
@@ -172,6 +174,21 @@ describe("(a) #346 — download honors the running server's --base-directory", (
     expect(target.targetDir).toBe(join(serverBase, "models", "unet"));
     expect(target.targetPath).toBe(join(serverBase, "models", "unet", "model.safetensors"));
     expect(target.targetDir).not.toBe(resolve(COMFYUI_PATH, "models", "unet"));
+  });
+
+  it("#2900: an absolute main.py roots both ordinary and unlisted pack categories in the live tree", async () => {
+    const script = resolve("/ComfyUI-clean/main.py");
+    h.liveInstall = resolve("/ComfyUI-clean");
+    getSystemStats.mockResolvedValue({ system: { argv: [script, "--port", "6970"] } });
+    const root = resolve(h.liveInstall, "models");
+    for (const sub of ["loras", "SEEDVR2", "SEEDVR2/nested"]) {
+      const result = await resolveDownloadTarget("https://example.com/file.safetensors", sub);
+      expect(result.liveRootAtResolve).toBe(root);
+      expect(result.targetDir).toBe(resolve(root, sub));
+    }
+    symlinkTo(resolve(root, "SEEDVR2"), resolve(COMFYUI_PATH, "models", "SEEDVR2"));
+    const linked = await resolveDownloadTarget("https://example.com/file.safetensors", "SEEDVR2");
+    expect(linked.targetPath).toBe(resolve(root, "SEEDVR2", "file.safetensors"));
   });
 
   it("honors --models-directory override too", async () => {

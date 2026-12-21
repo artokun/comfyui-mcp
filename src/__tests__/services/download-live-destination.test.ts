@@ -828,6 +828,17 @@ describe("post-write: the reported path is VERIFIED, not intended (#369)", () =>
     expect(res.note).toMatch(/did not answer/);
   });
 
+  it("#2900: preserves live-root evidence when the pack has no listing, but never stamps a configured fallback", async () => {
+    const packed = resolve("/live/ComfyUI/models/SEEDVR2/new.safetensors");
+    h.liveListings = {};
+    for (const source of ["live-root", "configured-base"]) {
+      h.modelsDirSource = source;
+      const res = await verifyLandedModel(packed, "SEEDVR2", { attempts: 1, retryMs: 0 });
+      expect(res.liveVisible).toBe("unknown");
+      expect(res.verifiedAgainstRoot).toBe(source === "live-root" ? resolve("/live/ComfyUI/models") : undefined);
+    }
+  });
+
   it("reports UNKNOWN in remote mode (local placement says nothing about the remote host)", async () => {
     h.remote = true;
     const res = await verifyLandedModel(target, "loras", { attempts: 1, retryMs: 0 });

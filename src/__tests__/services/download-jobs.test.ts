@@ -443,6 +443,14 @@ describe("download job registry", () => {
     expect(x.job.real_path).toBe("/home/u/ComfyUI/models/SEEDVR2/m.safetensors");
     const r = describePlacement(x.job);
     expect(r.pathQualifier).toBe(" (verified on disk; symlink → /home/u/ComfyUI/models/SEEDVR2/m.safetensors)");
+    expect(r.unverifiedRoot).toBe(true);
+    expect(r.warning).toContain("COMFYUI_PATH");
+    expect(r.wrongPlace).toBe(false);
+    const known = describePlacement({ ...x.job, verified_root: "/home/u/ComfyUI-clean/models" });
+    expect(known.unverifiedRoot).toBeUndefined();
+    expect(known.confirmed).toBe(false);
+    expect(known.warning).toContain("UNCONFIRMED");
+    expect(known.warning).not.toContain("COMFYUI_PATH");
     // …and the note's own full stop is not doubled by the sentence it sits in.
     expect(r.warning).toContain("reads from this location. Check list_local_models");
     expect(r.warning).not.toContain("..");

@@ -1137,7 +1137,7 @@ async function downloadAction(args: {
                   `${placement.warning}\n\n` +
                   `Do NOT tell the user the model is ready — it is not visible to the server that would load it.`
                 : `Model ${placement.pathLabel}${placement.pathQualifier}:\n${job.path}\n\n` +
-                  `NOTE: ${placement.warning}`;
+                  `${placement.unverifiedRoot ? "WARNING" : "NOTE"}: ${placement.warning}`;
           return {
             content: [{ type: "text", text }],
           };
@@ -1325,7 +1325,7 @@ async function statusAction(args: {
                   `\n    dispatched to the ${isRemoteMode() ? "remote" : "connected"} ComfyUI via ComfyUI-Manager (server-side fetch)${isRemoteMode() ? "" : " — no local models directory was resolvable, so this MCP could not stream it itself; that is a routing fallback, not a remote server"}: ${j.path}\n    NOTE: ${placement.warning}`
                 : placement.confirmed
                   ? `\n    ${placement.pathLabel}${placement.pathQualifier}: ${j.path}`
-                  : `\n    ${placement.pathLabel}${placement.pathQualifier}: ${j.path}\n    ${placement.wrongPlace ? "WARNING" : "NOTE"}: ${placement.warning}`
+                  : `\n    ${placement.pathLabel}${placement.pathQualifier}: ${j.path}\n    ${placement.wrongPlace || placement.unverifiedRoot ? "WARNING" : "NOTE"}: ${placement.warning}`
               : j.status === "error"
                 ? j.interruptedByRestart
                   ? // #1148 — NOT a transfer failure. The process that was

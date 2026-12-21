@@ -651,6 +651,9 @@ function venvHintsFromPid(pid: number): VenvEnvHints | undefined {
       return venvHintsFromEnvironBuffer(readFileSync(`/proc/${pid}/environ`));
     }
     const buf = execFileSync("sysctl", ["-b", `kern.procargs2.${pid}`], {
+      // Optional venv hints. macOS can reject this OID on every root
+      // lookup. A failed probe remains unknown without flooding stderr.
+      stdio: ["ignore", "pipe", "ignore"],
       timeout: 8000,
       maxBuffer: 2 * 1024 * 1024,
     });

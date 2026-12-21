@@ -2557,8 +2557,11 @@ export async function verifyLandedModel(
           unverifiableDestinationRemedy(),
       };
     }
+    // A missing category listing does not invalidate the server's own
+    // models directory. Keep these two pieces of evidence separate (#2900).
     return {
       verifiedPath,
+      verifiedAgainstRoot: destinationIsLiveAuthoritative ? membership.liveRoot : undefined,
       liveVisible: "unknown",
       note:
         category.toLowerCase() === "unet"
