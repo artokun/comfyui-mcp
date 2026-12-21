@@ -13,10 +13,10 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { PassThrough } from "node:stream";
 
 const LAUNCHER_REL = "plugin/scripts/launch-server.mjs";
@@ -42,6 +42,11 @@ type Launcher = {
   ) => boolean;
   rescueInitializeResult: (params: unknown) => Frame;
   installingDecision: (msg: unknown) => Decision;
+  isMainModule: (
+    moduleUrl: string,
+    argvPath: string | undefined,
+    opts?: { realpath?: (p: string) => string },
+  ) => boolean;
   npmProbeTimeoutMs: (env?: Record<string, string | undefined>) => number;
   attachColdStartProxy: (opts: {
     clientIn: NodeJS.ReadableStream;
@@ -182,7 +187,7 @@ describe("plugin/.mcp.json (#1447)", () => {
     // would have spawned an npx install. This pins the source shape that makes
     // the import safe.
     const src = readFileSync(LAUNCHER_URL, "utf8");
-    expect(src).toMatch(/import\.meta\.url === pathToFileURL\(process\.argv\[1\]\)\.href/);
+    expect(src).toMatch(/const isMain = isMainModule\(import\.meta\.url, process\.argv\[1\]\);/);
     expect(src).toMatch(/if \(isMain\) \{/);
   });
 
@@ -195,6 +200,36 @@ describe("plugin/.mcp.json (#1447)", () => {
     expect(src).not.toMatch(/console\.log\(/);
     // The warm path still hands the real server the client's stdio untouched.
     expect(src).toMatch(/stdio: "inherit"/);
+  });
+});
+
+describe("launch-server main guard", () => {
+  beforeAll(loadLauncher);
+
+  const real = join(tmpdir(), "real", "launch-server.mjs");
+  const linked = join(tmpdir(), "linked", "launch-server.mjs");
+  const realUrl = pathToFileURL(real).href;
+
+  it("is main when node was given the module's own path", () => {
+    expect(launcher.isMainModule(realUrl, real)).toBe(true);
+  });
+
+  it("is main when node was given a link that resolves to the module", () => {
+    const realpath = (p: string): string => (p === linked ? real : p);
+    expect(launcher.isMainModule(realUrl, linked, { realpath })).toBe(true);
+  });
+
+  it("is not main when another file was started, or none was", () => {
+    const realpath = (p: string): string => p;
+    expect(launcher.isMainModule(realUrl, join(tmpdir(), "vitest.mjs"), { realpath })).toBe(false);
+    expect(launcher.isMainModule(realUrl, undefined)).toBe(false);
+  });
+
+  it("is not main when argv[1] is not a path that exists", () => {
+    const realpath = (): string => {
+      throw new Error("ENOENT");
+    };
+    expect(launcher.isMainModule(realUrl, "some-argument", { realpath })).toBe(false);
   });
 });
 
@@ -842,12 +877,12 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
     if (stubDir) rmSync(stubDir, { recursive: true, force: true });
   });
 
-  function launch(env: Record<string, string>): {
+  function launch(env: Record<string, string>, launcherPath = fileURLToPath(LAUNCHER_URL)): {
     stdout: string[];
     send: (m: Frame) => void;
     stderr: () => string;
   } {
-    const child = spawn(process.execPath, [fileURLToPath(LAUNCHER_URL), "--full"], {
+    const child = spawn(process.execPath, [launcherPath, "--full"], {
       env: { ...process.env, ...env, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}` },
       stdio: ["pipe", "pipe", "pipe"],
     }) as ChildProcessWithoutNullStreams;
@@ -943,6 +978,25 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
       expect(handshake.result.serverInfo).toEqual({ name: "fake-comfyui-mcp", version: "9.9.9" });
       expect(handshake.result.instructions).toBe("REAL_SERVER_INSTRUCTIONS");
       expect(client.stderr()).not.toMatch(/answered the MCP handshake on its behalf/);
+    },
+    25000,
+  );
+
+  it(
+    "starts when the plugin directory is reached through a symlink or junction",
+    async () => {
+      // "junction" needs no privilege on Windows and is ignored elsewhere.
+      const linkedScripts = join(stubDir, "linked-scripts");
+      symlinkSync(fileURLToPath(new URL(".", LAUNCHER_URL)), linkedScripts, "junction");
+      const client = launch(
+        { MCP_TIMEOUT: "30000", NPM_STUB_CACHE: warmCache, FAKE_DELAY_MS: "0" },
+        join(linkedScripts, "launch-server.mjs"),
+      );
+      client.send(INIT);
+      const handshake = (await waitFor(() => parseAll(client.stdout).find((f) => f.id === 1), 12000)) as {
+        result: { serverInfo: { name: string } };
+      };
+      expect(handshake.result.serverInfo.name).toBe("fake-comfyui-mcp");
     },
     25000,
   );
