@@ -1,0 +1,64 @@
+---
+title: "Observe a live panel"
+description: "Connect external coding agents to a small, versioned MCP endpoint for inspecting a ComfyUI canvas."
+---
+
+Use this endpoint for an external coding agent that needs to see the workflow
+on your screen. Run `comfyui-mcp connect` and connect the Agent Panel in the
+browser. In the agent's MCP settings, choose Streamable HTTP and use the URL
+printed as the **external observer endpoint** in the orchestrator log.
+
+With the default bridge on port 9199, the URL is
+
+```text
+http://127.0.0.1:9198/panel-agent-v1/orchestrator
+```
+
+The legacy bridge on port 9180 uses port 9181 for panel MCP. A custom
+`COMFYUI_MCP_PANEL_MCP_PORT` takes precedence. Keep this service on loopback.
+The agent can load all seven tools up front if the host supports eager loading.
+
+## What the agent can do
+
+| Tool | Purpose |
+| --- | --- |
+| `panel_graph_outline` | Read the whole live canvas in one overview. |
+| `panel_view_selected` | Inspect the selected nodes. |
+| `panel_view_nodes_in_viewport` | See the visible part of the workflow. |
+| `panel_query_graph` | Filter nodes or follow connections. |
+| `panel_get_errors` | Inspect errors in the current graph. |
+| `panel_strip_workflow` | Read a flattened copy of the live workflow. File paths, packs and inline graphs are disabled. |
+| `panel_ui_render` | Display a validated card in the panel. The user can interact with the card. |
+
+Start with `panel_graph_outline`. The endpoint has no graph editing, queueing,
+generic tool router or installation tools. New tools stay outside v1 unless
+explicitly reviewed. Server tool policy can further narrow this list. For
+example, `COMFYUI_MCP_TOOL_PRESET=safe` withholds all panel tools unless you
+opt specific names back in.
+
+## Which workflow is observed
+
+Each call uses the only connected interactive canvas or the one identified by
+the most recent panel message. A headless connection cannot serve this route.
+The profile never queues a request for later delivery or carries a read across
+a reconnect. If a call fails, inspect `structuredContent.status`.
+
+| Status | Resolution |
+| --- | --- |
+| `not_observed` | Connect the panel on the intended canvas. |
+| `ambiguous` | Send a panel message from the intended canvas to select it. |
+| `target_changed` | Check the active workflow before requesting a fresh observation. |
+
+Keep the existing workflow open when resolving these states.
+
+## Scope of the profile
+
+The server registers tools per profile and target. A session opened on the
+observer URL cannot be reused on a full-control route. Switching endpoints
+requires a fresh MCP session. The existing panel-owned agents keep their
+normal tool surfaces.
+
+Treat the URL as a tool-selection setting. Any local program that can open
+its own connection to another endpoint on the same port can still request
+a different profile. Restrict access to the machine and use the operator's
+tool policy when a restriction must apply across all routes.
