@@ -59,6 +59,7 @@ function settled(uuid: string | null): Record<string, unknown> {
 type BridgeOpts = {
   issuedFor: string | null;
   liveUuid: string | null;
+  listing?: () => Record<string, unknown>;
   probeRefused?: boolean;
   /** Serve the outline after a first fence is minted (the reporter's remaining case). */
   serveOutlineWhen?: "adopted" | "retry";
@@ -88,7 +89,7 @@ function bridge(opts: BridgeOpts) {
         // A build predating panel #759 fences the recovery probe too. It must
         // surface its own refusal, NOT re-enter the diagnosis that called it.
         if (opts.probeRefused) throw new Error(refusal);
-        return settled(opts.liveUuid);
+        return opts.listing?.() ?? settled(opts.liveUuid);
       }
       const outlineSends = sent.filter((c) => c === "graph_outline").length;
       const errorSends = sent.filter((c) => c === "graph_get_errors").length;
@@ -507,6 +508,63 @@ describe("a PIN to the live canvas does not block minting a missing stamp (#1913
   // no stamp. The documented recovery (mode:"current") restored the fence AND
   // released the pin. Minting from the live canvas while the pin still names
   // that canvas keeps the pin.
+
+  // Use the actual pin command. ComfyUI's key is relative to workflows/ and
+  // can be just "a.json". Directly populating the store hid the lost path.
+  function listingFor(path: string) {
+    const active = { path, key: "a.json", filename: "a.json", routing_key: `wf:${path}`, workflow_uuid: LIVE };
+    const { workflow_uuid: _, ...entry } = active;
+    return { active, workflows: [{ ...entry, active: true }], active_confirmed: true };
+  }
+
+  async function pinThroughTool(request: string, path = "workflows/a.json") {
+    const opts: BridgeOpts = { issuedFor: null, liveUuid: LIVE, listing: () => listingFor(path) };
+    const store = new WorkflowTargetStore();
+    const ctx = makePanelToolCtx(bridge(opts), TAB, store);
+    const pin = buildPanelToolDefs().find((d) => d.name === "panel_set_workflow_target")!;
+    const result = await pin.handler({ mode: "pinned", path: request }, ctx);
+    expect(result.isError).toBeFalsy();
+    // Simulate the next turn after a successful run and reconnect.
+    adopted = [];
+    fence = { known: true };
+    return store;
+  }
+
+  it.each(["panel_graph_outline", "panel_get_errors"] as const)(
+    "%s recovers on the first request after the real pin command and a lost stamp",
+    async (name) => {
+      const store = await pinThroughTool("workflows/a.json");
+      const res = await callRead(name, {
+        issuedFor: null, liveUuid: LIVE, serveOutlineWhen: "adopted",
+        listing: () => listingFor("workflows/a.json"),
+      }, store);
+      expect(res.isError).toBe(false);
+      expect(adopted).toEqual([LIVE]);
+      pinStillHeld(store);
+    },
+  );
+
+  it("does not accept an identically named file in a different folder", async () => {
+    const store = await pinThroughTool("workflows/one/a.json", "workflows/one/a.json");
+    const res = await callRead("panel_graph_outline", {
+      issuedFor: null, liveUuid: LIVE, serveOutlineWhen: "adopted",
+      listing: () => listingFor("workflows/two/a.json"),
+    }, store);
+    expect(res.isError).toBe(true);
+    expect(adopted).toEqual([]);
+    expect(store.get(TAB).path).toBe("workflows/one/a.json");
+  });
+
+  it("a bare filename does not grant a new stamp after the tab changes", async () => {
+    const store = await pinThroughTool("a.json");
+    const res = await callRead("panel_graph_outline", {
+      issuedFor: null, liveUuid: LIVE, serveOutlineWhen: "adopted",
+      listing: () => listingFor("workflows/other/a.json"),
+    }, store);
+    expect(res.isError).toBe(true);
+    expect(adopted).toEqual([]);
+    expect(store.get(TAB).path).toBe("a.json");
+  });
 
   function pinToLive(): WorkflowTargetStore {
     const store = new WorkflowTargetStore();

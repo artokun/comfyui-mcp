@@ -16626,7 +16626,6 @@ export async function resolvePinTarget(
     };
   }
   if (resolved) {
-    // Canonicalize to the stable key so routing survives rename/reconnect.
     const rec = resolved.record;
     // `resolveOpenWorkflow()` establishes whether rec and top-level active are
     // exact two-field peers. That is still insufficient to replace a command
@@ -16634,13 +16633,18 @@ export async function resolvePinTarget(
     // legacy pin resolution, but adopt its UUID only for the caller's own exact
     // canonical saved path.
     const callerIdentity = canonicalRequestedSavedIdentity(path);
-    const workflowUuid =
-      callerIdentity && callerIdentity === canonicalSavedRecordIdentity(rec)
-        ? resolved.workflowUuid
-        : undefined;
+    const exactSavedPath = !!callerIdentity && callerIdentity === canonicalSavedRecordIdentity(rec);
+    const workflowUuid = exactSavedPath ? resolved.workflowUuid : undefined;
+    // #1913: ComfyUI's key can be just "a.json" for "workflows/a.json".
+    // Preserve a verified full path for the next turn's pin check. Falling
+    // back to a basename there would also match another folder's workflow.
+    // Keep the stable key for legacy records, unsaved tabs and alias requests.
+    const pinPath = exactSavedPath && resolved.isActive === true && rec.path
+      ? rec.path
+      : rec.key ?? rec.path ?? path;
     return {
       ok: true,
-      pinPath: rec.key ?? rec.path ?? path,
+      pinPath,
       pinFilename: filename ?? rec.filename ?? rec.path,
       workflowUuid,
       // panel#1529 — VERIFIED only on a positive `true`. `undefined` is the

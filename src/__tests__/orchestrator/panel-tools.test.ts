@@ -5270,7 +5270,10 @@ describe("#716 workflow UUID refresh after reconnect/open/re-pin", () => {
 
     const pin = await defByName("panel_set_workflow_target").handler({ mode: "pinned", path: TARGET }, ctx);
     expect(pin.isError).toBeFalsy();
-    expect(store.get("reconnected-tab")).toMatchObject({ mode: "pinned", path: "wf:workflows/reconnected.json" });
+    // #1913: keep the exact path the caller verified. The wf: routing token
+    // still corroborates it, but cannot substitute for a path on the next turn.
+    expect(store.get("reconnected-tab")).toMatchObject({ mode: "pinned", path: TARGET });
+    expect(sent[0]).toMatchObject({ type: "workflow_target", target: { path: TARGET } });
     expect(refresh).toHaveBeenCalledExactlyOnceWith("reconnected-tab", LIVE_UUID.toLowerCase());
     expect(sent).toHaveLength(1);
   });
