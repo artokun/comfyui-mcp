@@ -36,6 +36,7 @@ vi.mock("../../comfyui/fetch.js", async () => {
 });
 
 import { registerImageManagementTools } from "../../tools/image-management.js";
+import * as config from "../../config.js";
 
 type ToolResult = { isError?: boolean; content: Array<{ type: string; text?: string }> };
 type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
@@ -157,6 +158,85 @@ describe('get_image action:"trash_outputs"', () => {
     expect(r.content[0].text).toMatch(/needs `filenames` or a filter/);
     expect(hoisted.calls).toHaveLength(0);
   });
+
+  it.each([
+    { filenames: [], subfolder: "run" },
+    { filename: " ", subfolder: "run" },
+    { filenames: ["one.png", ""], subfolder: "run" },
+    { filenames: ["one.png", " two.png"] },
+    { filename: "/run/keep.png" },
+    { filename: "C:/run/keep.png" },
+    { filename: "run\\keep.png" },
+    { filename: "run/../keep.png" },
+    { filename: "run//keep.png" },
+    { filename: "run/" },
+    { filename: "run/keep.png", subfolder: "other" },
+    { filename: "run/keep.png", subfolder: "" },
+    { filename: "bad.png", subfolder: "/run" },
+    { filename: "bad*.png" },
+    { filename: "bad?.png" },
+    { filename: "frame[1-9].png" },
+    { filenames: ["bad.png"], pattern: "other" },
+    { filenames: ["one.png"], kind: "video" },
+    { subfolder: "*" },
+    { pattern: " " },
+  ])("refuses ambiguous or unsafe selectors before a confirmed request %j", async args => {
+    const r = await getImage()({ action: "trash_outputs", confirm: true, ...args });
+    expect(r.isError).toBe(true);
+    expect(hoisted.calls).toHaveLength(0);
+  });
+
+  it("moves only five named rejects and two named derivatives and accounts for each", async () => {
+    const names = ["a.png", "b.png", "c.png", "d.png", "e.png", "a preview.jpg", "thumb.png"];
+    const filenames = names.map((n, i) => i % 2 ? "group/run/" + n : n);
+    const out = parse(await getImage()({
+      action: "trash_outputs", filenames, type: "output", subfolder: "group/run/", confirm: true,
+    }));
+    expect(hoisted.calls).toHaveLength(1);
+    expect(hoisted.calls[0].body).toEqual({
+      dry_run: false,
+      items: names.map(n => ({ root: "output", path: "group/run/" + n })),
+    });
+    expect(out.moved).toHaveLength(7);
+    expect(out.total_bytes).toBe(70);
+    expect(out.missing).toEqual([]);
+    expect(out.refused).toEqual([]);
+  });
+
+  it("does not post a filter result to a changed target", async () => {
+    const generation = vi.spyOn(config, "getComfyuiTargetGeneration")
+      .mockReturnValueOnce(1).mockReturnValue(2);
+    try {
+      const r = await getImage()({ action: "trash_outputs", pattern: "bad", confirm: true });
+      expect(r.isError).toBe(true);
+      expect(r.content[0].text).toContain("target changed");
+      expect(hoisted.calls.map(c => c.method)).toEqual(["GET"]);
+    } finally {
+      generation.mockRestore();
+    }
+  });
+
+  it.each(["missing", "extra", "wrong path", "wrong mode", "wrong id", "wrong root", "unknown status"])(
+    "does not report a successful move or replay an ambiguous receipt (%s)", async problem => {
+      const original = hoisted.respond;
+      hoisted.respond = async (url, init) => {
+        expect(init?.redirect).toBe("error");
+        const reply = await (await original(url, init)).json();
+        if (problem === "missing") reply.results.pop();
+        if (problem === "extra") reply.results.push(reply.results[0]);
+        if (problem === "wrong path") reply.results[0].path = "other.png";
+        if (problem === "wrong mode") reply.dry_run = true;
+        if (problem === "wrong id") reply.results[0].trash_id = "output:other/keep.png";
+        if (problem === "wrong root") reply.results[0].root = "input";
+        if (problem === "unknown status") reply.results[0].status = "deleted";
+        return json(reply);
+      };
+      const r = await getImage()({ action: "trash_outputs", filenames: ["one.png", "two.png"], confirm: true });
+      expect(r.isError).toBe(true);
+      expect(r.content[0].text).toMatch(/list_trash/);
+      expect(hoisted.calls).toHaveLength(1);
+    },
+  );
 
   it("an older panel without the Media routes gets an update instruction", async () => {
     hoisted.respond = async (url) => {

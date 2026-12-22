@@ -273,7 +273,7 @@ export function registerImageManagementTools(server: McpServer): void {
         .array(z.string())
         .optional()
         .describe(
-          'action:"trash_outputs" — the files to move to the trash, as relative paths inside the folder (`subfolder/name.png` or a bare name combined with `subfolder`), exactly as action:"list_outputs" reports them. Absolute paths and `..` are refused per file.',
+          'action:"trash_outputs" — exact relative paths (e.g. `run/name.png`) or bare names with `subfolder`. Name each rejected output and any known derivatives separately. Empty lists, blank names, absolute paths, traversal, globs and conflicting folders stop the request before any move. Omit filenames entirely to use filters.',
         ),
       trash_ids: z
         .array(z.string())
@@ -949,7 +949,7 @@ export function registerImageManagementTools(server: McpServer): void {
             const names = [...(args.filenames ?? []), ...(args.filename !== undefined ? [args.filename] : [])];
             const outcome = await trashOutputs({
               root: args.type === "input" ? "input" : "output",
-              filenames: names.length ? names : undefined,
+              filenames: args.filenames !== undefined || args.filename !== undefined ? names : undefined,
               pattern: args.pattern,
               subfolder: args.subfolder,
               kind: args.kind,
