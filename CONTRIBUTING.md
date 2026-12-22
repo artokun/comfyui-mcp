@@ -81,6 +81,20 @@ Business logic lives in `src/services/<name>.ts`. The matching
   question unanswered. `list_packs` `action:"generate_skill"` emits this section
   automatically.
 
+### Panel controls
+
+For every new control, expose a serializable state change that the agent and
+the UI can both make. Render the UI from that state. Document the input that
+owns it and how to detect a rejected or transformed write. Test reopening a
+saved workflow and inspect the compiled prompt for execution inputs.
+
+For a direct scalar widget, `panel_set_widget` accepts
+`verify_serialization: true` on the initial edit. This opt-in runs extension
+serialization hooks. Check `set.serialization.workflow` and
+`set.serialization.prompt` separately from the live readback. A previous value
+can expose private state. A different value may be a deliberate transformation.
+Treat a missing report as unverified and avoid replaying a mutation to check it.
+
 ## Adding a new MCP tool
 
 Use `src/tools/registry-search.ts` and `src/tools/process-control.ts` as canonical examples.
