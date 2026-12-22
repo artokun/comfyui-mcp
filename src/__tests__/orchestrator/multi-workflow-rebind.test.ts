@@ -187,6 +187,95 @@ describe("#1001 mixed-origin reconnect inherits the live bound tab", () => {
     await waitFor(() => expect(tracker.pinOf(key)).not.toBeUndefined());
   }
 
+  // The first save replies through tmp: before the browser re-announces the saved path.
+  // Drop its socket to prove that the session did not merely follow a temporary alias.
+  const temporary = "tmp:canvas";
+  const tabSession = "tab-one";
+  function hello(id: string, session = tabSession, uuid = UUID) {
+    return JSON.stringify({
+      type: "hello", tab_id: id, title: "a", workflow_uuid: uuid, tab_session_id: session,
+      enforces_workflow_stamp: true, enforces_workflow_stamp_at_write: true,
+    });
+  }
+  async function join(id: string, session = tabSession, origin = "http://127.0.0.1:8188") {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}`, { origin });
+    await new Promise<void>((resolve, reject) => {
+      socket.once("open", resolve);
+      socket.once("error", reject);
+    });
+    socket.send(hello(id, session));
+    await waitFor(() => expect(bridge.liveTabIdFor(id)).toBe(id));
+    return socket;
+  }
+  async function saved(cmd = "workflow_save_as", overrides = {}) {
+    const socket = await join(temporary);
+    tracker.alignTo(SCOPE_KEY, temporary);
+    socket.on("message", (frame) => {
+      const { rid } = JSON.parse(frame.toString());
+      if (!rid) return;
+      socket.send(JSON.stringify({
+        rid, ok: true,
+        result: { saved: true, first_save: true, routing_key: `wf:${PATH}`, workflow_uuid: UUID, ...overrides },
+      }));
+    });
+    await bridge.send({ cmd, name: "a" }, { tabId: SCOPE_KEY, timeoutMs: 3000 });
+    expect(tracker.pinOf(SCOPE_KEY)).toBe(temporary);
+    return socket;
+  }
+
+  it.each(["workflow_save", "workflow_save_as"])("keeps the saved tab after a late hello and reconnect for %s", async (cmd) => {
+    const socket = await saved(cmd, cmd === "workflow_save" ? { routing_key: PATH } : {});
+    socket.send(hello(temporary));
+    socket.send(hello(TAB_A));
+    await waitFor(() => expect(bridge.liveTabIdFor(temporary)).toBe(TAB_A));
+    expect(tracker.pinOf(SCOPE_KEY)).toBe(TAB_A);
+    socket.terminate();
+    await waitFor(() => expect(bridge.tabs()).toHaveLength(0));
+    const resumed = await join(TAB_A);
+    autoReply(resumed, PATH);
+    expect(bridge.liveTabIdFor(temporary)).toBeUndefined();
+    expect(bridge.liveTabIdFor(SCOPE_KEY)).toBe(TAB_A);
+    const { ctx, outline } = tools();
+    const res = await outline.handler({}, ctx);
+    expect(res.isError, textOf(res as ToolResult)).toBeFalsy();
+    resumed.close();
+  });
+
+  it("follows the same browser when the socket drops before the saved hello", async () => {
+    const socket = await saved();
+    socket.terminate();
+    await waitFor(() => expect(bridge.tabs()).toHaveLength(0));
+    const resumed = await join(TAB_A);
+    expect(tracker.pinOf(SCOPE_KEY)).toBe(TAB_A);
+    resumed.close();
+  });
+
+  it.each(["path", "session", "uuid", "provider", "pin", "turn", "missing proof", "unsaved", "unknown", "origin"])(
+    "does not follow a late save after a different %s",
+    async (reason) => {
+      const overrides = reason === "missing proof" ? { workflow_uuid: undefined }
+        : reason === "unsaved" ? { saved: false }
+        : reason === "unknown" ? { applied: "unknown" } : {};
+      const socket = await saved("workflow_save", overrides);
+      if (reason === "turn") tracker.setStamp(SCOPE_KEY, undefined);
+      if (reason === "pin") tracker.alignTo(SCOPE_KEY, TAB_B);
+      if (reason === "provider") tabBackends.set(TAB_A, "codex");
+      if (reason === "origin") {
+        socket.terminate();
+        await waitFor(() => expect(bridge.tabs()).toHaveLength(0));
+        (await join(TAB_A, tabSession, "http://127.0.0.1:8189")).close();
+      } else {
+        const id = reason === "path" ? "wf:tab-one:workflows/other/a.json" : TAB_A;
+        socket.send(hello(id, reason === "session" ? "other" : tabSession,
+          reason === "uuid" ? "22222222-2222-4222-8222-222222222222" : UUID));
+        await waitFor(() => expect(bridge.liveTabIdFor(id)).toBe(id));
+        socket.close();
+      }
+      expect(tracker.pinOf(SCOPE_KEY)).not.toBe(TAB_A);
+      if (reason === "pin") expect(tracker.pinOf(SCOPE_KEY)).toBe(TAB_B);
+    },
+  );
+
   it("one connected tab: graph_outline succeeds after mixed injected origins without a manual rebind", async () => {
     const sock = await connectPanel(port, TAB_LIVE, "live");
     autoReply(sock, PATH);

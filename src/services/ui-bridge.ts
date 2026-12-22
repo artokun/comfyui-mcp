@@ -127,6 +127,8 @@ type SendCtx = {
    * (#709), which is exactly the question the resume has to ask.
    */
   issuedToTabSessionId?: string;
+  /** Conversation and pin at dispatch, before a save can change the address. */
+  saveScope?: { id: string; pin: string | null | undefined };
   /** #570 — the trusted per-instance workflow uuid this command was ISSUED FOR (the
    *  caller's intended tab), stamped onto the outgoing frame so the panel can refuse to
    *  EXECUTE it against a DIFFERENT workflow it has since switched to. Undefined for a tab
@@ -2534,6 +2536,18 @@ export class UiBridge {
    * drop it while the dead turn pin is still on the tracker.
    */
   private pendingScopeRecoveryConsent = new Set<string>();
+  // The save acknowledgement may arrive before the saved route's hello. A
+  // socket-local alias lets reads work until that socket closes, at which
+  // point the old tmp: pin becomes permanently unreachable (#1001).
+  private readonly savedRoutes = new Map<string, {
+    pin: string;
+    session: string;
+    origin: string;
+    from: string;
+    route: string;
+    uuid: string;
+    expires: number;
+  }>();
   /** #884 — orchestrator-injected: normalize a hello's raw `backend` value the
    *  same way the orchestrator does (unknown/absent → the default backend), so
    *  the backend-qualified scope-buffer replay matches the conversation the
@@ -3747,6 +3761,7 @@ export class UiBridge {
         // the replacement (a wrong-conversation/media delivery). For a PROVEN reconnect it
         // drops nothing, so the replay/flush proceeds exactly as before, just after the ack.
         this.deliverPanelEvent(msg as PanelEvent);
+        this.followSavedRoute(this.conns.get(tabId), msg.workflow_uuid);
         // Replay anything this tab's agent produced while the tab had no live connection
         // (its socket was re-helloed to another workflow). The panel swaps to this
         // workflow's thread synchronously, so they render + record into the RIGHT
@@ -4695,6 +4710,52 @@ export class UiBridge {
 
   /** #884 P0 — inject the orchestrator's turn-target pin (see the field doc and
    *  resolveTarget's scope branch). */
+  private rememberSavedRoute(ctx: SendCtx, served: Conn, result: unknown): void {
+    if (!ctx.saveScope) return;
+    const { id: scope, pin } = ctx.saveScope;
+    this.savedRoutes.delete(scope);
+    const session = ctx.issuedToTabSessionId;
+    if (!pin || !session || served.tabSessionId !== session || served.tabId !== ctx.tabId || served.headless) return;
+    if (!result || typeof result !== "object") return;
+    const { saved, applied, routing_key: handle, workflow_uuid: uuid } = result as Record<string, unknown>;
+    if (saved !== true || applied === false || typeof handle !== "string" ||
+        typeof uuid !== "string" || !uuid || !served.serverOrigin) return;
+    const path = handle.startsWith("wf:") ? handle.slice(3) : handle;
+    if (!path.startsWith("workflows/") || !path.endsWith(".json")) return;
+    const route = `wf:${session}:${path}`;
+    if (route === served.tabId) return;
+    this.savedRoutes.set(scope, {
+      pin, session, origin: served.serverOrigin, from: served.tabId, route, uuid, expires: Date.now() + 60_000,
+    });
+  }
+
+  private followSavedRoute(tab: Conn | undefined, advertised: unknown): void {
+    if (!tab?.tabSessionId) return;
+    for (const [scope, pending] of this.savedRoutes) {
+      if (pending.expires <= Date.now()) {
+        this.savedRoutes.delete(scope);
+        continue;
+      }
+      if (pending.session !== tab.tabSessionId) continue;
+      if (pending.from === tab.tabId && pending.origin === tab.serverOrigin &&
+          pending.uuid === advertised && !tab.headless) continue;
+      this.savedRoutes.delete(scope);
+      if (tab.headless || pending.origin !== tab.serverOrigin || pending.route !== tab.tabId ||
+          pending.uuid !== advertised) continue;
+      try {
+        // Require the original turn and both independently maintained stamps.
+        // A switch to another provider or canvas must never follow a late save.
+        if (this.resolveTabWorkflowUuid?.(scope) !== pending.uuid ||
+            this.resolveTabWorkflowUuid?.(tab.tabId) !== pending.uuid) continue;
+        this.repinScopeToWorkflow(scope, tab.tabId, {
+          savedRoute: { pin: pending.pin, uuid: pending.uuid },
+        });
+      } catch {
+        // Leave the previous binding intact when ownership cannot be verified.
+      }
+    }
+  }
+
   setScopeTargetResolver(fn: (scopeId: string) => string | null | undefined): void {
     this.scopeTargetResolver = fn;
   }
@@ -6068,6 +6129,9 @@ export class UiBridge {
       // an unrelated tab reusing the id can never be granted the veto.
       const served = this.liveConnForTab(pending.ctx.tabId, sock);
       served?.provenSupportedCmds.add(pending.cmd);
+      if (pending.ctx.saveScope && served && msg.rid === rid && msg.ok === true && !replyLeavesOutcomeUnknown(msg)) {
+        this.rememberSavedRoute(pending.ctx, served, msg.result);
+      }
       this.notePromotedScope(pending.ctx.tabId, msg.result);
       this.noteSiblingSuccess(pending.ctx, rid);
       pending.resolve(msg.result);
@@ -7238,6 +7302,9 @@ export class UiBridge {
           // frame, not read back later from `conns` (by resume time the key may be
           // held by somebody else, which is the whole point of storing it).
           issuedToTabSessionId: live.tabSessionId,
+          ...((cmd.cmd === "workflow_save" || cmd.cmd === "workflow_save_as") && isScopeAddress(opts.tabId)
+            ? { saveScope: { id: opts.tabId, pin: this.scopeTargetResolver?.(opts.tabId) } }
+            : {}),
           ...(owner !== undefined ? { owner } : {}),
           // #570 — graph ops resolve from the CALLER'S intended tab (opts.tabId), NOT
           // the canonical conn.tabId: after a same-socket switch the two differ, and
@@ -8185,6 +8252,7 @@ export class UiBridge {
     // Fence FIRST, then cancel: a drain in flight must not schedule a successor
     // behind this call (codex round 4, P1).
     this.drainStopped = true;
+    this.savedRoutes.clear();
     if (this.pendingDrain) {
       clearImmediate(this.pendingDrain);
       this.pendingDrain = null;
