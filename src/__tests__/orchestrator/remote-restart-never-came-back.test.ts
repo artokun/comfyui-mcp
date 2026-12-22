@@ -61,7 +61,15 @@ function reboot() {
   return def.handler;
 }
 
+async function finishReboot() {
+  const result = reboot()({ force: false }, ctxReboot());
+  await vi.runAllTimersAsync();
+  return parse(await result);
+}
+
 beforeEach(() => {
+  // Only the simulated probes should spend this 60 ms observation budget.
+  vi.useFakeTimers();
   originalTarget = getComfyUIBaseUrl();
   // Retarget for real rather than stubbing isRemoteMode: the branch under test keys on
   // BOTH the mode and the configured base, and a stub of one with the other left local
@@ -76,6 +84,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   setComfyuiTarget(originalTarget);
   __panelToolsTestHooks.setPanelRebootTiming(null);
   __panelToolsTestHooks.setHealthProbe(null);
@@ -96,7 +105,7 @@ describe("a remote ComfyUI that never comes back is reported, not described as r
       return "down";
     });
 
-    const out = parse(await reboot()({ force: false }, ctxReboot()));
+    const out = await finishReboot();
 
     // It really probed the configured remote base — without this the assertions below
     // could pass on a branch that never looked at anything.
@@ -130,13 +139,39 @@ describe("a remote ComfyUI that never comes back is reported, not described as r
     expect(out.confirmed_cycle).toBe(false);
   });
 
+  it("a single refusal at the deadline cannot show a sustained outage", async () => {
+    __panelToolsTestHooks.setHealthProbe(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 61));
+      return "down";
+    });
+    const out = await finishReboot();
+    expect(out.probes).toBe(1);
+    expect(out.saw_down).toBe(true);
+    expect(out.ready).toBe(false);
+    expect(String(out.note)).not.toMatch(/WENT DOWN|has NOT come back/);
+  });
+
+  it("a responding endpoint between refusals breaks the evidence for a sustained outage", async () => {
+    let n = 0;
+    __panelToolsTestHooks.setHealthProbe(async () => {
+      n++;
+      if (n === 3) await new Promise((resolve) => setTimeout(resolve, 61));
+      return n === 2 ? "unknown" : "down";
+    });
+    const out = await finishReboot();
+    expect(out.probes).toBe(3);
+    expect(out.saw_down).toBe(true);
+    expect(out.ready).toBe(false);
+    expect(String(out.note)).not.toMatch(/WENT DOWN|has NOT come back/);
+  });
+
   it("CAME BACK: a real down→up is NOT called a death, and is NOT promoted to ready", async () => {
     // The direction that would break every healthy remote restart if `sawDown` alone
     // were treated as failure.
     let n = 0;
     __panelToolsTestHooks.setHealthProbe(async () => (++n <= 2 ? "down" : "healthy"));
 
-    const out = parse(await reboot()({ force: false }, ctxReboot()));
+    const out = await finishReboot();
 
     expect(String(out.note)).not.toMatch(/has NOT come back/);
     // A responding address is not proof this instance cycled, so readiness stays withheld.
@@ -152,7 +187,7 @@ describe("a remote ComfyUI that never comes back is reported, not described as r
     let n = 0;
     __panelToolsTestHooks.setHealthProbe(async () => (++n === 1 ? "down" : "unknown"));
 
-    const out = parse(await reboot()({ force: false }, ctxReboot()));
+    const out = await finishReboot();
 
     // The latch really did fire — otherwise this test would pass for the wrong reason,
     // proving nothing about the trigger that reads past it.
@@ -167,7 +202,7 @@ describe("a remote ComfyUI that never comes back is reported, not described as r
     // death here would be the same unmeasured-claim defect pointing the other way.
     __panelToolsTestHooks.setHealthProbe(async () => "healthy");
 
-    const out = parse(await reboot()({ force: false }, ctxReboot()));
+    const out = await finishReboot();
 
     expect(out.saw_down).toBe(false);
     expect(String(out.note)).not.toMatch(/has NOT come back/);
