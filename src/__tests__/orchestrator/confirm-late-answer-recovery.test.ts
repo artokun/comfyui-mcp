@@ -76,7 +76,7 @@ interface Harness {
 
 function harness(
   tabId = TAB,
-  opts: { answerCards?: boolean; hangMs?: number } = {},
+  opts: { answerCards?: boolean; hangMs?: number; refuseReboot?: boolean } = {},
 ): Harness {
   const cards: Array<Record<string, unknown>> = [];
   const late = new Map<string, unknown>();
@@ -84,6 +84,9 @@ function harness(
   const waiters = new Map<string, Set<(result: unknown) => void>>();
   const bridge = {
     send: async (cmd: Record<string, unknown>) => {
+      if (opts.refuseReboot && cmd.cmd === "comfy_reboot") {
+        return { rebooting: false, blocked_busy: true, error: "Refused: a generation is running" };
+      }
       if (cmd.cmd === "ask_user") {
         cards.push(cmd);
         if (opts.answerCards) return "Yes, go ahead";
@@ -196,10 +199,72 @@ describe("panel#1554 a late confirmation is claimed, not discarded", () => {
 
   it("an unanswered card is not an answer: the next attempt asks again", async () => {
     const h = harness();
-    await abandonOnce(h);
+    const old = await abandonOnce(h);
     // Nothing buffered — the user genuinely never answered.
     expect(await h.ctx.confirm(QUESTION, HEADER, 500, RECOVER)).toBe("timeout");
     expect(h.cards).toHaveLength(2);
+    expect(h.cards[1].supersedes_ask_id).toBe(old);
+    expect(h.cards[1].ask_id).not.toBe(old);
+  });
+
+  it.each([false, true])("changing force from %s retires the previous decision", async (force) => {
+    const h = harness();
+    const ask = async (force: boolean) =>
+      textOf(await restartDef().handler({ force } as never, h.ctx));
+    expect(await ask(force)).toContain("No confirmation received");
+    const old = String(h.cards[0].ask_id);
+    const beforeLate = h.drained.length; // the original wait polls its own id
+    h.late.set(old, "Yes, go ahead");
+    expect(await ask(!force)).toContain("No confirmation received");
+    expect(h.cards).toHaveLength(2);
+    expect(h.cards[1].supersedes_ask_id).toBe(old);
+    expect(h.cards[1].question).not.toBe(h.cards[0].question);
+    expect(h.cards[force ? 0 : 1].question).toMatch(/running or queued/);
+    expect(await ask(force)).toContain("No confirmation received");
+    expect(h.cards).toHaveLength(3);
+    expect(h.cards[2].supersedes_ask_id).toBe(h.cards[1].ask_id);
+    expect(h.drained.slice(beforeLate)).not.toContain(old);
+    expect(h.late.get(old)).toBe("Yes, go ahead");
+  });
+
+  it("a separate explicit authorization spends any earlier restart decision for that tab", async () => {
+    const h = harness(TAB, { refuseReboot: true });
+    const old = await abandonOnce(h);
+    h.late.set(old, "No, cancel");
+    await restartDef().handler({ already_authorized: true } as never, h.ctx);
+    expect(h.cards).toHaveLength(1);
+    expect(await h.ctx.confirm(QUESTION, HEADER, 500, RECOVER)).toBe("timeout");
+    expect(h.cards).toHaveLength(2);
+  });
+
+  it.each([
+    ["지금 재시작", "yes"],
+    ["지금 재시작".normalize("NFD"), "yes"],
+    [" Restart now ", "yes"],
+    ["YES, GO AHEAD", "yes"],
+    ["No, cancel", "no"],
+    ["지금 재시작 하지 마세요", "no"],
+    ["yes, but wait", "no"],
+    ["on second thought, no", "no"],
+    ["18+", "no"],
+  ])("interprets %s only as a whole restart answer, live or late", async (reply, decision) => {
+    const h = harness(TAB, { hangMs: 100 });
+    const pending = h.ctx.confirm(QUESTION, HEADER, 500, RECOVER);
+    h.approve(String(h.cards[0].ask_id), reply);
+    expect(await pending).toBe(decision);
+
+    const retry = harness();
+    const old = await abandonOnce(retry);
+    retry.late.set(old, reply);
+    expect(await retry.ctx.confirm(QUESTION, HEADER, 500, RECOVER)).toBe(decision);
+    expect(retry.cards).toHaveLength(1);
+  });
+
+  it("a restart answer does not accept a different action", async () => {
+    const h = harness();
+    const id = await abandonOnce(h, "Clear the canvas?");
+    h.late.set(id, "지금 재시작");
+    expect(await h.ctx.confirm("Clear the canvas?", HEADER, 500, RECOVER)).toBe("no");
   });
 
   it("ONE-SHOT: a recovered answer satisfies exactly one call", async () => {
