@@ -2903,6 +2903,10 @@ export class UiBridge {
    */
   private panelMessageHandler: ((event: PanelEvent) => void) | null = null;
 
+  /** Supplied only by the panel orchestrator. A standalone bridge must not
+   * identify itself as a running orchestrator to the launcher. */
+  identityProbeReply?: () => Record<string, unknown>;
+
   get onPanelMessage(): ((event: PanelEvent) => void) | null {
     return this.panelMessageHandler;
   }
@@ -3454,6 +3458,20 @@ export class UiBridge {
         // SECURITY (codex review): migrated_from is a SERVER-stamped field. A
         // client-supplied value would let any tab rebind another tab's agent —
         // scrub it unconditionally before the migration check below may re-add it.
+        // The pack's /status check and the CLI's launcher only ask whether
+        // this is an orchestrator. Registering them as canvases makes a single
+        // workflow ambiguous and can even displace an overlapping probe. Match
+        // only their exact handshake on an unclaimed socket, after WS auth.
+        if (!tabId && this.identityProbeReply && msg.backend === "claude" &&
+            Object.keys(msg).length === 3 &&
+            (msg.tab_id === "pack-probe" || /^launcher-probe-[0-9a-f]{16}$/.test(msg.tab_id))) {
+          try {
+            sock.send(JSON.stringify(this.identityProbeReply()));
+          } catch {
+            // Short-lived probes can hang up before the reply leaves.
+          }
+          return;
+        }
         delete (msg as Record<string, unknown>).migrated_from;
         // A single socket may RE-HELLO under a new tab id when the user switches
         // ComfyUI workflow tabs (per-workflow sessions). Drop this socket's PRIOR
