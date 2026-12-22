@@ -15,6 +15,22 @@ export interface DownloadDoneInjection<T extends DownloadDoneFailureLike> {
   downloads: T[];
 }
 
+/** A quiet agent can still own a transfer. Jobs cover the gap before the
+ *  first progress poll. The tray also covers manifest writers without a job.
+ *  Keep the process alive through delivery of the final notification. */
+export function downloadsIdleForRestart(
+  activeRows: number,
+  pendingBatches: number,
+  readJobs: () => readonly Pick<DownloadJob, "status" | "staleInflight">[] = listDownloadJobs,
+): boolean {
+  if (activeRows || pendingBatches) return false;
+  try {
+    return !readJobs().some((job) => job.status === "downloading" && !job.staleInflight);
+  } catch {
+    return false; // Retry on the next idle poll.
+  }
+}
+
 /**
  * The failure-reconciliation stage used by the download poll loop.
  *

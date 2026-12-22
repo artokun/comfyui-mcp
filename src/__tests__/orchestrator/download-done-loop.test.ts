@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  downloadsIdleForRestart,
   reconcileDownloadDoneBatch,
   type DownloadDoneInjection,
 } from "../../orchestrator/download-done-loop.js";
@@ -15,6 +16,20 @@ import { listPersistedDownloadJobs, setProgressDir } from "../../services/downlo
 const URL = "https://huggingface.co/org/repo/resolve/main/active.safetensors";
 const LOCAL_TARGET = "http://127.0.0.1:8188";
 const POD_TARGET = "https://pod-3000.proxy.runpod.net";
+
+describe("orchestrator restart during a model update (#1471)", () => {
+  it("waits for live jobs, progress-only downloads and their pending notifications", () => {
+    expect(downloadsIdleForRestart(0, 0, () => [{ status: "downloading" }])).toBe(false);
+    expect(downloadsIdleForRestart(1, 0, () => [])).toBe(false);
+    expect(downloadsIdleForRestart(0, 1, () => [])).toBe(false);
+    expect(downloadsIdleForRestart(0, 0, () => [{ status: "done" }, { status: "error" }])).toBe(true);
+  });
+
+  it("retries an unreadable registry without letting abandoned records pin the process", () => {
+    expect(downloadsIdleForRestart(0, 0, () => { throw new Error("read interrupted"); })).toBe(false);
+    expect(downloadsIdleForRestart(0, 0, () => [{ status: "downloading", staleInflight: true }])).toBe(true);
+  });
+});
 
 async function writeRecord(
   dir: string,

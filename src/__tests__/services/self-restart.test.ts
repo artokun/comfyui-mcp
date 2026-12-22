@@ -2,12 +2,13 @@
 // Everything is exercised through injected deps + direct tick calls (no real
 // timers, registry, or process spawns).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   defaultSpawnReplacement,
+  npxVersionPin,
   SelfRestarter,
   type SelfRestartDeps,
 } from "../../services/self-restart.js";
@@ -238,6 +239,58 @@ describe("SelfRestarter — published installs", () => {
     await Promise.resolve();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBe("0.52.67");
+  });
+
+  it("allows a second npx update after our own versioned handoff, but honors a user pin", async () => {
+    const cache = mkdtempSync(join(tmpdir(), "cmcp-npx-replacement-"));
+    const packageDir = join(cache, "node_modules", "comfyui-mcp");
+    mkdirSync(packageDir, { recursive: true });
+    const pin = "comfyui-mcp@1.2.0";
+    const argv = ["node", join(packageDir, "dist", "index.js"), "connect"];
+    try {
+      writeFileSync(join(cache, "package.json"), JSON.stringify({ _npx: { packages: [pin] } }));
+      let child: NodeJS.ProcessEnv = {};
+      expect(defaultSpawnReplacement({
+        env: {},
+        npxVersion: "1.2.0",
+        spawn: (_command, _args, opts) => {
+          child = opts.env!;
+          return { pid: 1234, unref() {} };
+        },
+      })).toBe(true);
+      const h = makeHarness({
+        mode: "npx", currentVersion: "1.2.0", latest: "1.3.0", packageDir, env: child, argv,
+      });
+      await h.restarter.updateTick();
+      expect(h.spawns).toEqual([{ npxVersion: "1.3.0" }]);
+      expect(npxVersionPin({}, packageDir, argv)).toBe("1.2.0");
+      expect(npxVersionPin({ COMFYUI_MCP_RESTART_GEN: "1" }, packageDir, argv)).toBe("1.2.0");
+      expect(npxVersionPin({ ...child, npm_config_package: pin }, packageDir, argv)).toBe("1.2.0");
+      expect(npxVersionPin(child, packageDir, ["npx.cmd", "-y", pin])).toBe("1.2.0");
+      writeFileSync(join(cache, "package.json"), JSON.stringify({ _npx: { packages: ["comfyui-mcp@1.0.0"] } }));
+      expect(npxVersionPin(child, packageDir, argv)).toBe("1.0.0");
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
+
+  it("checks a cached unpinned launch once during startup and waits for idle without updating the panel", async () => {
+    vi.useFakeTimers();
+    const panelTick = vi.fn(async () => undefined);
+    const h = makeHarness({ mode: "npx", latest: "1.1.0", panelTick });
+    try {
+      h.setIdle(false);
+      h.restarter.start();
+      await vi.advanceTimersByTimeAsync(125_000);
+      expect(h.calls).toEqual([]);
+      h.setIdle(true);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.spawns).toEqual([{ npxVersion: "1.1.0" }]);
+      expect(panelTick).not.toHaveBeenCalled();
+    } finally {
+      h.restarter.stop();
+      vi.useRealTimers();
+    }
   });
 
   it("npx: same version → no restart", async () => {
