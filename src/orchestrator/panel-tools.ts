@@ -17614,6 +17614,45 @@ interface AbandonedConfirmCard {
 }
 const abandonedConfirmCards = new Map<string, AbandonedConfirmCard>();
 
+const RESTART_HEADER = "Restart ComfyUI";
+const RESTART_QUESTION =
+  "Restart ComfyUI now? It (and this agent) will go down briefly, then reconnect and resume automatically.";
+const FORCE_RESTART_QUESTION =
+  "Restart ComfyUI even if jobs are running or queued? This can interrupt the current render and discard queued work.";
+const restartQuestions = [RESTART_QUESTION, FORCE_RESTART_QUESTION];
+
+function isRestartCard(header: string, question: string): boolean {
+  return header === RESTART_HEADER && restartQuestions.includes(question);
+}
+
+// The Other field sends the literal text, including on the restart question. Only
+// accept a whole answer on that card. A prefix such as "on second thought" or
+// "yes, but wait" must never authorize stopping a running server.
+function confirmApproved(reply: unknown, header: string, question: string): boolean {
+  if (!isRestartCard(header, question)) return isAffirmative(reply);
+  return (
+    typeof reply === "string" &&
+    /^(yes, go ahead|yes|ok|okay|confirm|restart|restart now|restart comfyui|재시작|지금 재시작)$/i.test(
+      reply.normalize("NFC").trim(),
+    )
+  );
+}
+
+// Only the same operation may claim an answer. A change of force retires the
+// old question even if a subsequent call changes back. Return the exact id so
+// the panel can withdraw an unanswered card without disturbing another prompt.
+function priorRestartCard(tabId: string, keepQuestion?: string): string | undefined {
+  let previousId: string | undefined;
+  for (const question of restartQuestions) {
+    const key = confirmRecoveryKey(tabId, RESTART_HEADER, question);
+    const entry = abandonedConfirmCards.get(key);
+    if (!entry) continue;
+    if (question !== keepQuestion) abandonedConfirmCards.delete(key);
+    if (!previousId || question === keepQuestion) previousId = entry.askId;
+  }
+  return previousId;
+}
+
 /** The recovery window — the bridge's buffer TTL, imported so it cannot drift. */
 export function confirmAnswerRecoveryWindowMs(): number {
   return LATE_ASK_TTL_MS;
@@ -17673,7 +17712,7 @@ export function takeRecoveredConfirmAnswer(
   const late = take.call(bridge, entry.askId);
   if (late === undefined) return null;
   return {
-    outcome: isAffirmative(late) ? "yes" : "no",
+    outcome: confirmApproved(late, header, question) ? "yes" : "no",
     ageMs: Math.max(0, now - entry.at),
     askId: entry.askId,
   };
@@ -19377,8 +19416,13 @@ export function makePanelToolCtx(
     // Before dispatching, because a second card painted over an answered one is the
     // state the orchestrator's own #952 wording has to apologise for ("the user may
     // see two — tell them which one to answer"). See AbandonedConfirmCard.
+    let supersedesAskId: string | undefined;
+    const confirmTab = journalTabFor(ctx);
     if (opts?.recoverAbandonedAnswer) {
-      const recovered = takeRecoveredConfirmAnswer(bridge, journalTabFor(ctx), header, question);
+      if (isRestartCard(header, question)) {
+        supersedesAskId = priorRestartCard(confirmTab, question);
+      }
+      const recovered = takeRecoveredConfirmAnswer(bridge, confirmTab, header, question);
       if (recovered) {
         toolPolicyLogger.info(
           `[panel-tools] confirm "${header}" answered on an earlier card ` +
@@ -19420,6 +19464,7 @@ export function makePanelToolCtx(
         {
           cmd: "ask_user",
           ask_id: askId,
+          ...(supersedesAskId ? { supersedes_ask_id: supersedesAskId } : {}),
           question,
           header,
           options: [
@@ -19433,16 +19478,16 @@ export function makePanelToolCtx(
       // an approval that misses the original rid still resolves THIS confirm,
       // instead of sitting in the cache for a subsequent call.
       const outcome = await awaitConfirmReply(sendP, bridge, askId);
-      if (outcome.ok) return isAffirmative(outcome.reply) ? "yes" : "no";
+      if (outcome.ok) return confirmApproved(outcome.reply, header, question) ? "yes" : "no";
       if (!isReplyTimeoutError(outcome.err)) return "unreachable";
       const late = await pollLateAskReply(bridge, askId, timing, budgetEnd);
-      if (late !== undefined) return isAffirmative(late) ? "yes" : "no";
+      if (late !== undefined) return confirmApproved(late, header, question) ? "yes" : "no";
       // panel#1554 — the card is STILL on screen and still answerable (the panel
       // retires a card on a replaced connection, never on our timeout), and the
       // bridge will buffer whatever the user clicks. Remember the id so the next
       // attempt at this same confirmation drains it instead of asking again.
       if (opts?.recoverAbandonedAnswer) {
-        rememberAbandonedConfirmCard(journalTabFor(ctx), header, question, askId);
+        rememberAbandonedConfirmCard(confirmTab, header, question, askId);
       }
       return "timeout";
     } catch {
@@ -28798,14 +28843,14 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           already_authorized === true
             ? "yes"
             : await ctx.confirm(
-                "Restart ComfyUI now? It (and this agent) will go down briefly, then reconnect and resume automatically.",
-                "Restart ComfyUI",
+                force === true ? FORCE_RESTART_QUESTION : RESTART_QUESTION,
+                RESTART_HEADER,
                 confirmBudget,
                 {
                   recoverAbandonedAnswer: true,
                   onRecoveredAnswer: ({ outcome, ageMs }) =>
                     note(
-                      `[NOTE] NO NEW CONFIRMATION CARD WAS SHOWN for this call. The user picked ` +
+                      `[NOTE] NO NEW CONFIRMATION CARD WAS SHOWN for this call. The answer counted as ` +
                         `"${outcome === "yes" ? "Yes, go ahead" : "No, cancel"}" on the restart card from ` +
                         `an EARLIER attempt — the one this tool put up about ${Math.round(ageMs / 1000)}s ` +
                         `ago (WHEN they clicked is not known here, only that it was after that). Their ` +
@@ -28818,6 +28863,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
                 },
               );
         if (already_authorized === true) {
+          priorRestartCard(journalTabFor(ctx));
           note(
             "[NOTE] No confirmation card was shown: the caller supplied already_authorized:true based on prior explicit user authorization. This skipped only the card; the restart target, relaunch safety check, and busy guard still ran, and force was not implied.",
           );
@@ -28852,9 +28898,9 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
               // it and I'll re-ask") described a card that was dead and a decision that
               // had to be made again, which is what sent the reporter off to find the
               // headless tool for a restart they had already authorised.
-              "That card is still live: if the user answers it now and then asks again, " +
-              "this tool takes that answer instead of showing a second card — so just call " +
-              `panel_restart_comfyui again when they say to. ${fallback}`,
+              "That card is still live. A prompt retry with the same force setting can use " +
+              "a late answer on that card. Changing force requires a new decision. " +
+              `Call panel_restart_comfyui again when the user asks you to. ${fallback}`,
           );
         }
         // #1671 — set when the confirmation card was UNREACHABLE and ComfyUI is
