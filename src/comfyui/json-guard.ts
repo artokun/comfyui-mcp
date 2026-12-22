@@ -55,7 +55,7 @@ export interface NonJsonDiagnosis {
 /** A ComfyUI endpoint answered with something that is not the JSON it promised. */
 export class NonJsonResponseError extends ComfyUIError {
   readonly diagnosis: NonJsonDiagnosis;
-  constructor(diagnosis: NonJsonDiagnosis) {
+  constructor(diagnosis: NonJsonDiagnosis, readonly missingHtmlRoute = false) {
     super(diagnosis.message, "NON_JSON_RESPONSE");
     this.name = "NonJsonResponseError";
     this.diagnosis = diagnosis;
@@ -783,6 +783,13 @@ function looksLikeHtml(body: string): boolean {
   return /^\s*(<!doctype\b|<html\b|<\?xml\b|<[a-z!/])/i.test(body);
 }
 
+/** Only evidence of a missing route, not a normal ComfyUI "file not
+ * found" or a proxy sign-in screen, permits a same-mount read retry. */
+export function html404Kind(res: Response, body: string): "login" | "missing" | undefined {
+  if (res.status !== 404 || res.redirected || !looksLikeHtml(body)) return undefined;
+  return looksLikeLoginPage(body) ? "login" : "missing";
+}
+
 /**
  * The body BEGINS like JSON and does not parse.
  *
@@ -1223,6 +1230,9 @@ export async function readComfyJson<T = unknown>(
         contentType,
         body,
       }),
+      // A proxy's HTML 404 can mean it routes only the /api alias. Do
+      // not infer this from a header, a redacted prefix or a sign-in page.
+      html404Kind(res, body) === "missing",
     );
   }
   // Every url that reaches a MESSAGE goes through the same redaction as the one

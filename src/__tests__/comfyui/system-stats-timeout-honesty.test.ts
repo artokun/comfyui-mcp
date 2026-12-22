@@ -29,6 +29,7 @@ vi.mock("../../config.js", () => ({
   getComfyUIBaseUrl: () => "http://127.0.0.1:8188",
   getComfyUIAuthHeaders: () => ({}),
   isCloudMode: () => false,
+  getComfyuiTargetGeneration: () => 0,
   isRemoteMode: () => false,
 }));
 

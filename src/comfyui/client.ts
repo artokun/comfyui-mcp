@@ -6,6 +6,7 @@ import {
   getComfyUIApiHost,
   getComfyUIBasePath,
   getComfyUIBaseUrl,
+  getComfyuiTargetGeneration,
   isCloudMode,
   isRemoteMode,
 } from "../config.js";
@@ -35,6 +36,7 @@ import {
   describeDeclinedPanelFallback,
   httpOriginOf,
   isUndefinedApiBaseFailure,
+  provenPanelOriginMatchesConfiguredTarget,
   resolvePanelReadOrigin,
 } from "../services/panel-fallback-target.js";
 import {
@@ -62,6 +64,7 @@ import {
   guardClientFetch,
   isNonJsonResponseError,
   looksLikeHtmlParsedAsJson,
+  html404Kind,
   NonJsonResponseError,
   noteComfyApiRootValidated,
   provesNonJsonAnswer,
@@ -459,11 +462,79 @@ async function panelImageFallback(
  *  call_tool timeout test can shrink only THIS deadline. */
 export const SYSTEM_STATS_TIMEOUT_MS = 15_000;
 
+function checkRemoteReadTarget(generation: number, signal?: AbortSignal): void {
+  signal?.throwIfAborted();
+  if (generation !== getComfyuiTargetGeneration() || !isRemoteMode() || isCloudMode()) {
+    throw new ComfyUIError("ComfyUI target changed during the remote read. Check the active target.", "STALE_TARGET");
+  }
+}
+
+function panelReadTargetMatches(base: string): boolean {
+  const origins = connectedPanelOriginsNow();
+  // The authenticated parent still verifies the actual bound origin and
+  // target generation, including before the first origins publication.
+  return !origins.length || provenPanelOriginMatchesConfiguredTarget(origins, base);
+}
+
+/** #2899 — ComfyUI registers each HTTP route both directly and under
+ * /api. Some reverse proxies expose only the latter. Retry only affected
+ * GETs and only below the configured mount. Never retarget the
+ * client, drop a prefix, follow a redirect or replay a mutation. */
+async function recoverRemoteRead<T>(
+  operation: "history" | "system_stats",
+  original: NonJsonResponseError,
+  generation: number,
+  signal: AbortSignal,
+  promptId?: string,
+): Promise<T> {
+  const checkTarget = () => checkRemoteReadTarget(generation, signal);
+  checkTarget();
+  const base = getComfyUIBaseUrl();
+  const route = PANEL_READ_PATHS[operation];
+  if (promptId && !/^[a-zA-Z0-9_-]+$/.test(promptId)) throw original;
+  const path = promptId ? `${route}/${promptId}` : route;
+  const decode = async (res: Response, url: string) => {
+    try {
+      checkTarget();
+    } catch (error) {
+      void res.body?.cancel().catch(() => {});
+      throw error;
+    }
+    const data = await readComfyJson<T>(res, {
+      url, signal,
+      maxBytes: operation === "history" ? MAX_HISTORY_RESPONSE_BYTES : PANEL_COMFYUI_READ_MAX_BYTES,
+      bodyTimeoutMs: Math.round(comfyHttpTimeoutSeconds() * 1000),
+      expectShape: operation === "history" ? looksLikeHistory : looksLikeSystemStats,
+      shapeHint: operation === "history" ? "a history map keyed by prompt ID" : "a ComfyUI system stats document",
+    });
+    checkTarget();
+    return data;
+  };
+  if (!base.endsWith("/api")) {
+    const url = `${base}/api${path}`;
+    try {
+      const res = await comfyuiFetch(url, { method: "GET", redirect: "error", signal });
+      return await decode(res, url);
+    } catch (err) {
+      if (!isNonJsonResponseError(err) || !err.missingHtmlRoute) throw err;
+    }
+  }
+  // The browser may have the working route or gateway session. The
+  // authenticated relay checks the bound tab and target generation. No
+  // direct request to any advertised origin is allowed on this path.
+  checkTarget();
+  if (!panelReadTargetMatches(base)) throw original;
+  const read = await requestPanelComfyUIRead(operation);
+  if (!read) throw original;
+  return decode(panelReadResponse(read), route);
+}
+
 export async function getSystemStats(
   options: { diagnosticContext?: "health" | "environment" } = {},
 ): Promise<SystemStats> {
   if (isCloudMode()) return cloudClient.getSystemStats();
   requireLocalMode("getSystemStats");
+  const generation = getComfyuiTargetGeneration();
   // Fetched directly (not via the client library) so a non-JSON answer can be
   // DIAGNOSED rather than surfacing as "Unexpected token '<', "<!DOCTYPE "..."
   // (#828). comfyuiFetch carries the same auth headers the library would, and
@@ -497,6 +568,15 @@ export async function getSystemStats(
     noteComfyApiRootValidated(getComfyUIBaseUrl());
     return stats;
   } catch (err) {
+    if (isNonJsonResponseError(err) && err.missingHtmlRoute && isRemoteMode()) {
+      const original = err;
+      try {
+        return await raceAbort(signal, () => recoverRemoteRead<SystemStats>("system_stats", original, generation, signal));
+      } catch (failure) {
+        if (!isTimeoutAbort(failure)) throw failure;
+        err = failure; // Preserve the usual system_stats deadline diagnostic.
+      }
+    }
     if (isComfyTransportFailure(err)) {
       const relayed = await panelReadFallback("system_stats", err);
       if (relayed) {
@@ -1650,6 +1730,14 @@ export interface HistoryEntry {
 
 export { MAX_HISTORY_RESPONSE_BYTES } from "./bounded-response.js";
 
+/** A gateway error envelope is not an empty execution history. */
+function looksLikeHistory(body: unknown): boolean {
+  return !!body && typeof body === "object" && !Array.isArray(body) &&
+    Object.values(body).every(entry => entry && typeof entry === "object" && !Array.isArray(entry) &&
+      (Array.isArray(entry.prompt) || (entry.outputs && typeof entry.outputs === "object" && !Array.isArray(entry.outputs)) ||
+        typeof entry.status?.status_str === "string" || typeof entry.status?.completed === "boolean"));
+}
+
 /** The panel `fetch_comfyui_read` command has one fixed global `/history`
  * route. A prompt-scoped caller still uses that body, then we keep only the
  * requested id — never the rest of the map. */
@@ -1670,6 +1758,7 @@ export async function getHistory(
   options: { signal?: AbortSignal } = {},
 ): Promise<Record<string, HistoryEntry>> {
   if (isCloudMode()) return cloudClient.getHistory(promptId, options);
+  const generation = getComfyuiTargetGeneration();
   const path = promptId ? `/history/${promptId}` : "/history";
   let res: Response;
   try {
@@ -1708,12 +1797,20 @@ export async function getHistory(
   // No expectShape: /history's value is an object keyed by prompt id, and `{}`
   // is a perfectly valid EMPTY history. Asserting a shape here would turn a
   // legitimately empty answer into a fabricated failure — the opposite defect.
-  return readComfyJson<Record<string, HistoryEntry>>(res, {
-    url: path,
-    maxBytes: MAX_HISTORY_RESPONSE_BYTES,
-    bodyTimeoutMs: Math.round(comfyHttpTimeoutSeconds() * 1000),
-    signal: options.signal,
-  });
+  try {
+    return await readComfyJson<Record<string, HistoryEntry>>(res, {
+      url: path,
+      maxBytes: MAX_HISTORY_RESPONSE_BYTES,
+      bodyTimeoutMs: Math.round(comfyHttpTimeoutSeconds() * 1000),
+      signal: options.signal,
+    });
+  } catch (err) {
+    if (!isNonJsonResponseError(err) || !err.missingHtmlRoute || !isRemoteMode()) throw err;
+    const signal = options.signal ?? AbortSignal.timeout(Math.round(comfyHttpTimeoutSeconds() * 1000));
+    const history = await raceAbort(signal, () =>
+      recoverRemoteRead<Record<string, HistoryEntry>>("history", err, generation, signal, promptId));
+    return historyForPrompt(history, promptId);
+  }
 }
 
 /** A /view response is saved and may later be previewed, so bound the first read too. */
@@ -1797,6 +1894,22 @@ async function readViewResponseBounded(
   }
 }
 
+/** A normal missing file is a plain or empty 404. Read just enough of an
+ * error response to distinguish an HTML routing failure. */
+async function missingViewRoute(res: Response, signal?: AbortSignal): Promise<boolean> {
+  if (res.status !== 404) return false;
+  let bytes: Buffer;
+  try {
+    bytes = await readResponseBodyBounded(res, 8_000, 64 * 1024, signal);
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+  const kind = html404Kind(res, bytes.toString("utf8"));
+  if (kind === "login") throw new ComfyUIError("The remote /view route returned a sign-in page.", "VIEW_AUTH_REQUIRED");
+  return kind === "missing";
+}
+
 /**
  * Fetch an image from ComfyUI's /view endpoint as a base64 string.
  * Works over HTTP — no local filesystem access needed.
@@ -1808,6 +1921,7 @@ export async function fetchImage(
   options: FetchImageOptions = {},
 ): Promise<{ base64: string; mimeType: string }> {
   if (isCloudMode()) return cloudClient.fetchImage(filename, type, subfolder, options);
+  const generation = getComfyuiTargetGeneration();
   const client = getClient();
   const params = new URLSearchParams({ filename, type, subfolder });
   const viewRoute = `/view?${params.toString()}`;
@@ -1816,6 +1930,7 @@ export async function fetchImage(
   const fallbackPath = `${getComfyUIBasePath().replace(/\/+$/, "")}${viewRoute}`;
   let res: Response;
   let answeredByPanelOrigin: string | undefined;
+  let usedApiAlias = false;
   let responseReadTimeoutMs = Math.round(comfyHttpTimeoutSeconds() * 1000);
   try {
     res = await comfyApiFetch(viewRoute, {
@@ -1874,6 +1989,40 @@ export async function fetchImage(
       answeredByPanelOrigin = choice.origin;
     }
   }
+  if (res.status === 404 && configuredOrigin && !answeredByPanelOrigin && !panelImageRelayHop.getStore() &&
+      isRemoteMode() && await missingViewRoute(res, options.signal)) {
+    checkRemoteReadTarget(generation, options.signal);
+    const base = getComfyUIBaseUrl();
+    let unavailable = true;
+    if (!base.endsWith("/api")) {
+      res = await comfyuiFetch(`${base}/api${viewRoute}`, {
+        method: "GET", redirect: "manual", signal: options.signal,
+      });
+      validateViewResponseOrigin(res, configuredOrigin, "the configured ComfyUI API alias");
+      usedApiAlias = true;
+      unavailable = await missingViewRoute(res, options.signal);
+      checkRemoteReadTarget(generation, options.signal);
+      if (res.ok && !/^(image\/|video\/|audio\/|application\/octet-stream\b)/i.test(res.headers.get("content-type") ?? "")) {
+        void res.body?.cancel().catch(() => {});
+        throw new ComfyUIError("The ComfyUI /api/view route did not return media.", "VIEW_ERROR");
+      }
+    }
+    if (unavailable) {
+      const failure = new ComfyUIError(
+        "The remote ComfyUI /view route returned an HTML 404. Check the configured API mount or reconnect the panel. " +
+        "This does not establish that the output is missing. Do not re-run the render.",
+        "VIEW_ROUTE_UNAVAILABLE",
+      );
+      if (!panelReadTargetMatches(base)) throw failure;
+      const relayed = await raceAbort(options.signal, () => panelImageRelayHop.run(true, () =>
+        panelImageFallback(filename, type, subfolder, failure, "")));
+      checkRemoteReadTarget(generation, options.signal);
+      if (!relayed) throw failure;
+      const limit = clampViewResponseBytes(options.maxBytes);
+      if (Buffer.byteLength(relayed.base64, "base64") > limit) throw viewTooLarge(filename, limit);
+      return relayed;
+    }
+  }
   if (!res.ok) {
     const where = subfolder ? `${type}/${subfolder}` : type;
     const responder = answeredByPanelOrigin
@@ -1914,6 +2063,7 @@ export async function fetchImage(
     options.signal,
     options.maxBytes,
   );
+  if (usedApiAlias) checkRemoteReadTarget(generation, options.signal);
   const base64 = bytes.toString("base64");
   return { base64, mimeType };
 }
