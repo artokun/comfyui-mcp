@@ -924,3 +924,60 @@ describe("analyzeGraphHealth — empty latent under an image-edit reference (#26
     expect(hits[0].detail).toContain("#2678");
   });
 });
+
+describe("MOSS-Image sampling shift (#3006)", () => {
+  const graph = (): WorkflowJSON => ({
+    "1": { class_type: "UNETLoader", inputs: { unet_name: "Comfy-Org\\MOSS-Image\\moss_image_sft_int8_convrot.safetensors" } },
+    "2": { class_type: "ModelSamplingFlux", inputs: { model: ["1", 0], base_shift: 5, max_shift: 5 } },
+    "3": { class_type: "SkipLayerGuidanceDiTSimple", inputs: { model: ["2", 0] } },
+    "4": { class_type: "KSampler", inputs: { model: ["3", 0] } },
+    "5": { class_type: "VAEDecode", inputs: { samples: ["4", 0] } },
+    "6": { class_type: "SaveImage", inputs: { images: ["5", 0] } },
+  });
+  const findings = (workflow: WorkflowJSON) =>
+    analyzeGraphHealth(workflow, OBJECT_INFO).findings.filter((f) => f.kind === "moss_flux_shift");
+
+  it("flags the fixed Flux override on the actual sampling path, once per patch", () => {
+    const wf = graph();
+    wf["7"] = { class_type: "KSamplerAdvanced", inputs: { model: ["2", 0] } };
+    wf["8"] = { class_type: "VAEDecode", inputs: { samples: ["7", 0] } };
+    wf["9"] = { class_type: "PreviewImage", inputs: { images: ["8", 0] } };
+    const before = structuredClone(wf);
+    const warnings = findings(wf);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({
+      severity: "warning", node_ids: ["2", "1"], node_type: "ModelSamplingFlux",
+    });
+    expect(warnings[0].detail).toContain("148");
+    expect(warnings[0].detail).toMatch(/dynamic VRAM.+0\.46\.0/);
+    expect(warnings[0].detail).toMatch(/bypass/i);
+    expect(wf).toEqual(before);
+  });
+
+  it("finds a BasicScheduler through a model-only LoRA", () => {
+    const wf = graph();
+    wf["1"].inputs.unet_name = "moss_image_sft_bf16.safetensors";
+    wf["3"].class_type = "LoraLoaderModelOnly";
+    wf["4"].class_type = "BasicScheduler";
+    wf["7"] = { class_type: "SamplerCustomAdvanced", inputs: { sigmas: ["4", 0] } };
+    wf["5"].inputs.samples = ["7", 0];
+    expect(findings(wf)).toHaveLength(1);
+  });
+
+  it.each(["unrelated", "orphan", "later override", "branch", "wrong slot", "cycle", "unknown", "variable", "bypassed"])(
+    "avoids unsupported inference for %s",
+    (scenario) => {
+      const wf = graph();
+      if (scenario === "unrelated") wf["1"].inputs.unet_name = "MOSS-Image/flux1-dev.safetensors";
+      if (scenario === "orphan") wf["6"].inputs.images = ["9", 0];
+      if (scenario === "later override") wf["3"].class_type = "ModelSamplingSD3";
+      if (scenario === "branch") wf["4"].inputs.model = ["1", 0];
+      if (scenario === "wrong slot") wf["2"].inputs.model = ["1", 1];
+      if (scenario === "cycle") wf["2"].inputs.model = ["3", 0];
+      if (scenario === "unknown") wf["3"].class_type = "ExtensionWithCustomSampling";
+      if (scenario === "variable") wf["2"].inputs.base_shift = ["9", 0];
+      if (scenario === "bypassed") wf["2"]._meta = { mode: "bypassed" };
+      expect(findings(wf)).toHaveLength(0);
+    },
+  );
+});

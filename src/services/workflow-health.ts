@@ -30,7 +30,8 @@ export interface HealthFinding {
     | "muted_or_bypassed"
     | "no_output_reachable"
     | "partial_denoise_empty_latent"
-    | "edit_reference_empty_latent";
+    | "edit_reference_empty_latent"
+    | "moss_flux_shift";
   severity: "warning" | "info";
   node_ids: string[];
   node_type?: string;
@@ -343,6 +344,55 @@ function isConnection(value: unknown): value is [string, number] {
   );
 }
 
+// #3006. ComfyUI's native MOSS flow schedule passes 5 to time_snr_shift.
+// ModelSamplingFlux passes its interpolated shift to flux_time_shift, which
+// exponentiates it. Equal min/max make this particular override independent
+// of resolution. Follow only model paths whose sampling semantics we know.
+const MOSS_CHECKPOINT = /(?:^|[\\/])moss_image_(?:sft|base)_(?:int8_convrot|bf16)\.safetensors$/i;
+const SAMPLING_PASSTHROUGH = new Set([
+  "SkipLayerGuidanceDiT", "SkipLayerGuidanceDiTSimple", "LoraLoader", "LoraLoaderModelOnly",
+]);
+
+function mossFluxShift(
+  workflow: WorkflowJSON,
+  scheduler: WorkflowNode,
+): HealthFinding | undefined {
+  if (!["KSampler", "KSamplerAdvanced", "BasicScheduler"].includes(scheduler.class_type)) return;
+  if (scheduler._meta?.mode === "muted" || scheduler._meta?.mode === "bypassed") return;
+  let model = scheduler.inputs.model;
+  let patchId: string | undefined;
+  const visited = new Set<string>();
+  while (isConnection(model) && model[1] === 0 && visited.size < 64) {
+    const id = model[0];
+    if (visited.has(id)) return;
+    visited.add(id);
+    const node = workflow[id];
+    if (!node || node._meta?.mode === "muted" || node._meta?.mode === "bypassed") return;
+    if (node.class_type === "UNETLoader") {
+      const file = node.inputs.unet_name;
+      if (patchId === undefined || typeof file !== "string" || !MOSS_CHECKPOINT.test(file)) return;
+      return {
+        kind: "moss_flux_shift",
+        severity: "warning",
+        node_ids: [patchId, id],
+        node_type: "ModelSamplingFlux",
+        detail:
+          `ModelSamplingFlux node ${patchId} sets both shifts to 5 on the MOSS-Image model from node ${id}. ` +
+          "Flux exponentiates that value, giving an effective shift of about 148 instead of the native " +
+          "MOSS flow shift of 5. Bypass this patch to compare detail at the same seed and sampler. " +
+          "If other workflows change too, check for the dynamic VRAM schedule leak fixed in ComfyUI 0.46.0.",
+      };
+    }
+    if (node.class_type === "ModelSamplingFlux") {
+      if (patchId !== undefined || node.inputs.base_shift !== 5 || node.inputs.max_shift !== 5) return;
+      patchId = id;
+    } else if (!SAMPLING_PASSTHROUGH.has(node.class_type)) {
+      return;
+    }
+    model = node.inputs.model;
+  }
+}
+
 function isOutputNode(classType: string, objectInfo: ObjectInfo): boolean {
   return OUTPUT_CLASSES.has(classType) || objectInfo[classType]?.output_node === true;
 }
@@ -501,6 +551,16 @@ export function analyzeGraphHealth(
       reachable.add(cur);
       for (const src of sources.get(cur)!) {
         if (!reachable.has(src)) queue.push(src);
+      }
+    }
+
+    if (histogram.ModelSamplingFlux) {
+      const warnedShifts = new Set<string>();
+      for (const id of reachable) {
+        const finding = mossFluxShift(workflow, workflow[id]);
+        if (!finding || warnedShifts.has(finding.node_ids[0])) continue;
+        warnedShifts.add(finding.node_ids[0]);
+        findings.push(finding);
       }
     }
 

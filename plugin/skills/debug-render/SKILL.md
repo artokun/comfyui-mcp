@@ -84,8 +84,26 @@ Build a tap with `panel_add_node` + `panel_connect`, run to it, inspect, then
 - **Refiner/upscale degrades it.** Preview the base latent (VAEDecode tap)
   *before* the refiner vs after. If the base is good and the result is bad, the
   refiner/upscale stage is at fault.
-- **Right content, bad quality only.** The fault is late (sampler steps/cfg, VAE,
-  post), so probe near the end first.
+- **Right content, bad quality only.** Probe sampler settings, VAE and
+  postprocessing first.
+- **MOSS-Image loses detail.** Check the model path feeding the sampler or
+  scheduler. `ModelSamplingFlux` with both shifts at 5 applies an effective
+  shift of about 148. MOSS-Image's native flow shift is 5. Compare a fixed
+  seed with just the Flux override bypassed. Keep the sampler, resolution,
+  step count and guidance the same.
+
+## A different workflow changes after switching models or sampling nodes
+
+Check `get_system_stats` with `action: "health"` and compare the prompts in
+history, including model path, seed and sampler. ComfyUI 0.43.0 can restore
+a sampling schedule to the wrong model when dynamic VRAM is active. The
+effect can persist even after disconnecting the patch. Upgrade to
+[ComfyUI 0.46.0](https://github.com/Comfy-Org/ComfyUI/pull/16491) or later.
+
+For a temporary reset on an idle instance you control, use `clear_vram`
+with both `unload_models` and `free_memory` set to true. This affects the
+whole server. Repeat the original prompt unchanged and check that the
+loader and sampler both ran. A cached loader alone cannot prove a leak.
 
 ## Gotchas
 
@@ -105,6 +123,9 @@ Build a tap with `panel_add_node` + `panel_connect`, run to it, inspect, then
   output rail).
 
 ## Sources
+
+- ComfyUI 0.43.0 defines the [MOSS sampling settings](https://github.com/Comfy-Org/ComfyUI/blob/v0.43.0/comfy/supported_models.py#L2038-L2046)
+  and the [flow and Flux shift functions](https://github.com/Comfy-Org/ComfyUI/blob/v0.43.0/comfy/model_sampling.py#L289-L442).
 
 - **Official:** comfyui-mcp `panel_run` to_node_id product behavior (this repo).
 - **Empirical:** probe-point recipes from observed wrong-render cases.

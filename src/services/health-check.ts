@@ -61,6 +61,21 @@ function describeFrontendVersion(stats: Record<string, any>): string {
   return installed ?? required ?? "?";
 }
 
+// Comfy-Org/ComfyUI#12749 introduced the name-only buffer restore in 0.16.0.
+// #16491 restores to the original module as of 0.46.0. /system_stats can't
+// confirm that dynamic VRAM initialized, so describe the risk conditionally.
+function mayReuseSamplingSchedule(
+  sys: Partial<SystemStats["system"]>,
+  dev: Partial<SystemStats["devices"][number]>,
+): boolean {
+  const version = /^0\.(\d+)\.\d+$/.exec(sys.comfyui_version ?? "");
+  if (!version || Number(version[1]) < 16 || Number(version[1]) >= 46 || dev.type !== "cuda") return false;
+  const argv = Array.isArray(sys.argv) ? sys.argv : [];
+  if (argv.includes("--cache-none")) return false;
+  return argv.includes("--enable-dynamic-vram") ||
+    !["--disable-dynamic-vram", "--highvram", "--gpu-only", "--novram", "--cpu"].some((flag) => argv.includes(flag));
+}
+
 export async function runHealthCheck(
   options: HealthCheckOptions = {},
 ): Promise<string> {
@@ -96,6 +111,12 @@ export async function runHealthCheck(
     lines.push(
       `**GPU**: ${dev.name ?? "?"} | VRAM free ${vramFreeGB}/${vramTotalGB} GB | RAM free ${ramFreeGB} GB`,
     );
+    if (mayReuseSamplingSchedule(sys, dev)) {
+      lines.push(
+        "**Model cache**: With dynamic VRAM, a cached model can inherit another workflow's sampling schedule. " +
+        "If fixed-seed results change after switching workflows, upgrade ComfyUI to 0.46.0 or later (Comfy-Org/ComfyUI#16491).",
+      );
+    }
   } catch (err) {
     throw new ConnectionError(
       `ComfyUI unreachable: ${err instanceof Error ? err.message : err}`,
