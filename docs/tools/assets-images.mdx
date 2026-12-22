@@ -47,7 +47,7 @@ Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `a
   Subfolder within the directory, if any (default empty). Used by action:"get" and by action:"analyze_color" when the source is a `filename`. If filename already includes a relative prefix, it is combined with this subfolder.
 </ParamField>
 <ParamField path="filenames" type="string[]">
-  action:"trash_outputs" — the files to move to the trash, as relative paths inside the folder (`subfolder/name.png` or a bare name combined with `subfolder`), exactly as action:"list_outputs" reports them. Absolute paths and `..` are refused per file.
+  action:"trash_outputs" — exact relative paths (e.g. `run/name.png`) or bare names with `subfolder`. Name each rejected output and any known derivatives separately. Empty lists, blank names, absolute paths, traversal, globs and conflicting folders stop the request before any move. Omit filenames entirely to use filters.
 </ParamField>
 <ParamField path="trash_ids" type="string[]">
   action:"restore_outputs" — REQUIRED: the `trash_id`s returned by action:"trash_outputs" or action:"list_trash" (shape `&lt;root&gt;:&lt;stamp&gt;/&lt;path&gt;`).
