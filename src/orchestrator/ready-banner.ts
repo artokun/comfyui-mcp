@@ -47,6 +47,15 @@ export function readyBannerText(
   const reg = openAiKeyProvider(backend);
   if (reg) return reg.readyMessage(label, loc);
   switch (backend) {
+    case "dsh": {
+      try {
+        const route: unknown = JSON.parse(label);
+        if (Array.isArray(route) && route.length === 2 && route.every((s) => typeof s === "string")) {
+          label = route.join(" · ");
+        }
+      } catch { /* A human-readable label already needs no decoding. */ }
+      return t("banner.ready.dsh", "Connected to DeepSeek Harness (DSH) with {label}.");
+    }
     case "codex":
       return t("banner.ready.codex", "🟢 comfyui-mcp agent ready — {label} on your Codex (ChatGPT) account. Ask away.");
     case "chatgpt":

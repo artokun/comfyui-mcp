@@ -84,6 +84,7 @@ export function startPanelMcpHttpServer(
   onRunTicketOpened?: (promptIds: readonly string[]) => void,
   manifestOutcomeScopeForTab?: (tabId: string) => string | undefined,
   manifestOutcomeTarget?: () => { url: string; generation: number } | undefined,
+  compactForTab?: (tabId: string) => boolean,
 ): Promise<PanelMcpHttpServer> {
   // tabId -> (sessionId -> Session). A tab can hold multiple Codex sessions
   // across reconnects; each is its own server+transport over the SAME tab ctx.
@@ -127,6 +128,7 @@ export function startPanelMcpHttpServer(
         manifestOutcomeScope: manifestOutcomeScopeForTab?.(tabId),
         ...(manifestOutcomeTarget ? { manifestOutcomeTarget } : {}),
       }),
+      compactForTab?.(tabId) === true,
     );
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),

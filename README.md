@@ -221,7 +221,8 @@ than asking the ComfyUI host to spawn an orchestrator it cannot run.
 - `CodexBackend` wraps OpenAI Codex over the `codex app-server` JSON-RPC
   protocol (`@openai/codex`), on the ChatGPT subscription (`codex login`, no key).
 
-Further adapters follow the same port: Gemini CLI (ACP), Antigravity
+The same port also supports [DeepSeek Harness (DSH) over ACP](NATIVE-DSH.md),
+Gemini CLI (ACP), Antigravity
 (`agy`, the Google AI Pro/Ultra subscription path; install from
 [antigravity.google](https://antigravity.google) and run `agy` once to sign
 in), Grok, Kimi, GLM, Ollama/LM Studio/llama.cpp (local), OpenRouter, and

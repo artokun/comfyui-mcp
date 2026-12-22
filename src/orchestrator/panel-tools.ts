@@ -32,6 +32,8 @@ import {
   toolActionPolicyError,
   toolAllowed,
 } from "../tools/tool-surface-filter.js";
+import { ToolCatalog } from "../tools/catalog.js";
+import { registerCompactTools } from "../tools/compact.js";
 import { logger as toolPolicyLogger } from "../utils/logger.js";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import type { Stats } from "node:fs";
@@ -31459,7 +31461,8 @@ export function createPanelMcpServer(
  * for the HTTP transport (Codex backend). `ctx` is tab-bound, so this server's
  * tools forward to the bridge for THAT tab — same surface as the Claude path.
  */
-export function registerPanelTools(server: McpServer, ctx: PanelToolCtx): void {
+export function registerPanelTools(server: McpServer, ctx: PanelToolCtx, compact = false): void {
+  const catalog = compact ? new ToolCatalog() : undefined;
   // #873 — the operator's policy applies HERE too. This path registers through
   // `registerTool` on a separate MCP server, so it bypassed the headless filter
   // entirely: with COMFYUI_MCP_TOOL_PRESET=readonly set, `panel_run` still queued
@@ -31472,26 +31475,22 @@ export function registerPanelTools(server: McpServer, ctx: PanelToolCtx): void {
       withheld.push(d.name);
       continue;
     }
-    server.registerTool(
-      d.name,
-      {
-        description: d.description,
-        // #754 — strict() so an unrecognized arg key is a loud validation error,
-        // not silently stripped. The MCP SDK types `inputSchema` as a full zod
-        // schema OR a raw shape (`AnySchema | ZodRawShapeCompat`), so passing the
-        // already-built ZodObject needs no cast here — unlike the Anthropic SDK
-        // call site, which types inputSchema as a bare raw shape only.
-        inputSchema: strictPanelSchema(d.schema),
-      },
-      (async (args: Record<string, unknown>) => {
-        const policyError = toolActionPolicyError(d.name, args, policy);
-        if (policyError) return policyError as never;
-        const res = await d.handler(args ?? {}, ctx);
-        // ToolResult is already the MCP CallToolResult shape (content[] + isError).
-        return res as never;
-      }) as never,
-    );
+    // Both transports use the same policy, strict schema and tab-bound handler.
+    const definition = { description: d.description, inputSchema: strictPanelSchema(d.schema) };
+    const handler = async (args: Record<string, unknown>) => {
+      const policyError = toolActionPolicyError(d.name, args, policy);
+      if (policyError) return policyError;
+      return d.handler(args ?? {}, ctx);
+    };
+    if (catalog) {
+      catalog.tools.set(d.name, {
+        ...definition, name: d.name, category: "panel", schema: d.schema, handler,
+      });
+    } else {
+      server.registerTool(d.name, definition, handler as never);
+    }
   }
+  if (catalog?.tools.size) registerCompactTools(server, catalog);
   if (withheld.length || policy.actionAllow.length) {
     // Logged for the OPERATOR, never surfaced to the model — the point is that it does
     // not learn these exist. Silence here is how a policy that withholds the whole panel

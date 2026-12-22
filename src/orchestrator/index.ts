@@ -268,6 +268,7 @@ import { resolveOpenAiKeyCredentials } from "../services/code-provider-auth.js";
 import { CopilotBackend, COPILOT_DEFAULT_MODEL } from "./copilot-backend.js";
 import { SYSTEM as MODEL_CARD_SYSTEM } from "./ai-proposer.js";
 import { resolvePrompt, registerPrompt, onPromptsChanged } from "../services/prompt-overrides.js";
+import { DSH_PROMPT_ID, DSH_PANEL_PERSONA, buildDshSystemAppend, assertDshAppendBudget } from "./dsh-prompt.js";
 import {
   allBackendReadiness,
   discoverBackendAvailability,
@@ -289,6 +290,8 @@ import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
 import type { AgentBackend, BackendId } from "./agent-backend.js";
+import { DshBackend } from "./dsh-backend.js";
+import { turnErrorMessage as dshErrorMessage } from "./dsh-errors.js";
 import { readComfyuiCrashLog, formatCrashNote, formatNoCrashSignatureNote } from "../services/crash-log.js";
 import { QueueMonitor } from "../services/queue-monitor.js";
 import { formatQueueNote } from "./queue-note.js";
@@ -1702,6 +1705,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     bridge.push(
       {
         type: "agent_status",
+        ...(status.sessionId ? { session_id: status.sessionId } : {}),
         ...(typeof status.contextPct === "number" ? { context_pct: status.contextPct } : {}),
         ...(typeof status.used === "number" ? { used: status.used } : {}),
         ...(typeof status.contextWindow === "number" ? { context_window: status.contextWindow } : {}),
@@ -1923,6 +1927,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     "gemini",
     "antigravity",
     "pi",
+    "dsh",
     "grok",
     "qwen",
     // Simple api-key providers (glm/kimi/moonshot) come from the registry.
@@ -2377,6 +2382,10 @@ export async function runPanelOrchestrator(): Promise<void> {
   // the backend label recomputed from the tab's actual backend id. Falls back to
   // the shared append when the env probe produced nothing (envCaps undefined).
   const systemAppendForBackend = (bId: string): string => {
+    if (bId === "dsh") {
+      const labels = resolveBackends(bId);
+      return buildDshSystemAppend(envCaps ? { ...envCaps, ...labels } : undefined);
+    }
     if (!envCaps) return panelSystemAppend;
     const { backend, otherBackendAvailable } = resolveBackends(bId);
     // Already the default's label → reuse the shared string (no rebuild).
@@ -2398,6 +2407,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   // The persona is live-applied here; the other prompts are read fresh at each
   // session/turn, so they take effect on the next spawn without an explicit push.
   registerPrompt("panel.persona", "Panel agent persona (all backends)", PANEL_SYSTEM_APPEND, "Injected into every backend; applies live to running agents.");
+  registerPrompt(DSH_PROMPT_ID, "DSH panel instructions", DSH_PANEL_PERSONA, "DSH only; next new session. Existing history is not rewritten. Maximum total append: 8 KiB.");
   registerPrompt("backend.ollama", "Ollama / OpenRouter base prompt", OLLAMA_SYSTEM_PROMPT, "Applies on the next local/OpenRouter session.");
   registerPrompt("proposer.modelCard", "Model Explorer “Ask AI” curator", MODEL_CARD_SYSTEM, "Applies to the next Ask-AI proposal.");
   onPromptsChanged(() => { void refreshEnvCapabilities(); });
@@ -2469,6 +2479,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         // tab id and would remap non-default lanes to the wrong credential.
         (agentKey) => agentKey,
         () => manifestOutcomeTarget,
+        (key) => key === sharedKeyFor("dsh") && resolveHttpLaneComfyToolMode() === "compact",
       );
     } catch (err) {
       logger.error(
@@ -2637,6 +2648,29 @@ export async function runPanelOrchestrator(): Promise<void> {
       panelToolsRetraction(backend, panelMcpHttp !== null) +
       inheritedMcpRetraction(backend);
     try {
+    if (backend === "dsh") {
+      return new DshBackend({
+        cwd: comfyuiPath ?? process.cwd(),
+        comfyuiUrl,
+        initialRoute: currentModelFor("dsh"),
+        systemAppend: assertDshAppendBudget(sysAppend),
+        mcpServers: makeHttpBackendMcpServers(key),
+        blind: anyTabBlind,
+        notice: (text) => pushToConversation(key, { type: "say", text }),
+        send: (command, timeoutMs) =>
+          bridge.send(command as Parameters<typeof bridge.send>[0], { tabId: key, timeoutMs }),
+        models: (list, current) => {
+          const rows = list.map((m) => ({
+            value: m.id, displayName: m.label ?? m.id,
+            supportsEffort: m.supportsEffort, supportedEffortLevels: m.supportedEffortLevels,
+          }));
+          modelsByBackend.set("dsh", Promise.resolve(rows));
+          for (const tab of conversationDeliveryTabs(key, "models")) {
+            pushModelsFrame(bridge, tab, rows, current, "dsh");
+          }
+        },
+      });
+    }
     if (backend === "codex") {
       return new CodexBackend({
         cwd: comfyuiPath ?? process.cwd(),
@@ -2835,7 +2869,9 @@ export async function runPanelOrchestrator(): Promise<void> {
     if (!pb) {
       try {
       const simpleKeyReg = simpleKeyProvider(backend);
-      pb = simpleKeyReg
+      pb = backend === "dsh"
+        ? new DshBackend({ cwd: comfyuiPath ?? process.cwd(), catalogProbe: true })
+        : simpleKeyReg
         ? makeOpenAiKeyBackend(simpleKeyReg)
         : backend === "codex"
           ? new CodexBackend({ cwd: comfyuiPath ?? process.cwd(), model: codexModel })
@@ -3995,7 +4031,8 @@ export async function runPanelOrchestrator(): Promise<void> {
               ),
             )
             .catch((err) => {
-              logger.warn(`[panel-orchestrator] ${backend} model probe failed: ${err instanceof Error ? err.message : String(err)}`);
+              const detail = backend === "dsh" ? dshErrorMessage(err) : err instanceof Error ? err.message : String(err);
+              logger.warn(`[panel-orchestrator] ${backend} model probe failed: ${detail}`);
               return [] as ModelRow[];
             })
         : fetchSupportedModels(model);
@@ -4072,6 +4109,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   // model for claude; the env override (or account default = the list's own
   // current) for codex/gemini.
   function currentModelFor(backend: string): string | undefined {
+    if (backend === "dsh") return (probeBackends.get(backend) as DshBackend | undefined)?.currentModel();
     if (backend === "codex") return codexModel;
     if (backend === "gemini") return geminiModel;
     if (backend === "antigravity") return antigravityModel;
@@ -4876,7 +4914,9 @@ export async function runPanelOrchestrator(): Promise<void> {
         .then((models) => {
           if (!currentProbe()) return;
           if (models.length) {
-            const agentLabel = reg
+            const agentLabel = backend === "dsh"
+              ? (manager.modelOverrideFor(key) ?? currentModelFor(backend) ?? models[0].value)
+              : reg
               ? (openAiKeyProviderModel(reg) ?? (models[0] as { value?: string }).value ?? reg.ackFallbackLabel)
               : isCx
               ? (codexModel ?? (models[0] as { value?: string }).value ?? "Codex")
@@ -4979,6 +5019,8 @@ export async function runPanelOrchestrator(): Promise<void> {
                 // tests); stripping it keeps all 15 say.degraded.* fallbacks the same shape, so
                 // a catalog never has to guess which ones include the marker.
                 dtr(backend, reg.degradedMessage.replace(/^⚠️\s*/u, ""))
+              : backend === "dsh"
+              ? dtr("dsh", "DSH could not start its ACP profile. Check dsh --profile acp and the Node version on the MCP host, then reconnect.")
               : isCx
               ? dtr("codex", "The background agent isn't responding — the Codex app-server couldn't start. Make sure Codex is installed and signed in (run `codex login`), then Disconnect → Connect to retry.")
               : isCg
@@ -5712,7 +5754,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       // cannot hook in-process — a promise we can't enforce must say so out
       // loud, exactly like the old-orchestrator ack warning. API/local lanes
       // (ollama/glm/kimi/…) carry only our tool surface, so they get no scare.
-      const CLI_NATIVE_TOOL_BACKENDS = new Set(["codex", "gemini", "grok", "qwen", "antigravity", "pi", "copilot"]);
+      const CLI_NATIVE_TOOL_BACKENDS = new Set(["dsh", "codex", "gemini", "grok", "qwen", "antigravity", "pi", "copilot"]);
       const tabBackend = backendForTab(tabId);
       if (changed && nextBlind && CLI_NATIVE_TOOL_BACKENDS.has(tabBackend)) {
         bridge.push(
@@ -6500,6 +6542,15 @@ export async function runPanelOrchestrator(): Promise<void> {
         bridge.push({ type: "turn", state: "done" }, event.tab_id);
       }
       return;
+    }
+    // A browser joining a live DSH agent missed its session frame. Bind
+    // the thread when it sends, never while it may be browsing old history.
+    if (backendForTab(event.tab_id) === "dsh") {
+      const key = agentKeyFor(event.tab_id);
+      const sid = manager.lastStatusFor(key)?.sessionId;
+      if (sid && sid === sessionStore.get(key)) {
+        bridge.push({ type: "session", session_id: sid }, event.tab_id);
+      }
     }
     manager.send(agentKeyFor(event.tab_id), outText, sendOpts);
   };

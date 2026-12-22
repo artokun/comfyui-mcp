@@ -24,6 +24,7 @@ import type {
   McpSdkServerConfigWithInstance,
 } from "@anthropic-ai/claude-agent-sdk";
 import { logger } from "../utils/logger.js";
+import { turnErrorMessage as dshErrorMessage } from "./dsh-errors.js";
 import {
   boundedDownloadError,
   COMPLETION_DISAGREEMENT_NOTE,
@@ -224,6 +225,8 @@ export function isEffort(v: unknown): v is Effort {
 
 /** A turn-usage snapshot pushed to the panel for the context/usage meter. */
 export interface UsageStatus {
+  /** Present for ACP backends, so delayed usage cannot repaint another session. */
+  sessionId?: string;
   /** Fraction of the context window in use after the turn (0..1), if known. */
   contextPct?: number;
   /** Approximate tokens occupying the context window after the turn. */
@@ -242,7 +245,7 @@ export interface UsageStatus {
  *  authoritative `say` (carrying the same id) replaces the streamed preview. */
 export interface StreamDelta {
   /** "think" = extended-thinking text, "text" = reply text, "end" = message done. */
-  phase: "think" | "text" | "end";
+  phase: "think" | "text" | "end" | "think_end" | "process";
   /** SDK message id grouping all deltas of one assistant message. */
   id: string;
   /** The incremental text chunk (absent for phase "end"). */
@@ -1802,7 +1805,9 @@ export class PanelAgent {
           `say plainly that the audio could not reach you on this provider.]`;
         audio = [];
       }
-      if (images.length && !this.backend.capabilities.vision) {
+      // DSH attaches an explicit, structured file reference for every missing
+      // preview and rechecks capabilities on session/model changes.
+      if (images.length && !this.backend.capabilities.vision && this.backend.id !== "dsh") {
         // Text-only backend: every non-vision adapter silently ignores image
         // refs, which reads to the user as "it ignored my screenshot". Say so
         // visibly, and tell the MODEL too so it can't pretend it saw them.
@@ -1963,6 +1968,12 @@ export class PanelAgent {
         }
       } catch (err) {
         if (this.closed) break;
+        if (this.backend.id === "dsh") {
+          // DSH reports prompt failures as terminal results. An exception
+          // here is a setup/resume failure. Let the manager retire the child
+          // and hold unsent mail without a fresh session or a prompt replay.
+          throw new Error(dshErrorMessage(err));
+        }
         const emsg = msgOf(err);
         logger.error(`[panel-agent ${this.short()}] stream error: ${emsg}`);
         // A resume whose target session is unavailable — e.g. the orchestrator was
@@ -2270,7 +2281,14 @@ export class PanelAgent {
     // covers every event type without per-case bumps.
     this.bumpIdleWatchdog();
     switch (ev.type) {
+      case "session_usage": {
+        if (this.sessionId !== ev.status.sessionId) break;
+        this.lastStatus = ev.status;
+        this.deps.onStatus?.(this.tabId, ev.status);
+        break;
+      }
       case "session": {
+        if (this.lastStatus?.sessionId && this.lastStatus.sessionId !== ev.sessionId) this.lastStatus = null;
         this.sessionId = ev.sessionId;
         if (ev.model) this.model = ev.model;
         // Pass the SDK-resolved model so the panel can correct a ready banner that
@@ -2308,6 +2326,15 @@ export class PanelAgent {
         if (!this.deps.onStream) break;
         if (this.streamMsgId) this.deps.onStream(this.tabId, { phase: "end", id: this.streamMsgId });
         this.streamMsgId = null;
+        break;
+      }
+      case "dsh_thought_end": {
+        this.deps.onStream?.(this.tabId, { phase: "think_end", id: ev.id });
+        if (this.streamMsgId === ev.id) this.streamMsgId = null;
+        break;
+      }
+      case "dsh_process": {
+        this.deps.onStream?.(this.tabId, { phase: "process", id: ev.id });
         break;
       }
       case "assistant": {
@@ -2791,7 +2818,9 @@ export class PanelAgentManager {
       mcpServers: this.opts.makeMcpServers?.(tabId) ?? this.opts.mcpServers,
       comfyuiUrl: this.opts.comfyuiUrl,
       systemAppend: this.opts.makeSystemAppend?.(tabId) ?? this.opts.systemAppend,
-      model: this.modelFor(tabId),
+      // DSH selects from its own live provider/model catalog. A Claude
+      // default is not a valid ACP route, especially on a resumed session.
+      model: backend?.id === "dsh" ? this.modelOverrideFor(tabId) ?? "" : this.modelFor(tabId),
       effort: this.effortFor(tabId),
       onSay: this.opts.onSay,
       onStream: this.opts.onStream,
