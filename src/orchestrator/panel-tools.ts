@@ -1153,6 +1153,20 @@ export function rebootConfirmed(res: ToolResult): boolean {
   }
 }
 
+// Only carry the known Manager route and verb from the responding panel.
+// An arbitrary URL, a Desktop launch, or a lost reply is not this evidence.
+function managerRebootAttempt(res: ToolResult): { endpoint: string; method: string } | undefined {
+  try {
+    const text = res.content.find(c => c.type === "text")?.text;
+    if (typeof text !== "string") return;
+    const { endpoint, method } = JSON.parse(text);
+    if (endpoint === "/v2/manager/reboot" && method === "POST") return { endpoint, method };
+    if (endpoint === "/manager/reboot" && (method === "POST" || method === "GET")) return { endpoint, method };
+  } catch {
+    // Keep the full observation budget when there is no known Manager route.
+  }
+}
+
 /**
  * True when a comfy_reboot ToolResult is the bridge's canonical POST-WRITE mid-command
  * drop — the command was ACTUALLY WRITTEN to the panel socket and the connection then
@@ -2397,6 +2411,8 @@ function reconnectWaitTiming(): ReconnectWaitTiming {
 }
 
 interface PanelReadyResult {
+  /** Original readiness deadline when a healthy listener ends observation early. */
+  resumeDeadline?: number;
   ready: boolean;
   waited_ms: number;
   attempts: number;
@@ -3783,6 +3799,7 @@ function clearSessionRestartDispatchIfSame(ctx: PanelToolCtx, token: string): vo
  * can never contribute to the down→up cycle) — coordinator design.
  */
 interface DispatchObservationGate {
+  managerAckAt?: number;
   /** Flipped true SYNCHRONOUSLY the instant AFTER the reboot command is written to the
    *  socket (ctx.bridge.send()'s executor writes synchronously). The observer neither
    *  probes nor counts before this, so no sample taken before the command was dispatched
@@ -3871,6 +3888,8 @@ async function observeRecovery(
   let lastStatus: ProbeStatus | undefined = prior?.lastStatus;
   let previousStatus: ProbeStatus | undefined = prior?.previousStatus;
   let attempts = prior?.attempts ?? 0;
+  let healthySince: number | undefined;
+  let healthySamples = 0;
   for (;;) {
     if (gate?.cancelled) break;
     if (currentDeadline() - Date.now() <= 0) break;
@@ -3903,6 +3922,24 @@ async function observeRecovery(
     if (gate == null || sampleAt >= gate.dispatchedAt) {
       previousStatus = lastStatus;
       lastStatus = status;
+      // #2283. A slow boot and a Manager command that never took the
+      // listener down need different waits. Start only after the reply.
+      // A single outage permanently restores the full cold-start budget.
+      if (!sawDown && gate?.managerAckAt != null && sampleAt >= gate.managerAckAt) {
+        if (status === "healthy") {
+          healthySince ??= sampleAt;
+          healthySamples++;
+          if (healthySamples >= 3 && sampleAt - healthySince >= 15_000) {
+            return {
+              ready: false, sawDown: false, resumeDeadline: currentDeadline(),
+              waited_ms: Date.now() - start, attempts, previousStatus, lastStatus,
+            };
+          }
+        } else {
+          healthySince = undefined;
+          healthySamples = 0;
+        }
+      }
       if (status === "down") {
         sawDown = true;
       } else if (status === "healthy" && sawDown) {
@@ -3939,6 +3976,34 @@ function startPostRestartTabWait(
   return Promise.resolve(true);
 }
 
+interface TabRecoveryArgs {
+  recovery: PanelReadyResult;
+  timing: PanelRebootTiming;
+  healthBase: string;
+  overallDeadline: number;
+  ctx: PanelToolCtx;
+  preRestartPanelIdentity: { generation: number; tabSessionId: string } | undefined;
+}
+
+async function awaitTabWhileContinuingRecovery(args: TabRecoveryArgs) {
+  const deadline = args.recovery.resumeDeadline;
+  if (deadline === undefined) return observeWhileWaitingForTab(args);
+  // A healthy listener may have no new browser registration to wait for.
+  // Still allow time for an already returning tab to prove it is stable.
+  const early = await observeWhileWaitingForTab({
+    ...args,
+    overallDeadline: Math.min(args.overallDeadline, Date.now() + POST_RESTART_RECONNECT_STABLE_MS + 1500),
+  });
+  if (!early.recovery.sawDown) return early;
+  // The outage began during the short tab check. Restore the original
+  // cold-start deadline and the full reconnect wait for this same dispatch.
+  const recovery = early.recovery.ready ? early.recovery : await observeRecovery(args.timing, deadline, {
+    healthBase: args.healthBase,
+    continueFrom: early.recovery,
+  });
+  return observeWhileWaitingForTab({ ...args, recovery });
+}
+
 /**
  * #1996 r2 — keep watching /system_stats during the post-restart tab wait.
  *
@@ -3954,14 +4019,9 @@ function startPostRestartTabWait(
  * A later healthy sample still requires the earlier down (carried via
  * `continueFrom`). A tab coming back still does not certify the boot.
  */
-async function awaitTabWhileContinuingRecovery(args: {
-  recovery: PanelReadyResult;
-  timing: PanelRebootTiming;
-  healthBase: string;
-  overallDeadline: number;
-  ctx: PanelToolCtx;
-  preRestartPanelIdentity: { generation: number; tabSessionId: string } | undefined;
-}): Promise<{ recovery: PanelReadyResult; tabBack: boolean }> {
+async function observeWhileWaitingForTab(
+  args: TabRecoveryArgs,
+): Promise<{ recovery: PanelReadyResult; tabBack: boolean }> {
   const tabWait = startPostRestartTabWait(
     args.ctx,
     args.preRestartPanelIdentity,
@@ -29892,6 +29952,8 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
         //  - REFUSAL: a busy-guard / Manager-forbidden / no-endpoint refusal — the server
         //    is still up and was NOT restarted; return it verbatim and touch nothing.
         const fired = rebootConfirmed(res);
+        const attempt = fired ? managerRebootAttempt(res) : undefined;
+        if (attempt && healthBase != null) gate.managerAckAt = Date.now();
         // A pre-write send failure (typed dispatchOutcome === false) is categorically NOT an
         // accepted drop — never enter the probing path for a command that never left. The
         // text check (rebootDropped) is a defense-in-depth fallback for older bridges that
@@ -30062,6 +30124,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
             // answering RIGHT NOW" phrasing that this wording no longer needs.)
             return ok({
               rebooting: true,
+              ...attempt,
               ready: false,
               confirmed_cycle: false,
               dispatched: true,
@@ -30083,6 +30146,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           // to a confirmed cycle.
           return ok({
             rebooting: true,
+            ...attempt,
             ready: false,
             confirmed_cycle: false,
             dispatched: true,
@@ -30165,6 +30229,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           });
           return ok({
             rebooting: true,
+            ...attempt,
             ready: false,
             graph_tools_ready: false,
             server_ready: false,
@@ -30250,6 +30315,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
         }
         return ok({
           rebooting: true,
+          ...attempt,
           ready: graphToolsReady, // graph tools require a bound AND workflow-stamp-capable tab
           graph_tools_ready: graphToolsReady,
           server_ready: true, // ComfyUI itself cycled and is healthy
