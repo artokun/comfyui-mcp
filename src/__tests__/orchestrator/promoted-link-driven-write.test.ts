@@ -5,9 +5,11 @@
 // 5 seconds / 25 fps. Root query and queue serialization must receive the
 // enclosing subgraph widget.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { QueueMonitor } from "../../services/queue-monitor.js";
 
 import {
+  __resetStaleSubgraphMappingForTest,
   buildPanelToolDefs,
   makePanelToolCtx,
   type PanelToolCtx,
@@ -369,9 +371,10 @@ function promotedStringTerminal(hostWidget: string, innerWidget: string, innerNo
   };
 }
 
-function kreaHarness() {
+function kreaHarness(mode?: "waiting" | "unchanged" | "stale" | "missing" | "unavailable") {
   const calls: Array<Record<string, unknown>> = [];
   const containerWidgets: Record<string, string> = { value: KREA_OLD_PROMPT };
+  let inspected = false;
   const innerWidgets: Record<string, string> = { value: KREA_OLD_PROMPT };
   let inSubgraph = false;
   let currentGraphIdentity = KREA_ROOT_GRAPH;
@@ -425,6 +428,12 @@ function kreaHarness() {
   const b = {
     send: async (cmd: Record<string, unknown>) => {
       calls.push({ ...cmd });
+      if (mode && cmd.cmd === "graph_outline") throw new Error("outline unavailable during render");
+      if (mode && cmd.cmd === "graph_set_widget" && cmd.defer_until_idle) {
+        return mode === "unchanged"
+          ? { deferred: false, applied: false, unchanged: true }
+          : { deferred: true, receipt: "widget-edit-test", status: "waiting_for_queue_idle" };
+      }
       if (cmd.cmd === "graph_set_widget") {
         const nodeId = Number(cmd.node_id);
         const widget = String(cmd.widget);
@@ -447,15 +456,19 @@ function kreaHarness() {
         if (String(cmd.node_id) !== String(KREA_CONTAINER_ID)) {
           throw new Error(`Node ${cmd.node_id} (OrdinaryNode) is not a subgraph`);
         }
+        if (inspected && mode === "unavailable") throw new Error("subgraph target unknown");
+        const stale = inspected && mode === "stale";
+        const missing = inspected && mode === "missing";
+        inspected = true;
         return rememberViewing({
           subgraph_of: {
-            node_id: KREA_CONTAINER_ID,
+            node_id: stale ? 7777 : KREA_CONTAINER_ID,
             title: "Text to Image (Krea-2 Turbo)",
             graph_identity: KREA_CHILD_GRAPH,
           },
           node_count: 1,
           nodes: [{ ...innerNode, widgets: { value: innerWidgets.value } }],
-          promoted_terminals: [
+          promoted_terminals: missing ? [] : [
             promotedStringTerminal("prompt", "value", KREA_INNER_ID),
           ],
           viewing: currentViewing(),
@@ -887,5 +900,42 @@ describe("panel_set_widget promoted unet_name/clip_name (#2533)", () => {
     expect(h.innerWidgets[MINIMAX_UNET_INNER_ID].unet_name).toBe(MINIMAX_NEW_UNET);
     expect(h.containerWidgets.unet_name).toBe(MINIMAX_OLD_UNET);
     expect(h.serializeForQueue().unet_name).toBe(MINIMAX_OLD_UNET);
+  });
+});
+
+describe("deferred promoted prompts (panel #1716)", () => {
+  it.each(["waiting", "unchanged", "stale", "missing", "unavailable"] as const)("keeps the host proof and actual outcome (%s)", async mode => {
+    const h = kreaHarness(mode);
+    const ctx = makePanelToolCtx(h.b, KREA_TAB, new WorkflowTargetStore());
+    const def = buildPanelToolDefs().find(d => d.name === "panel_set_widget")!;
+    const edit = { node_id: KREA_CONTAINER_ID, widget: "prompt", value: KREA_NEW_PROMPT };
+    const snapshot = QueueMonitor.snapshot();
+    const queue = vi.spyOn(QueueMonitor, "snapshot").mockReturnValue({ ...snapshot, running: true });
+    try {
+      const ordinary = await def.handler(edit as never, ctx);
+      expect(textOf(ordinary)).toMatch(/QUEUE BUSY/);
+      const result = await def.handler({
+        ...edit, defer_until_idle: true, expected_value: KREA_OLD_PROMPT,
+      } as never, ctx);
+      const writes = h.calls.filter(c => c.cmd === "graph_set_widget");
+      expect(h.calls.some(c => c.cmd === "graph_enter_subgraph")).toBe(false);
+      if (mode === "stale" || mode === "missing" || mode === "unavailable") {
+        expect(result.isError).toBe(true);
+        expect(writes).toHaveLength(0);
+        return;
+      }
+      expect(result.isError, textOf(result)).toBeFalsy();
+      expect(textOf(result)).toContain(mode === "waiting" ? "waiting_for_queue_idle" : "unchanged");
+      expect(textOf(result)).not.toMatch(/parent_widget_synced|Applied on the enclosing/);
+      expect(writes).toEqual([expect.objectContaining({
+        node_id: KREA_CONTAINER_ID, defer_until_idle: true, expected_value: KREA_OLD_PROMPT,
+        expected_node_identity: "node-incarnation:test:12",
+      })]);
+      expect(h.calls.some(c => c.cmd === "graph_outline")).toBe(false);
+      expect(h.calls.some(c => c.cmd === "graph_get_subgraph")).toBe(true);
+    } finally {
+      queue.mockRestore();
+      __resetStaleSubgraphMappingForTest();
+    }
   });
 });

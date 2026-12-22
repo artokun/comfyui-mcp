@@ -9423,6 +9423,8 @@ function promotedHostAppliedNote(
  * inner scope (#2500/#2533 host-first), matching the remapped-inner path. */
 function promotedHostWriteReceipt(res: ToolResult, plan: PromotedWritePlan): ToolResult {
   const payload = parseToolResultJson(res);
+  // A waiting receipt or a no-op cannot attest to a host write.
+  if (payload?.deferred === true || payload?.applied === false) return res;
   const note = promotedHostAppliedNote(plan, payload);
   if (!payload) return appendToolResultText(res, note);
   const shaped = shapeParentAuthoritativePromotedWrite(payload, {
@@ -9780,6 +9782,7 @@ async function preparePromotedWidgetWrite(
     if (drift) return ordinaryBindingRefusal(widget, drift);
     return null;
   };
+  let deferredHost: PromotedTargetProbe | undefined;
   if (staleSubgraphMappingTabs.has(ctx.tabId)) {
     // Panel #1716. A busy refusal marks the mapping stale even for a plain
     // root field. Asking for the entire outline during the same render can
@@ -9792,18 +9795,29 @@ async function preparePromotedWidgetWrite(
       const drift = panelBindingDriftReason(ctx, "after the deferred scope probe", hasIdentityApi, identityBefore, tabBefore);
       if (drift) return ordinaryBindingRefusal(widget, drift);
       const scope = probe.scope;
-      if (!probe.incomplete && scope?.activeView === "root" && scope.node === "ordinary" &&
+      if (!probe.incomplete && scope?.activeView === "root" &&
           !scope.scopeOwnerNodeId && scope.graphIdentity && scope.workflowUuid && scope.nodeIdentity) {
         const active = ctx.bridge.workflowUuidFor?.(ctx.tabId);
         if (!before?.known || !active?.known ||
             before.uuid !== scope.workflowUuid || active.uuid !== scope.workflowUuid) {
           return ordinaryBindingRefusal(widget, "could not confirm the deferred edit's workflow");
         }
-        return ordinaryWritePlanFromScope(widget, scope, tabBefore, identityBefore);
+        if (scope.node === "ordinary") {
+          return ordinaryWritePlanFromScope(widget, scope, tabBefore, identityBefore);
+        }
+        // A host still has to prove the entire route with graph_get_subgraph.
+        // Its live query is a starting point, never a license to write.
+        if (scope.node === "container" && publishesCompleteTerminalWitness &&
+            ctx.tabExpectedScopeGraphIdentityFenceCapability?.() === true &&
+            ctx.tabPromotedParentRailFenceCapability?.() === true) {
+          deferredHost = probe;
+        }
       }
     }
-    const refreshError = await refreshSubgraphMapping();
-    if (refreshError) return refreshError;
+    if (!deferredHost) {
+      const refreshError = await refreshSubgraphMapping();
+      if (refreshError) return refreshError;
+    }
   }
 
   // #2394 — a root-level rgthree Power Lora Loader may have no lora_N widget
@@ -9811,7 +9825,7 @@ async function preparePromotedWidgetWrite(
   // promoted-container classifier to resolve a target that is intentionally
   // absent. An unreadable scope probe is not permission for an outer write;
   // it falls through to the existing conservative graph_get_subgraph path.
-  let targetProbe = await readPromotedTargetScope(
+  let targetProbe = deferredHost ?? await readPromotedTargetScope(
     ctx,
     nodeId,
     PROMOTED_PREFLIGHT_READ_OPTIONS,
@@ -9858,6 +9872,9 @@ async function preparePromotedWidgetWrite(
     undefined,
     PROMOTED_PREFLIGHT_READ_OPTIONS,
   );
+  if (deferredHost && sub.isError) {
+    return promotedSubgraphReadRefusal(widget, sub, "could not prove the deferred host route");
+  }
   if (sub.isError) {
     const firstReadKind = classifyPromotedSubgraphReadError(sub);
     if (firstReadKind === "definitive-ordinary") {
@@ -10226,6 +10243,9 @@ async function preparePromotedWidgetWrite(
     if (!railBackedCombo && !hostProvenString) {
       return promotedWriteRefusal(widget, terminalEvidenceError);
     }
+  }
+  if (deferredHost && !inner) {
+    return promotedWriteRefusal(widget, "no verified route to the deferred host widget");
   }
   if (!inner) {
     if (publishesCompleteTerminalWitness) {
@@ -23371,7 +23391,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           .boolean()
           .optional()
           .describe(
-            "Explicitly park a safe scalar widget edit until ComfyUI's queue is fully idle. Requires expected_value from the live graph; callback-driven, linked, dynamic, and derived widgets remain refused. The default is false, so ordinary edits keep the queue-busy safety fence.",
+            "Explicitly park a safe scalar widget edit until ComfyUI's queue is fully idle. Requires expected_value from the live graph; callback-driven, linked, dynamic, and derived widgets remain refused. Defaults to false. A waiting receipt means the field has not been written yet. Check panel_list_workflows.deferred_widget_receipts for that receipt before saving or rendering, or verify by reading the field after idle.",
           ),
         expected_value: z
           .union([z.string(), z.number(), z.boolean()])
@@ -24051,6 +24071,12 @@ export function buildPanelToolDefs(): PanelToolDef[] {
         };
 
         if (promotedPlan) {
+          if (args.defer_until_idle === true && !shouldWritePromotedHostFirst(promotedPlan)) {
+            return promotedWriteRefusal(
+              args.widget as string,
+              "a deferred edit must stay on the host without entering a shared subgraph",
+            );
+          }
           if (shouldWritePromotedHostFirst(promotedPlan)) {
             // #2488 — the caller already addressed the host SubgraphNode. Write
             // that host rail first so a link-driven inner widget is not treated
@@ -27142,7 +27168,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
     ),
     def(
       "panel_list_workflows",
-      "List the user's OPEN workflow tabs and which one is active (path, filename, modified, persisted). Use this to know what's open before switching/renaming/closing. Read-only.",
+      "List the user's OPEN workflow tabs and which one is active (path, filename, modified, persisted). Use this before switching, renaming or closing. Also reports recent deferred_widget_receipts on supported panels. Match the exact receipt. Missing or unknown means verify the live field before retrying. Read-only.",
       {},
       async (_args, ctx) => ctx.call({ cmd: "workflow_list" }),
     ),
