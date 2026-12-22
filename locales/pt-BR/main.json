@@ -174,6 +174,7 @@
     "blind_off": "Modo cego DESLIGADO — as ferramentas de imagem do agente voltam a entregar pixels (vale a partir do próximo turno).",
     "blind_on": "Modo cego LIGADO — as ferramentas de imagem do agente deixam de entregar pixels (vale a partir do próximo turno; a sessão continua automaticamente).",
     "custom_no_base_url": "Nenhum endpoint configurado — defina a URL base em Configurações → Endpoint personalizado (inclua o /v1, por exemplo http://192.168.1.20:8000/v1 para vLLM, ou a URL compatível com OpenAI de um provedor hospedado), além de “Definir chave de API…” se o servidor exigir uma. Os dois valem imediatamente — depois conecte novamente.",
+    "dsh_file_references": "O DSH usará referências de arquivo para anexos sem prévia ({count}).",
     "degraded": {
       "antigravity": "O agente em segundo plano não está respondendo — a CLI do Antigravity não conseguiu responder a `agy models`. Instale a partir de https://antigravity.google, rode `agy` uma vez e conclua o login do Google; depois Desconectar → Conectar para tentar de novo.",
       "atlascloud": "O agente em segundo plano não está respondendo — o Atlas Cloud não conseguiu iniciar. Defina ATLASCLOUD_API_KEY; depois Desconectar → Conectar para tentar de novo.",

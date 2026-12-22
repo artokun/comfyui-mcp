@@ -174,6 +174,7 @@
     "blind_off": "盲视模式已关闭 —— 智能体的图像工具重新返回像素（在当前这一轮结束后生效）。",
     "blind_on": "盲视模式已开启 —— 智能体的图像工具现在不再返回像素（在当前这一轮结束后生效；会话会自动继续）。",
     "custom_no_base_url": "尚未配置端点 —— 请在设置 → 自定义端点中填写基础地址（要带上 /v1 ，例如 vLLM 用 http://192.168.1.20:8000/v1 ，或托管服务商的 OpenAI 兼容地址）；如果服务器需要密钥，再加上“设置 API 密钥…”。两者都会立即生效 —— 然后重新连接。",
+    "dsh_file_references": "没有预览的附件（{count} 个）将以文件引用的形式发送给 DSH。",
     "degraded": {
       "antigravity": "后台智能体没有响应 —— Antigravity CLI 无法回应 `agy models` 。请从 https://antigravity.google 安装，运行一次 `agy` 并完成 Google 登录，然后依次“断开连接”→“连接”重试。",
       "atlascloud": "后台智能体没有响应 —— Atlas Cloud 无法启动。请设置 ATLASCLOUD_API_KEY ，然后依次“断开连接”→“连接”重试。",

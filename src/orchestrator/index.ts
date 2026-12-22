@@ -2656,7 +2656,10 @@ export async function runPanelOrchestrator(): Promise<void> {
         systemAppend: assertDshAppendBudget(sysAppend),
         mcpServers: makeHttpBackendMcpServers(key),
         blind: anyTabBlind,
-        notice: (text) => pushToConversation(key, { type: "say", text }),
+        onFileReferences: (count) =>
+          pushSayToConversation(key, (locale) =>
+            trFor(locale, "say.dsh_file_references", "DSH will use file references for attachments without previews ({count}).", { count }),
+          ),
         send: (command, timeoutMs) =>
           bridge.send(command as Parameters<typeof bridge.send>[0], { tabId: key, timeoutMs }),
         models: (list, current) => {

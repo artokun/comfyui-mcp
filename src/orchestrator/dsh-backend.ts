@@ -79,7 +79,7 @@ export interface DshBackendDeps {
   catalogProbe?: boolean;
   /** Last model actually advertised by a successful probe on this host. */
   initialRoute?: string;
-  notice?: (message: string) => void;
+  onFileReferences?: (count: number) => void;
 }
 
 /** ComfyUI-owned adapter for the official `dsh --profile acp` process. */
@@ -585,10 +585,7 @@ export class DshBackend implements AgentBackend {
             signal,
           },
         );
-        if (omitted)
-          this.deps.notice?.(
-            `Sending ${omitted} attachment(s) to DSH as ComfyUI file references without inline previews.`,
-          );
+        if (omitted) this.deps.onFileReferences?.(omitted);
         signal.throwIfAborted();
         this.previewBytes += automaticBytes;
         this.firstPrompt = false;

@@ -215,7 +215,7 @@ describe("sessions are orchestrator-scoped, never workflow-scoped (#884)", () =>
       /createPanelMcpServer\(\s*bridge,\s*key,\s*workflowTargets,\s*\(promptIds\)\s*=>\s*runCompletionWatchdog\?\.markTicketed\(promptIds\),\s*\(\)\s*=>\s*manifestOutcomeTarget,\s*\)/s,
     );
     expect(src).toMatch(
-      /startPanelMcpHttpServer\(\s*bridge,\s*panelMcpPort,\s*"127\.0\.0\.1",\s*workflowTargets,\s*\(promptIds\)\s*=>\s*runCompletionWatchdog\?\.markTicketed\(promptIds\),[\s\S]*?\(agentKey\)\s*=>\s*agentKey,\s*\(\)\s*=>\s*manifestOutcomeTarget,\s*\)/s,
+      /startPanelMcpHttpServer\(\s*bridge,\s*panelMcpPort,\s*"127\.0\.0\.1",\s*workflowTargets,\s*\(promptIds\)\s*=>\s*runCompletionWatchdog\?\.markTicketed\(promptIds\),[\s\S]*?\(agentKey\)\s*=>\s*agentKey,\s*\(\)\s*=>\s*manifestOutcomeTarget,\s*\(key\)\s*=>\s*key === sharedKeyFor\("dsh"\) && resolveHttpLaneComfyToolMode\(\) === "compact",\s*\)/s,
     );
     expect(src.match(/runCompletionWatchdog\?\.markTicketed\(promptIds\)/g) ?? []).toHaveLength(2);
 
@@ -229,7 +229,7 @@ describe("sessions are orchestrator-scoped, never workflow-scoped (#884)", () =>
     // the run-ticket callback. A lane fact appended after them is a different
     // question, and it has its own pin in inherited-mcp-not-in-session.test.ts.
     expect(panelHttpSrc).toMatch(
-      /registerPanelTools\(\s*server,\s*makePanelToolCtx\(\s*bridge,\s*tabId,\s*workflowTargets,\s*onRunTicketOpened\s*(?:,[\s\S]*?)?\)\s*,?\s*\)/s,
+      /registerPanelTools\(\s*server,\s*makePanelToolCtx\(\s*bridge,\s*tabId,\s*workflowTargets,\s*onRunTicketOpened\s*(?:,[\s\S]*?)?\)\s*,\s*compactForTab\?\.\(tabId\) === true,\s*\)/s,
     );
 
     const panelToolsSrc = readFileSync(

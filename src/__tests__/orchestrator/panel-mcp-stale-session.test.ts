@@ -31,6 +31,8 @@
 import { Agent, request } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import { startPanelMcpHttpServer, type PanelMcpHttpServer } from "../../orchestrator/panel-mcp-http.js";
 import type { UiBridge } from "../../services/ui-bridge.js";
@@ -137,6 +139,29 @@ async function start(): Promise<PanelMcpHttpServer> {
   server = await startPanelMcpHttpServer(bridge, 0);
   return server;
 }
+
+it("keeps compact discovery on the intended conversation across concurrent HTTP clients", async () => {
+  const dsh = "orchestrator::dsh";
+  server = await startPanelMcpHttpServer(
+    bridge, 0, "127.0.0.1", undefined, undefined, undefined, undefined,
+    (key) => key === dsh,
+  );
+  const compact = new Client({ name: "dsh-test", version: "1" });
+  const direct = new Client({ name: "direct-test", version: "1" });
+  try {
+    await Promise.all([
+      compact.connect(new StreamableHTTPClientTransport(new URL(server.urlFor(dsh)))),
+      direct.connect(new StreamableHTTPClientTransport(new URL(server.urlFor("orchestrator::codex")))),
+    ]);
+    const [a, b] = await Promise.all([compact.listTools(), direct.listTools()]);
+    expect(a.tools.map((tool) => tool.name).sort()).toEqual(["call_tool", "describe_tool", "list_tools"]);
+    expect(b.tools.map((tool) => tool.name)).toContain("panel_run");
+    const list = await compact.callTool({ name: "list_tools", arguments: {} });
+    expect(JSON.stringify(list.content)).toContain("panel_run");
+  } finally {
+    await Promise.all([compact.close(), direct.close()]);
+  }
+});
 
 interface Probe {
   status: number;
