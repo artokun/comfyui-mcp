@@ -15,6 +15,7 @@ All notable changes to this project are documented here. This project adheres to
 - Local stdio clients can use read-only Civitai sign-in for downloads. (#3116)
 
 #### Fixed
+- Keep a conversation attached to its workflow if the panel reconnects after the first save or Save As. (#3134)
 - Return a temporary preview through the connected panel if the direct ComfyUI connection fails. (#3132)
 - Keep large image comparisons within the response limit. Use `get_image` with `action: "view"` and `asset_ids` to compare up to 32 previews in one batch. The full-size files stay on disk. (#3131)
 - Keep editing the same workflow when the browser reports an old ID or a verified workflow pin loses its ID after a run. A different active workflow still blocks the edit. (#3128) (#3129)
