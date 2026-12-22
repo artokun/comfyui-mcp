@@ -93,7 +93,7 @@ afterEach(() => {
   qm.url = null;
 });
 
-function makeMappingBridge(opts?: { outlineHelps?: boolean; mappingReady?: boolean }) {
+function makeMappingBridge(opts?: { outlineHelps?: boolean; mappingReady?: boolean; directory?: boolean }) {
   const calls: Array<Record<string, unknown>> = [];
   let writes = 0;
   let mappingReady = opts?.mappingReady === true;
@@ -106,9 +106,9 @@ function makeMappingBridge(opts?: { outlineHelps?: boolean; mappingReady?: boole
 
   const unetRow = (ready: boolean) => ({
     id: NODE_ID,
-    type: "UNETLoader",
+    type: opts?.directory ? "LoadImagesFromDir //Inspire" : "UNETLoader",
     ...(ready ? { is_subgraph: false, node_identity: NODE_IDENTITY } : {}),
-    widgets: { unet_name: "old.safetensors" },
+    widgets: opts?.directory ? { directory: "current" } : { unet_name: "old.safetensors" },
   });
 
   const bridge = {
@@ -129,6 +129,7 @@ function makeMappingBridge(opts?: { outlineHelps?: boolean; mappingReady?: boole
       }
       if (cmd.cmd === "graph_set_widget") {
         writes += 1;
+        if (cmd.defer_until_idle) return { deferred: true, receipt: "edit-1", status: "waiting_for_queue_idle" };
         return {
           set: {
             node_id: cmd.node_id,
@@ -243,4 +244,74 @@ describe("ordinary root UNETLoader write after queue-busy (#2730)", () => {
     expect(harness.calls.filter((call) => call.cmd === "graph_set_widget")).toHaveLength(0);
     expect(harness.writes).toBe(0);
   });
+});
+
+describe("guarded scalar deferral while a render is active (panel #1716)", () => {
+  async function queuedEdit(change?: (row: Record<string, unknown>, viewing: Record<string, unknown>,
+    reply: Record<string, unknown>, bridge: PanelToolCtx["bridge"]) => void) {
+    const harness = makeMappingBridge({ mappingReady: true, directory: true });
+    const ctx = makePanelToolCtx(harness.bridge, TAB, new WorkflowTargetStore());
+    startRender();
+    const edit = { node_id: NODE_ID, widget: "directory", value: "next" };
+    const set = (args: object) => defByName("panel_set_widget").handler(args as never, ctx);
+    const initial = await set(edit);
+    expect(textOf(initial)).toMatch(/QUEUE BUSY/);
+    expect(harness.writes).toBe(0);
+
+    const send = harness.bridge.send.bind(harness.bridge);
+    let outlines = 0;
+    harness.bridge.send = (async (cmd: Record<string, unknown>) => {
+      if (cmd.cmd === "graph_outline") {
+        outlines++;
+        throw new Error("graph_outline did not reply during a render");
+      }
+      const answer = await send(cmd as never) as Record<string, unknown>;
+      if (cmd.cmd === "graph_query") {
+        const row = (answer.nodes as Record<string, unknown>[])[0];
+        change?.(row, answer.viewing as Record<string, unknown>, answer, harness.bridge);
+      }
+      return answer;
+    }) as typeof send;
+    const result = await set({ ...edit, defer_until_idle: true, expected_value: "current" });
+    return { result, harness, outlines, set, edit };
+  }
+
+  it("uses a fresh, fully identified ordinary root field even if the overview cannot be read", async () => {
+    const { result, harness, outlines, set, edit } = await queuedEdit();
+    expect(result.isError, textOf(result)).toBeFalsy();
+    expect(textOf(result)).toContain("waiting_for_queue_idle");
+    expect(outlines).toBe(0);
+    expect(harness.calls.filter((cmd) => cmd.cmd === "graph_set_widget")).toEqual([
+      expect.objectContaining({
+        ...edit, defer_until_idle: true, expected_value: "current",
+        expected_node_identity: NODE_IDENTITY, expected_node_type: "LoadImagesFromDir //Inspire",
+      }),
+    ]);
+    // The direct proof is specific to this write. It didn't repair a stale
+    // mapping for a later normal write to a possible container.
+    stopRender();
+    const next = await set(edit);
+    expect(next.isError).toBe(true);
+    expect(textOf(next)).toMatch(/graph_outline/);
+    expect(harness.writes).toBe(1);
+  });
+
+  it.each(["container", "missing identity", "other workflow", "subgraph", "missing graph", "truncated", "reconnected"])(
+    "does not send an unproven deferral (%s)",
+    async (reason) => {
+      const { result, harness } = await queuedEdit((row, viewing, reply, bridge) => {
+        if (reason === "truncated") reply.truncated = true;
+        if (reason === "reconnected") {
+          bridge.tabConnectionIdentity = () => ({ generation: 2, tabSessionId: "replacement" });
+        }
+        if (reason === "container") row.is_subgraph = true;
+        if (reason === "missing identity") delete row.node_identity;
+        if (reason === "other workflow") viewing.workflow_uuid = "different";
+        if (reason === "subgraph") viewing.scope = "subgraph";
+        if (reason === "missing graph") delete viewing.graph_identity;
+      });
+      expect(result.isError).toBe(true);
+      expect(harness.writes).toBe(0);
+    },
+  );
 });
