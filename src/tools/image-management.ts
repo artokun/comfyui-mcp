@@ -17,9 +17,9 @@ import {
   MAX_RECONCILIATION_PROBE_ATTEMPTS,
   reconcileAssetsFromHistory,
 } from "../services/asset-reconcile.js";
-import { viewAssetImage } from "../services/view-image.js";
+import { viewAssetBatch, viewAssetImage } from "../services/view-image.js";
 import { convertImage } from "../services/image-convert.js";
-import { boundInlineImage } from "../services/inline-preview.js";
+import { boundInlineImage, MAX_VIEW_ASSETS } from "../services/inline-preview.js";
 import { analyzeColor } from "../services/color-analysis.js";
 import { uploadOutput } from "../services/storage-upload.js";
 import { listMedia, restoreOutputs, trashOutputs, MEDIA_MAX_BATCH } from "../services/media-trash.js";
@@ -187,7 +187,7 @@ function summarizeRecord(record: ReturnType<typeof AssetRegistry.get>) {
  *
  * REQUIREDNESS: only `action` can be schema-required. `filename` is required for
  * action:"get" but optional for action:"analyze_color" and meaningless for
- * action:"list_assets"; `asset_id` is required for "view"/"asset_metadata" and
+ * action:"list_assets"; "view" takes `asset_id` or `asset_ids`. `asset_id` is required for "asset_metadata" and
  * optional for "convert"/action:"analyze_color"; `format` is required for
  * "convert" and optional
  * for "list_outputs". The handler enforces per-action PRESENCE and names the
@@ -222,7 +222,7 @@ export function registerImageManagementTools(server: McpServer): void {
     "get_image",
     "Fetch, browse and inspect ComfyUI images and registered assets. Driven by the `action` parameter:\n" +
       '- action:"get" — Fetch a generated image from ComfyUI by FILENAME and return it as an inline image. Video/audio outputs (e.g. a VHS_VideoCombine .mp4) and allowlisted mesh/material attachments (.obj, .glb, .gltf, .fbx, .ply, .stl, .mtl) are saved to save_dir with their original extension instead of being rendered inline. Works with remote ComfyUI instances — does not require COMFYUI_PATH. Use get_history (action:"list") first to obtain the filename; if it returns `subfolder/filename`, pass that relative path as-is and get_image will split it automatically.\n' +
-      '- action:"view" — Fetch a registered asset\'s bytes by ASSET ID and return them as an inline image so the agent can see the result. Use this after a render completes (asset_id is included in the completion notification) to inspect, critique, or compare generated images. Only supports image mime types (PNG/JPEG/WebP); audio/video assets must be saved to disk via action:"get".\n' +
+      '- action:"view" — Inspect a registered image by asset_id or compare 1–32 images in one asset_ids batch. A batch returns previews in order, labels missing items, and shares a 8 MiB response budget. Send each batch in its own response. Combining separate calls can exceed client limits. Use action:"get" by filename to save the original, including audio or video.\n' +
       '- action:"list_outputs" — List recently generated image AND video files from ComfyUI\'s output/ directory, newest-first, with each file\'s kind (\'image\' | \'video\'), subfolder, size, and modification time. Covers stills (.png/.jpg/.jpeg/.bmp) and video/animation outputs (.mp4/.webm/.mov/.mkv/.m4v/.avi/.gif/.webp). LOCAL ComfyUI (COMFYUI_PATH set): a RECURSIVE filesystem scan of output/ (stills + video, including subfolders like video/ that VHS/SaveVideo write to) AND of temp/ for video files — VHS_VideoCombine with `save_output` unchecked writes the completed .mp4 (including the "-audio.mp4" a run completion names) there; those entries are tagged type:"temp" so action:"get" / upload_image (action:"stage") can fetch them. Reports size + modification time. Preview stills in temp/ (PreviewImage) are omitted. REMOTE ComfyUI: derives the list from /history over HTTP instead (size/modified are unavailable and omitted) and includes type:"temp" videos from history the same way. It does NOT return the media bytes themselves — fetch those with action:"get". USE THIS TO CONFIRM A VIDEO RENDER (e.g. VHS_VideoCombine / LTX / WAN output) when get_history (action:"list") shows the prompt done but lists no output: VHS-style video nodes write the file but often do NOT register in ComfyUI\'s /history, so the local filesystem scan is the reliable way to verify the .mp4 exists — then chain it with upload_image (action:"stage"). THAT GUARANTEE IS LOCAL-ONLY AND INVERTS ON A REMOTE TARGET: with no disk to scan, this falls back to /history, so a REMOTE listing can neither confirm nor deny a VHS video that never registered, and absence from it is NOT evidence the file is missing. Check a specific filename with action:"get" or upload_image (action:"stage") instead — both read /view. Every remote result says so in its own text. Read-only.\n' +
       '- action:"convert" — Re-encode a generated image to PNG, JPEG, or WebP and return it inline as an image content block. Source can be a registered asset_id or a path under the local ComfyUI output directory. Optionally writes the converted image back under the output directory and reports source/output size plus bytes saved.\n' +
       '- action:"analyze_color" — Measure the color of a rendered image (not by eye): returns black/white points, contrast (luma std), saturation, per-channel means + cast, and clipping — plus heuristic flags (washedOut, lowContrast, liftedBlacks, dimHighlights, lowSaturation, colorCast) and a one-line verdict. Source = asset_id, a ComfyUI output ref (filename/subfolder/type), or an image path. Pass reference_path to shot-match against a known-good frame (target−reference deltas). Set histogram:true to also get an overlaid R/G/B/luma histogram PNG. Use this to diagnose \'washed out\' objectively and decide a color fix; for a video, extract a frame to PNG first.\n' +
@@ -235,7 +235,7 @@ export function registerImageManagementTools(server: McpServer): void {
       action: z
         .enum(GET_IMAGE_ACTIONS)
         .describe(
-          'Which image/asset operation to perform. "get" requires `filename`; "view" and "asset_metadata" require `asset_id`; "convert" requires `format` plus exactly one of `asset_id`/`path`; action:"analyze_color" takes one source (`asset_id`, `filename`, or `path`); "list_outputs" and action:"list_assets" take no required parameters; "trash_outputs" needs `filenames` or a filter and moves nothing without `confirm: true`; "restore_outputs" requires `trash_ids`; "list_trash" takes only filters.',
+          'Which image/asset operation to perform. "get" requires `filename`; "view" needs exactly one of `asset_id` or `asset_ids`, "asset_metadata" requires `asset_id`; "convert" requires `format` plus exactly one of `asset_id`/`path`; action:"analyze_color" takes one source (`asset_id`, `filename`, or `path`); "list_outputs" and action:"list_assets" take no required parameters; "trash_outputs" needs `filenames` or a filter and moves nothing without `confirm: true`; "restore_outputs" requires `trash_ids`; "list_trash" takes only filters.',
         ),
       filename: z
         .string()
@@ -247,7 +247,15 @@ export function registerImageManagementTools(server: McpServer): void {
         .string()
         .optional()
         .describe(
-          'Asset id returned by action:"list_assets" or job completion. REQUIRED for actions "view" and "asset_metadata". OPTIONAL for "convert" (provide exactly one of asset_id or path) and action:"analyze_color" (one of asset_id, filename, or path).',
+          'Asset id returned by action:"list_assets" or job completion. Use for one "view" or for "asset_metadata". OPTIONAL for "convert" (provide exactly one of asset_id or path) and action:"analyze_color" (one of asset_id, filename, or path).',
+        ),
+      asset_ids: z
+        .array(z.string().trim().min(1))
+        .min(1)
+        .max(MAX_VIEW_ASSETS)
+        .optional()
+        .describe(
+          'action:"view" — 1–32 registered image IDs in display order. Omit asset_id. Each gets an equal share of 8 MiB, including labels.',
         ),
       type: z
         .enum(["output", "input", "temp"])
@@ -309,7 +317,7 @@ export function registerImageManagementTools(server: McpServer): void {
         .positive()
         .optional()
         .describe(
-          'action:"get" — ceiling on the base64 payload returned INLINE (default ~16MB). ' +
+          'Actions "get" and "view" — maximum base64 bytes per preview. Defaults to 16 MiB for "get" and 5 MiB for "view". A view is capped at 8 MiB or its smaller batch share. ' +
             "The file saved to disk is never affected. Lower it when your client rejects " +
             "or truncates large tool results; the reply says when it downscaled and by how much.",
         ),
@@ -319,7 +327,7 @@ export function registerImageManagementTools(server: McpServer): void {
         .positive()
         .optional()
         .describe(
-          'action:"get" — ceiling on the inline preview\'s longest side in pixels ' +
+          'Actions "get" and "view" — ceiling on the inline preview\'s longest side in pixels ' +
             "(default 4096). Applies even when the byte budget is satisfied, since some " +
             "consumers reject by dimension — but only for an image this server can decode; " +
             "an undecodable one under the byte budget is passed through as-is. Does not " +
@@ -603,20 +611,25 @@ export function registerImageManagementTools(server: McpServer): void {
 
           // ── VIEW (inline a registered asset's pixels) ──────────────────────
           case "view": {
+            const options = {
+              budgetBytes: args.max_preview_bytes,
+              maxDimension: args.max_preview_dimension,
+            };
+            if (args.asset_ids !== undefined) {
+              if (args.asset_id !== undefined) {
+                throw new Error('get_image action:"view" requires exactly one of asset_id or asset_ids.');
+              }
+              return await viewAssetBatch(args.asset_ids, options);
+            }
             const assetId = requireField(
               args.asset_id,
               "view",
               "asset_id",
-              'the registered asset to inline (from action:"list_assets" or a job completion)',
+              'one registered image, or pass asset_ids for a batch',
             );
-            const result = await viewAssetImage(assetId);
-            return {
-              content: result.content.map((block) =>
-                block.type === "image"
-                  ? { type: "image" as const, data: block.data, mimeType: block.mimeType }
-                  : { type: "text" as const, text: block.text },
-              ),
-            };
+            return options.budgetBytes === undefined && options.maxDimension === undefined
+              ? await viewAssetImage(assetId)
+              : await viewAssetImage(assetId, options);
           }
 
           // ── LIST_OUTPUTS (browse output/ — the video-render check) ─────────

@@ -52,6 +52,9 @@ describe("blind image gate (COMFYUI_MCP_BLIND)", () => {
       expect(note).toBeTruthy();
       expect(note!.text).toContain("image withheld");
       expect(JSON.stringify(result)).not.toContain(PIXELS);
+      const batch = await entry!.handler({ action: "view", asset_ids: [id, id] }) as typeof result;
+      expect(batch.content.filter((block) => block.text?.includes("image withheld"))).toHaveLength(2);
+      expect(JSON.stringify(batch)).not.toContain(PIXELS);
     } finally {
       globalThis.fetch = realFetch;
     }
