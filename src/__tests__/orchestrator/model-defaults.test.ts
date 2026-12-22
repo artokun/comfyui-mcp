@@ -160,6 +160,33 @@ describe("PanelAgentManager.adoptDefaultModel", () => {
   };
   const isClaude = (key: string) => key.endsWith("::claude");
 
+  it("keeps the picker alias while updating the actual Claude model in existing and new sessions", async () => {
+    const { manager, backends } = build();
+    const catalog = (resolvedModel: string) => [
+      { value: "default", resolvedModel },
+      { value: "opus", resolvedModel },
+      { value: "claude-opus-5", resolvedModel: "claude-opus-5" },
+    ];
+    const current = catalog("claude-opus-5-5");
+    manager.updateClaudeAliases(current, isClaude);
+    await manager.adoptDefaultModel(pickTopClaudeModel(current)!, isClaude);
+    await manager.setOptions("pinned::claude", { model: "claude-opus-5" });
+    for (const key of ["live::claude", "pinned::claude", "other::codex"]) manager.send(key, "hi");
+    await waitFor(() => backends.get("live::claude")?.startModel !== undefined);
+    expect(backends.get("live::claude")?.startModel).toBe("claude-opus-5-5");
+    for (let i = 0; i < 2; i++) manager.updateClaudeAliases(catalog("claude-opus-5-6"), isClaude);
+    expect(manager.defaultModel).toBe("opus");
+    expect(backends.get("live::claude")?.setModelCalls).toEqual(["claude-opus-5-6"]);
+    expect(backends.get("other::codex")?.setModelCalls).toEqual([]);
+    expect(backends.get("pinned::claude")?.setModelCalls).toEqual([]);
+    const ack = await manager.setOptions("pinned::claude", { model: "opus" });
+    expect(ack.model).toBe("opus");
+    expect(backends.get("pinned::claude")?.setModelCalls).toEqual(["claude-opus-5-6"]);
+    manager.send("new::claude", "hi");
+    await waitFor(() => backends.get("new::claude")?.startModel !== undefined);
+    expect(backends.get("new::claude")?.startModel).toBe("claude-opus-5-6");
+  });
+
   it("switches live Claude tabs with no pick, and leaves picks and other providers alone", async () => {
     const { manager, backends } = build();
     await manager.setOptions("picked::claude", { model: "claude-sonnet-5-5" });

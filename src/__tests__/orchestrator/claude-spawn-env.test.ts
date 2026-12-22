@@ -17,7 +17,10 @@ process.env.COMFYUI_MCP_TURN_REGISTRY_DIR = mkdtempSync(join(tmpdir(), "claude-s
 
 const hoisted = vi.hoisted(() => ({
   optionsSeen: [] as Array<Record<string, unknown>>,
+  close: vi.fn(),
 }));
+
+vi.mock("../../orchestrator/claude-executable.js", () => ({ newerNativeClaude: () => "/native/claude" }));
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   query: (arg: { options?: Record<string, unknown> }) => {
@@ -29,6 +32,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
       supportedModels: async () => [],
       supportedCommands: async () => [],
       interrupt: async () => {},
+      close: hoisted.close,
       setModel: async () => {},
     });
   },
@@ -36,6 +40,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
 
 beforeEach(() => {
   hoisted.optionsSeen.length = 0;
+  hoisted.close.mockClear();
 });
 
 function withToolSecrets<T>(fn: () => Promise<T>): Promise<T> {
@@ -65,11 +70,16 @@ function assertScrubbed(env: Record<string, string | undefined> | undefined): vo
 }
 
 describe("Claude backend spawn env (tool-secret scoping)", () => {
-  it("fetchSupportedModels passes an env WITHOUT tool-only secrets", async () => {
-    const { fetchSupportedModels } = await import("../../orchestrator/claude-backend.js");
-    await withToolSecrets(() => fetchSupportedModels("claude-opus-4-8"));
-    expect(hoisted.optionsSeen.length).toBeGreaterThanOrEqual(1);
-    assertScrubbed(hoisted.optionsSeen[0].env as Record<string, string | undefined> | undefined);
+  it("uses the same executable and scrubbed env for both disposable probes", async () => {
+    const { fetchSupportedModels, fetchSupportedCommands } = await import("../../orchestrator/claude-backend.js");
+    await withToolSecrets(() => fetchSupportedModels("opus"));
+    await withToolSecrets(() => fetchSupportedCommands("opus"));
+    expect(hoisted.close).toHaveBeenCalledTimes(2);
+    expect(hoisted.optionsSeen).toHaveLength(2);
+    for (const options of hoisted.optionsSeen) {
+      expect(options.pathToClaudeCodeExecutable).toBe("/native/claude");
+      assertScrubbed(options.env as Record<string, string | undefined> | undefined);
+    }
   });
 
   it("a run() turn passes an env WITHOUT tool-only secrets", async () => {
@@ -87,6 +97,7 @@ describe("Claude backend spawn env (tool-secret scoping)", () => {
       }
     });
     const runOpts = hoisted.optionsSeen.find((o) => "systemPrompt" in o) ?? hoisted.optionsSeen[0];
+    expect(runOpts.pathToClaudeCodeExecutable).toBe("/native/claude");
     assertScrubbed(runOpts.env as Record<string, string | undefined> | undefined);
   });
 });

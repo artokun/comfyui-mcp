@@ -29,6 +29,7 @@ import {
 } from "./claude-panel-recovery.js";
 import { errorText } from "./error-text.js";
 import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
+import { newerNativeClaude } from "./claude-executable.js";
 import { loadTurnRegistry, saveTurnRegistry, tombstoneTurn } from "./turn-registry.js";
 import {
   degradedMcpNotice,
@@ -90,6 +91,17 @@ function msgOf(err: unknown): string {
   return errorText(err);
 }
 
+// Re-evaluate the native installer link on each launch so a CLI upgrade reaches
+// the picker, slash commands and actual sessions together.
+function claudeSpawnOptions() {
+  const pathToClaudeCodeExecutable = newerNativeClaude();
+  return {
+    ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
+    // The SDK replaces the child env. Keep OAuth access and strip tool secrets.
+    env: buildAgentSpawnEnv(),
+  };
+}
+
 /**
  * Ask the SDK which models the current account can actually use — so the panel's
  * picker reflects the live subscription instead of a hardcoded list. This is the
@@ -122,11 +134,7 @@ export async function fetchSupportedModels(model: string): Promise<ModelInfo[]> 
       allowDangerouslySkipPermissions: true,
       strictMcpConfig: true,
       mcpServers: {},
-      // SECURITY: the SDK spawns a Claude Code subprocess; `env` REPLACES its
-      // environment entirely. Pass the agent env (process.env MINUS tool-only
-      // secrets) so RunPod/HF/CivitAI tokens never reach the LLM subprocess.
-      // Claude auth is OAuth-file-based (ANTHROPIC_API_KEY is deliberately unset).
-      env: buildAgentSpawnEnv(),
+      ...claudeSpawnOptions(),
     } as Options,
   });
   // The transport is pumped by iterating the query — do it in the background so
@@ -161,7 +169,7 @@ export async function fetchSupportedModels(model: string): Promise<ModelInfo[]> 
     // Cast re-widens: TS narrows the closure-mutated local back to its init value.
     (wake as (() => void) | null)?.();
     try {
-      await q.interrupt();
+      q.close();
     } catch {
       // already winding down
     }
@@ -194,8 +202,7 @@ export async function fetchSupportedCommands(model: string): Promise<SlashComman
       allowDangerouslySkipPermissions: true,
       strictMcpConfig: true,
       mcpServers: {},
-      // SECURITY: agent env only (no tool-only secrets) — see fetchSupportedModels.
-      env: buildAgentSpawnEnv(),
+      ...claudeSpawnOptions(),
     } as Options,
   });
   const drain = (async () => {
@@ -227,7 +234,7 @@ export async function fetchSupportedCommands(model: string): Promise<SlashComman
     stop = true;
     (wake as (() => void) | null)?.();
     try {
-      await q.interrupt();
+      q.close();
     } catch {
       // already winding down
     }
@@ -746,11 +753,7 @@ export class ClaudeBackend implements AgentBackend {
           }
         : {}),
       ...(rewindOpts ?? (resume ? { resume } : {})),
-      // SECURITY: the SDK spawns a Claude Code subprocess; `env` REPLACES its
-      // environment entirely. Pass the agent env (process.env MINUS tool-only
-      // secrets — RunPod/HF/CivitAI tokens) so tool credentials never reach the
-      // LLM subprocess. Claude auth is OAuth-file-based (no env key needed).
-      env: buildAgentSpawnEnv(),
+      ...claudeSpawnOptions(),
     } as Options;
   }
 

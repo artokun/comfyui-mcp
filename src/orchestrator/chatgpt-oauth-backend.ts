@@ -627,8 +627,14 @@ export class ChatGptOAuthBackend extends OllamaBackend {
     if (isChatGptModel(model)) this.model = model;
   }
 
-  override async listModels(): Promise<ModelChoice[]> {
+  override async listModels(options: { preferDefault?: boolean; refreshing?: boolean } = {}): Promise<ModelChoice[]> {
     const entries = await loadCodexModels();
+    // A cache rewrite can briefly leave the file unreadable. Let the picker
+    // retain its last good snapshot instead of clearing the user's selection.
+    if (!entries.length && options.refreshing) return [];
+    if (options.preferDefault && hasCatalogMetadata(entries)) {
+      this.model = listedByPriority(entries)[0]?.id ?? this.model;
+    }
     return hasCatalogMetadata(entries) ? this.listFromCatalog(entries) : this.listFromBareIds(entries);
   }
 
@@ -661,7 +667,7 @@ export class ChatGptOAuthBackend extends OllamaBackend {
       this.model = target;
     }
     const head = byId.get(this.model);
-    const rest = listed.filter((e) => e.id !== this.model).slice(0, 40);
+    const rest = listed.filter((e) => e.id !== this.model);
     return [{ id: this.model, label: head?.label ?? this.model }, ...rest.map((e) => ({ id: e.id, label: e.label ?? e.id }))];
   }
 
@@ -683,7 +689,7 @@ export class ChatGptOAuthBackend extends OllamaBackend {
       );
       this.model = ids.includes(CHATGPT_DEFAULT_MODEL) ? CHATGPT_DEFAULT_MODEL : ids[0];
     }
-    const rest = ids.filter((id) => id !== this.model).slice(0, 40);
+    const rest = ids.filter((id) => id !== this.model);
     return [this.model, ...rest].map((id) => ({ id, label: id }));
   }
 }

@@ -263,6 +263,7 @@ import {
 } from "./ollama-backend.js";
 import { ChatGptOAuthBackend, CHATGPT_DEFAULT_MODEL, resolveChatGptDefaultModel } from "./chatgpt-oauth-backend.js";
 import { pickTopClaudeModel } from "./model-defaults.js";
+import { isChatGptBackend, ModelCatalogCache } from "./model-catalog-cache.js";
 import { KimiBackend } from "./kimi-backend.js";
 import {
   OPENAI_KEY_PROVIDER_IDS,
@@ -1760,7 +1761,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // The panel's `model` is a Claude id (e.g. claude-opus-5) and is NOT a valid
   // Codex model — so for codex we only pass a model when COMFYUI_MCP_CODEX_MODEL
   // is set explicitly; otherwise Codex uses the account's default (e.g. gpt-5.5).
-  const codexModel = process.env.COMFYUI_MCP_CODEX_MODEL;
+  const codexModel = process.env.COMFYUI_MCP_CODEX_MODEL?.trim() || undefined;
+  let codexDefault: string | undefined;
   // Gemini likewise: the panel model is a Claude id, so the Gemini model comes from
   // COMFYUI_MCP_GEMINI_MODEL (default gemini-2.5-pro). The model is applied at spawn
   // via the CLI `--model` flag (ACP exposes no per-session model setter).
@@ -1816,9 +1818,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   let ollamaModel =
     process.env.COMFYUI_MCP_OLLAMA_MODEL ?? persistedAgent.ollama?.model ?? "artokun/gemma4-comfyui-mcp:e4b";
   // First rank: the Codex catalog's top-ranked model unless one is pinned in env.
-  // Resolved once here so the backend, the ready banner and the picker's "current"
-  // all name the same model.
-  const chatgptModel = await resolveChatGptDefaultModel();
+  // Seed the first turn before a panel connects. Discovery can update this
+  // default for new sessions without changing a pin or a running conversation.
+  let chatgptModel = await resolveChatGptDefaultModel();
   if (!process.env.COMFYUI_MCP_CHATGPT_MODEL?.trim() && chatgptModel !== CHATGPT_DEFAULT_MODEL) {
     logger.info(`[panel-orchestrator] chatgpt default model → ${chatgptModel} (top of the Codex catalog)`);
   }
@@ -2696,7 +2698,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             value: m.id, displayName: m.label ?? m.id,
             supportsEffort: m.supportsEffort, supportedEffortLevels: m.supportedEffortLevels,
           }));
-          modelsByBackend.set("dsh", Promise.resolve(rows));
+          modelsByBackend.replace("dsh", rows);
           for (const tab of conversationDeliveryTabs(key, "models")) {
             pushModelsFrame(bridge, tab, rows, current, "dsh");
           }
@@ -4034,43 +4036,35 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     logger.info("[panel-orchestrator] provider key saved → readiness + models refreshed + keyed agents rebuilt");
   });
 
-  // The account's real model list — probed once from the SDK (the only way that
-  // works on the subscription lane) and cached. Pushed to each tab so the
-  // panel's model/effort picker reflects what's actually available, with each
-  // model's supported effort levels, instead of a hardcoded list.
-  // Model list PER BACKEND — probed lazily and cached; an empty/failed probe is
-  // NOT cached so the next hello retries. Claude uses fetchSupportedModels() (the
-  // only path that works on the subscription lane); codex/gemini enumerate via a
-  // throwaway probe backend, which also proves the CLI can launch (= readiness).
+  // Share one model probe across tabs on the same backend. Claude and ChatGPT
+  // refresh while connected. Failed initial probes retry on the next hello.
   // (Gemini's probe proves the CLI + ACP handshake but not Google sign-in, which
   // ACP only reports at session/new — so its "ready" is provisional; a signed-out
   // CLI surfaces a clear one-shot error on the first turn.)
-  const modelsByBackend = new Map<string, Promise<ModelRow[]>>();
+  const connectedTo = (backend: string) => bridge.tabs()
+    .filter((tab) => backendForTab(tab.tab_id) === backend).map((tab) => tab.tab_id);
+  const modelsByBackend = new ModelCatalogCache<ModelRow>(probeModels, connectedTo, pushModels);
+
   function ensureModels(backend: string): Promise<ModelRow[]> {
-    let p = modelsByBackend.get(backend);
-    if (!p) {
-      const pb = getProbeBackend(backend);
-      const probe: Promise<ModelRow[]> = pb
-        ? Promise.resolve(pb.prepare?.())
-            .then(() => pb.listModels())
-            .then((list) =>
-              list.map(
-                (m): ModelRow => ({
-                  value: m.id,
-                  displayName: m.label ?? m.id,
-                  ...(m.supportsEffort != null ? { supportsEffort: m.supportsEffort } : {}),
-                  ...(m.supportedEffortLevels ? { supportedEffortLevels: m.supportedEffortLevels } : {}),
-                }),
-              ),
-            )
-            .catch((err) => {
-              const detail = backend === "dsh" ? dshErrorMessage(err) : err instanceof Error ? err.message : String(err);
-              logger.warn(`[panel-orchestrator] ${backend} model probe failed: ${detail}`);
-              return [] as ModelRow[];
-            })
-        : fetchSupportedModels(model);
-      p = probe.then((list) => {
-        if (!list.length) modelsByBackend.delete(backend); // don't cache a failed probe
+    return modelsByBackend.get(backend);
+  }
+
+  function disposeModelProbe(backend: string): void {
+    const probe = probeBackends.get(backend);
+    probeBackends.delete(backend);
+    void probe?.close?.().catch(() => {});
+  }
+
+  async function probeModels(backend: string, refreshing: boolean): Promise<ModelRow[]> {
+    const pb = getProbeBackend(backend);
+    try {
+      let list: ModelRow[];
+      if (!pb) {
+        const models = await fetchSupportedModels(model);
+        list = models;
+        if (backend === "claude" && models.length) {
+          manager.updateClaudeAliases(models, (key) => backendOf(key) === "claude");
+        }
         // First-rank Claude default: adopt the newest Opus this account advertises.
         if (backend === "claude" && !claudeModelExplicit && list.length) {
           const top = pickTopClaudeModel(list);
@@ -4082,6 +4076,26 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             });
           }
         }
+      } else {
+        await pb.prepare?.();
+        const preferDefault = !process.env.COMFYUI_MCP_CHATGPT_MODEL?.trim();
+        const choices = pb instanceof ChatGptOAuthBackend
+          ? await pb.listModels({ refreshing, preferDefault })
+          : await pb.listModels();
+        if (isChatGptBackend(backend)) {
+          if (probeBackends.get(backend) !== pb) return []; // login changed mid-probe
+          if (refreshing && pb instanceof CodexBackend && !pb.hasModelCatalog) return [];
+          if (choices.length && !manager.hasLiveAgent(sharedKeyFor(backend))) {
+            if (pb instanceof CodexBackend && pb.hasModelCatalog) codexDefault = choices[0].id;
+            if (backend === "chatgpt" && preferDefault) chatgptModel = choices[0].id;
+          }
+        }
+        list = choices.map((m) => ({
+          value: m.id,
+          displayName: m.label ?? m.id,
+          ...(m.supportsEffort != null ? { supportsEffort: m.supportsEffort } : {}),
+          ...(m.supportedEffortLevels ? { supportedEffortLevels: m.supportedEffortLevels } : {}),
+        }));
         // LM Studio / llama.cpp ship no sane hardcoded default (the model is
         // whatever the user downloaded/launched) — adopt the server's first
         // offering when unset. llama-server serves exactly one model, so this
@@ -4126,11 +4140,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             ];
           }
         }
-        return list;
-      });
-      modelsByBackend.set(backend, p);
+      }
+      return list;
+    } catch (err) {
+      const detail = backend === "dsh" ? dshErrorMessage(err) : err instanceof Error ? err.message : String(err);
+      logger.warn(`[panel-orchestrator] ${backend} model probe failed: ${detail}`);
+      return [];
+    } finally {
+      // Release the discovery process so the next probe picks up CLI updates.
+      if (pb && isChatGptBackend(backend) && probeBackends.get(backend) === pb) disposeModelProbe(backend);
     }
-    return p;
   }
   // First-rank Claude default: probe at startup rather than at the first hello, so
   // a tab opened right away spawns on the adopted model instead of racing the probe
@@ -4143,7 +4162,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // current) for codex/gemini.
   function currentModelFor(backend: string): string | undefined {
     if (backend === "dsh") return (probeBackends.get(backend) as DshBackend | undefined)?.currentModel();
-    if (backend === "codex") return codexModel;
+    if (backend === "codex") return codexModel ?? codexDefault;
     if (backend === "gemini") return geminiModel;
     if (backend === "antigravity") return antigravityModel;
     if (backend === "pi") return piModel;
@@ -4215,6 +4234,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       .catch(() => {
         /* probe already logged; panel keeps its fallback list */
       });
+  }
+
+  function invalidateCodexLogin(provider: string, signedIn: boolean): void {
+    if (provider !== "codex") return;
+    codexDefault = undefined;
+    for (const backend of ["codex", "chatgpt"]) {
+      modelsByBackend.delete(backend);
+      disposeModelProbe(backend);
+      if (signedIn) for (const tabId of connectedTo(backend)) pushModels(tabId);
+    }
   }
 
   // The SDK's slash commands (built-ins like /compact, plus any loaded skills) —
@@ -5686,7 +5715,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       handleOAuthBegin(
         { provider, allow_experimental: allowExperimental },
         {
-          onAuthChanged: () => pushReadiness(tabId),
+          onAuthChanged: (id) => {
+            invalidateCodexLogin(id, true);
+            pushReadiness(tabId);
+          },
           onBackgroundError: (providerId, message) => {
             const label = OAUTH_PROVIDERS[providerId]?.label ?? providerId;
             // `message` is the provider's own failure text — untranslated, and safe to embed:
@@ -5744,7 +5776,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         ? (event as { provider?: string }).provider
         : undefined;
       try {
-        const result = handleOAuthSignout({ provider });
+        const result = handleOAuthSignout({ provider }, { onAuthChanged: (id) => invalidateCodexLogin(id, false) });
         pushReadiness(tabId);
         bridge.push({ type: "ack", kind: "oauth_signout", ...result }, tabId);
         logger.info(`[panel-orchestrator] tab ${tabId.slice(0, 8)} oauth_signout ${provider}`);
@@ -5843,7 +5875,13 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // makes the SDK session hang on init. (Defense in depth; the panel only
         // sends ids from the live catalog.)
         if (nextModel) {
-          const known = await ensureModels(backendForTab(tabId)).catch(() => [] as ModelRow[]);
+          const backend = backendForTab(tabId);
+          const known = await ensureModels(backend).catch(() => [] as ModelRow[]);
+          if (backendForTab(tabId) !== backend) {
+            const ack = optionsErrorAckFrame("The provider changed while loading models.", meta);
+            if (ack) bridge.push(ack, tabId);
+            return;
+          }
           if (known.length && !known.some((m) => m.value === nextModel)) {
             logger.warn(`[panel-orchestrator] ignoring unknown model "${nextModel}" — keeping current`);
             nextModel = undefined;
@@ -7517,6 +7555,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     unsubscribeSecrets();
     unsubscribeAgentSecrets();
+    modelsByBackend.clear();
     setApplyMcpReload(undefined);
     await closeOwned(() => manager.stopAll(stopAdmission?.stopping === true));
     if (callToolClientPromise) await closeOwned(async () => (await callToolClientPromise!)?.close());

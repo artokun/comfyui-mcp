@@ -318,8 +318,8 @@ export interface AgentBackend {
    * fallback for older providers/protocols.
    */
   recoverStalledTurn?(notice: string): Promise<boolean>;
-  /** Switch the model on the LIVE session (next turn uses it), if supported. */
-  setModel?(model: string): Promise<void>;
+  /** Switch live, or ask the manager to resume at idle on an updated CLI. */
+  setModel?(model: string): Promise<void | "restart">;
   /** Models the current account can use (empty if `modelEnumeration` is false). */
   listModels(): Promise<ModelChoice[]>;
   /**
@@ -364,7 +364,7 @@ export const CODEX_CAPABILITIES: AgentCapabilities = {
   interruptMidTurn: true, // turn/interrupt
   forkAtAnchor: false, // thread/resume is whole-thread only (for now)
   inProcessMcp: false, // config-declared MCP servers only
-  modelEnumeration: true, // config/read
+  modelEnumeration: true, // account catalog via model/list
   slashCommands: false,
   hooks: false,
   vision: true, // gpt-5.5 sees images; delivered as `localImage` turn input items

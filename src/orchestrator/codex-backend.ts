@@ -21,7 +21,7 @@
 //   - interrupt()         → `turn/interrupt` ({threadId, turnId})
 //   - recoverStalledTurn()→ `turn/steer` (an explicit harness-stall notice;
 //                            never misrepresented as a user cancellation)
-//   - listModels()        ← `config/read` (or a sensible static fallback)
+//   - listModels()        ← `model/list` (or a static fallback for legacy CLIs)
 //
 // FULL PARITY with Claude: the Codex backend now drives the live ComfyUI canvas
 // AND the headless comfyui MCP, with the panel system prompt — everything Claude
@@ -39,7 +39,7 @@
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createRequire } from "node:module";
-import { copyFileSync, existsSync, mkdirSync, promises as fsp } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, promises as fsp } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
@@ -47,6 +47,7 @@ import { logger } from "../utils/logger.js";
 import { errorText, messageText, promptText } from "./error-text.js";
 import { formatCodexTurnError } from "./codex-error.js";
 import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
+import { compareSemver } from "../services/self-update.js";
 import {
   type AgentBackend,
   type AgentEvent,
@@ -540,9 +541,7 @@ const CODEX_EFFORT_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh"
 // model family. The panel picker degrades gracefully on an empty list. Each entry
 // advertises the Codex effort scale so the panel enables the reasoning-effort
 // dropdown for these models (the backend applies effort to every turn anyway).
-// The live picker prefers the catalog's deprecated/upgrade signal when present;
-// otherwise it keeps gpt-5.6* and gpt-6-astra. These static ids match the 5.6
-// family plus a pre-5.6 escape hatch — older CLIs cannot run Astra or 5.6.
+// The live picker follows the account catalog, including future model families.
 const CODEX_FALLBACK_MODELS: ModelChoice[] = [
   { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max", "ultra"] },
   { id: "gpt-5.6-terra", label: "GPT-5.6 Terra", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max", "ultra"] },
@@ -562,15 +561,58 @@ type CodexModelListEntry = {
   displayName?: string;
   description?: string;
   hidden?: boolean;
+  isDefault?: boolean;
   deprecated?: boolean;
   upgrade?: string | { id?: string; model?: string } | null;
   upgradeInfo?: { model?: string } | null;
   supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
 };
 
-function codexCatalogModelId(m: CodexModelListEntry): string | undefined {
-  const id = m.id ?? m.model;
-  return id || undefined;
+/** Read a complete snapshot before replacing either the picker or the catalog
+ *  used to validate pins. A partial page sequence could drop the active model. */
+async function readCodexCatalog(client: AppServerClient): Promise<{ live: ModelChoice[]; picker: ModelChoice[] }> {
+  const rows = new Map<string, CodexModelListEntry>();
+  const cursors = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await client.request<{ data?: CodexModelListEntry[]; nextCursor?: string | null }>(
+      "model/list", cursor ? { cursor } : {},
+    );
+    if (!Array.isArray(page?.data) || !page.data.length) throw new Error("empty or missing model/list page");
+    for (const row of page.data) {
+      const id = row.id ?? row.model;
+      if (typeof id === "string" && id && !row.hidden && !rows.has(id)) rows.set(id, row);
+    }
+    if (page.nextCursor == null || page.nextCursor === "") break;
+    cursor = page.nextCursor;
+    // Bound both repeating cursors and a broken server issuing new ones forever.
+    if (typeof cursor !== "string" || cursors.has(cursor) || cursors.size >= 100) {
+      throw new Error("invalid or unbounded model/list pagination");
+    }
+    cursors.add(cursor);
+  }
+  // The picker and resolveTurnModel both take the first entry as the default.
+  // Keep the server order for the remaining rows and for older CLIs.
+  const ordered = [...rows].sort(([, a], [, b]) => Number(b.isDefault === true) - Number(a.isDefault === true));
+  const live: ModelChoice[] = [];
+  const picker: ModelChoice[] = [];
+  for (const [id, row] of ordered) {
+    const efforts = (row.supportedReasoningEfforts ?? [])
+      .map((e) => e.reasoningEffort)
+      .filter((e): e is string => typeof e === "string" && (CODEX_EFFORT_LEVELS as readonly string[]).includes(e));
+    const choice: ModelChoice = {
+      id,
+      ...(row.displayName ? { label: row.displayName } : {}),
+      // Older CLIs omit effort metadata but still support the effort picker.
+      supportsEffort: true,
+      supportedEffortLevels: efforts.length ? efforts : [...CODEX_EFFORT_LEVELS],
+    };
+    live.push(choice);
+    // Keep usable, deprecated pins in the live catalog even when the picker
+    // hides them from new selections. Never infer deprecation from a name.
+    if (!codexCatalogRowDeprecated(row)) picker.push(choice);
+  }
+  return { live, picker: picker.length ? picker : live };
 }
 
 function codexCatalogRowDeprecated(m: CodexModelListEntry): boolean {
@@ -579,14 +621,6 @@ function codexCatalogRowDeprecated(m: CodexModelListEntry): boolean {
   if (typeof upgrade === "string") return upgrade.length > 0;
   if (upgrade && (upgrade.id || upgrade.model)) return true;
   return Boolean(m.upgradeInfo?.model);
-}
-
-/** Picker subset of the account catalog. Prefer a server-provided
- *  deprecated/upgrade signal; never guess availability from a model family.
- *  Older clients without that signal retain every visible catalog entry. */
-function filterCodexPickerEntries(visible: CodexModelListEntry[]): CodexModelListEntry[] {
-  const current = visible.filter((m) => codexCatalogModelId(m) && !codexCatalogRowDeprecated(m));
-  return current.length ? current : visible;
 }
 
 /** Does this id look like an OpenAI/Codex model (vs. a Claude panel model)? Used
@@ -1135,16 +1169,64 @@ export function planCodexSpawn(
   };
 }
 
+/** The account catalog is version-gated. A linked checkout can keep an old
+ * node_modules even after the user updates both the repo and their Codex CLI.
+ * Compare npm manifests without executing a PATH entry to learn its version.
+ * Only prefer a complete, stable install in the global npm prefix. */
+export function newerGlobalCodex(
+  bundledManifest: string,
+  globalModules = process.platform === "win32"
+    ? path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "npm", "node_modules")
+    : path.resolve(path.dirname(process.execPath), "../lib/node_modules"),
+): { js: string; host: string; version: string } | undefined {
+  try {
+    const root = path.join(globalModules, "@openai", "codex");
+    const manifest = path.join(root, "package.json");
+    if (manifest === bundledManifest || !existsSync(manifest)) return;
+    const bundled = JSON.parse(readFileSync(bundledManifest, "utf8"));
+    const candidate = JSON.parse(readFileSync(manifest, "utf8"));
+    if (candidate.name !== "@openai/codex" || !/^\d+\.\d+\.\d+$/.test(candidate.version)) return;
+    if (compareSemver(candidate.version, bundled.version) <= 0) return;
+    const js = path.join(root, "bin", "codex.js");
+    const spec = CODEX_PLATFORM_PACKAGE[`${process.platform}-${process.arch}`];
+    if (!spec) return;
+    const native = [path.join(root, "node_modules"), globalModules]
+      .map((dir) => path.join(dir, spec.pkg, "package.json")).find(existsSync);
+    if (!native) return;
+    const platform = JSON.parse(readFileSync(native, "utf8"));
+    if (platform.name !== candidate.name || platform.version !== `${candidate.version}-${process.platform}-${process.arch}`) return;
+    const host = resolveCodexCodeModeHostPath({ resolve: () => native });
+    if (!existsSync(js) || !host || !existsSync(path.join(path.dirname(host), vendorExeName()))) return;
+    return { js, host, version: candidate.version };
+  } catch {
+    return; // Missing, unreadable or incomplete install. Keep the bundled launcher.
+  }
+}
+
 export function resolveCodexLaunchBin(
   opts: {
     resolveJs?: () => string | null;
     resolveHost?: () => string | null;
+    newerGlobal?: () => ReturnType<typeof newerGlobalCodex>;
     existsSync?: (p: string) => boolean;
     ensureStable?: (srcHost: string) => string | null;
   } = {},
 ): string {
   const exists = opts.existsSync ?? existsSync;
-  const host = (opts.resolveHost ?? (() => resolveCodexCodeModeHostPath({ existsSync: exists })))();
+  const require = createRequire(import.meta.url);
+  let newer;
+  try {
+    newer = opts.newerGlobal ? opts.newerGlobal() : newerGlobalCodex(require.resolve("@openai/codex/package.json"));
+  } catch {
+    // No bundled package. Keep the existing PATH fallback.
+  }
+  if (newer) {
+    logger.info(`[codex-backend] using newer global Codex CLI ${newer.version}`);
+    // POSIX nvm installs can run the npm launcher directly. Avoid copying
+    // hundreds of MB into the Windows recovery directory on every refresh.
+    if (platformOfHostPath(newer.host) !== "win32") return newer.js;
+  }
+  const host = newer?.host ?? (opts.resolveHost ?? (() => resolveCodexCodeModeHostPath({ existsSync: exists })))();
   if (host && isVolatileCodexPackagePath(host)) {
     const ensure = opts.ensureStable ?? ((src: string) => ensureStableCodexVendor(src));
     const stableHost = ensure(host);
@@ -1155,11 +1237,11 @@ export function resolveCodexLaunchBin(
   }
   try {
     const js =
+      newer?.js ??
       opts.resolveJs?.() ??
       (() => {
-        const require = createRequire(import.meta.url);
         const pkgPath = require.resolve("@openai/codex/package.json");
-        const pkg = require("@openai/codex/package.json") as { bin?: Record<string, string> | string };
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { bin?: Record<string, string> | string };
         const binRel = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.codex;
         if (!binRel) return null;
         return path.join(pkgPath.replace(/[\\/]package\.json$/, ""), binRel.replace(/^\.[\\/]/, ""));
@@ -1196,6 +1278,8 @@ export class CodexBackend implements AgentBackend {
   /** Account-aware model catalog from the app-server's model/list (set by
    *  listModels()); resolveTurnModel() clamps every thread's model to it. */
   private liveCatalog: ModelChoice[] | null = null;
+  private lastPicker: ModelChoice[] | null = null;
+  private modelSwitchVersion = 0;
   /** Sandbox posture for the app-server + every thread (COMFYUI_MCP_CODEX_SANDBOX,
    *  default danger-full-access — mirrors Claude's bypassPermissions). Read once at
    *  construction so it's stable for this backend instance. */
@@ -1274,9 +1358,8 @@ export class CodexBackend implements AgentBackend {
   }
 
   /**
-   * Resolve the codex binary: prefer a stable copy of the vendor exe when the
-   * active package lives under a WinGet/nvm versioned dir (#2045), else the
-   * bundled `@openai/codex` launcher, else a `codex` on PATH. A cached path
+   * Resolve the codex binary. Use the newer stable npm install, keeping a
+   * stable copy of its vendor exe for WinGet/nvm (#2045). A cached path
    * that no longer exists is dropped so the next spawn cannot keep a stale
    * WinGet Node folder.
    */
@@ -1514,6 +1597,7 @@ export class CodexBackend implements AgentBackend {
    * next batch (the channel async-iteration IS the turn-gate).
    */
   async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
+    const switchVersion = this.modelSwitchVersion;
     this.mcpDown.clear();
     this.mcpReloadPending.clear();
     this.mcpCatalogRecovery.clear();
@@ -1547,7 +1631,7 @@ export class CodexBackend implements AgentBackend {
     if (!this.liveCatalog) await this.listModels().catch(() => {});
     // Catalog membership is authoritative even when a future model does not
     // use one of the legacy name prefixes. Ignore another provider's default.
-    if (opts.model && (this.liveCatalog
+    if (switchVersion === this.modelSwitchVersion && opts.model && (this.liveCatalog
       ? this.liveCatalog.some((m) => m.id === opts.model)
       : isCodexModel(opts.model))) this.model = opts.model;
     let threadModel: string | undefined;
@@ -2940,64 +3024,40 @@ export class CodexBackend implements AgentBackend {
     }
   }
 
+  /** Keep a transient static fallback from displacing a working picker. */
+  get hasModelCatalog(): boolean {
+    return this.liveCatalog !== null;
+  }
+
   /**
    * Codex model enumeration — LIVE via the app-server's `model/list` (codex-cli
    * ≥ ~0.14x), which is ACCOUNT-AWARE: a ChatGPT-plan login only sees models that
    * plan can actually run. The old static list advertised ids the account
    * couldn't use (e.g. "gpt-5.5-codex" on a ChatGPT account), so picking one
    * 400'd every turn ("The 'gpt-5.5-codex' model is not supported when using
-   * Codex with a ChatGPT account" — Discord #help). Falls back to the static
-   * family only when the RPC is unavailable (older CLI) or errors.
+   * Codex with a ChatGPT account" — Discord #help). Keep the last good list on
+   * a failed refresh. Only use the static fallback without a working catalog.
    */
   async listModels(): Promise<ModelChoice[]> {
+    const switchVersion = this.modelSwitchVersion;
     try {
       await this.prepare();
       const client = this.client;
       if (client) {
-        const res = await client.request<{ data?: CodexModelListEntry[] }>("model/list", {});
-        const visible: CodexModelListEntry[] = [];
-        const live: ModelChoice[] = [];
-        for (const m of res?.data ?? []) {
-          const id = codexCatalogModelId(m);
-          if (!id || m.hidden === true) continue;
-          visible.push(m);
-          const efforts = (m.supportedReasoningEfforts ?? [])
-            .map((e) => e.reasoningEffort)
-            .filter((e): e is string => typeof e === "string" && (CODEX_EFFORT_LEVELS as readonly string[]).includes(e));
-          live.push({
-            id,
-            ...(m.displayName ? { label: m.displayName } : {}),
-            // Every Codex ModelChoice MUST advertise effort support so the
-            // panel enables the reasoning dropdown (the backend applies
-            // effort to every turn regardless). Prefer the model's own list.
-            supportsEffort: true,
-            supportedEffortLevels: efforts.length ? efforts : [...CODEX_EFFORT_LEVELS],
-          });
-        }
-        if (live.length) {
-          // liveCatalog keeps the FULL account catalog: it answers "can this
-          // account catalog lists model X" for resolveTurnModel's clamp. The PICKER gets
-          // the deprecation-filtered view below — hiding a model from new
-          // picks must not force-switch an existing pin/resume that the
-          // account can still legally run (codex review on this branch).
+        const { live, picker } = await boundedCatalogRequest(readCodexCatalog(client));
+        // A newer switch may have selected a model missing from this snapshot.
+        if (live.length && switchVersion === this.modelSwitchVersion && client === this.client) {
           this.liveCatalog = live;
-          // Filter only catalog-marked legacy entries. Model names never
-          // determine which current or future families the picker offers.
-          const picker = filterCodexPickerEntries(visible);
-          const pickerIds = new Set(picker.map((m) => codexCatalogModelId(m)).filter((id): id is string => !!id));
-          const fam = live.filter((m) => pickerIds.has(m.id));
-          if (fam.length && fam.length < live.length) {
-            logger.debug(
-              `[codex-backend] hiding ${live.length - fam.length} deprecated model(s) from the picker`,
-            );
+          this.lastPicker = picker;
+          if (picker.length < live.length) {
+            logger.debug(`[codex-backend] hiding ${live.length - picker.length} deprecated model(s) from the picker`);
           }
-          return fam.length ? fam : live;
         }
       }
     } catch (err) {
-      logger.debug(`[codex-backend] model/list unavailable (older CLI?): ${msgOf(err)} — using static fallback`);
+      logger.debug(`[codex-backend] model/list unavailable: ${msgOf(err)}`);
     }
-    return CODEX_FALLBACK_MODELS;
+    return this.lastPicker ?? CODEX_FALLBACK_MODELS;
   }
 
   /** Live model switch (AgentBackend.setModel). PanelAgent treats setModel as
@@ -3008,11 +3068,21 @@ export class CodexBackend implements AgentBackend {
    *  it, so recording the pick is enough. Uses the same acceptance rule as
    *  run(): live-catalog membership when the catalog is known, otherwise the
    *  Codex name check, so another provider's id never lands here. */
-  async setModel(model: string): Promise<void> {
+  async setModel(model: string): Promise<void | "restart"> {
+    const switchVersion = ++this.modelSwitchVersion;
+    // The picker probes a separate app-server. Give a running thread one
+    // chance to discover a new selection before rejecting an unknown id.
+    if (this.client && !this.liveCatalog?.some((m) => m.id === model)) {
+      await this.listModels();
+      if (switchVersion !== this.modelSwitchVersion || this.disposed) return;
+    }
     const accepted = this.liveCatalog
       ? this.liveCatalog.some((m) => m.id === model)
       : isCodexModel(model);
     if (!accepted) {
+      // The picker already validated the choice on a fresh process. An older
+      // app-server may still lack it, even after re-reading its own catalog.
+      if (this.threadId && this.client && this.liveCatalog) return "restart";
       logger.warn(`[codex-backend] setModel: ignoring ${model} (not in the account's Codex catalog)`);
       return;
     }
@@ -3031,7 +3101,7 @@ export class CodexBackend implements AgentBackend {
     if (!cat || !cat.length) return this.model ?? null;
     const wanted = this.model;
     if (wanted && cat.some((m) => m.id === wanted)) return wanted;
-    const fallback = cat[0].id;
+    const fallback = this.lastPicker?.[0]?.id ?? cat[0].id;
     logger.warn(
       `[codex-backend] model ${wanted ?? "(config default)"} is not in the account's live catalog — using ${fallback}`,
     );
