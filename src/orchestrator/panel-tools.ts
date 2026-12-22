@@ -27080,6 +27080,39 @@ export function buildPanelToolDefs(): PanelToolDef[] {
       async (args: A, ctx) => ctx.call({ cmd: "civitai_open_lightbox", id: args.id }, 10000),
     ),
     def(
+      "panel_calliope",
+      "Work in CALLIOPE, a story-to-video studio that opens beside the chat: story beats, cast, script scenes, shots, a 3D scene mock-up and film cuts, rendered through ComfyUI. YOU are its agent: it has no agent of its own here, so write the story, script and shots yourself and store them with its tools. Actions: 'open' shows it (optionally at a path) and returns where the user is; 'state' returns that again; 'tools' lists its tools (narrow with group, or pass names for full parameters); 'call' runs one tool; 'close' returns to ComfyUI. Start with open, then tools, then call. project_id and session_id default to what the user has open. A new film: call create_project, then open /project/<id>. Paths: /projects, /project/<id>?stage=story|assets|script|video, /canvas, /build-scene, /library, /settings. Render tools (enqueue_asset_jobs, enqueue_video_jobs, run_canvas_node) only SHOW the user the prompts in Calliope; the user queues them there, so never say a render has started until list_jobs shows it. If Calliope isn't running, the error says so and the user sees how to get it.",
+      {
+        action: z.enum(["open", "state", "tools", "call", "close"]),
+        path: z.string().optional().describe("open: the page to show, e.g. '/project/3?stage=script'."),
+        group: z
+          .enum(["story", "script", "assets", "render", "canvas", "shot"])
+          .optional()
+          .describe("tools: only this group. 'shot' is the 3D scene mock-up at /build-scene."),
+        names: z.array(z.string()).optional().describe("tools: return these tools with their full parameters."),
+        tool: z.string().optional().describe("call: the Calliope tool to run."),
+        args: z.record(z.string(), z.unknown()).optional().describe("call: that tool's arguments."),
+        project_id: z.number().int().optional().describe("call: defaults to the project the user has open."),
+        session_id: z.number().int().optional().describe("call: defaults to the canvas or scene the user has open."),
+      },
+      async (args: A, ctx) => {
+        try {
+          if (args.action === "call" && !args.tool) return fail("action 'call' needs a tool name; list them with action 'tools'.");
+          const cmd = { cmd: "calliope", ...args };
+          const redirect = desktopCanvasRedirect(ctx, "panel_calliope");
+          if (redirect?.error) return fail(redirect.error);
+          if (redirect?.tabId) {
+            return await dispatchToTab(ctx, redirect.tabId, cmd, 30000, () =>
+              reResolveDesktopTab(ctx, "panel_calliope"),
+            );
+          }
+          return await ctx.call(cmd, 30000);
+        } catch (err) {
+          return fail(err);
+        }
+      },
+    ),
+    def(
       "panel_training_open",
       "Open the in-panel LoRA/model TRAINING wizard for the user, so they can configure a training run visually while you guide them. Opens side-docked beside the chat by default so the wizard and chat stay visible together. After it's open, read it with panel_training_get_state and drive it with panel_training_set_field, panel_training_goto_step, panel_training_set_target, and panel_training_highlight. This only OPENS and configures the wizard — you have NO command to start a run; the user reviews the setup and launches training themselves from the wizard's Launch control.",
       {
