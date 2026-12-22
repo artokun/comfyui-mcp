@@ -813,6 +813,8 @@ export type ScopeRepinRequest = {
    * the next origin-less turn inherits the pre-switch workflow.
    */
   alignLiveCanvas?: boolean;
+  /** A save receipt and its later hello named the same browser and workflow. */
+  savedRoute?: { pin: string; uuid: string };
 };
 
 export function makeScopeRepinHandler(opts: {
@@ -841,6 +843,20 @@ export function makeScopeRepinHandler(opts: {
       .tabs()
       .map((t) => t.tab_id)
       .filter((t) => opts.bridge.isHeadless?.(t) !== true && opts.backendForTab(t) === backend);
+    // A delayed receipt cannot adopt another tab, claim an unowned backend,
+    // or undo a switch. In particular, resolving an ambiguous pin here could
+    // make the only remaining tab look eligible after a provider change.
+    if (request?.savedRoute) {
+      const { pin, uuid } = request.savedRoute;
+      const live = opts.bridge.liveTabIdFor?.(pin);
+      if (!preferredWorkflowPath || !eligible.includes(preferredWorkflowPath) ||
+          opts.tracker.pinOf(key) !== pin || opts.tracker.stampOf(key) !== uuid ||
+          (live && live !== preferredWorkflowPath)) {
+        return { repinned: false, reason: "The saved workflow no longer belongs to this turn." };
+      }
+      movePin(preferredWorkflowPath);
+      return preferredWorkflowPath;
+    }
     const namedDest = (path: string | undefined): string | undefined => {
       if (!path) return undefined;
       // #2270 — an unsaved canvas has no path: its exact `tmp:` route id names it.
