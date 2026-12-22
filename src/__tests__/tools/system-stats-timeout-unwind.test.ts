@@ -18,6 +18,7 @@ import { SYSTEM_STATS_TIMEOUT_MS } from "../../comfyui/client.js";
 import { raceAbort } from "../../comfyui/fetch.js";
 
 vi.mock("../../config.js", () => ({
+  getComfyuiTargetGeneration: () => 0,
   config: { comfyuiSsl: false, comfyuiPath: "", comfyuiBasePath: "" },
   getComfyUIApiHost: () => "127.0.0.1:8188",
   getComfyUIBasePath: () => "",

@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../config.js", () => ({
+  getComfyuiTargetGeneration: () => 0,
   config: { comfyuiSsl: false, comfyuiPath: "", comfyuiBasePath: "" },
   getComfyUIApiHost: () => "remote.example:8188",
   getComfyUIBasePath: () => "",

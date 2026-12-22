@@ -80,6 +80,7 @@ import {
 } from "../../services/panel-image-relay.js";
 import { resolvePanelReadOrigin } from "../../services/panel-fallback-target.js";
 import { ComfyUIError } from "../../utils/errors.js";
+import * as config from "../../config.js";
 
 function transportFailure(): TypeError {
   return new TypeError(
@@ -100,6 +101,180 @@ beforeEach(() => {
 afterEach(() => {
   setConnectedPanelOrigins(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("remote HTML 404 after a panel render (#2899)", () => {
+  const base = "http://127.0.0.1:8188/comfyapi";
+  const row = { status: { completed: true }, outputs: { "2": { images: [{ filename: "done.png" }] } } };
+  const missing = () => new Response("<html><title>404</title>nginx</html>", {
+    status: 404, headers: { "Content-Type": "text/html" },
+  });
+
+  it("keeps the mount and configured credentials for one GET to ComfyUI's /api alias", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    const http = vi.fn(async (url: string, init: RequestInit) => {
+      expect(init.redirect).toBe("error");
+      expect(init.method).toBe("GET");
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer headless-token");
+      expect(url).toBe(base + "/api/history/abc-123");
+      return Response.json({ "abc-123": row, other: row });
+    });
+    vi.stubGlobal("fetch", http);
+    await expect(getHistory("abc-123")).resolves.toEqual({ "abc-123": row });
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(panelRead).not.toHaveBeenCalled();
+  });
+
+  it("accepts valid stats, and an empty history on the alias", async () => {
+    const http = vi.fn(async (url: string) => {
+      if (url === base + "/system_stats") return missing();
+      if (url === base + "/api/system_stats") return Response.json({ system: { os: "windows" } });
+      if (url === base + "/api/history") return Response.json({});
+      throw new Error("unexpected path " + url);
+    });
+    vi.stubGlobal("fetch", http);
+    fetchApi.mockResolvedValueOnce(missing());
+    await expect(getSystemStats()).resolves.toEqual({ system: { os: "windows" } });
+    await expect(getHistory()).resolves.toEqual({});
+    expect(http).toHaveBeenCalledTimes(3);
+    expect(panelRead).not.toHaveBeenCalled();
+  });
+
+  it("keeps the exact /view reference on the alias, preserving the caller's byte cap", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    const http = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe(base + "/api/view?filename=file+%26+one.png&type=temp&subfolder=of%2Ftwo");
+      expect(init.redirect).toBe("manual");
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer headless-token");
+      return new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+    });
+    vi.stubGlobal("fetch", http);
+    await expect(fetchImage("file & one.png", "temp", "of/two")).resolves.toEqual({ mimeType: "image/png", base64: "AQID" });
+    await expect(fetchImage("file & one.png", "temp", "of/two", { maxBytes: 2 })).rejects.toMatchObject({ code: "VIEW_TOO_LARGE" });
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(panelImage).not.toHaveBeenCalled();
+  });
+
+  it("uses the verified panel once for a double HTML 404 without losing a stricter caller limit", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    vi.stubGlobal("fetch", vi.fn(async () => missing()));
+    panelImage.mockResolvedValue({ base64: "AQID", mimeType: "image/jpeg", bytes: 3 });
+    await expect(fetchImage("done.jpg", "output", "video")).resolves.toMatchObject({ base64: "AQID" });
+    expect(panelImage).toHaveBeenCalledWith("done.jpg", "output", "video");
+    await expect(fetchImage("done.jpg", "output", "video", { maxBytes: 2 })).rejects.toMatchObject({ code: "VIEW_TOO_LARGE" });
+    expect(panelImage).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not report a missing file when the gateway has no /view route", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    vi.stubGlobal("fetch", vi.fn(async () => missing()));
+    panelImage.mockResolvedValue(undefined);
+    await expect(fetchImage("done.png")).rejects.toMatchObject({ code: "VIEW_ROUTE_UNAVAILABLE" });
+    expect(panelImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a real missing-file 404 and declines a sign-in page, redirect or HTML instead of bytes", async () => {
+    fetchApi
+      .mockResolvedValueOnce(new Response("404: Not Found", { status: 404 }))
+      .mockResolvedValueOnce(new Response("<html><title>Sign in</title></html>", { status: 404 }))
+      .mockImplementation(async () => missing());
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 307, headers: { location: "https://other.example" } }))
+      .mockResolvedValueOnce(new Response("<html>home</html>", { headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 })));
+    for (const code of ["IMAGE_NOT_FOUND", "VIEW_AUTH_REQUIRED", "VIEW_REDIRECT_UNSAFE", "VIEW_ERROR", "IMAGE_NOT_FOUND"]) {
+      await expect(fetchImage("done.png")).rejects.toMatchObject({ code });
+    }
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(panelImage).not.toHaveBeenCalled();
+  });
+
+  it("uses the authenticated bound browser once if both routes return HTML 404, retaining the prompt scope", async () => {
+    setConnectedPanelOrigins(() => ["http://127.0.0.1:8188"]);
+    fetchApi.mockImplementation(async () => missing());
+    vi.stubGlobal("fetch", vi.fn(async () => missing()));
+    panelRead.mockImplementation(async operation => ({
+      operation, contentType: "application/json",
+      body: JSON.stringify(operation === "history" ? { wanted: row, unrelated: row } : { devices: [] }),
+    }));
+    await expect(getHistory("wanted")).resolves.toEqual({ wanted: row });
+    await expect(getHistory("unknown")).resolves.toEqual({});
+    await expect(getSystemStats()).resolves.toEqual({ devices: [] });
+    expect(panelRead.mock.calls).toEqual([["history"], ["history"], ["system_stats"]]);
+  });
+
+  it.each([
+    [200, "<html>unexpected page</html>"],
+    [401, "<html>authenticate</html>"],
+    [403, "<html>forbidden</html>"],
+    [404, "<html><form><input type='password'></form>nginx</html>"],
+    [404, ""],
+    [404, "not found"],
+    [404, '{"error":"no such prompt"}'],
+    [503, "<html>service unavailable</html>"],
+  ] as const)("preserves HTTP %d and non-routing failures without retrying", async (status, body) => {
+    fetchApi.mockResolvedValueOnce(new Response(body, { status, headers: { "Content-Type": "text/html" } }));
+    await expect(getHistory()).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(panelRead).not.toHaveBeenCalled();
+  });
+
+  it("does not leave a configured /api mount, even for an HTML 404", async () => {
+    vi.spyOn(config, "getComfyUIBaseUrl").mockReturnValue(base + "/api");
+    fetchApi.mockResolvedValueOnce(missing());
+    await expect(getHistory()).rejects.toMatchObject({ code: "NON_JSON_RESPONSE" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not try a local or redirected route or put path syntax into a second request", async () => {
+    const redirected = missing();
+    Object.defineProperty(redirected, "redirected", { value: true });
+    fetchApi.mockResolvedValueOnce(redirected).mockImplementation(async () => missing());
+    await expect(getHistory()).rejects.toThrow();
+    await expect(getHistory("../other")).rejects.toThrow();
+    vi.spyOn(config, "isRemoteMode").mockReturnValue(false);
+    await expect(getHistory()).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(panelRead).not.toHaveBeenCalled();
+  });
+
+  it("keeps unrelated origins out of recovery and rejects a gateway's success envelope", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    setConnectedPanelOrigins(() => ["http://localhost:8188", "https://different.example"]);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(missing()).mockResolvedValueOnce(
+      Response.json({ error: { message: "not a history" } }),
+    ));
+    await expect(getHistory()).rejects.toThrow(/404/);
+    await expect(getHistory()).rejects.toThrow(/history map/);
+    expect(panelRead).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not continue to the panel on an alias auth, timeout or redirect failure", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response("auth", { status: 403 }))
+      .mockRejectedValueOnce(new DOMException("expired", "TimeoutError"))
+      .mockRejectedValueOnce(new TypeError("redirect refused")));
+    for (let i = 0; i < 3; i++) await expect(getHistory()).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(panelRead).not.toHaveBeenCalled();
+  });
+
+  it("honors caller cancellation and refuses results after a target change", async () => {
+    fetchApi.mockImplementation(async () => missing());
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      controller.abort();
+      return Response.json({ done: row });
+    }));
+    await expect(getHistory("done", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    vi.spyOn(config, "getComfyuiTargetGeneration").mockReturnValueOnce(3).mockReturnValueOnce(3).mockReturnValue(4);
+    await expect(getHistory("done")).rejects.toMatchObject({ code: "STALE_TARGET" });
+    expect(panelRead).not.toHaveBeenCalled();
+  });
 });
 
 describe("authenticated panel-backed ComfyUI read fallback (#2283)", () => {
