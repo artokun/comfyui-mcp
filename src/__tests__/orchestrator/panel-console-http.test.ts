@@ -62,6 +62,32 @@ describe("panel-console-http", () => {
     }
   });
 
+  it("reads and changes the agent only with the token", async () => {
+    let current = "claude";
+    const srv = await startPanelConsoleHttpServer({
+      port: 0,
+      bridgePort: DEFAULT_PANEL_BRIDGE_PORT,
+      comfyuiUrl: "http://127.0.0.1:9500",
+      token: "secret",
+      agent: { current: () => current, choose: (id) => (id === "codex" ? ((current = id), 42) : null) },
+    });
+    try {
+      const call = (body?: object, token = "secret") =>
+        fetch(`${srv.url}/api/agent`, {
+          method: body ? "POST" : "GET",
+          headers: { authorization: `Bearer ${token}` },
+          body: body && JSON.stringify(body),
+        });
+      expect((await call({ backend: "codex" }, "wrong")).status).toBe(401);
+      expect((await call({ backend: "nope" })).status).toBe(400);
+      expect(await (await call()).json()).toEqual({ ok: true, current: "claude" });
+      expect(await (await call({ backend: "codex" })).json()).toEqual({ ok: true, chosen_at: 42 });
+      expect(await (await call()).json()).toEqual({ ok: true, current: "codex" });
+    } finally {
+      await srv.stop();
+    }
+  });
+
   it("serves LoRA preview images by catalog id", async () => {
     const previews = join(dir, "previews");
     mkdirSync(previews, { recursive: true });

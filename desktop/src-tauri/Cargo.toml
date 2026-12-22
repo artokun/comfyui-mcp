@@ -1,0 +1,36 @@
+[package]
+name = "comfyui-mcp-desktop"
+version = "0.1.0"
+description = "Runs the ComfyUI MCP agent on your computer"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+url = "2"
+ureq = { version = "2", features = ["json"] }
+getrandom = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# A stripped proc macro cannot be loaded by the compiler on recent macOS.
+[profile.release.build-override]
+strip = false

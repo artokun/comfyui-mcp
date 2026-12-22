@@ -1,0 +1,11 @@
+{
+  "name": "comfyui-mcp-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "node": "node scripts/fetch-node.mjs",
+    "build": "npm run node && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": { "@tauri-apps/cli": "2.13.1" }
+}
