@@ -9468,10 +9468,12 @@ function promotedHostAppliedNote(
       plan.inner.widget === "image" &&
       set?.value !== set?.inner_previous
     ) {
-      scope +=
-        " The inner preview and MaskEditor can still open the old image. " +
-        "For masking, load the selected file in a standalone LoadImage, edit it there, " +
-        "then set the saved mask filename on this subgraph instance.";
+      scope += source.mask_editor_scope === "instance" && source.mask_editor_uses_shared_image !== true
+        ? " Enter this instance and open MaskEditor on its LoadImage to edit the selected file. " +
+          "The shared preview keeps its own image."
+        : " The inner preview and MaskEditor can still open the old image. " +
+          "For masking, load the selected file in a standalone LoadImage, edit it there, " +
+          "then set the saved mask filename on this subgraph instance.";
     }
   }
   return (
