@@ -271,6 +271,13 @@ export function startPanelMcpHttpServer(
     })();
   });
 
+  // #2378. A client can be writing its next tool POST to a pooled socket
+  // just as Node closes it after five idle seconds. The first edit then
+  // disappears between two successful calls. Keep idle loopback sockets
+  // through a model turn and let the client retire them first. This does
+  // not extend a tool deadline or replay a possibly submitted mutation.
+  httpServer.keepAliveTimeout = 120_000;
+
   return new Promise<PanelMcpHttpServer>((resolve, reject) => {
     httpServer.on("error", (err) => reject(err));
     httpServer.listen(port, host, () => {
