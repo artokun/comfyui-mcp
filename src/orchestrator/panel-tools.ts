@@ -21409,9 +21409,8 @@ function withRetryToken(d: PanelToolDef): PanelToolDef {
       const retryOf =
         typeof args.retry_of === "string" && args.retry_of !== "" ? args.retry_of : undefined;
       if (!retryOf) return d.handler(args, ctx);
-      const expectedCmd = d.name === "panel_save_workflow" && args.name
-        ? "workflow_save_as"
-        : RETRY_TOKEN_CMD_BY_TOOL[d.name];
+      const mappedCmd = RETRY_TOKEN_CMD_BY_TOOL[d.name];
+      const expectedCmd = mappedCmd === "workflow_save" && args.name ? "workflow_save_as" : mappedCmd;
       const mismatch = "Retry rejected: retry_of refers to a different command or workflow. Nothing was repeated.";
       const refusal = () => ctx.bridge?.mutationRetryRefusal?.(retryOf, ctx.tabId);
       const initial = ctx.bridge?.peekDeliveredMutation?.(retryOf);
