@@ -7673,6 +7673,14 @@ describe("panel-tools: panel_run scoped-run stamp-race retry (#772)", () => {
 
   const runText = (r: ToolResult) => (r.content[0] as { text: string }).text;
 
+  it("honors a terminal refusal even if the error describes the old stamp race", async () => {
+    const { ctx, runs } = runCtx([{ queued: false, retryable: false, error: RACE }]);
+    const res = await defByName("panel_run").handler({ to_node_id: 650 }, ctx);
+    expect(res.isError).toBe(true);
+    expect(runText(res)).toContain("Nothing was queued");
+    expect(runs).toHaveLength(1);
+  });
+
   it("re-issues the scoped run EXACTLY ONCE and discloses the extra dispatch", async () => {
     const { ctx, runs } = runCtx([{ error: RACE }, { queued: true, prompt_id: "p1" }]);
     const res = await defByName("panel_run").handler({ to_node_id: 650 }, ctx);
