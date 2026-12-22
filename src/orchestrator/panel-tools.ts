@@ -138,6 +138,7 @@ import {
   panelVersionForCapability,
   requiredPanelVersion,
   SEMVER_RE,
+  STAMP_FOLLOWING_GRAPH_READS,
   LATE_ASK_TTL_MS,
   tabIncarnationSlot,
   SHOW_MEDIA_KIND_MIN_PANEL_VERSION,
@@ -18233,6 +18234,13 @@ export function makePanelToolCtx(
       if (isGraphReadSettleCmd(cmd)) {
         await awaitOutstandingMutationSettle(bridge, ctx.tabId);
       }
+      if (
+        typeof cmd.cmd === "string" &&
+        STAMP_FOLLOWING_GRAPH_READS.has(cmd.cmd) &&
+        stampTargetDisagrees(ctx) === true
+      ) {
+        await reconcileStaleReadTarget(ctx, timeoutMs);
+      }
       // The bridge owns the graph lane and re-resolves the live connection after
       // waiting. Pass the fence through so it runs at the actual socket dispatch,
       // not before that retarget window.
@@ -19459,12 +19467,55 @@ export function makePanelToolCtx(
 }
 
 /**
- * Resolve a workflow source for the strip/slice tools: an explicit `pack`,
- * `path`, or inline `graph` — or, when none is given, the LIVE CANVAS via the
- * panel's graph_serialize command. The canvas default exists because "flatten
- * what I have open" is the common ask, and requiring a save-to-disk round trip
- * first derailed real sessions (deleted placeholder files, 404 tabs).
+ * A followed read stamped with the tab's obsolete UUID makes the panel send a
+ * corrective hello just AFTER its reply. That can invalidate the scope probe of
+ * the very next edit. Confirm the existing turn's UUID on the same registration
+ * first. Only the tab advertisement can change here. A different live workflow,
+ * an unconfirmed list or a changed route leaves the normal read/write gates in
+ * charge. Never adopt a new turn stamp, release a pin or replay a mutation.
  */
+async function reconcileStaleReadTarget(ctx: PanelToolCtx, timeoutMs?: number): Promise<void> {
+  try {
+    const scope = ctx.tabId;
+    const route = scopeRoutedTabId(ctx);
+    const identity = ctx.panelConnectionIdentity?.();
+    const turn = currentWorkflowFence(ctx);
+    if (!route || !isUsablePanelConnectionIdentity(identity) || !turn.known || !turn.uuid) return;
+    const tab = ctx.bridge.workflowUuidFor(route);
+    if (!tab.known || !tab.uuid || tab.uuid === turn.uuid) return;
+    const pin = ctx.workflowTarget?.get(scope);
+    const result = await ctx.bridge.send(
+      { cmd: "workflow_list" },
+      { tabId: scope, timeoutMs: Math.min(1500, timeoutMs ?? 1500), maxReconnectRetries: 0 },
+    );
+    if (
+      !result || typeof result !== "object" ||
+      !("active_confirmed" in result) || result.active_confirmed !== true
+    ) return;
+    const proof = corroborateActiveForFence(result as Record<string, unknown>);
+    if (!proof.ok || responseWorkflowUuid(proof.active) !== turn.uuid) return;
+    const path = proof.active.path;
+    if (route.startsWith("tmp:")) {
+      if (path || proof.active.routing_key !== route) return;
+      if (pin?.mode === "pinned" && pin.path !== route) return;
+    } else {
+      if (!canonicalSavedRecordIdentity(proof.active) || typeof path !== "string") return;
+      if (route !== `wf:${identity.tabSessionId}:${path}` || !pinHonorsLiveCanvas(pin, proof.active)) return;
+    }
+    if (
+      scopeRoutedTabId(ctx) !== route ||
+      ctx.workflowTarget?.get(scope) !== pin ||
+      !sameTabIdentityForOutlineRetry(ctx, scope, identity)
+    ) return;
+    const current = ctx.bridge.workflowUuidFor(route);
+    if (!current.known || current.uuid !== tab.uuid) return;
+    // Also re-checks the turn's UUID and validates the server origin.
+    reconcileStampTarget(ctx, turn.uuid);
+  } catch {
+    // This optional probe must never make an otherwise readable graph unavailable.
+  }
+}
+
 /**
  * #2487 — whether the dispatch-time stamp-target gate would refuse a fenced
  * graph command from this session.
@@ -19711,6 +19762,13 @@ export function domOverlayScreenshotNote(nodes: Array<{ id: unknown; type: strin
   );
 }
 
+/**
+ * Resolve a workflow source for the strip/slice tools: an explicit `pack`,
+ * `path`, or inline `graph` — or, when none is given, the LIVE CANVAS via the
+ * panel's graph_serialize command. The canvas default exists because "flatten
+ * what I have open" is the common ask, and requiring a save-to-disk round trip
+ * first derailed real sessions (deleted placeholder files, 404 tabs).
+ */
 async function resolveWorkflowInput(
   args: Record<string, unknown>,
   ctx: PanelToolCtx,
