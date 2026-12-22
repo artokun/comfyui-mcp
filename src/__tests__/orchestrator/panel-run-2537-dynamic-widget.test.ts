@@ -71,6 +71,14 @@ afterEach(() => {
 });
 
 describe("panel_run dynamic-widget serializer race (#2537)", () => {
+  it("respects a structured retry veto even when an extension reports this text", async () => {
+    const { ctx, runs } = runCtx([{ queued: false, retryable: false, error: DYNAMIC_WIDGET }]);
+    const res = await panelRun().handler({}, ctx);
+    expect(res.isError).toBe(true);
+    expect(textOf(res)).toContain(DYNAMIC_WIDGET);
+    expect(runs).toHaveLength(1);
+  });
+
   it("re-issues a full-graph run EXACTLY ONCE after the bare frontend throw", async () => {
     const { ctx, runs } = runCtx([
       { __error: DYNAMIC_WIDGET },

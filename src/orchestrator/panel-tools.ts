@@ -12122,6 +12122,8 @@ function describeDroppedOutputs(parsed: Record<string, unknown> | null): string 
 function isRetryableRunToNodeStampRace(res: ToolResult, rejection: ToolResult): boolean {
   if (res?.isError) return false; // outcome unknown — never retry
   const parsed = parseToolResultJson(res);
+  // A deferred run can have a newer edit waiting on the same canvas.
+  if (parsed?.retryable === false) return false;
   if (!parsed) return false; // unreadable reply — an unknown, not a clean queue
   if (parsed.queued === true) return false; // observed queue evidence vetoes prose
   if (acceptedPromptIds(parsed).length > 0) return false; // any receipt vetoes retry
@@ -12226,6 +12228,7 @@ const MAX_DYNAMIC_WIDGET_RACE_RETRIES = 1;
 function isRetryableDynamicWidgetRace(res: ToolResult, rejection: ToolResult): boolean {
   if (isReplyTimeoutResult(res) || isMidCommandDisconnectResult(res)) return false;
   const parsed = parseToolResultJson(res);
+  if (parsed?.retryable === false) return false;
   if (parsed) {
     if (parsed.queued === true) return false;
     if (acceptedPromptIds(parsed).length > 0) return false;
