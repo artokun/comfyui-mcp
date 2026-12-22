@@ -160,6 +160,7 @@ export function startPanelMcpHttpServer(
   };
 
   const httpServer: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    if (bridge.stopAdmission?.admitHttp(req.method, res) === false) return;
     void (async () => {
       try {
         // SECURITY (P1): this loopback server is reachable by any local process and,
@@ -296,17 +297,23 @@ export function startPanelMcpHttpServer(
         port: boundPort,
         urlFor: (tabId: string) => `http://${host}:${boundPort}/${encodeURIComponent(tabId)}`,
         stop: async () => {
+          let closeFailed = false;
           for (const tabSessions of tabs.values()) {
             for (const s of tabSessions.values()) {
               try {
                 await s.transport.close();
               } catch {
-                // best-effort during shutdown
+                closeFailed = true;
               }
             }
           }
           tabs.clear();
-          await new Promise<void>((r) => httpServer.close(() => r()));
+          await new Promise<void>((resolve, reject) => {
+            httpServer.close(err => err && bridge.stopAdmission?.stopping ? reject(err) : resolve());
+            if (bridge.stopAdmission?.stopping) httpServer.closeAllConnections();
+          });
+          if (closeFailed && bridge.stopAdmission?.stopping)
+            throw new Error("An MCP session failed to close");
         },
       });
     });

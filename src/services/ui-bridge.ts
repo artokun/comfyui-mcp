@@ -2433,6 +2433,18 @@ export function isMirrorSafeFrameType(frameType: string): boolean {
 }
 
 export class UiBridge {
+  /** Installed only for a parent-managed orchestrator. */
+  stopAdmission?: import("../orchestrator/stop-control.js").StopAdmission;
+
+  hasPendingWorkForStop(): boolean {
+    // Deferred permission to rebind a future request isn't queued work.
+    // A bind in progress or a command waiting for a reply is.
+    if (this.pending.size || this.preHandlerFrames.length || this.draining || this.scopeRecovery.size) return true;
+    for (const queued of this.awaitingReconnect.values()) if (queued.length) return true;
+    const cutoff = Date.now() - UiBridge.MAILBOX_TTL_MS;
+    for (const box of this.mailbox.values()) if (box.some(item => item.ts >= cutoff)) return true;
+    return false;
+  }
   /** Max EADDRINUSE retries before degrading to "panel unavailable". */
   private static readonly MAX_BIND_ATTEMPTS = 5;
   /** Backoff base; delays are 200, 400, 800, 1600, 3200ms (~6.2s total). */
@@ -3203,6 +3215,7 @@ export class UiBridge {
       host: this.host,
       verifyClient: this.token
         ? (info, cb) => {
+            if (this.stopAdmission?.stopping) return cb(false, 503, "Orchestrator stopping");
             let provided = "";
             try {
               provided =
@@ -3215,6 +3228,7 @@ export class UiBridge {
             cb(false, 401, "Unauthorized");
           }
         : (info, cb) => {
+            if (this.stopAdmission?.stopping) return cb(false, 503, "Orchestrator stopping");
             const { headers, socket } = info.req;
             if (socket.localPort && loopbackAuthorities(socket.localPort).includes(headers.host ?? "") &&
                 acceptsLocalPanelOrigin(headers.origin, this.configuredOrigins)) {
@@ -3346,6 +3360,7 @@ export class UiBridge {
         port,
         host,
         verifyClient: (info, cb) => {
+          if (this.stopAdmission?.stopping) return cb(false, 503, "Orchestrator stopping");
           let provided = "";
           try {
             provided =
@@ -3418,6 +3433,10 @@ export class UiBridge {
    *   is an authorization signal for outbound requests.
    */
   private handleConnection(sock: BridgeSocket, local = false, serverOrigin?: string): void {
+    if (this.stopAdmission?.stopping) {
+      sock.close();
+      return;
+    }
     // Track from ACCEPT, not from hello: an anonymous socket is still a socket,
     // and stop() must be able to close it (see `sockets`). Removed on close so
     // the set never outgrows the live connections.
@@ -3444,6 +3463,7 @@ export class UiBridge {
     let migratedLocale: Locale | undefined;
 
     sock.on("message", (buf: unknown) => {
+      if (this.stopAdmission?.stopping) return;
       const raw = String(buf);
       let msg: Record<string, unknown>;
       try {
@@ -6693,6 +6713,7 @@ export class UiBridge {
       maxReconnectRetries?: number;
     } = {},
   ): Promise<unknown> {
+    if (this.stopAdmission?.stopping) throw new Error("The orchestrator is stopping");
     // #2955 — the issuer, read at the synchronous start of send(), before any await
     // or lane wait can change the ambient context. Opaque; see setMutationOwnership.
     const owner = this.mutationOwnerReader?.();
@@ -8337,6 +8358,30 @@ export class UiBridge {
       } catch {
         // Already gone.
       }
+    }
+    if (this.stopAdmission?.stopping) {
+      const closing = [...this.sockets];
+      // Idle peers may have lost connectivity. Give the close handshake a
+      // chance before releasing any owned connections still half-open.
+      const timer = setTimeout(() => {
+        for (const sock of closing) {
+          if (sock.readyState !== WebSocket.CLOSED) {
+            try { sock.terminate(); } catch { /* already closed */ }
+          }
+        }
+      }, 1500);
+      timer.unref();
+      const servers = [...this.extraServers.splice(0)];
+      if (this.wss) servers.push(this.wss);
+      try {
+        await Promise.all(servers.map(server => new Promise<void>((resolve, reject) =>
+          server.close(err => err ? reject(err) : resolve()))));
+      } finally {
+        clearTimeout(timer);
+        this.sockets.clear();
+        this.wss = null;
+      }
+      return;
     }
     this.sockets.clear();
     for (const s of this.extraServers.splice(0)) {

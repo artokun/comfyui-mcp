@@ -12,7 +12,8 @@
 // `normalizeObjectSchema` + `safeParseAsync` inside the SDK's own
 // `validateToolInput` — nothing here is mocked at the validation layer.
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { StopAdmission } from "../../orchestrator/stop-control.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -210,6 +211,40 @@ describe("panel-tools: action policy survives real MCP dispatch", () => {
     expect((denied.content as Array<{ text?: string }>)[0]?.text).toContain(
       "panel_canvas:zoom",
     );
+  });
+});
+
+describe("managed stop tracks the tool even if the client disappears", () => {
+  it.each([false, true])("retains in-flight calls through disconnect (compact=%s)", async (compact) => {
+    const server = new McpServer({ name: "panel-control", version: "1" });
+    const client = new Client({ name: "panel-control-client", version: "1" });
+    const admission = new StopAdmission();
+    const ctx = makeFakeCtx();
+    ctx.bridge.stopAdmission = admission;
+    let complete!: () => void;
+    const running = new Promise<void>(resolve => { complete = resolve; });
+    const original = ctx.call;
+    ctx.call = async (...args) => { await running; return original(...args); };
+    try {
+      registerPanelTools(server, ctx, compact);
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await server.connect(b);
+      await client.connect(a);
+      const args = { action: "fit" };
+      const pending = client.callTool(compact
+        ? { name: "call_tool", arguments: { name: "panel_canvas", args } }
+        : { name: "panel_canvas", arguments: args }).catch(() => {});
+      await vi.waitFor(() => expect(admission.pending).toBe(true));
+      await client.close();
+      await pending;
+      expect(admission.pending).toBe(true);
+      complete();
+      await vi.waitFor(() => expect(admission.pending).toBe(false));
+    } finally {
+      complete();
+      await client.close();
+      await server.close();
+    }
   });
 });
 

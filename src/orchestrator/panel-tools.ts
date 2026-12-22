@@ -31480,7 +31480,13 @@ export function registerPanelTools(server: McpServer, ctx: PanelToolCtx, compact
     const handler = async (args: Record<string, unknown>) => {
       const policyError = toolActionPolicyError(d.name, args, policy);
       if (policyError) return policyError;
-      return d.handler(args ?? {}, ctx);
+      // The SDK may still be running a tool after its HTTP client disconnects.
+      const done = ctx.bridge?.stopAdmission?.begin();
+      try {
+        return await d.handler(args ?? {}, ctx);
+      } finally {
+        done?.();
+      }
     };
     if (catalog) {
       catalog.tools.set(d.name, {

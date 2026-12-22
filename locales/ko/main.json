@@ -40,6 +40,7 @@
     "help_allow_unauth": "루프백이 아닌 호스트에서 /mcp 를 공개 허용",
     "help_comfyui_url": "특정(원격 포함) ComfyUI 지정",
     "help_compact": "메타 도구 3개만 등록",
+    "help_control_stdio": "부모 프로세스의 파이프를 통해 유휴 상태에서 중지 요청 수락 (오케스트레이터 전용)",
     "help_default": "(기본값: {value})",
     "help_full": "전체 직접 도구 표면 등록",
     "help_full_reference": "전체 참조 문서: {url}",

@@ -40,6 +40,7 @@
     "help_allow_unauth": "allow an OPEN /mcp on a non-loopback host",
     "help_comfyui_url": "target a specific (incl. remote) ComfyUI",
     "help_compact": "register only the three meta-tools",
+    "help_control_stdio": "accept an idle stop request on the parent process pipes (orchestrator only)",
     "help_default": "(default: {value})",
     "help_full": "register the full direct tool surface",
     "help_full_reference": "Full reference: {url}",

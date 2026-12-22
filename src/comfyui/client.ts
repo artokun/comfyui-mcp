@@ -849,18 +849,25 @@ export async function getQueue(): Promise<QueueStatus> {
  * queue all THROW; only a real /queue document resolves. Callers that must not
  * confuse absence with ignorance use this one.
  */
-export async function getQueueVerified(): Promise<QueueStatus> {
+export async function getQueueVerified(signal?: AbortSignal): Promise<QueueStatus> {
   requireLocalMode("getQueueVerified");
-  const res = await comfyApiFetch("/queue");
+  const res = await comfyApiFetch("/queue", signal ? { signal } : {});
   const queue = await readComfyJson<Record<string, unknown>>(res, {
     url: "/queue",
     // Both halves must be present. Accepting a bare `{}` would reinstate the
     // very collapse this function exists to avoid — silently, and now wearing
     // the word "verified".
-    expectShape: (v) =>
-      typeof v === "object" && v !== null && !Array.isArray(v) &&
-      ("queue_running" in v || "Running" in v) &&
-      ("queue_pending" in v || "Pending" in v),
+    expectShape: (v) => {
+      if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+      // Never let an empty alias shadow a nonempty queue. A mixed dialect
+      // cannot establish idleness for stop, restart or cancellation.
+      if ("Running" in v || "Pending" in v) {
+        return !("queue_running" in v || "queue_pending" in v) &&
+          "Running" in v && Array.isArray(v.Running) && "Pending" in v && Array.isArray(v.Pending);
+      }
+      return "queue_running" in v && Array.isArray(v.queue_running) &&
+        "queue_pending" in v && Array.isArray(v.queue_pending);
+    },
     shapeHint: "a ComfyUI /queue document (queue_running + queue_pending)",
   });
   return {

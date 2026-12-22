@@ -430,6 +430,13 @@ async function main() {
     return;
   }
 
+  if (cli.controlStdio && (!cli.panelOrchestrator || cli.transport !== "stdio" ||
+      cli.launcherAction !== undefined || cli.setupAgent !== undefined || process.argv[2] === "civitai")) {
+    process.stderr.write("--control-stdio requires connect or --panel-orchestrator without another transport or command.\n");
+    process.exitCode = 2;
+    return;
+  }
+
   if (process.argv[2] === "civitai") {
     const { civitaiCommand } = await import("./services/civitai-download-oauth.js");
     try {
@@ -697,7 +704,7 @@ async function main() {
     // watching. Say so here; this reports and never repairs or removes it.
     (await import("./services/panel-launcher-notice.js")).warnIfPanelLauncherStale();
     const { runPanelOrchestrator } = await import("./orchestrator/index.js");
-    await runPanelOrchestrator();
+    await runPanelOrchestrator({ controlStdio: cli.controlStdio });
     return;
   }
 

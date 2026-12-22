@@ -40,6 +40,7 @@
     "help_allow_unauth": "loopback olmayan bir makinede AÇIK bir /mcp'ye izin ver",
     "help_comfyui_url": "belirli bir (uzak dahil) ComfyUI'yi hedefle",
     "help_compact": "yalnızca üç meta aracı kaydet",
+    "help_control_stdio": "üst işlemin kanallarından boştayken durdurma isteği kabul et (yalnızca orkestratör)",
     "help_default": "(varsayılan: {value})",
     "help_full": "doğrudan araçların tamamını kaydet",
     "help_full_reference": "Tam başvuru: {url}",

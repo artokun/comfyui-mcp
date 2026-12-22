@@ -105,6 +105,8 @@ panel. See [Cloud deployment](./cloud-deployment) for the full walkthrough.
   `claude` / `codex login` step. See [Backends → readiness & onboarding](./backends#connect-time-readiness--onboarding).
 </Note>
 
+An application that launches the orchestrator can use [`--control-stdio`](./orchestrator-stop) to stop it when idle and receive a reason if work is still pending. ComfyUI keeps running.
+
 ## What it can do
 
 The agent (Claude *or* ChatGPT) loads comfyui-mcp's model skills (IDEOGRAM, WAN,

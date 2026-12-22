@@ -32,6 +32,7 @@ vi.mock("../../config.js", () => ({
 import {
   getLogs,
   getObjectInfo,
+  getQueueVerified,
   resetClient,
   resetObjectInfoCache,
   uploadImageHttp,
@@ -61,6 +62,39 @@ beforeEach(() => {
   resetClient();
   resetObjectInfoCache();
   resetComfyApiRootValidated();
+});
+
+describe("verified queues for stop and restart", () => {
+  it.each([
+    { queue_running: [[1, "a"]], queue_pending: [] },
+    { Running: [[1, "a"]], Pending: [] },
+  ])("normalizes a complete queue document", async (document) => {
+    serve(() => Response.json(document));
+    await expect(getQueueVerified()).resolves.toEqual({ queue_running: [[1, "a"]], queue_pending: [] });
+  });
+
+  it.each([
+    { queue_running: [], queue_pending: null },
+    { queue_running: false, queue_pending: [] },
+    { queue_running: [] },
+    { Running: [], queue_pending: [] },
+    { Running: [], Pending: [], queue_running: [[1, "active"]], queue_pending: [] },
+  ])("rejects incomplete, ambiguous or malformed queues", async (document) => {
+    serve(() => Response.json(document));
+    await expect(getQueueVerified()).rejects.toThrow();
+  });
+
+  it("passes the caller's abort signal to the transport", async () => {
+    const control = new AbortController();
+    let signal: AbortSignal | null | undefined;
+    global.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      signal = init?.signal;
+      return Response.json({ queue_pending: [], queue_running: [] });
+    });
+    await getQueueVerified(control.signal);
+    control.abort();
+    expect(signal?.aborted).toBe(true);
+  });
 });
 
 describe("the library's non-2xx path can no longer eat the response (#828)", () => {

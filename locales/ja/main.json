@@ -40,6 +40,7 @@
     "help_allow_unauth": "ループバック以外のホストで /mcp を公開する",
     "help_comfyui_url": "特定の（リモートを含む）ComfyUI を指定",
     "help_compact": "3 つのメタツールだけを登録",
+    "help_control_stdio": "親プロセスのパイプ経由でアイドル時の停止要求を受け付ける（オーケストレーターのみ）",
     "help_default": "(既定: {value})",
     "help_full": "直接呼び出せる全ツールを登録",
     "help_full_reference": "詳しいリファレンス: {url}",

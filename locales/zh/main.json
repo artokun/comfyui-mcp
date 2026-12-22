@@ -40,6 +40,7 @@
     "help_allow_unauth": "允许在非回环主机上开放 /mcp",
     "help_comfyui_url": "指定某个（可以是远程的）ComfyUI",
     "help_compact": "只注册三个元工具",
+    "help_control_stdio": "通过父进程管道接收空闲时停止的请求（仅限编排器）",
     "help_default": "(默认：{value})",
     "help_full": "注册完整的直连工具集",
     "help_full_reference": "完整参考：{url}",

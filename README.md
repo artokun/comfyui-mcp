@@ -184,6 +184,10 @@ on demand by the panel's **Connect** button:
 npx -y comfyui-mcp@latest connect
 ```
 
+If your app starts the orchestrator, use [`--control-stdio`](docs/orchestrator-stop.mdx)
+to stop it when idle. Your app receives a reason if work is still pending.
+ComfyUI keeps running.
+
 ### Drive a REMOTE ComfyUI from your own machine (`connect`)
 
 When ComfyUI runs somewhere with no Node or agent (a RunPod pod, a cloud box) you
