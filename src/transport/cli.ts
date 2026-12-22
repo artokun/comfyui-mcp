@@ -36,6 +36,8 @@ export interface CliOptions {
    *  the UI bridge and drives the panel with autonomous Agent SDK sessions
    *  (subscription auth, no API key). Mutually exclusive with the MCP server. */
   panelOrchestrator: boolean;
+  /** Explicit parent-owned stop API, never the MCP stdio transport. */
+  controlStdio?: true;
   /** Shared-secret token required on the HTTP /mcp endpoint when set
    *  (COMFYUI_MCP_HTTP_TOKEN). Undefined → endpoint is open (local default). */
   token?: string;
@@ -91,6 +93,7 @@ export function parseCliArgs(
   const args = argv.slice(2);
 
   let help = false;
+  let controlStdio = false;
   let transport: TransportMode = env.MCP_TRANSPORT === "http" ? "http" : "stdio";
   // 0.50.0 flip: full is the default, compact is the opt-in. Only the exact
   // string "compact" selects it, so a typo'd value falls back to the default
@@ -163,6 +166,8 @@ export function parseCliArgs(
       i = ni;
     } else if (a === "--panel-orchestrator") {
       panelOrchestrator = true;
+    } else if (a === "--control-stdio") {
+      controlStdio = true;
     } else if (a === "--token" || a.startsWith("--token=")) {
       const [v, ni] = valueOf(a, "--token", i);
       if (v) token = v;
@@ -230,6 +235,7 @@ export function parseCliArgs(
     host,
     port,
     panelOrchestrator,
+    ...(controlStdio ? { controlStdio: true as const } : {}),
     token,
     tunnel,
     allowUnauthenticated,
@@ -412,6 +418,7 @@ export function renderCliHelp(): string {
       "--panel-orchestrator",
       tr("cli.help_panel_orchestrator", "run the background orchestrator that drives the panel"),
     ),
+    helpRow("--control-stdio", tr("cli.help_control_stdio", "accept an idle stop request on the parent process pipes (orchestrator only)")),
     helpRow(
       "--comfyui-url <url>",
       tr("cli.help_comfyui_url", "target a specific (incl. remote) ComfyUI"),

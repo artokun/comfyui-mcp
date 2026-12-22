@@ -40,6 +40,7 @@
     "help_allow_unauth": "السماح بـ ‎/mcp مفتوح على مضيف ليس loopback",
     "help_comfyui_url": "استهداف نسخة ComfyUI بعينها (بما فيها البعيدة)",
     "help_compact": "تسجيل الأدوات الوصفية الثلاث فقط",
+    "help_control_stdio": "قبول طلب إيقاف عند الخمول عبر قنوات العملية الأم (للمنسق فقط)",
     "help_default": "(الافتراضي: {value})",
     "help_full": "تسجيل مجموعة الأدوات المباشرة كاملةً",
     "help_full_reference": "المرجع الكامل: {url}",

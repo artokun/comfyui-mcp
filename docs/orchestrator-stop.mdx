@@ -1,0 +1,73 @@
+---
+title: "Stop an externally managed orchestrator"
+description: "Request an idle stop over private pipes and handle refusal, completion and cleanup failures."
+---
+
+A desktop app that launches the orchestrator can request an orderly stop through
+the child's private pipes. The browser's **Disconnect** button only unlinks the
+panel. Stopping the orchestrator leaves the ComfyUI server running.
+
+Start the installed Node entry point directly with redirected stdin and stdout.
+Keep stderr separate for logs. For a project with `comfyui-mcp` installed locally,
+the launch command is
+
+```bash
+node ./node_modules/comfyui-mcp/dist/index.js connect http://127.0.0.1:8188 --control-stdio
+```
+
+The flag also works with `--panel-orchestrator`. It disables automatic
+self-replacement. The launching app owns updates and subsequent launches.
+No network endpoint or MCP tool can request this stop.
+
+Exchange one UTF-8 JSON object per line. Wait for the ready record on stdout.
+The port is the panel bridge port. Check the PID against the child you started.
+
+```json
+{"type":"orchestrator_control","pid":4216,"status":"ready","port":9199}
+```
+
+On an operator's stop request, write the following line to stdin, including a
+trailing newline. The optional ID accepts 1 to 96 ASCII letters, digits, dots,
+underscores, colons and hyphens. The entire request may use up to 1,024 bytes.
+
+```json
+{"action":"stop","id":"quit-1"}
+```
+
+Read the matching record before taking another action. A refusal keeps the
+orchestrator, clients and work intact. For example, if a turn is running, the
+response is
+
+```json
+{"type":"orchestrator_control","pid":4216,"id":"quit-1","status":"refused","reasons":["agent_busy"]}
+```
+
+| Reason | Operator action |
+| --- | --- |
+| `agent_busy`, `held_messages`, `messages_held_for_generation` | Let the turn finish or restore the provider so queued messages can be delivered. |
+| `undelivered_run`, `undelivered_answer`, `panel_work_pending` | Keep the panel connected or reconnect the originating workflow to finish delivery. |
+| `generation_active`, `comfyui_queue_busy`, `downloads_pending` | Wait for the render queue or downloads to finish. |
+| `request_in_progress`, `work_arrived`, `target_changing`, `target_changed` | Let requests and target changes settle before asking again. |
+| `queue_unverified` | Check the configured ComfyUI URL, access and queue response. A failed or malformed read cannot establish idleness. |
+| `children_unverified` | Check local Windows PowerShell and access to the Win32_Process CIM class. |
+| `state_unverified` | Check the orchestrator logs and restore access to its state. |
+| `check_in_progress`, `already_stopping` | Wait for the previous result and check the child process. |
+| `invalid_request` | Correct the line format. An invalid request may omit the ID in its response. |
+
+The orchestrator checks local work, takes a fresh ComfyUI queue reading with
+a five-second deadline, and rechecks activity before closing admission.
+On Windows it also inventories its descendants before teardown and waits up
+to 20 seconds after teardown for those processes to exit. The controller must
+coordinate other applications that can independently submit work to ComfyUI.
+
+A successful stop closes provider sessions, client connections and listeners.
+Wait for the matching record **and** exit code 0 before reporting success.
+
+```json
+{"type":"orchestrator_control","pid":4216,"id":"quit-1","status":"stopped"}
+```
+
+A terminal `failed` result with `teardown_failed` or `children_still_running`
+means cleanup could not be confirmed. The child exits with code 1. A broken
+pipe or missing final record leaves the outcome unknown. Inspect the process
+and logs before relaunching. Closing stdin alone never requests a stop.

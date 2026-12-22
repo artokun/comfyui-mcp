@@ -40,6 +40,7 @@
     "help_allow_unauth": "autoriser un /mcp OUVERT sur un hôte non local",
     "help_comfyui_url": "cibler un ComfyUI précis (y compris distant)",
     "help_compact": "n'enregistrer que les trois méta-outils",
+    "help_control_stdio": "accepter une demande d’arrêt au repos via les canaux du processus parent (orchestrateur uniquement)",
     "help_default": "(par défaut : {value})",
     "help_full": "enregistrer l'ensemble complet des outils directs",
     "help_full_reference": "Référence complète : {url}",

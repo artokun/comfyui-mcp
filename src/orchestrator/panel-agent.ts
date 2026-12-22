@@ -1593,7 +1593,7 @@ export class PanelAgent {
   }
 
   /** End the session and release the agent (tab closed / orchestrator shutdown). */
-  async stop(): Promise<void> {
+  async stop(reportFailure = false): Promise<void> {
     this.closed = true;
     this.inFlight = null; // teardown must not leave a turn that could be re-queued
     // #468 — every run completion this agent still holds (queued-but-unread, or
@@ -1621,7 +1621,8 @@ export class PanelAgent {
     // orphaned across stop/reset/effort-restart/stopAll/shutdown. Idempotent.
     try {
       await this.backend.close?.();
-    } catch {
+    } catch (error) {
+      if (reportFailure) throw error;
       // best-effort teardown
     }
   }
@@ -4144,7 +4145,7 @@ export class PanelAgentManager {
     return true;
   }
 
-  async stopAll(): Promise<void> {
+  async stopAll(reportFailure = false): Promise<void> {
     this.pendingEffortRestart.clear();
     this.pendingMcpRestart.clear();
     this.pendingForkOnRestart.clear();
@@ -4163,8 +4164,10 @@ export class PanelAgentManager {
       this.detachHeldCompletions(key, "shutdown");
     }
     this.heldMessages.clear();
-    await Promise.all([...this.agents.values()].map((a) => a.stop()));
+    const outcomes = await Promise.allSettled([...this.agents.values()].map((a) => a.stop(reportFailure)));
     this.agents.clear();
+    if (reportFailure && outcomes.some(o => o.status === "rejected"))
+      throw new Error("A provider session did not close cleanly");
   }
 
   count(): number {

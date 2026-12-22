@@ -40,6 +40,7 @@
     "help_allow_unauth": "permitir um /mcp ABERTO em um host que não seja loopback",
     "help_comfyui_url": "apontar para um ComfyUI específico (inclusive remoto)",
     "help_compact": "registrar apenas as três metaferramentas",
+    "help_control_stdio": "aceitar um pedido de parada em repouso pelos canais do processo pai (apenas orquestrador)",
     "help_default": "(padrão: {value})",
     "help_full": "registrar o conjunto completo de ferramentas diretas",
     "help_full_reference": "Referência completa: {url}",

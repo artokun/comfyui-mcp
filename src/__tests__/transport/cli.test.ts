@@ -12,6 +12,15 @@ import { __resetI18nForTest, trFor } from "../../i18n/index.js";
 const base = ["node", "comfyui-mcp"];
 
 describe("parseCliArgs", () => {
+  it("opts into a private stop API only with --control-stdio", () => {
+    expect(parseCliArgs([...base, "connect"], {}).controlStdio).toBeUndefined();
+    for (const entry of ["connect", "--panel-orchestrator"]) {
+      expect(parseCliArgs([...base, entry, "--control-stdio"], {})).toMatchObject({
+        panelOrchestrator: true, controlStdio: true, transport: "stdio",
+      });
+    }
+  });
+
   it("defaults to stdio on 127.0.0.1:9100 with no args/env", () => {
     expect(parseCliArgs(base, {})).toEqual({
       help: false,

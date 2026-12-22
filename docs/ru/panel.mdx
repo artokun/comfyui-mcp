@@ -109,6 +109,8 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
   См. [Бэкенды → готовность и онбординг](/docs/backends#connect-time-readiness--onboarding).
 </Note>
 
+Приложение, запустившее оркестратор, может остановить его с помощью [`--control-stdio`](/docs/orchestrator-stop), когда работа завершена. Если остались задачи, приложение получит причину отказа. ComfyUI продолжит работу.
+
 ## Что он умеет
 
 Агент (Claude *или* ChatGPT) подгружает скиллы моделей из comfyui-mcp (IDEOGRAM,

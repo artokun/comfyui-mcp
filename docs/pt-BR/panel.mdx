@@ -111,6 +111,8 @@ Depois clique em Conectar no painel. Veja
   [Backends → prontidão e onboarding](/docs/backends#connect-time-readiness--onboarding).
 </Note>
 
+O aplicativo que inicia o orquestrador pode usar [`--control-stdio`](/docs/orchestrator-stop) para encerrá-lo quando estiver ocioso. Se houver tarefas pendentes, o aplicativo recebe o motivo da recusa. O ComfyUI continua em execução.
+
 ## O que ele pode fazer
 
 O agente (Claude *ou* ChatGPT) carrega as skills de modelo do comfyui-mcp (IDEOGRAM,

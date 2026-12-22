@@ -94,6 +94,8 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
   [后端 → 就绪状态与上手引导](/docs/backends#connect-time-readiness--onboarding)。
 </Note>
 
+启动编排器的应用可以使用 [`--control-stdio`](/docs/orchestrator-stop) 在编排器空闲时将其停止。如果仍有待处理的工作，应用会收到拒绝原因。ComfyUI 会继续运行。
+
 ## 能做什么
 
 智能体（Claude *或* ChatGPT）会加载 comfyui-mcp 的模型技能（IDEOGRAM、WAN、LTX、

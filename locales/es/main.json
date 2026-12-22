@@ -40,6 +40,7 @@
     "help_allow_unauth": "permitir un /mcp ABIERTO en un host no local",
     "help_comfyui_url": "apuntar a un ComfyUI concreto (también remoto)",
     "help_compact": "registrar solo las tres metaherramientas",
+    "help_control_stdio": "aceptar una solicitud de parada en reposo por los canales del proceso padre (solo orquestador)",
     "help_default": "(por defecto: {value})",
     "help_full": "registrar el conjunto completo de herramientas directas",
     "help_full_reference": "Referencia completa: {url}",

@@ -125,6 +125,7 @@ export interface PanelTemplateRelayTarget {
 }
 
 export interface PanelTemplateRelayServerOptions {
+  stopAdmission?: import("../orchestrator/stop-control.js").StopAdmission;
   bridge: PanelTemplateRelayBridge;
   resolvePanelAgent: (request: PanelTemplateRelayRequest) => PanelTemplateRelayResolvedAgent | undefined;
   resolvePanelTab: (agentKey: string) => string | undefined;
@@ -799,6 +800,7 @@ export async function startPanelTemplateRelayServer(
 ): Promise<PanelTemplateRelayServer> {
   let active = 0;
   const server: Server = createServer((req, res) => {
+    if (options.stopAdmission?.admitHttp(req.method, res) === false) return;
     void (async () => {
       if (req.method !== "POST" || req.url !== PANEL_TEMPLATE_RELAY_HTTP_PATH) {
         writeHttpJson(res, 404, { ok: false, error: "NOT_FOUND" });
@@ -808,6 +810,7 @@ export async function startPanelTemplateRelayServer(
         writeHttpJson(res, 429, { ok: false, error: "BACKLOG_FULL" });
         return;
       }
+      const done = options.stopAdmission?.begin();
       active += 1;
       try {
         let body: Buffer;
@@ -885,6 +888,7 @@ export async function startPanelTemplateRelayServer(
         if (!res.headersSent) writeHttpJson(res, 503, { ok: false, error: "RELAY_UNAVAILABLE" });
       } finally {
         active -= 1;
+        done?.();
       }
     })();
   });
@@ -912,7 +916,8 @@ export async function startPanelTemplateRelayServer(
     endpointUrl: `http://127.0.0.1:${address.port}${PANEL_TEMPLATE_RELAY_HTTP_PATH}`,
     close: () => new Promise<void>((resolve) => {
       server.close(() => resolve());
-      server.closeIdleConnections?.();
+      if (options.stopAdmission?.stopping) server.closeAllConnections();
+      else server.closeIdleConnections?.();
     }),
   };
 }

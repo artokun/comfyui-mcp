@@ -1166,6 +1166,7 @@ export interface PanelImageRelayResolvedAgent {
 }
 
 export interface PanelImageRelayServerOptions {
+  stopAdmission?: import("../orchestrator/stop-control.js").StopAdmission;
   bridge: PanelImageRelayBridge;
   resolvePanelAgent: (request: PanelRelayRequest) => PanelImageRelayResolvedAgent | undefined;
   resolvePanelTab: (agentKey: string) => string | undefined;
@@ -1191,6 +1192,7 @@ export async function startPanelImageRelayServer(
 ): Promise<PanelImageRelayServer> {
   let active = 0;
   const server: Server = createServer((req, res) => {
+    if (options.stopAdmission?.admitHttp(req.method, res) === false) return;
     void (async () => {
       if (req.method !== "POST" || req.url !== PANEL_IMAGE_RELAY_HTTP_PATH) {
         writeHttpJson(res, 404, { ok: false, error: "NOT_FOUND" });
@@ -1200,6 +1202,7 @@ export async function startPanelImageRelayServer(
         writeHttpJson(res, 429, { ok: false, error: "BACKLOG_FULL" });
         return;
       }
+      const done = options.stopAdmission?.begin();
       active += 1;
       try {
         let body: Buffer;
@@ -1327,6 +1330,7 @@ export async function startPanelImageRelayServer(
         if (!res.headersSent) writeHttpJson(res, 503, { ok: false, error: "RELAY_UNAVAILABLE" });
       } finally {
         active -= 1;
+        done?.();
       }
     })();
   });
@@ -1354,7 +1358,8 @@ export async function startPanelImageRelayServer(
     endpointUrl: `http://127.0.0.1:${address.port}${PANEL_IMAGE_RELAY_HTTP_PATH}`,
     close: () => new Promise<void>((resolve) => {
       server.close(() => resolve());
-      server.closeIdleConnections?.();
+      if (options.stopAdmission?.stopping) server.closeAllConnections();
+      else server.closeIdleConnections?.();
     }),
   };
 }

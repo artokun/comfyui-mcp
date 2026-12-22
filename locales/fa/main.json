@@ -40,6 +40,7 @@
     "help_allow_unauth": "اجازهٔ ‎/mcp باز روی میزبانی غیر از loopback",
     "help_comfyui_url": "هدف‌گیری یک ComfyUI مشخص (از جمله دوردست)",
     "help_compact": "ثبت فقط سه ابزار فرا‌سطح",
+    "help_control_stdio": "پذیرش درخواست توقف در حالت بیکار از طریق کانال‌های فرایند والد (فقط هماهنگ‌کننده)",
     "help_default": "(پیش‌فرض: {value})",
     "help_full": "ثبت کامل ابزارهای مستقیم",
     "help_full_reference": "مرجع کامل: {url}",

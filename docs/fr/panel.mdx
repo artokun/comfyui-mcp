@@ -117,6 +117,8 @@ panneau. Voir [Déploiement cloud](/docs/cloud-deployment) pour la procédure co
   `claude` / `codex login`. Voir [Backends → état de préparation et prise en main](/docs/backends#connect-time-readiness--onboarding).
 </Note>
 
+L’application qui lance l’orchestrateur peut utiliser [`--control-stdio`](/docs/orchestrator-stop) pour l’arrêter lorsqu’il est inactif. Si des tâches restent en attente, elle reçoit le motif du refus. ComfyUI continue de fonctionner.
+
 ## Ce qu'il sait faire
 
 L'agent (Claude *ou* ChatGPT) charge les skills de modèles de comfyui-mcp

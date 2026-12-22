@@ -78,6 +78,8 @@ import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
 import { isPanelAutoInstallDisabled } from "../services/panel-installer.js";
 import { releaseOwnedPanelLock } from "../services/panel-pin-guard.js";
+import { StopAdmission, serveStopControl } from "./stop-control.js";
+import { observeWindowsChildren } from "./stop-windows.js";
 import { SelfRestarter, canSelfRestart } from "../services/self-restart.js";
 import { tickPanelAutoUpdate } from "../services/panel-auto-update.js";
 import { pairUrlDurability } from "./pair-durability.js";
@@ -107,7 +109,7 @@ import {
   makeScopeTargetResolver,
 } from "./turn-origins.js";
 import { listSessions, loadTranscript } from "./history.js";
-import { uploadImageHttp, resetClient } from "../comfyui/client.js";
+import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
 import {
   setConnectedPanelFallbackOrigins,
@@ -1136,7 +1138,7 @@ export function createPanelTemplateRelayWiring(options: {
   };
 }
 
-export async function runPanelOrchestrator(): Promise<void> {
+export async function runPanelOrchestrator(options: { controlStdio?: boolean } = {}): Promise<void> {
   const completionFence = new RunCompletionIdempotencyFence();
   /** Stable completion keys held by accepted queue items until the real turn ack. */
   const completionFenceTokens = new Map<string, string>();
@@ -1267,6 +1269,14 @@ export async function runPanelOrchestrator(): Promise<void> {
   const lockPath = orchLockPath(lockPort);
   const bridge = startUiBridge(lockPort, bridgeToken, bridgeHost);
   bridge.identityProbeReply = buildSessionEpochFrame;
+  const stopAdmission = options.controlStdio ? new StopAdmission() : undefined;
+  if (stopAdmission) bridge.stopAdmission = stopAdmission;
+  const trackWork = <T>(run: () => Promise<T>): Promise<T> => {
+    if (!stopAdmission) return run();
+    const release = stopAdmission.begin();
+    try { return run().finally(release); }
+    catch (error) { release(); throw error; }
+  };
   // Starts empty intentionally: a newly connected panel must be able to clear
   // rows left by an older process before this process sees any progress files.
   const downloadSnapshots = new DownloadProgressSnapshots();
@@ -2040,6 +2050,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   try {
     panelImageRelayServer = await startPanelImageRelayServer({
       bridge,
+      stopAdmission,
       resolvePanelAgent: panelImageRelayAgentFor,
       resolvePanelTab: scopeToRealTab,
       resolveCurrentTarget: () => ({
@@ -2075,6 +2086,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   try {
     panelTemplateRelayServer = await startPanelTemplateRelayServer({
       bridge,
+      stopAdmission,
       ...panelTemplateRelayWiring,
     });
     panelTemplateRelayEndpoint = panelTemplateRelayServer.endpointUrl;
@@ -2501,6 +2513,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   const consoleToken = randomBytes(24).toString("hex");
   try {
     panelConsoleHttp = await startPanelConsoleHttpServer({
+      stopAdmission,
       port: consolePort,
       bridgePort,
       comfyuiUrl,
@@ -3351,6 +3364,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     // guaranteed record — a stderr reader that has stopped consuming is a broken
     // environment, and losing the disclosure would undercut the whole
     // in-memory-journal tradeoff.)
+    if (byTab.size === 0) return;
     const record = [...byTab]
       .map(([panelTab, { runs, sealed }]) =>
         [
@@ -4289,6 +4303,8 @@ export async function runPanelOrchestrator(): Promise<void> {
   let runCompletionWatchdog: RunCompletionWatchdog | undefined;
 
   bridge.onPanelMessage = (event) => {
+    if (stopAdmission?.stopping) return;
+    stopAdmission?.noteWork();
     // Connect ack: the instant a panel tab connects, the orchestrator announces
     // itself so "connected" means "a real agent is attending" — not merely "a
     // socket is open." A bare/undriven bridge stays silent, so the panel can
@@ -4489,7 +4505,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       // skip the probe for corroborated claims (booting pods answer late —
       // readiness is the connector's job).
       const helloUrl = (event as { comfyui_url?: unknown }).comfyui_url;
-      void (async () => {
+      void trackWork(async () => {
         const verdict = await judgeHelloRetarget({
           helloUrl,
           currentUrl: comfyuiUrl,
@@ -4527,7 +4543,7 @@ export async function runPanelOrchestrator(): Promise<void> {
           );
         }
         applyComfyuiUrl(helloUrl);
-      })();
+      });
       // Re-advertise the secure bridge on EVERY hello, not just when the URL
       // changes: advertiseBridge's own retries are short (~3s) and can race a
       // pod-side ComfyUI restart, permanently leaving the pod's stored bridge
@@ -5198,7 +5214,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       // bypass that re-admits #556/#571 (background pin) and #259 (not-open pin). Resolve
       // async through the shared helper, failing at pin time before the store is written.
       if (mode === "pinned") {
-        void (async () => {
+        void trackWork(async () => {
           const ctx = makePanelToolCtx(bridge, panelTab, workflowTargets);
           const res = await resolvePinTarget(ctx, String(path), filename);
           // Superseded by a newer target event while we were validating — drop silently
@@ -5218,7 +5234,7 @@ export async function runPanelOrchestrator(): Promise<void> {
               filename: res.pinFilename,
             }),
           );
-        })().catch((err) => {
+        }).catch((err) => {
           if (!isCurrent()) return;
           bridge.push(
             {
@@ -5463,7 +5479,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         }
         selfRestarter?.requestApplyPolicyRefresh();
       }
-      void (async () => {
+      void trackWork(async () => {
         const token = await ensurePairListener();
         let url: string;
         if (mode === "tunnel") {
@@ -5504,7 +5520,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         const durability = pairUrlDurability({
           mode,
           stableToken: envPairToken !== null || pairTokenPersisted,
-          autoRestart: canSelfRestart(),
+          autoRestart: !stopAdmission && canSelfRestart(),
         });
         logger.info(
           `[panel-orchestrator] pairing URL minted (${mode}) — ` +
@@ -5514,7 +5530,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         );
         const auto_update = pairAutoUpdateDisclosure(autoUpdateGateInput());
         bridge.push({ type: "pair_url", mode, url, durability, auto_update }, tabId);
-      })().catch((err) => {
+      }).catch((err) => {
         bridge.push(
           { type: "pair_error", mode, error: err instanceof Error ? err.message : String(err) },
           tabId,
@@ -5567,6 +5583,11 @@ export async function runPanelOrchestrator(): Promise<void> {
     // One-shot: ignores the tunnel gate for this tick only.
     if (event.type === "apply_updates_now") {
       const tabId = event.tab_id;
+      if (stopAdmission) {
+        if (tabId) bridge.push({ type: "ack", ok: false, kind: "apply_updates_now",
+          message: "The application that started this orchestrator manages its updates." }, tabId);
+        return;
+      }
       logger.info("[panel-orchestrator] apply_updates_now — checking and applying updates (bypass tunnel gate)");
       void selfRestarter?.updateTick({ forceApply: true });
       if (tabId) {
@@ -5587,7 +5608,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       const tool = typeof ev.tool === "string" ? ev.tool : "";
       const toolArgs =
         ev.args && typeof ev.args === "object" ? (ev.args as Record<string, unknown>) : {};
-      void (async () => {
+      void trackWork(async () => {
         // Name-level whitelist plus, for consolidated tools, action-level scope
         // (see call-tool-admission.ts). The name-refusal string is unchanged.
         const denied = callToolAdmission(tool, toolArgs);
@@ -5613,7 +5634,7 @@ export async function runPanelOrchestrator(): Promise<void> {
           tabId,
         );
         logger.info(`[panel-orchestrator] call_tool ${tool} → ${result.isError ? "error" : "ok"} (tab ${tabId.slice(0, 8)})`);
-      })().catch((err) => {
+      }).catch((err) => {
         bridge.push(
           { type: "tool_result", cid, tool, ok: false, error: err instanceof Error ? err.message : String(err) },
           tabId,
@@ -5788,7 +5809,7 @@ export async function runPanelOrchestrator(): Promise<void> {
           : isEffort(event.effort)
             ? event.effort
             : undefined;
-      void (async () => {
+      void trackWork(async () => {
         let nextModel = reqModel;
         // Guard: never switch to a model the account can't use — an unknown id
         // makes the SDK session hang on init. (Defense in depth; the panel only
@@ -5808,7 +5829,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         }
         const applied = await manager.setOptions(agentKeyFor(tabId), { model: nextModel, effort: nextEffort });
         bridge.push(optionsAckFrame(applied, meta), tabId);
-      })().catch((err) => {
+      }).catch((err) => {
         const message = `${err?.message ?? err}`;
         // Legacy contract: old clients only understand the say. A rid-stamped
         // request ALSO gets an ok:false options ack so the correlating client
@@ -6253,7 +6274,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       const filename = typeof ev.filename === "string" ? ev.filename : "upload";
       const mime = typeof ev.mime === "string" ? ev.mime : "image/png";
       const b64 = typeof ev.data_base64 === "string" ? ev.data_base64 : "";
-      void (async () => {
+      void trackWork(async () => {
         try {
           if (!b64) throw new Error("no data");
           const buf = Buffer.from(b64, "base64");
@@ -6270,7 +6291,7 @@ export async function runPanelOrchestrator(): Promise<void> {
             tabId,
           );
         }
-      })();
+      });
       return;
     }
 
@@ -6284,9 +6305,9 @@ export async function runPanelOrchestrator(): Promise<void> {
       // Receipt first: it is how the panel tells this orchestrator from an older
       // one that drops the frame (see civitaiFileAck).
       bridge.push(civitaiFileAck(event as { cid?: unknown }), tabId);
-      void answerCivitaiFileFrame(
+      void trackWork(() => answerCivitaiFileFrame(
         event as { cid?: unknown; version_id?: unknown; file_type?: unknown; format?: unknown },
-      ).then((reply) => {
+      )).then((reply) => {
         bridge.push(reply, tabId);
         logger.info(
           `[panel-orchestrator] civitai_file → ${reply.ok ? `ok (${reply.bytes}B)` : `refused (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
@@ -7420,6 +7441,12 @@ export async function runPanelOrchestrator(): Promise<void> {
   );
 
   let shuttingDown = false;
+  let cleanupFailed = false;
+  const noteCleanupFailure = () => { cleanupFailed = true; };
+  const closeOwned = async (close: () => Promise<unknown>) => {
+    try { await close(); }
+    catch { cleanupFailed = true; }
+  };
   /** Everything shutdown does EXCEPT exiting — shared with the self-restarter,
    *  which spawns its replacement first and exits itself after this settles. */
   const teardownCore = async () => {
@@ -7435,6 +7462,7 @@ export async function runPanelOrchestrator(): Promise<void> {
     selfRestarter?.stop();
     clearInterval(downloadTimer);
     clearInterval(queueStatusTimer);
+    clearInterval(trainingReconcileTimer);
     if (readvertiseTimer) clearInterval(readvertiseTimer);
     QueueMonitor.stop();
     // Remove OUR nonced progress dir (startup reaps previous lives') so the
@@ -7447,18 +7475,20 @@ export async function runPanelOrchestrator(): Promise<void> {
     unsubscribeSecrets();
     unsubscribeAgentSecrets();
     setApplyMcpReload(undefined);
-    await manager.stopAll();
+    await closeOwned(() => manager.stopAll(stopAdmission?.stopping === true));
+    if (callToolClientPromise) await closeOwned(async () => (await callToolClientPromise!)?.close());
     // Dispose the readiness-probe backends (kills each Codex/Gemini CLI child).
     for (const pb of probeBackends.values()) {
-      if (pb.close) await pb.close().catch(() => {});
+      if (pb.close) await closeOwned(() => pb.close!());
     }
     // Tear down the loopback panel HTTP MCP (codex/gemini mode only).
-    if (panelMcpHttp) await panelMcpHttp.stop().catch(() => {});
-    if (panelConsoleHttp) await panelConsoleHttp.stop().catch(() => {});
-    if (panelImageRelayServer) await panelImageRelayServer.close().catch(() => {});
-    if (panelTemplateRelayServer) await panelTemplateRelayServer.close().catch(() => {});
+    if (panelMcpHttp) await panelMcpHttp.stop().catch(noteCleanupFailure);
+    if (panelConsoleHttp) await panelConsoleHttp.stop().catch(noteCleanupFailure);
+    if (panelImageRelayServer) await panelImageRelayServer.close().catch(noteCleanupFailure);
+    if (panelTemplateRelayServer) await panelTemplateRelayServer.close().catch(noteCleanupFailure);
+    try { pairTunnel?.stop(); } catch { cleanupFailed = true; }
     secureBridge?.stop();
-    await bridge.stop();
+    await closeOwned(() => bridge.stop());
     // Only remove the lockfile if it still names us — avoid clobbering a fresh
     // orchestrator that may have replaced us.
     try {
@@ -7525,25 +7555,21 @@ export async function runPanelOrchestrator(): Promise<void> {
   // resume from the durable store and the panel reconnects on its own.
   // Default ON; disable with COMFYUI_MCP_AUTO_UPDATE_DISABLE=1 (restart-only
   // opt-out: COMFYUI_MCP_AUTORESTART=0).
+  // Stop and self-restart must both protect the same in-memory work. A
+  // failed-start mailbox (#256), undelivered run (#468) or validated answer
+  // (#486) would disappear even if every provider process looked idle.
+  const workBlocker = (): string | undefined => {
+    if (manager.hasHeldMail()) return "held_messages";
+    if (!manager.allIdle()) return "agent_busy";
+    if ([...heldDuringGen.values()].some(msgs => msgs.length)) return "messages_held_for_generation";
+    if (RunCompletions.hasOutstanding()) return "undelivered_run";
+    if (AskAnswers.hasOutstanding()) return "undelivered_answer";
+    if (QueueMonitor.isBusy()) return "generation_active";
+    if (!downloadsIdleForRestart(downloadingRows.length, downloadDonePending.size)) return "downloads_pending";
+    return undefined;
+  };
   selfRestarter = new SelfRestarter({
-    allIdle: () =>
-      manager.allIdle() &&
-      // Failed-start held mail (issue #256): teardown erases it, so a restart
-      // while it's parked would silently drop the messages awaiting re-delivery.
-      // (allIdle() already covers this; kept explicit alongside heldDuringGen so
-      // the gate reads as the full "nothing queued or held" contract.)
-      !manager.hasHeldMail() &&
-      ![...heldDuringGen.values()].some((msgs) => msgs.length > 0) &&
-      // Undelivered run completions (#468) are in-memory like the held mail
-      // above, so teardown erases them too. A restart while one is journaled
-      // would silently drop the render result the agent was promised — exactly
-      // the failure this whole path exists to prevent. Wait for it to land.
-      !RunCompletions.hasOutstanding() &&
-      // …and the same for an ask answer the user actually gave that has not
-      // reached the agent yet (#486). Restarting would destroy it silently.
-      !AskAnswers.hasOutstanding() &&
-      !QueueMonitor.isBusy() &&
-      downloadsIdleForRestart(downloadingRows.length, downloadDonePending.size),
+    allIdle: () => workBlocker() === undefined,
     // #1963 — transport gate is applyAllowed, not allIdle. Idle is in-flight
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.
@@ -7552,7 +7578,33 @@ export async function runPanelOrchestrator(): Promise<void> {
     announce: (text) => void bridge.push({ type: "say", text }),
     teardown: teardownCore,
   });
-  selfRestarter.start();
+  if (stopAdmission) {
+    // A detached self-replacement would no longer own the controller's pipes.
+    // The external application owns updates and subsequent launches.
+    selfRestarter.stop();
+    serveStopControl({
+      admission: stopAdmission,
+      blockers: () => {
+        const reasons: string[] = [];
+        if (shuttingDown || teardownOnce) reasons.push("already_stopping");
+        const busy = workBlocker();
+        if (busy) reasons.push(busy);
+        if (bridge.hasPendingWorkForStop()) reasons.push("panel_work_pending");
+        if (machineRetargetInFlight || secureBridgeSetup) reasons.push("target_changing");
+        return reasons;
+      },
+      targetGeneration: getComfyuiTargetGeneration,
+      queue: getQueueVerified,
+      observeChildren: process.platform === "win32" ? observeWindowsChildren : undefined,
+      teardown: async () => {
+        teardownOnce ??= teardownCore();
+        await teardownOnce;
+        if (cleanupFailed) throw new Error("An owned connection did not close cleanly");
+      },
+    }, lockPort);
+  } else {
+    selfRestarter.start();
+  }
   // Now that shutdown exists, route self-exit through it (clean teardown: stop
   // agents, drop the lockfile, close the bridge) so the freed port + bridge-death
   // let the pack respawn a clean orchestrator.

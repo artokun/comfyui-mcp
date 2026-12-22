@@ -40,6 +40,7 @@
     "help_allow_unauth": "允許在非回送主機上開放 /mcp",
     "help_comfyui_url": "指定某個（可以是遠端的）ComfyUI",
     "help_compact": "只註冊三個中繼工具",
+    "help_control_stdio": "透過父處理程序的管道接收閒置時停止的要求（僅限協調器）",
     "help_default": "(預設：{value})",
     "help_full": "註冊完整的直接工具集",
     "help_full_reference": "完整參考：{url}",
