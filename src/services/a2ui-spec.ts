@@ -18,6 +18,7 @@
 //   4. Chart x-array length cap: `x` is capped at maxChartPoints, same as a
 //      series' `values` array.
 import { z } from "zod";
+import { NODE_ID_PATTERN } from "../orchestrator/node-id.js";
 
 export const A2UI_CAPS = {
   maxComponents: 64,
@@ -53,6 +54,27 @@ const imageSrc = z
 // nesting variant, this catches the flat one at the schema layer.
 const children = z.array(label).max(A2UI_CAPS.maxComponents);
 
+// UI navigation never invokes an agent tool. Keep this list in sync with the
+// panel's card-navigation.js and reject extra fields instead of forwarding them.
+const nodeId = z.union([z.number().int(), id.regex(NODE_ID_PATTERN)]);
+const scale = z.number().gt(0.05).max(4);
+const navigation = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("center_on_node"),
+    node_id: nodeId,
+    select: z.boolean().optional(),
+    scale: scale.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("select_nodes"),
+    node_ids: z.array(nodeId).min(1).max(A2UI_CAPS.maxGraphNodes),
+  }),
+  z.strictObject({ kind: z.literal("fit") }),
+  z.strictObject({ kind: z.literal("zoom"), scale }),
+  z.strictObject({ kind: z.literal("enter_subgraph"), node_id: nodeId }),
+]);
+const buttonStyle = z.enum(["primary", "secondary"]).optional();
+
 const component = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("Text"), text: long }),
   z.object({
@@ -67,8 +89,10 @@ const component = z.discriminatedUnion("type", [
     label,
     reply: long.optional(),
     submit: z.boolean().optional(),
-    style: z.enum(["primary", "secondary"]).optional(),
+    style: buttonStyle,
+    action: navigation.optional(),
   }),
+  z.strictObject({ id, type: z.literal("comfy:navigate"), label, style: buttonStyle, action: navigation }),
   z.object({ id, type: z.literal("Row"), children }),
   z.object({ id, type: z.literal("Column"), children }),
   z.object({ id, type: z.literal("Card"), children }),
@@ -149,6 +173,9 @@ export function validateA2UISpecServer(
   let images = 0;
   for (const c of byId.values()) {
     if (c.type === "Image") images++;
+    if (c.type === "Button" && c.action && (c.reply !== undefined || c.submit !== undefined)) {
+      errors.push(`"${c.id}": a navigation button cannot reply or submit a form`);
+    }
     if (CONTAINERS.has(c.type)) {
       for (const k of (c as { children: string[] }).children) {
         if (!byId.has(k)) errors.push(`"${c.id}": child references unknown component id "${k}"`);
@@ -201,5 +228,11 @@ export function validateA2UISpecServer(
   };
   walk(spec.root, 1);
   if (errors.length) return { ok: false, errors };
+  // Older panels ignore unknown Button fields and would send its label as a
+  // user message. A distinct wire type makes those panels reject the card.
+  spec.components = spec.components.map(c => {
+    if (c.type !== "Button" || !c.action) return c;
+    return { id: c.id, type: "comfy:navigate", label: c.label, style: c.style, action: c.action };
+  });
   return { ok: true, spec };
 }
