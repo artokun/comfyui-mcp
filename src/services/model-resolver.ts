@@ -228,6 +228,13 @@ function nextAttemptEpoch(): number {
   return lastAttemptEpoch;
 }
 
+// A different URL can replace a failed transfer to the same file (#1150).
+// Keep paths and credentials out of the shared progress channel.
+function modelProgress(id: string, name: string, destination: string[]) {
+  const destinationId = createHash("sha256").update(JSON.stringify(destination)).digest("hex");
+  return { id, name, attempt: nextAttemptEpoch(), destinationId };
+}
+
 function resolveComfyUIBase(): string | undefined {
   return resolveEffectiveComfyUIBase();
 }
@@ -4189,11 +4196,9 @@ async function downloadModelViaPackRemote(
     headers: identity.headers,
     targetSubfolder: target.normalizedSubfolder,
     filename: target.resolvedFilename,
-    progress: {
-      id: identity.progressId,
-      name: target.resolvedFilename,
-      attempt: nextAttemptEpoch(),
-    },
+    progress: modelProgress(identity.progressId, target.resolvedFilename, [
+      "pack", target.normalizedSubfolder, target.resolvedFilename,
+    ]),
     signal,
     onProgress,
   });
@@ -4747,7 +4752,7 @@ export async function downloadModel(
   // guarantees STRICT monotonicity within this process, so two same-millisecond retries
   // never tie (a tie would leave neither able to supersede the other); across processes
   // the wall clock orders a later spawn after an earlier one.
-  const progress = { id: progressId, name: resolvedFilename, attempt: nextAttemptEpoch() };
+  const progress = modelProgress(progressId, resolvedFilename, ["local", targetPath]);
   // Tell the job the id the tray rows actually use, so status display + cancel
   // cleanup key on the SAME id even when auth/HF-endpoint rewrote the request URL.
   onTrayId?.(progressId);

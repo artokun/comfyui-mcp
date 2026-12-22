@@ -53,6 +53,8 @@ export interface DownloadProgress {
   bytes_per_sec: number;
   /** Lifecycle. */
   status: "downloading" | "done" | "error";
+  /** Opaque destination within this target. Shared by corrected URLs for one file. */
+  destinationId?: string;
   /** Attempt generation/epoch (panel#489): the epoch-ms at which THIS download
    *  ATTEMPT began. The tray/progress id is URL-derived (deterministic), so a retry
    *  of the same URL reuses the SAME id — attempt N and attempt N+1 are otherwise
@@ -503,88 +505,76 @@ interface AttemptRowLike {
   status?: unknown;
   attempt?: unknown;
   target?: unknown;
+  destinationId?: unknown;
 }
 
-/** Supersession scope key: (id, target). Two downloads with the SAME URL-derived id
- *  but DIFFERENT targets — e.g. the SAME model streamed to LOCAL and to a POD at once
- *  (#269) — are INDEPENDENT transfers, not retries of each other, so a terminal from
- *  one must NEVER be treated as superseded by the other. Attempts of the same logical
- *  download share id AND target. Returns null when the row carries no usable id. A
- *  missing target (in-process caller / no COMFYUI_URL) collapses to "" — two such
- *  attempts still share a scope, which is correct (same logical local destination). */
+function destinationKey(row: AttemptRowLike): string | null {
+  if (typeof row.destinationId !== "string" || !/^[a-f0-9]{64}$/.test(row.destinationId)) return null;
+  const target = typeof row.target === "string" ? row.target : "";
+  return `file:\n${row.destinationId}\n${target}`;
+}
+
+/** Track each transfer separately. A URL can feed two files or two servers. */
 export function downloadAttemptKey(row: AttemptRowLike): string | null {
   const id = typeof row?.id === "string" ? row.id : undefined;
   if (!id) return null;
-  const target = typeof row?.target === "string" ? row.target : "";
-  return `${id}\n${target}`;
+  const target = typeof row.target === "string" ? row.target : "";
+  return `${id}\n${destinationKey(row) ?? target}`;
 }
 
-/**
- * Flag each settled FAILURE whose FILENAME is being downloaded right now (#1150).
- *
- * The supersession key above is (id, target), and it is right to be: it answers
- * "is this the same transfer?", where a filename cannot. But a 404 retried with a
- * CORRECTED URL is a different id writing the same filename, so the eviction
- * cannot see it — and a reporter was woken with "Model download FAILED" for two
- * files that `download_model action:"status"` showed streaming at 20% and 13%
- * seconds later.
- *
- * This asks a different, narrower question: "is the thing I am about to call
- * failed currently arriving?" For the human or agent reading that sentence, the
- * NAME is the identity, so the name is the right key here even though it is the
- * wrong key there. A false positive costs a hedge on a genuinely dead download; a
- * false negative is the reported bug.
- *
- * Mutates and returns `settled` — the caller passes rows it just built.
- */
-export function markSupersededByLive<T extends { name: string; status: string; supersededByLive?: boolean }>(
+/** Legacy rows lack a destination or an attempt. Flag a possible retry for
+ *  the agent without dropping either row. Never match known distinct files. */
+export function markSupersededByLive<
+  T extends AttemptRowLike & { name: string; status: string; supersededByLive?: boolean },
+>(
   settled: T[],
-  liveRows: ReadonlyArray<{ name?: unknown; status?: unknown }>,
+  liveRows: ReadonlyArray<AttemptRowLike & { name?: unknown }>,
 ): T[] {
-  const liveNames = new Set(
-    liveRows
-      .filter((r) => r?.status === "downloading")
-      .map((r) => (typeof r?.name === "string" ? r.name : ""))
-      .filter((n) => n !== ""),
-  );
+  const live = new Map<string, AttemptRowLike[]>();
+  for (const row of liveRows) {
+    if (row?.status !== "downloading" || typeof row.name !== "string" || !row.name) continue;
+    const group = live.get(row.name);
+    if (group) group.push(row);
+    else live.set(row.name, [row]);
+  }
   for (const s of settled) {
-    if (s.status !== "done" && liveNames.has(s.name)) s.supersededByLive = true;
+    if (s.status === "done" || !s.name) continue;
+    const retry = live.get(s.name)?.some((r) => {
+      if ((s.target ?? "") !== (r.target ?? "")) return false;
+      if (s.destinationId && r.destinationId && s.destinationId !== r.destinationId) return false;
+      return typeof r.attempt !== "number" || typeof s.attempt !== "number" || r.attempt > s.attempt;
+    });
+    if (retry) s.supersededByLive = true;
   }
   return settled;
 }
 
-/** Newest attempt epoch per (id, target) across the given rows (ANY status — a
- *  superseding newer attempt may itself be downloading OR already terminal). Rows
- *  missing an `attempt` epoch (pre-fix writer / non-model reporter) are ignored —
- *  they never establish supersession. The caller passes rows that have survived the
- *  dead-writer freshness filter so a crashed attempt's stale row can't shadow a real
- *  terminal. */
+/** Track the latest attempt at each URL and at each exact destination.
+ *  The caller excludes stale writers before passing the snapshots here. */
 export function newestAttemptEpochs(rows: AttemptRowLike[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of rows) {
-    const attempt = typeof r?.attempt === "number" ? r.attempt : undefined;
-    const k = downloadAttemptKey(r);
-    if (!k || attempt === undefined) continue;
-    const cur = out.get(k);
-    if (cur === undefined || attempt > cur) out.set(k, attempt);
+    const source = downloadAttemptKey(r);
+    if (!source || typeof r.attempt !== "number" || !Number.isFinite(r.attempt)) continue;
+    for (const key of [source, destinationKey(r)]) {
+      if (!key) continue;
+      const cur = out.get(key);
+      if (cur === undefined || r.attempt > cur) out.set(key, r.attempt);
+    }
   }
   return out;
 }
 
-/** True when `row` belongs to a SUPERSEDED attempt — a strictly-newer attempt for the
- *  SAME (id, target) exists (panel#489). Applies to ANY status: a superseded attempt's
- *  late TERMINAL (error/done) must not fire a stale panel event, and its abandoned
- *  "downloading" row must not linger as a duplicate tray/idle-veto row beside the live
- *  retry. Both `row` AND the newer attempt must carry `attempt` epochs for a
- *  supersession to be provable; otherwise returns false (conservative — a genuine
- *  current row still shows, and pre-fix rows are unaffected). Strictly-greater, so an
- *  attempt's OWN rows (equal epoch) never suppress themselves. */
+/** A newer attempt at this file can supersede an old terminal even when the
+ *  URL changed (#1150). Another URL cannot retire a live writer, which still
+ *  needs its own progress, cancellation and idle-stop protection. */
 export function isSupersededAttempt(row: AttemptRowLike, newest: Map<string, number>): boolean {
-  const attempt = typeof row?.attempt === "number" ? row.attempt : undefined;
-  const k = downloadAttemptKey(row);
-  if (!k || attempt === undefined) return false;
-  const n = newest.get(k);
-  return n !== undefined && n > attempt;
+  const source = downloadAttemptKey(row);
+  if (!source || typeof row.attempt !== "number") return false;
+  if ((newest.get(source) ?? -Infinity) > row.attempt) return true;
+  if (row.status !== "error" && row.status !== "done") return false;
+  const dest = destinationKey(row);
+  return dest !== null && (newest.get(dest) ?? -Infinity) > row.attempt;
 }
 
 /** Remove a download's progress file(s) (e.g. on cancel). Target-scoped files

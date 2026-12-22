@@ -33,9 +33,8 @@ vi.mock("../../config.js", () => {
   };
 });
 
-const progressRows = vi.hoisted(
-  () => [] as Array<{ status: string; downloaded?: number }>,
-);
+type Progress = Omit<DownloadProgress, "updated">;
+const progressRows = vi.hoisted(() => [] as Progress[]);
 const destAtDone = vi.hoisted(() => ({
   path: "",
   existed: [] as boolean[],
@@ -48,8 +47,8 @@ vi.mock("../../services/download-progress.js", async () => {
   );
   return {
     ...actual,
-    reportDownloadProgress: (p: { status: string; downloaded?: number }) => {
-      progressRows.push({ status: p.status, downloaded: p.downloaded });
+    reportDownloadProgress: (p: Progress) => {
+      progressRows.push({ ...p });
       if (p.status === "done") destAtDone.existed.push(destAtDone.check(destAtDone.path));
     },
   };
@@ -57,6 +56,12 @@ vi.mock("../../services/download-progress.js", async () => {
 
 import { config } from "../../config.js";
 import { downloadCacheFs } from "../../services/download-cache.js";
+import {
+  type DownloadProgress,
+  downloadAttemptKey,
+  isSupersededAttempt,
+  newestAttemptEpochs,
+} from "../../services/download-progress.js";
 import { downloadModel } from "../../services/model-resolver.js";
 import { setDownloadRetryPolicyForTests } from "../../services/download-retry.js";
 
@@ -92,6 +97,40 @@ afterEach(async () => {
 });
 
 describe("a done progress row means dest exists (#1701)", () => {
+  it("retires a failed URL during a retry and after the replacement lands (#1150)", async () => {
+    const name = "wan_2.1_vae.safetensors";
+    const first = "https://huggingface.co/org/wrong/resolve/main/" + name;
+    const fixed = "https://huggingface.co/org/correct/resolve/main/" + name;
+    fetchMock.mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    await expect(downloadModel(first, "vae", name)).rejects.toThrow();
+    const failed = progressRows.find((row) => row.status === "error")!;
+    expect(failed).toBeDefined();
+    const pending = { ...failed };
+    fetchMock.mockResolvedValueOnce(okResponse("REPLACEMENT-BYTES"));
+    const landed = await downloadModel(fixed, "vae", name);
+    await expect(readFile(landed, "utf8")).resolves.toBe("REPLACEMENT-BYTES");
+    for (const status of ["downloading", "done"]) {
+      const replacement = progressRows.find((r) => r.status === status && r.id !== failed.id)!;
+      expect(replacement).toBeDefined();
+      const newest = newestAttemptEpochs([replacement, failed]);
+      expect(isSupersededAttempt(failed, newest), status).toBe(true);
+      expect(isSupersededAttempt(pending, newestAttemptEpochs([replacement]))).toBe(true);
+      expect(isSupersededAttempt(replacement, newest)).toBe(false);
+      expect(JSON.stringify(replacement)).not.toContain(tempDir);
+    }
+
+    // Same URL, server and basename, distinct folder. Never swallow this error.
+    fetchMock.mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    await expect(downloadModel(first, "checkpoints", name)).rejects.toThrow();
+    const other = progressRows.at(-1)!;
+    expect(other.status).toBe("error");
+    expect(downloadAttemptKey(other)).not.toBe(downloadAttemptKey(failed));
+    const newest = newestAttemptEpochs(progressRows);
+    const visible = progressRows.filter((row) => !isSupersededAttempt(row, newest));
+    expect(visible.filter((row) => row.status === "error")).toEqual([other]);
+    expect(visible.some((row) => row.status === "done")).toBe(true);
+  });
+
   it("does not emit done while the dest copy is still in flight", async () => {
     const filename = "t5xxl_flux1_int8_convrot.safetensors";
     const dest = join(tempDir, "comfy", "models", "text_encoders", filename);

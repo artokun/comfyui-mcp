@@ -1085,14 +1085,7 @@ export const downloadCacheFs = {
 
 /** Identifies a download for the panel progress tray (id = stable key, name =
  *  the friendly file name). Absent for internal/cache-only callers. */
-export interface ProgressMeta {
-  id: string;
-  name: string;
-  /** Attempt generation/epoch (panel#489): the epoch-ms this download attempt began.
-   *  Stamped onto every progress row so the orchestrator can drop a late terminal row
-   *  from a SUPERSEDED attempt (a same-URL retry reuses the deterministic id). */
-  attempt?: number;
-}
+export type ProgressMeta = Pick<DownloadProgress, "id" | "name" | "attempt" | "destinationId">;
 
 export interface DownloadCacheOptions {
   /** Exact path selected by the physical writer, including destination-volume staging. */
@@ -2548,7 +2541,10 @@ async function streamUrlToFile(
   const emit = (status: DownloadProgress["status"], force = false) =>
     progress
       ? reportDownloadProgress(
-          { id: progress.id, name: progress.name, attempt: progress.attempt, downloaded, total, bytes_per_sec: bytesPerSec, status },
+          {
+            id: progress.id, name: progress.name, attempt: progress.attempt,
+            destinationId: progress.destinationId, downloaded, total, bytes_per_sec: bytesPerSec, status,
+          },
           force,
         )
       : undefined;
@@ -3621,6 +3617,7 @@ async function reportProgressDoneIfLanded(
       id: progress.id,
       name: progress.name,
       attempt: progress.attempt,
+      destinationId: progress.destinationId,
       downloaded: size,
       total: size,
       bytes_per_sec: 0,

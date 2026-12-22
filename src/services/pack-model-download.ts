@@ -3,7 +3,7 @@ import { getComfyUIBaseUrl } from "../config.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
 import { ModelError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
-import { reportDownloadProgress } from "./download-progress.js";
+import { reportDownloadProgress, type DownloadProgress } from "./download-progress.js";
 
 /**
  * Server-side model downloads through the comfyui-mcp-panel pack.
@@ -308,8 +308,8 @@ export interface PackDownloadOptions {
   /** e.g. "loras" or "loras/style": the first segment is the ComfyUI model folder. */
   targetSubfolder: string;
   filename: string;
-  /** Tray row identity: the same id/name/attempt shape the local streamer writes. */
-  progress: { id: string; name: string; attempt?: number };
+  /** The same tray identity the local streamer writes. */
+  progress: Pick<DownloadProgress, "id" | "name" | "attempt" | "destinationId">;
   signal?: AbortSignal;
   /** The host's own byte counts, each time they are read. The tray row carries the
    *  same numbers, but only exists under the panel orchestrator; this is what lets
