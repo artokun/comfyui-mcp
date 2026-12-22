@@ -6,6 +6,39 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.1.0] - 2026-12-21
+
+### MCP
+
+#### Added
+- Hopscotch is available as an agent provider. Configure it with `HOPSCOTCH_API_KEY`. (#3103)
+- Local stdio clients can use read-only Civitai sign-in for downloads. (#3116)
+
+#### Fixed
+- Keep a conversation attached to its workflow if the panel reconnects after the first save or Save As. (#3134)
+- Return a temporary preview through the connected panel if the direct ComfyUI connection fails. (#3132)
+- Keep large image comparisons within the response limit. Use `get_image` with `action: "view"` and `asset_ids` to compare up to 32 previews in one batch. The full-size files stay on disk. (#3131)
+- Keep editing the same workflow when the browser reports an old ID or a verified workflow pin loses its ID after a run. A different active workflow still blocks the edit. (#3128) (#3129)
+- Recover a lost panel edit reply by asking for the original result. Explicit retries check every argument and the receiving workflow before dispatch. Use Agent Panel 1.1.0 for automatic reply recovery. (#3125) (#3126)
+- Wait for the original save result and report newer changes that still need saving. (#3122)
+- Restore missing Claude and Codex panel tools within the current conversation after checking which tools are available. (#3112) (#3117)
+- Preserve output nodes when flattening nested subgraphs, recover split SaveImage filename prefixes and report where a promoted widget edit took effect. (#3118) (#3119) (#3120)
+- Restore model downloads in 50 installer packs after a mirror went offline. Failed transfers stay out of installed files and the link checker flags access denials. (#3123) (#3124)
+- Stage downloads on the destination drive. Limit optional cache cleanup to eligible files, show retained and staged sizes, and avoid transferring a completed model again. (#3109) (#3110) (#3113)
+- Distinguish unverified installation paths from missing pack directories and report Node certificate trust settings when model searches fail. (#3111) (#3105)
+- Release local llama.cpp router models during a render and verify recovery afterward. Vision tools deliver screenshots and skip mislabeled video attachments. (#3114) (#3115)
+- Preserve Windows portable launch arguments for manual recovery. Remote restarts now require consecutive failed checks before reporting an outage. (#3108) (#3127)
+- Start the MCP server from a symlinked plugin directory, run templates provided by custom nodes and point local training setup to available trainers. (#3099) (#3067) (#3107)
+
+#### Security
+- Validate the hosts and origins of local MCP and panel requests and check workflow connections before use. (#3104)
+
+#### Changed
+- Verify the order of late edit replies without depending on the speed of the test machine. (#3133)
+- Updated the MCP and agent SDKs, dotenv, development tools and the GitHub release action. (#3102) (#3060) (#3101)
+- Published the 1.0 launch notes and documented how to group changelog edits in the release pull request. (#3100) (#3106)
+
+
 ## [1.0.1] - 2026-12-19
 
 ### MCP
