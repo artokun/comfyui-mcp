@@ -778,3 +778,65 @@ describe("looksLikeSystemStats", () => {
     expect(ok(null)).toBe(false);
   });
 });
+
+describe("#2283 a Manager acknowledgement without a restart", () => {
+  const attempt = { rebooting: true, endpoint: "/v2/manager/reboot", method: "POST" };
+
+  async function run(
+    status: (elapsed: number) => ProbeSeq[number],
+    reboot: Record<string, unknown> = attempt,
+    ackDelay = 0,
+  ) {
+    vi.useFakeTimers();
+    try {
+      const started = Date.now();
+      __panelToolsTestHooks.setPanelRebootTiming({
+        settleMs: 3000, budgetMs: 180_000, intervalMs: 200, probeTimeoutMs: 2000,
+      });
+      __panelToolsTestHooks.setHealthProbe(async () => status(Date.now() - started));
+      const { ctx, sends } = makeCtx({ reboot, dispatchDelayMs: ackDelay });
+      ctx.panelConnectionIdentity = () => ({ generation: 1, tabSessionId: "restart-2283" });
+      ctx.awaitPostRestartReachable = async (_, budget) => {
+        await new Promise(resolve => setTimeout(resolve, Math.min(budget ?? 35_000, 35_000)));
+        return true;
+      };
+      const pending = rebootHandler()({ already_authorized: true }, ctx);
+      await vi.advanceTimersByTimeAsync(260_000);
+      const result = parse(await pending);
+      expect(sends.filter(s => s.cmd === "comfy_reboot")).toEqual([{ cmd: "comfy_reboot", force: false }]);
+      return result;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("returns an unconfirmed result quickly when health never dropped, preserving the route", async () => {
+    const out = await run(() => "healthy");
+    expect(out).toMatchObject({
+      ...attempt, ready: false, server_ready: false, graph_tools_ready: false,
+      confirmed_cycle: false, saw_down: false, panel_tab_reconnected: true,
+    });
+    expect(out.recovered_ms).toBeGreaterThanOrEqual(15_000);
+    expect(out.recovered_ms).toBeLessThan(21_000);
+  });
+
+  it("starts the healthy window after the reply and resets it on an ambiguous sample", async () => {
+    const out = await run(ms => ms >= 16_000 && ms < 17_000 ? "unknown" : "healthy", attempt, 8000);
+    expect(out.confirmed_cycle).toBe(false);
+    expect(out.recovered_ms).toBeGreaterThanOrEqual(32_000);
+    expect(out.recovered_ms).toBeLessThan(39_000);
+  });
+
+  it.each([300, 14_000, 16_500])("retains the cold boot allowance when an outage begins at %i ms", async downAt => {
+    const out = await run(ms => ms >= downAt && ms < 145_000 ? "down" : "healthy");
+    expect(out).toMatchObject({ ...attempt, server_ready: true, confirmed_cycle: true, saw_down: true });
+    expect(out.recovered_ms).toBeGreaterThanOrEqual(145_000);
+  });
+
+  it("does not echo an arbitrary endpoint or shorten a launch without Manager evidence", async () => {
+    const out = await run(() => "healthy", { ...attempt, endpoint: "/other?private=value" });
+    expect(out.recovered_ms).toBeGreaterThanOrEqual(180_000);
+    expect(JSON.stringify(out)).not.toContain("private");
+    expect(out).not.toHaveProperty("endpoint");
+  });
+});
