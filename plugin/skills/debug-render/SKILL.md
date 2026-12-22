@@ -87,6 +87,20 @@ Build a tap with `panel_add_node` + `panel_connect`, run to it, inspect, then
 - **Right content, bad quality only.** The fault is late (sampler steps/cfg, VAE,
   post), so probe near the end first.
 
+- **MOSS-Image loses detail.** Check the model path feeding the sampler or
+  scheduler. `ModelSamplingFlux` with both shifts at 5 applies an effective
+  shift of about 148. MOSS-Image's native flow shift is 5. Compare a fixed
+  seed with just the Flux override bypassed. Keep the sampler, resolution,
+  step count and guidance the same.
+
+If a different workflow appears to inherit a prior run's settings, compare
+the actual prompts in history, including the model path and seed. Check which
+nodes were cached. For a cold comparison on an idle instance you control,
+`clear_vram` with both `unload_models` and `free_memory` set to true requests
+a model unload and execution cache reset. This affects the whole server.
+Verify that the next run actually executed the loader and sampler. A cached
+loader alone does not establish that a patch carried over.
+
 ## Gotchas
 
 - **Output-node only.** If you target a non-output node, the run is rejected with
@@ -105,6 +119,9 @@ Build a tap with `panel_add_node` + `panel_connect`, run to it, inspect, then
   output rail).
 
 ## Sources
+
+- ComfyUI 0.43.0 defines the [MOSS sampling settings](https://github.com/Comfy-Org/ComfyUI/blob/v0.43.0/comfy/supported_models.py#L2038-L2046)
+  and the [flow and Flux shift functions](https://github.com/Comfy-Org/ComfyUI/blob/v0.43.0/comfy/model_sampling.py#L289-L442).
 
 - **Official:** comfyui-mcp `panel_run` to_node_id product behavior (this repo).
 - **Empirical:** probe-point recipes from observed wrong-render cases.
