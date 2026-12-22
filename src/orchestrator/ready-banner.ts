@@ -120,3 +120,49 @@ export function bannerCorrection(opts: {
   if (resolvedModel === advertisedLabel) return null;
   return readyBannerText(backend, resolvedModel, customBaseUrl, locale);
 }
+
+interface Greeting {
+  backend: string;
+  advertised?: string;
+  resolved?: { backend: string; model: string };
+  probe?: { route: string; at: number };
+}
+
+/** Readiness belongs to a socket and provider. Saving or switching a workflow
+ * changes the route on the same socket. A reconnect can reuse the same route
+ * on a completely different socket and needs its own acknowledgment. */
+export class ReadyBanners {
+  private readonly states = new WeakMap<object, Greeting>();
+
+  begin(socket: object, route: string, backend: string, now = Date.now()) {
+    const previous = this.states.get(socket);
+    const state: Greeting = previous?.backend === backend ? previous : { backend };
+    if (state.probe?.route === route && now - state.probe.at < 4_000) return;
+    const probe = { route, at: now };
+    state.probe = probe;
+    this.states.set(socket, state);
+    return {
+      current: (owner: object | undefined, selected: string) =>
+        owner === socket && selected === backend && this.states.get(socket)?.probe === probe,
+      greeting: (fallback: string) => {
+        if (state.advertised !== undefined) return;
+        const label = greetingLabel(state.resolved, backend, fallback);
+        state.advertised = label;
+        return label;
+      },
+    };
+  }
+
+  resolve(socket: object, backend: string, model: string | undefined, customBaseUrl: string) {
+    const state = this.states.get(socket);
+    if (!state || state.backend !== backend || !model?.trim()) return null;
+    state.resolved = { backend, model };
+    const corrected = bannerCorrection({ backend, advertisedLabel: state.advertised, resolvedModel: model, customBaseUrl });
+    if (corrected) state.advertised = model;
+    return corrected;
+  }
+
+  forget(socket: object | undefined): void {
+    if (socket) this.states.delete(socket);
+  }
+}

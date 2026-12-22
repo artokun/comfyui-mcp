@@ -234,6 +234,22 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it("keeps the server socket key across a first save but never across a reconnect using the same browser id", async () => {
+  const tabSessionId = "same-browser";
+  const first = await connectPanel("tmp:hello", "draft", { tabSessionId });
+  await vi.waitFor(() => expect(bridge.tabSocketKey("tmp:hello")).toBeDefined());
+  const key = bridge.tabSocketKey("tmp:hello");
+  first.send(JSON.stringify({ type: "hello", tab_id: "wf:saved", tab_session_id: tabSessionId }));
+  await vi.waitFor(() => expect(bridge.tabSocketKey("wf:saved")).toBe(key));
+  expect(bridge.tabSocketKey("tmp:hello")).toBeUndefined();
+  first.close();
+  await vi.waitFor(() => expect(bridge.tabSocketKey("wf:saved")).toBeUndefined());
+  const next = await connectPanel("wf:saved", "saved", { tabSessionId });
+  await vi.waitFor(() => expect(bridge.tabSocketKey("wf:saved")).toBeDefined());
+  expect(bridge.tabSocketKey("wf:saved")).not.toBe(key);
+  next.close();
+});
+
 describe("UiBridge (token gate — secure/wss mode)", () => {
   it("accepts the correct token and rejects a missing one", async () => {
     const tport = await freePort();

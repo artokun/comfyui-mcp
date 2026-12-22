@@ -3,7 +3,52 @@
 // SDK-init handler uses to re-send a corrected banner.
 
 import { describe, expect, it } from "vitest";
-import { readyBannerText, bannerCorrection, greetingLabel } from "../../orchestrator/ready-banner.js";
+import { ReadyBanners, readyBannerText, bannerCorrection, greetingLabel } from "../../orchestrator/ready-banner.js";
+
+describe("connection readiness across workflow changes", () => {
+  it("acknowledges a save on the same connection without re-greeting, then acknowledges a fast reconnect", () => {
+    const banners = new ReadyBanners();
+    const socket = {};
+    const fresh = banners.begin(socket, "tmp:1", "ollama", 100)!;
+    expect(fresh.greeting("local")).toBe("local");
+    expect(banners.begin(socket, "tmp:1", "ollama", 101)).toBeUndefined();
+    const saved = banners.begin(socket, "wf:1", "ollama", 102)!;
+    expect(fresh.current(socket, "ollama")).toBe(false);
+    expect(saved.current(socket, "ollama")).toBe(true);
+    expect(saved.greeting("local")).toBeUndefined();
+    const other = {};
+    expect(saved.current(other, "ollama")).toBe(false);
+    expect(banners.begin(other, "wf:1", "ollama", 103)?.greeting("local")).toBe("local");
+    expect(banners.begin(socket, "wf:1", "ollama", 5000)?.greeting("local")).toBeUndefined();
+  });
+
+  it("keeps a late model correction on the same provider and cancels stale probes", () => {
+    const banners = new ReadyBanners();
+    const socket = {};
+    const old = banners.begin(socket, "tmp:1", "codex", 100)!;
+    expect(old.greeting("known")).toBe("known");
+    const saved = banners.begin(socket, "wf:1", "codex", 101)!;
+    expect(banners.resolve(socket, "codex", "new-model", "")).toContain("new-model");
+    expect(banners.resolve(socket, "codex", "new-model", "")).toBeNull();
+    const switched = banners.begin(socket, "wf:1", "ollama", 102)!;
+    expect(saved.current(socket, "codex")).toBe(false);
+    expect(banners.resolve(socket, "codex", "too-late", "")).toBeNull();
+    expect(switched.greeting("local")).toBe("local");
+    banners.forget(socket);
+    expect(switched.current(socket, "ollama")).toBe(false);
+  });
+
+  it("uses an early resolved model and never corrects a greeting suppressed on resume", () => {
+    const banners = new ReadyBanners();
+    const socket = {};
+    const probe = banners.begin(socket, "wf:1", "codex")!;
+    expect(banners.resolve(socket, "codex", "actual", "")).toBeNull();
+    expect(probe.greeting("default")).toBe("actual");
+    const resumed = {};
+    banners.begin(resumed, "wf:2", "codex");
+    expect(banners.resolve(resumed, "codex", "actual", "")).toBeNull();
+  });
+});
 
 describe("ready-banner text + correction (#376)", () => {
   it("readyBannerText substitutes the given model label (Claude/default path)", () => {
