@@ -3156,7 +3156,14 @@ export async function runPanelOrchestrator(): Promise<void> {
   // without this the stale copy would still reach the agent claiming to be the
   // run it queued. Only ever removes an injected `completionOnly` item.
   RunCompletions.setRevoker(
-    (panelTabId, token) => manager.revokeEvent(agentKeyFor(panelTabId), token),
+    (panelTabId, token) => {
+      if (!manager.revokeEvent(agentKeyFor(panelTabId), token)) return false;
+      // A revoked copy was never read. Retire only its reservation, so
+      // re-correlation can issue the same key again and a large eviction
+      // cannot leave an unbounded set of active claims behind.
+      releaseCompletionFence(token);
+      return true;
+    },
     (panelTabId) => flushRunCompletions(panelTabId),
   );
 
@@ -3530,6 +3537,11 @@ export async function runPanelOrchestrator(): Promise<void> {
     // Release the scheduling reservation BEFORE re-arming the journal. The
     // journal's release hook immediately flushes a replacement agent, so the
     // replay must be able to reclaim the identity in the same call stack.
+    releaseCompletionFence(token);
+    RunCompletions.release(token, { carried });
+  }
+
+  function releaseCompletionFence(token: string): void {
     const identity = completionFenceTokens.get(token);
     if (identity && !completionFence.release(identity)) {
       logger.warn(
@@ -3537,7 +3549,6 @@ export async function runPanelOrchestrator(): Promise<void> {
       );
     }
     if (identity) completionFenceTokens.delete(token);
-    RunCompletions.release(token, { carried });
   }
 
   // Flag the mobile mirror picker's "session attached" (green) dot from live agents.

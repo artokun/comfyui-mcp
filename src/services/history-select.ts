@@ -17,15 +17,19 @@ export function selectNewestHistoryEntry(
   history: Record<string, HistoryEntry>,
   promptId?: string,
 ): [string, HistoryEntry] | undefined {
-  const entries = Object.entries(history);
-  if (entries.length === 0) return undefined;
-  if (promptId) return entries[0];
+  if (promptId) return Object.entries(history)[0];
+  return historyEntriesNewestFirst(history)[0];
+}
 
+/** Use the same ordering for a page of IDs as for a single latest run. */
+export function historyEntriesNewestFirst(
+  history: Record<string, HistoryEntry>,
+): [string, HistoryEntry][] {
   const queueNumberOf = ([, e]: [string, HistoryEntry]): number => {
     const p = e?.prompt as unknown;
     return Array.isArray(p) ? Number(p[0]) || 0 : 0;
   };
-  return [...entries].sort((a, b) => queueNumberOf(b) - queueNumberOf(a))[0];
+  return Object.entries(history).sort((a, b) => queueNumberOf(b) - queueNumberOf(a));
 }
 
 /**

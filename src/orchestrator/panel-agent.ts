@@ -42,6 +42,7 @@ import type { SessionStore } from "./session-store.js";
 import type { AgentBackend, AgentEvent, AssistantUsage, NeutralTurn } from "./agent-backend.js";
 import { type AudioRef, dedupeAudioRefs, noAudioPartText } from "./audio-attachment.js";
 import { runErrorNotice } from "./cli-remedy.js";
+import { recoveredRun, recoverySummary, type RecoveredRun, type RecoveryFrame } from "./recovered-run-summary.js";
 import { runCompletionDirective } from "./todo-state.js";
 import { retargetIsWorthNudging, staleTargetNudge } from "./retarget-nudge.js";
 import {
@@ -293,6 +294,7 @@ export interface QueueItem {
    *  (see PanelAgent.inFlight), so this stays accurate across an interrupt or a
    *  crash re-queue. */
   completionOnly?: boolean;
+  recovery?: RecoveredRun;
   /** #1489 — this item is an injected RUN-ERROR notice. Marked so a burst of them
    *  coalesces into one turn instead of nesting: each `injectRunError` used to
    *  interrupt the live turn and RE-QUEUE it, and after the first error that live turn
@@ -642,6 +644,7 @@ export class PanelAgent {
        *  detach logic can no longer remove from held mail, so its text survives
        *  after its token has been replayed elsewhere — one completion, two turns. */
       completionOnly?: boolean;
+      recovery?: RecoveredRun;
     },
   ): void {
     if (opts?.title) this.title = opts.title;
@@ -651,6 +654,7 @@ export class PanelAgent {
       audio: opts?.audio,
       mid: opts?.mid,
       ...(opts?.completionOnly ? { completionOnly: true } : {}),
+      ...(opts?.recovery ? { recovery: opts.recovery } : {}),
       ...(opts?.eventTokens?.length ? { eventTokens: [...opts.eventTokens] } : {}),
     });
     const wake = this.waiting;
@@ -906,7 +910,7 @@ export class PanelAgent {
    * calls this for an existing agent, so we never spawn one just for an event).
    */
   injectEvent(
-    ev: {
+    ev: RecoveryFrame & {
       kind?: string;
       images?: ImageRef[];
       error?: string;
@@ -952,6 +956,18 @@ export class PanelAgent {
     if (this.closed) return false;
     let text: string | null = null;
     let images: ImageRef[] | undefined;
+    const recovery = recoveredRun(ev);
+    if (recovery) {
+      // Keep the receipt revocable until drain. No automatic media charge,
+      // user-facing wakeup or continuation directive for a backlog.
+      this.send(recoverySummary([recovery]), {
+        mid: opts?.mid,
+        completionOnly: true,
+        recovery,
+        eventTokens: opts?.eventToken ? [opts.eventToken] : undefined,
+      });
+      return true;
+    }
     if (ev.kind === "executed") {
       const imgs = ev.images ?? [];
       const correlationIsUntrusted =
@@ -1630,6 +1646,30 @@ export class PanelAgent {
     w?.();
   }
 
+  // Adjacent WebSocket frames arrive on different turns of the event loop.
+  // Wait for a short quiet period only for history. A user message or live
+  // result wakes this same waiter immediately. Never wait indefinitely on a
+  // busy connection, and do not remove items from the revocable queue here.
+  private async collectRecoveredRuns(): Promise<void> {
+    const deadline = Date.now() + 1200;
+    while (!this.closed && this.queue.length && this.queue.every((item) => item.recovery)) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return;
+      const more = await new Promise<boolean>((resolve) => {
+        const wake = () => {
+          clearTimeout(timer);
+          resolve(true);
+        };
+        const timer = setTimeout(() => {
+          if (this.waiting === wake) this.waiting = null;
+          resolve(false);
+        }, Math.min(180, remaining));
+        this.waiting = wake;
+      });
+      if (!more) return;
+    }
+  }
+
   // The streaming "channel in": an async generator that stays open and yields a
   // user turn whenever the panel sends one. The session idles between messages
   // and wakes the moment send() pushes — solving "can't wake an idle session".
@@ -1649,6 +1689,8 @@ export class PanelAgent {
         });
       }
       if (this.closed) return;
+      if (this.queue[0]?.recovery) await this.collectRecoveredRuns();
+      if (this.closed) return;
       // Drain the WHOLE queue into ONE turn — rapid-fire follow-ups are handled
       // together (I see them all and reply once) rather than one-per-turn. Each
       // message is now actually being taken off the queue: fire onSeen for every
@@ -1660,7 +1702,11 @@ export class PanelAgent {
       }
       // Coerce each part before joining: a structured payload that slipped past
       // ingress would otherwise stringify to "[object Object]" here (#175).
-      let text = batch.map((it) => promptText(it.text)).join("\n\n");
+      const history = batch.flatMap((item) => item.recovery ? [item.recovery] : []);
+      let text = [
+        ...(history.length ? [recoverySummary(history)] : []),
+        ...batch.filter((item) => !item.recovery).map((item) => promptText(item.text)),
+      ].join("\n\n");
       // #1516 — THE PER-TURN CEILING ON AUTOMATIC PREVIEWS, and the reason it
       // lives here rather than only at injectEvent: this line is where N
       // completions become ONE turn. A per-event cap of 8 measured 32 images on
@@ -3400,6 +3446,7 @@ export class PanelAgentManager {
         // that loses it can no longer be removed from held mail later, so its
         // text would outlive its token.
         ...(item.completionOnly ? { completionOnly: true } : {}),
+        ...(item.recovery ? { recovery: item.recovery } : {}),
         ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
       });
     }
@@ -3419,7 +3466,7 @@ export class PanelAgentManager {
    *  `eventToken` is only acked when the turn that delivered it ends (#468). */
   injectEvent(
     tabId: string,
-    ev: {
+    ev: RecoveryFrame & {
       kind?: string;
       images?: ImageRef[];
       error?: string;
@@ -3529,6 +3576,7 @@ export class PanelAgentManager {
           // A second consecutive failed start would otherwise return this item to
           // held mail unmarked, making its text un-removable by a later detach.
           ...(item.completionOnly ? { completionOnly: true } : {}),
+          ...(item.recovery ? { recovery: item.recovery } : {}),
           ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
         });
       }

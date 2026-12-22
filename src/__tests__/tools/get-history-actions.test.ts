@@ -236,3 +236,44 @@ describe("get_history — unknown action", () => {
     expect(suggestMock).not.toHaveBeenCalled();
   });
 });
+
+describe("get_history list with ids_only", () => {
+  it("pages through connected server IDs without including output contents or error details", async () => {
+    const { handler } = capture();
+    const entry = (n: number, event: string) => ({
+      prompt: [n, "unused", { text: "private workflow" }, {}, []],
+      outputs: { "1": { text: ["untrusted output"] } },
+      status: { status_str: "error", messages: [[event, { timestamp: 1720185612, exception_message: "private traceback" }]] },
+    });
+    getHistoryMock.mockResolvedValue({
+      oldest: entry(1, "execution_error"),
+      "latest-run": entry(10, "execution_interrupted"),
+      middle: entry(3, "execution_error"),
+    } as never);
+    const first = await handler({ action: "list", ids_only: true, limit: 2 });
+    const finished_at = new Date(1720185612000).toISOString();
+    expect(JSON.parse(first.content[0].text)).toEqual({
+      runs: [
+        { prompt_id: "latest-run", status: "interrupted", finished_at },
+        { prompt_id: "middle", status: "error", finished_at },
+      ],
+      total: 3,
+      next_offset: 2,
+    });
+    const last = await handler({ action: "list", ids_only: true, limit: 2, offset: 2 });
+    expect(JSON.parse(last.content[0].text)).toEqual({
+      runs: [{ prompt_id: "oldest", status: "error", finished_at }],
+      total: 3,
+      next_offset: null,
+    });
+  });
+
+  it("accepts only bounded page sizes and returns an empty page for an empty history", async () => {
+    const { handler, schema } = capture();
+    expect(schema.limit.safeParse(51).success).toBe(false);
+    expect(schema.offset.safeParse(-1).success).toBe(false);
+    getHistoryMock.mockResolvedValue({});
+    const result = await handler({ action: "list", ids_only: true });
+    expect(JSON.parse(result.content[0].text)).toEqual({ runs: [], total: 0, next_offset: null });
+  });
+});
