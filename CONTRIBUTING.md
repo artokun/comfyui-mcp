@@ -165,18 +165,22 @@ Open a GitHub issue first for large or potentially breaking changes so we can al
 
 Prepare a stable release on a fresh branch from `origin/main` with the full history
 and tags available. Only the release PR edits the shared changelog. Choose the bump
-for the batch and let the npm version hook generate the section.
+for the batch and let the npm version hook generate the section. The hook also
+updates the Claude Code plugin and marketplace versions on stable releases.
+Claude Code caches the plugin by version, so a stale manifest can leave users
+on an older copy even after they request an update.
 
 ```bash
 git fetch origin main --tags
 git switch -c release/next origin/main
 npm version patch --no-git-tag-version  # use minor or major when appropriate
-git diff HEAD -- package.json package-lock.json CHANGELOG.md
+git diff HEAD -- package.json package-lock.json CHANGELOG.md \
+  plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json
 node scripts/check-changelog.mjs
 ```
 
 Review the notes for clarity, keep the PR numbers, and run the build and tests.
-Commit the version files and changelog together and open a `chore(release): X.Y.Z`
+Commit both manifests, the npm version files and the changelog together. Open a `chore(release): X.Y.Z`
 PR. If more work merges before the release, update the branch and check that every
 PR since the previous tag is covered. Merge after CI passes on the final revision.
 
