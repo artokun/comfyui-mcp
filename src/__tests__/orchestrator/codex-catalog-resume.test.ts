@@ -18,6 +18,8 @@ record(first ? "first" : "replacement");
 const send = m => process.stdout.write(JSON.stringify(m)+"\n");
 const id = "thread-original";
 const good = { panel_graph_outline:{}, panel_set_widget:{} };
+const gateway = scenario.startsWith('gateway-');
+let reads = 0;
 let turn = 0;
 for await (const line of createInterface({ input: process.stdin })) {
   const msg=JSON.parse(line);
@@ -48,6 +50,22 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'mcpServerStatus/list': {
       const independent = !params.threadId;
       if (independent) record('probe '+params.serverName);
+      if (gateway) {
+        if (!independent) reads++;
+        const stale = independent
+          ? scenario === 'gateway-unavailable'
+          : scenario === 'gateway-unverified' ||
+            (first && !(scenario === 'gateway-recovered' && reads > 1));
+        const tools = stale ? { list_tools:{} } : { list_tools:{}, call_tool:{} };
+        const data = [{name:'comfyui',runtimeStatus:independent?null:'connected',toolsError:null,tools}];
+        const panelTools = !first && scenario === 'gateway-panel-lost' ? {} : good;
+        if (!independent) data.push({name:'panel',runtimeStatus:'connected',toolsError:null,tools:panelTools});
+        if (!independent && scenario === 'gateway-foreign') {
+          data.push({name:'extra',runtimeStatus:'connected',toolsError:null,tools:{}});
+        }
+        reply({data,nextCursor:null});
+        break;
+      }
       const stale = independent ? scenario==='disabled' : first || scenario==='unverified';
       const tools = stale ? (scenario==='partial'?{panel_graph_outline:{}}:{}) : good;
       const data = [{name:'panel',runtimeStatus:independent?null:'connected',toolsError:null,tools}];
@@ -61,7 +79,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
-async function scenario(mode: string) {
+async function scenario(mode: string, resume?: string) {
   const dir = mkdtempSync(join(tmpdir(), "codex-reconnect-"));
   const bin = join(dir, "codex.mjs");
   writeFileSync(bin, mock);
@@ -69,11 +87,18 @@ async function scenario(mode: string) {
   let checks = 0;
   const backend = new CodexBackend({
     cwd: dir,
-    mcpServers: { panel: { transport: "http", url: "http://127.0.0.1:9198/tab" } },
-    requiredMcpTools: { panel: ["panel_graph_outline", "panel_set_widget"] },
+    mcpServers: {
+      panel: { transport: "http", url: "http://127.0.0.1:9198/tab" },
+      ...(mode.startsWith("gateway-") ? { comfyui: { transport: "stdio" as const, command: "node" } } : {}),
+    },
+    requiredMcpTools: {
+      panel: ["panel_graph_outline", "panel_set_widget"],
+      ...(mode.startsWith("gateway-") ? { comfyui: ["call_tool", "list_tools"] } : {}),
+    },
     canResumeAfterCatalogLoss: (id) => {
       checks++;
-      return id === "thread-original" && mode !== "busy" && !(mode === "changed" && checks > 2);
+      return id === "thread-original" && mode !== "busy" && mode !== "gateway-busy" &&
+        !(mode === "changed" && checks > 2);
     },
   });
   Object.assign(backend, { bin });
@@ -82,7 +107,7 @@ async function scenario(mode: string) {
   }
   const events: AgentEvent[] = [];
   try {
-    for await (const ev of backend.run({ channel: channel() })) events.push(ev);
+    for await (const ev of backend.run({ channel: channel(), resume })) events.push(ev);
     const rows = readFileSync(join(dir, "requests"), "utf8").trim().split("\n");
     return { rows, events, messages: events.flatMap((ev) => ev.type === "error" ? [ev.message] : []) };
   } finally {
@@ -123,4 +148,46 @@ it("never calls a fresh process alone a recovery", async () => {
   const { rows, messages } = await scenario("unverified");
   expect(rows.filter((s) => s === "replacement")).toHaveLength(1);
   expect(messages.join(" ")).not.toMatch(/reconnect brought it back/);
+}, 20_000);
+
+it("#2139 restores a missing call_tool before consuming the first input on an idle resumed thread", async () => {
+  const { rows, messages } = await scenario("gateway-resumed", "thread-original");
+  expect(rows).toEqual([
+    "first", "resume thread-original", "probe comfyui", "replacement", "resume thread-original",
+    "input thread-original one", "input thread-original two", "input thread-original three",
+  ]);
+  expect(messages).toHaveLength(1);
+  expect(messages[0]).toMatch(/reconnect brought it back/);
+}, 20_000);
+
+it("#2139 a connected but stale gateway does not cost another turn", async () => {
+  const { rows, messages } = await scenario("gateway-dropped");
+  expect(rows).toEqual([
+    "first", "start", "input thread-original one", "probe comfyui", "replacement", "resume thread-original",
+    "input thread-original two", "input thread-original three",
+  ]);
+  expect(messages).toHaveLength(1);
+}, 20_000);
+
+it("#2139 does not replace the client when the thread inventory catches up during discovery", async () => {
+  const { rows } = await scenario("gateway-recovered", "thread-original");
+  expect(rows).not.toContain("replacement");
+  expect(rows).not.toContain("reload");
+  expect(rows.filter((row) => row.startsWith("input "))).toHaveLength(3);
+}, 20_000);
+
+it.each(["gateway-unavailable", "gateway-unverified", "gateway-busy", "gateway-foreign"])(
+  "#2139 no repeated replacement or success claim on %s", async (mode) => {
+    const { rows, messages } = await scenario(mode);
+    expect(rows.filter((row) => row === "replacement")).toHaveLength(mode === "gateway-unverified" ? 1 : 0);
+    expect(rows.filter((row) => row.startsWith("input "))).toHaveLength(3);
+    expect(messages).toHaveLength(1);
+    expect(messages.join(" ")).not.toMatch(/reconnect brought it back/);
+  }, 20_000,
+);
+
+it("#2139 cannot confirm a repaired gateway at the cost of losing the panel", async () => {
+  const { rows, messages } = await scenario("gateway-panel-lost");
+  expect(rows.filter((s) => s === "replacement")).toHaveLength(1);
+  expect(messages[0]).not.toMatch(/reconnect brought it back/);
 }, 20_000);
