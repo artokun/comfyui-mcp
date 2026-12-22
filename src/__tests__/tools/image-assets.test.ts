@@ -53,7 +53,9 @@ vi.mock("../../services/image-management.js", () => ({
 }));
 
 const viewAssetImageMock = vi.fn();
+const viewAssetBatchMock = vi.fn();
 vi.mock("../../services/view-image.js", () => ({
+  viewAssetBatch: (...a: unknown[]) => viewAssetBatchMock(...a),
   viewAssetImage: (...a: unknown[]) => viewAssetImageMock(...a),
 }));
 
@@ -137,6 +139,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   getOutputImageMock.mockResolvedValue({ base64: "aGk=", mimeType: "image/png" });
   listOutputImagesMock.mockResolvedValue([]);
+  viewAssetBatchMock.mockResolvedValue({ content: [{ type: "text", text: "batch" }] });
   viewAssetImageMock.mockResolvedValue({ content: [{ type: "text", text: "viewed" }] });
   convertImageMock.mockResolvedValue({ content: [{ type: "text", text: "converted" }] });
   analyzeColorMock.mockResolvedValue({ content: [{ type: "text", text: "measured" }] });
@@ -178,6 +181,7 @@ describe("image/asset registration", () => {
     expect(Object.keys(json.properties ?? {}).sort()).toEqual([
       "action",
       "asset_id",
+      "asset_ids",
       // trash_outputs — moves nothing unless this is true (dry run by default).
       "confirm",
       "effort",
@@ -306,6 +310,7 @@ describe("get_image: each action reaches exactly one service", () => {
   const services = () => ({
     getOutputImage: getOutputImageMock,
     viewAssetImage: viewAssetImageMock,
+    viewAssetBatch: viewAssetBatchMock,
     listOutputImages: listOutputImagesMock,
     convertImage: convertImageMock,
     analyzeColor: analyzeColorMock,
@@ -314,6 +319,7 @@ describe("get_image: each action reaches exactly one service", () => {
   /** action → the ONE service it may reach (null = registry-only, no service). */
   const expected: Array<[string, Record<string, unknown>, keyof ReturnType<typeof services> | null]> = [
     ["get", { filename: "a.png" }, "getOutputImage"],
+    ["view", { asset_ids: ["a_1", "a_2"] }, "viewAssetBatch"],
     ["view", { asset_id: "a_1" }, "viewAssetImage"],
     ["list_outputs", {}, "listOutputImages"],
     ["convert", { asset_id: "a_1", format: "webp" }, "convertImage"],
@@ -431,6 +437,29 @@ describe("get_image: each action reaches exactly one service", () => {
     const parsed = JSON.parse(text(res)) as { asset_id: string; workflow: unknown };
     expect(parsed.asset_id).toBe("a_1");
     expect(parsed.workflow).toEqual({ "3": {} });
+  });
+
+  it("passes explicit view preview limits to both routes", async () => {
+    const opts = { action: "view", max_preview_bytes: 65536, max_preview_dimension: 96 };
+    const limits = { budgetBytes: 65536, maxDimension: 96 };
+    await getImage()({ ...opts, asset_id: "a_1" });
+    expect(viewAssetImageMock).toHaveBeenCalledWith("a_1", limits);
+    await getImage()({ ...opts, asset_ids: ["a_2", "a_1"] });
+    expect(viewAssetBatchMock).toHaveBeenCalledWith(["a_2", "a_1"], limits);
+  });
+
+  it("rejects ambiguous views before fetching and bounds batch size in the schema", async () => {
+    const res = await getImage()({ action: "view", asset_id: "x", asset_ids: ["y"] });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain("exactly one");
+    expect(viewAssetImageMock).not.toHaveBeenCalled();
+    expect(viewAssetBatchMock).not.toHaveBeenCalled();
+    const [{ shape }] = registered();
+    const schema = z.object(shape);
+    for (const ids of [[], [" "], Array(33).fill("a")]) {
+      expect(schema.safeParse({ action: "view", asset_ids: ids }).success).toBe(false);
+    }
+    expect(schema.safeParse({ action: "view", asset_ids: Array(32).fill("a") }).success).toBe(true);
   });
 
   it("returns the identical inline content blocks the retired tools returned", async () => {
