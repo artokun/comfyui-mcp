@@ -6537,34 +6537,21 @@ export async function runPanelOrchestrator(): Promise<void> {
   // apply_manifest that pulls many files would otherwise fire one turn per file,
   // so completions accumulate per agent for a short window and flush as ONE event.
   const DOWNLOAD_DONE_DEBOUNCE_MS = 1500;
-  // agentKey → { download identity → {name, terminal status} } accumulated since
-  // the last flush, plus the epoch-ms deadline (extended by each new completion)
-  // at which we emit. Keyed by download IDENTITY (row.id), not display name, so
-  // two distinct downloads sharing a filename in one batch don't overwrite each
-  // other and hide a failure (codex).
-  // Each pending terminal carries its attempt epoch + (id,target) supersession key so a
-  // newer live attempt for the SAME logical download can evict a queued FAILED/done
-  // before it fires (panel#489).
+  // Keep the URL id for job record checks and the destination for replacement
+  // attempts. A basename alone cannot distinguish two folders or servers.
+  interface PendingDownload {
+    id?: string;
+    target?: string;
+    destinationId?: string;
+    name: string;
+    status: string;
+    error?: string;
+    attempt?: number;
+    recordDisagrees?: boolean;
+  }
   const downloadDonePending = new Map<
     string,
-    {
-      downloads: Map<
-        string,
-        {
-          // #1574 — the PROGRESS/tray id. The record cross-check at the flush needs it, and
-          // it is a different identity from the job's public `id`.
-          id?: string;
-          target?: string;
-          name: string;
-          status: string;
-          error?: string;
-          attempt?: number;
-          supKey: string;
-          recordDisagrees?: boolean;
-        }
-      >;
-      flushAt: number;
-    }
+    { downloads: Map<string, PendingDownload>; flushAt: number }
   >();
   // Resolve which agent to wake for a settled download row (#547/#884). New
   // rows are stamped with the OWNING agent key (`orchestrator::<backend>`) —
@@ -6706,10 +6693,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       const updated = typeof row.updated === "number" ? row.updated : now;
       parsed.push({ full, row, status: row.status, updated });
     }
-    // Phase 2: newest attempt epoch per (id, target) (panel#489). A same-URL retry
-    // reuses the deterministic id, so this distinguishes attempt N+1 from attempt N's
-    // abandoned transfer — while the (id, target) scope keeps a concurrent LOCAL and
-    // POD download of the same URL (#269) independent (neither supersedes the other).
+    // Newest attempts by source and destination within each ComfyUI target.
     // Dead "downloading" writers (>60s stale) are excluded so a crashed attempt can't
     // shadow a real terminal; terminal rows are always kept (the newer attempt that
     // supersedes may itself have already finished).
@@ -6717,30 +6701,15 @@ export async function runPanelOrchestrator(): Promise<void> {
       .filter((p) => p.status !== "downloading" || now - p.updated <= 60000)
       .map((p) => p.row);
     const newestAttemptByKey = newestAttemptEpochs(freshForAttempts);
-    // A newer attempt for an (id, target) invalidates any terminal event STILL PENDING
-    // for that same download from an abandoned attempt (the cross-tick case: attempt N's
-    // terminal was observed and queued on an earlier poll, then attempt N+1's row
-    // appeared). Evict the superseded entry from every agent's debounce bucket so no
-    // "download FAILED" turn fires against a download that is actually still progressing.
+    // Apply the same decision to terminals already queued on a previous poll.
     for (const bucket of downloadDonePending.values()) {
       for (const [idKey, entry] of bucket.downloads) {
-        if (entry.attempt === undefined) continue;
-        const newest = newestAttemptByKey.get(entry.supKey);
-        if (newest !== undefined && newest > entry.attempt) bucket.downloads.delete(idKey);
+        if (isSupersededAttempt(entry, newestAttemptByKey)) bucket.downloads.delete(idKey);
       }
     }
     const downloads: Array<Record<string, unknown>> = [];
     for (const { full, row, status, updated } of parsed) {
-      // panel#489: a row from a SUPERSEDED attempt (older `attempt` epoch than the newest
-      // attempt for this (id, target)) is a late artifact of the abandoned attempt a retry
-      // replaced. Drop it entirely — a superseded TERMINAL fires no FAILED/done agent
-      // event, and a superseded "downloading" row is kept off the tray + idle-stop veto so
-      // it can't contradict or duplicate the live retry. Re-read before unlinking so a
-      // writer that replaced the file between the parse above and here isn't clobbered
-      // (only remove a file that STILL belongs to a superseded attempt). Per-attempt files
-      // mean the retry writes a DIFFERENT file, so both coexist and this is deterministic
-      // — never a shared-file race. A genuinely-current row (no newer attempt) is
-      // unaffected and still shows/emits.
+      // Read the file again before pruning. The writer may have replaced it.
       if (isSupersededAttempt(row, newestAttemptByKey)) {
         try {
           const cur = JSON.parse(readFileSync(full, "utf8")) as Record<string, unknown>;
@@ -6761,33 +6730,11 @@ export async function runPanelOrchestrator(): Promise<void> {
           // one turn, not N.
           const key = resolveDownloadAgentKey(row);
           if (key && manager.hasLiveAgent(key)) {
-            const bucket =
-              downloadDonePending.get(key) ??
-              {
-                downloads: new Map<
-                  string,
-                  {
-                    id?: string;
-                    target?: string;
-                    name: string;
-                    status: string;
-                    error?: string;
-                    attempt?: number;
-                    supKey: string;
-                    recordDisagrees?: boolean;
-                  }
-                >(),
-                flushAt: 0,
-              };
-            // Identify each pending download by its (id, target) supersession key — NOT
-            // the id alone: a concurrent LOCAL + POD transfer of the same URL shares an id
-            // but must produce TWO #547 outcomes, and the same key lets a newer attempt
-            // evict this entry above. Fall back to the file path when the row has no id.
+            const bucket = downloadDonePending.get(key) ??
+              { downloads: new Map<string, PendingDownload>(), flushAt: 0 };
             const supKey = downloadAttemptKey(row) ?? ` ${full}`;
             bucket.downloads.set(supKey, {
-              // #1574 — CARRY THE ROW ID. Without it the record cross-check at the flush has
-              // nothing to match a job against, silently agrees with everything, and the
-              // whole disclosure is a no-op. That is exactly how the first version shipped.
+              destinationId: typeof row.destinationId === "string" ? row.destinationId : undefined,
               id: typeof row.id === "string" ? row.id : undefined,
               // (id, target) is the row identity — id alone collides for a concurrent
               // LOCAL + POD transfer of the same URL (review).
@@ -6796,7 +6743,6 @@ export async function runPanelOrchestrator(): Promise<void> {
               status: String(status),
               error: boundedDownloadError(row.error),
               attempt: typeof row.attempt === "number" ? row.attempt : undefined,
-              supKey,
             });
             bucket.flushAt = now + DOWNLOAD_DONE_DEBOUNCE_MS;
             downloadDonePending.set(key, bucket);
@@ -6835,9 +6781,7 @@ export async function runPanelOrchestrator(): Promise<void> {
       // a queued terminal cancelled by a newer live attempt. Don't fire an empty
       // "download_done" turn in that case.
       if (settled.length === 0) continue;
-      // #1150 — a corrected retry of a 404 is a DIFFERENT id writing the SAME
-      // filename, so the (id, target) eviction above cannot see it. The live rows
-      // are already in hand this tick; markSupersededByLive asks them by name.
+      // Older writers may lack the destination needed for exact eviction.
       markSupersededByLive(settled, downloads);
       // #1574 — DROP a completion this orchestrator's own status tool would contradict.
       //

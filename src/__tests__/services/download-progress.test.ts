@@ -320,6 +320,50 @@ describe("attempt-supersession (panel#489)", () => {
 // 20% and 13%. This asks the narrower question the event text actually needs:
 // is the thing I am about to call failed currently arriving?
 describe("markSupersededByLive (#1150)", () => {
+  const failed = {
+    id: "wrong-url", name: "wan_2.1_vae.safetensors", destinationId: "a".repeat(64),
+    target: "http://local", status: "error", attempt: 1000,
+  };
+  const fix = { ...failed, id: "correct-url", status: "downloading", attempt: 2000 };
+
+  it("keeps independent live writers even when a newer URL uses the same destination", () => {
+    const old = { ...failed, status: "downloading" };
+    const newest = mod.newestAttemptEpochs([old, fix]);
+    expect(mod.isSupersededAttempt(old, newest)).toBe(false);
+    expect(mod.isSupersededAttempt(failed, newest)).toBe(true);
+    expect(mod.isSupersededAttempt(fix, newest)).toBe(false);
+  });
+
+  it("does not conflate servers, folders or an earlier live transfer with a retry", () => {
+    for (const independent of [
+      { ...fix, target: "http://remote" },
+      { ...fix, destinationId: "b".repeat(64) },
+      { ...fix, attempt: 500 },
+    ]) {
+      const newest = mod.newestAttemptEpochs([independent, failed]);
+      expect(mod.isSupersededAttempt(failed, newest)).toBe(false);
+      expect(mod.markSupersededByLive([{ ...failed }], [independent])).toEqual([failed]);
+    }
+  });
+
+  it("does not erase a terminal without both order and destination evidence", () => {
+    for (const ambiguous of [
+      { ...fix, destinationId: undefined },
+      { ...fix, attempt: failed.attempt },
+      { ...fix, attempt: undefined },
+      { ...fix, attempt: Infinity },
+    ]) {
+      expect(mod.isSupersededAttempt(failed, mod.newestAttemptEpochs([ambiguous]))).toBe(false);
+    }
+  });
+
+  it("keeps only the newest result if the replacement fails too", () => {
+    const retry = { ...fix, status: "error" };
+    const newest = mod.newestAttemptEpochs([retry, failed]);
+    expect(mod.isSupersededAttempt(failed, newest)).toBe(true);
+    expect(mod.isSupersededAttempt(retry, newest)).toBe(false);
+  });
+
   const live = (name: string) => ({ name, status: "downloading" });
 
   it("flags a failure whose filename is downloading RIGHT NOW", () => {

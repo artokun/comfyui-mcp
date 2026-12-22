@@ -121,7 +121,7 @@ const OPTS = {
   headers: {} as Record<string, string>,
   targetSubfolder: "loras/style",
   filename: "lora.safetensors",
-  progress: { id: "tray-1", name: "lora.safetensors" },
+  progress: { id: "tray-1", name: "lora.safetensors", destinationId: "a".repeat(64), attempt: 123 },
   pollMs: 1,
 };
 
@@ -281,6 +281,7 @@ describe("downloadModelViaPack — the transfer, as the host reports it", () => 
       "downloading",
       "done",
     ]);
+    for (const row of hoisted.rows) expect(row).toMatchObject(OPTS.progress);
     expect(hoisted.rows.at(-1)).toMatchObject({ id: "tray-1", downloaded: 1000, total: 1000 });
   });
 
