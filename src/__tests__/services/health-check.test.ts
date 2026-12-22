@@ -62,6 +62,32 @@ describe("runHealthCheck", () => {
     expect(text).not.toMatch(/sensitive|secret|username|proxy\.example|internal\.example/);
   });
 
+  it.each([
+    ["0.16.0", "cuda", [], true],
+    ["0.43.0", "cuda", ["--cache-lru", "40"], true],
+    ["0.45.6", "cuda", [], true],
+    ["0.15.1", "cuda", [], false],
+    ["0.46.0", "cuda", [], false],
+    ["0.143.0", "cuda", [], false],
+    ["0.43.0", "cpu", [], false],
+    ["0.43.0", "cuda", ["--disable-dynamic-vram"], false],
+    ["0.43.0", "cuda", ["--highvram"], false],
+    ["0.43.0", "cuda", ["--cache-none"], false],
+    ["0.43.0", "cuda", ["--gpu-only"], false],
+    ["0.43.0", "cuda", ["--novram"], false],
+    ["dev", "cuda", [], false],
+    [undefined, "cuda", [], false],
+  ] as const)("scopes the cross-workflow sampling advisory to %s %s %j (#3006)", async (version, type, flags, warn) => {
+    getSystemStats.mockResolvedValue({
+      system: { comfyui_version: version, argv: ["main.py", ...flags, "--output-directory", "private-folder"] },
+      devices: [{ type }],
+    });
+    const text = await runHealthCheck({ modelCategories: [], recentErrors: 0 });
+    expect(text.includes("sampling schedule")).toBe(warn);
+    if (warn) expect(text).toMatch(/0\.46\.0.*16491/);
+    expect(text).not.toContain("private-folder");
+  });
+
   it("reports version, GPU, queue, and populated model categories", async () => {
     fetchApi.mockImplementation(async (path: string) => {
       if (path === "/models/checkpoints") {

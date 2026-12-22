@@ -379,8 +379,8 @@ function mossFluxShift(
         detail:
           `ModelSamplingFlux node ${patchId} sets both shifts to 5 on the MOSS-Image model from node ${id}. ` +
           "Flux exponentiates that value, giving an effective shift of about 148 instead of the native " +
-          "MOSS flow shift of 5. This can wash out detail. Bypass this patch and compare with the same " +
-          "seed and sampler before attributing the result to cached weights.",
+          "MOSS flow shift of 5. Bypass this patch to compare detail at the same seed and sampler. " +
+          "If other workflows change too, check for the dynamic VRAM schedule leak fixed in ComfyUI 0.46.0.",
       };
     }
     if (node.class_type === "ModelSamplingFlux") {

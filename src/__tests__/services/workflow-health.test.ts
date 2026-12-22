@@ -949,6 +949,7 @@ describe("MOSS-Image sampling shift (#3006)", () => {
       severity: "warning", node_ids: ["2", "1"], node_type: "ModelSamplingFlux",
     });
     expect(warnings[0].detail).toContain("148");
+    expect(warnings[0].detail).toMatch(/dynamic VRAM.+0\.46\.0/);
     expect(warnings[0].detail).toMatch(/bypass/i);
     expect(wf).toEqual(before);
   });
