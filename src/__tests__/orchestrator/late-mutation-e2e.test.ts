@@ -297,24 +297,26 @@ describe("late-mutation notice, end to end over a real bridge (#694)", () => {
         firstRid = msg.rid;
         return; // answered below, only once the retry is already under way
       }
-      // The retry arrives: release the FIRST attempt's late reply first, then
-      // answer the retry, so the late outcome lands mid-flight.
+      // Both frames use the same ordered socket. Waiting for the second
+      // command before sending either reply forces the late completion to
+      // arrive during the retry, without a 40 ms timer racing a 60 ms deadline.
       sock.send(JSON.stringify({ rid: firstRid, ok: true, result: { mode: "active" } }));
-      const retryRid = msg.rid;
-      setTimeout(
-        () => sock.send(JSON.stringify({ rid: retryRid, ok: true, result: { mode: "active" } })),
-        40,
-      );
+      sock.send(JSON.stringify({ rid: msg.rid, ok: true, result: { mode: "active" } }));
     });
-    const ctx = fastCtx("tab-inflight");
-    const first = await setNodeMode().handler({ node_id: 126, mode: "active" }, ctx);
+    const args = { node_id: 126, mode: "active" };
+    const first = await setNodeMode().handler(args, fastCtx("tab-inflight"));
     const hintRid = ridFromHint(textOf(first));
-    expect(hintRid).toBe(firstRid);
+    expect(hintRid).toBeTruthy();
 
+    // Only the first call needs to time out. Keep the same tab and bridge.
     const retry = await setNodeMode().handler(
-      { node_id: 126, mode: "active", retry_of: hintRid },
-      ctx,
+      { ...args, retry_of: hintRid },
+      fastCtx("tab-inflight", 2_000),
     );
+    expect(hintRid).toBe(firstRid);
+    expect(rids).toHaveLength(2);
+    expect(rids[1]).not.toBe(firstRid);
+    expect(retry.isError).toBeFalsy();
     expect(textOf(retry)).toMatch(/DID complete/);
   });
 
