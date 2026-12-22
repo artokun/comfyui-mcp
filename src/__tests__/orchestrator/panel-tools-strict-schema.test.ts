@@ -212,3 +212,45 @@ describe("panel-tools: action policy survives real MCP dispatch", () => {
     );
   });
 });
+
+describe("compact panel MCP enforces the direct transport's boundaries", () => {
+  it("lists only permitted tools, rejects extra keys and enforces exact actions", async () => {
+    const environment = { ...process.env };
+    const server = new McpServer({ name: "panel-compact-boundaries", version: "1" });
+    const client = new Client({ name: "panel-compact-client", version: "1" });
+    const commands: unknown[] = [];
+    try {
+      process.env.COMFYUI_MCP_TOOL_ALLOW = "panel_canvas";
+      process.env.COMFYUI_MCP_TOOL_ACTION_ALLOW = "panel_canvas:fit";
+      const ctx = makeFakeCtx();
+      const original = ctx.call;
+      ctx.call = async (...args) => { commands.push(args[0]); return original(...args); };
+      registerPanelTools(server, ctx, true);
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(a), client.connect(b)]);
+      expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(["call_tool", "describe_tool", "list_tools"]);
+      const manifest = await client.callTool({ name: "list_tools", arguments: {} });
+      expect(JSON.stringify(manifest.content)).toContain("panel_canvas");
+      expect(JSON.stringify(manifest.content)).not.toContain("panel_run");
+      const call = (name: string, args: Record<string, unknown>) =>
+        client.callTool({ name: "call_tool", arguments: { name, args } });
+      const typo = await call("panel_canvas", { action: "fit", [BOGUS_KEY]: true });
+      expect(typo.isError).toBe(true);
+      expect(JSON.stringify(typo.content)).toContain(BOGUS_KEY);
+      const forbidden = await call("panel_canvas", { action: "zoom", scale: 1.5 });
+      expect(forbidden.isError).toBe(true);
+      expect(JSON.stringify(forbidden.content)).toContain("panel_canvas:zoom");
+      expect((await call("panel_run", {})).isError).toBe(true);
+      expect(commands).toHaveLength(0);
+      expect((await call("panel_canvas", { action: "fit" })).isError).not.toBe(true);
+      expect(commands).toHaveLength(1);
+    } finally {
+      for (const key of ["COMFYUI_MCP_TOOL_ALLOW", "COMFYUI_MCP_TOOL_ACTION_ALLOW"]) {
+        if (environment[key] === undefined) delete process.env[key];
+        else process.env[key] = environment[key];
+      }
+      await client.close();
+      await server.close();
+    }
+  });
+});

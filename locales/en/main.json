@@ -8,6 +8,7 @@
       "codex": "🟢 comfyui-mcp agent ready — {label} on your Codex (ChatGPT) account. Ask away.",
       "copilot": "🟢 comfyui-mcp agent ready — {label} on your GitHub Copilot subscription (⚠️ experimental, ToS risk — you opted in). Ask away.",
       "custom": "🟢 comfyui-mcp agent ready — {label} via your custom endpoint ({url}). Ask away.",
+      "dsh": "Connected to DeepSeek Harness (DSH) with {label}.",
       "gemini": "🟢 comfyui-mcp agent ready — {label} on your Google account (Gemini Code Assist). Ask away.",
       "glm": "🟢 comfyui-mcp agent ready — {label} on your Z.AI GLM Coding Plan. Ask away.",
       "grok": "🟢 comfyui-mcp agent ready — {label} on your Grok (xAI) account. Ask away.",
@@ -181,6 +182,7 @@
       "codex": "The background agent isn't responding — the Codex app-server couldn't start. Make sure Codex is installed and signed in (run `codex login`), then Disconnect → Connect to retry.",
       "copilot": "The background agent isn't responding — GitHub Copilot (experimental) couldn't start. Sign in from the panel's experimental row, then Disconnect → Connect to retry.",
       "custom": "The background agent isn't responding — your custom endpoint isn't answering at {url}. Check the base URL in Settings → Custom endpoint (it must be OpenAI-compatible and include the /v1) and the API key if the server requires one — then Connect to retry.",
+      "dsh": "DSH could not start its ACP profile. Check dsh --profile acp and the Node version on the MCP host, then reconnect.",
       "gemini": "The background agent isn't responding — the Gemini CLI couldn't start. Make sure the Gemini CLI is installed and signed in (run `gemini` once and complete the Google sign-in), then Disconnect → Connect to retry.",
       "glm": "The background agent isn't responding — GLM Code API couldn't start. Set ZAI_API_KEY (Z.AI Coding Plan), then Disconnect → Connect to retry.",
       "grok": "The background agent isn't responding — the Grok CLI couldn't start. Make sure Grok is installed and signed in (run `grok` once and complete the xAI sign-in), then Disconnect → Connect to retry.",
@@ -194,6 +196,7 @@
       "pi": "The background agent isn't responding — the pi CLI couldn't run `pi --list-models`. Install it from https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configure a provider (set a provider API key or run `pi` once and `/login`), then Disconnect → Connect to retry.",
       "qwen": "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry."
     },
+    "dsh_file_references": "DSH will use file references for attachments without previews ({count}).",
     "llamacpp_no_jinja": "Your llama-server is running WITHOUT `--jinja`, so tool calling is disabled — every agent action would fail. Restart it with tool support: `llama-server -m <model>.gguf --jinja -c 16384` (current builds enable jinja by default; older ones need the flag), then Disconnect → Connect.",
     "llamacpp_small_context": "Your llama-server context is {tokens} tokens (launch flag -c). The agent's tool payload wants ≥16384 — below that, long turns silently truncate. Consider restarting with `-c 16384` or higher.",
     "local_agent_resumed": "Render finished — the local agent is back. Answering your queued message now.",

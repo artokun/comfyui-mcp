@@ -8,6 +8,7 @@
       "codex": "🟢 comfyui-mcp aracısı hazır — {label}, Codex (ChatGPT) hesabınızla. Sorularınızı bekliyorum.",
       "copilot": "🟢 comfyui-mcp aracısı hazır — {label}, GitHub Copilot aboneliğinizle (⚠️ deneysel, kullanım koşulları açısından risk taşır — bunu siz açtınız). Sorularınızı bekliyorum.",
       "custom": "🟢 comfyui-mcp aracısı hazır — {label}, kendi özel uç noktanız ({url}) üzerinden. Sorularınızı bekliyorum.",
+      "dsh": "{label} ile DeepSeek Harness (DSH) bağlantısı kuruldu.",
       "gemini": "🟢 comfyui-mcp aracısı hazır — {label}, Google hesabınızla (Gemini Code Assist). Sorularınızı bekliyorum.",
       "glm": "🟢 comfyui-mcp aracısı hazır — {label}, Z.AI GLM Coding Plan aboneliğinizle. Sorularınızı bekliyorum.",
       "grok": "🟢 comfyui-mcp aracısı hazır — {label}, Grok (xAI) hesabınızla. Sorularınızı bekliyorum.",
@@ -173,6 +174,7 @@
     "blind_off": "Kör kip KAPALI — aracının görsel araçları yeniden piksel veriyor (bu turdan sonra geçerli olur).",
     "blind_on": "Kör kip AÇIK — aracının görsel araçları artık piksel vermiyor (bu turdan sonra geçerli olur; oturum otomatik devam eder).",
     "custom_no_base_url": "Yapılandırılmış uç nokta yok — temel URL'yi Ayarlar → Özel uç nokta bölümünde belirtin (/v1 dahil olmalı; örneğin vLLM için http://192.168.1.20:8000/v1 ya da barındırılan bir sağlayıcının OpenAI uyumlu URL'si) ve sunucu istiyorsa “API anahtarını ayarla…” ile anahtarı da girin. İkisi de hemen geçerli olur — ardından yeniden bağlanın.",
+    "dsh_file_references": "DSH, önizlemesi olmayan ekler için dosya referanslarını kullanacak ({count}).",
     "degraded": {
       "antigravity": "Arka plandaki aracı yanıt vermiyor — Antigravity CLI `agy models` komutuna yanıt veremedi. https://antigravity.google adresinden kurun, `agy` komutunu bir kez çalıştırıp Google girişini tamamlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "atlascloud": "Arka plandaki aracı yanıt vermiyor — Atlas Cloud başlatılamadı. ATLASCLOUD_API_KEY değerini ayarlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
@@ -181,6 +183,7 @@
       "codex": "Arka plandaki aracı yanıt vermiyor — Codex app-server başlatılamadı. Codex'in kurulu ve oturumunun açık olduğundan emin olun (`codex login`), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "copilot": "Arka plandaki aracı yanıt vermiyor — GitHub Copilot (deneysel) başlatılamadı. Panelin deneysel satırından giriş yapın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "custom": "Arka plandaki aracı yanıt vermiyor — özel uç noktanız {url} adresinde yanıt vermiyor. Ayarlar → Özel uç nokta bölümünde temel URL'yi (OpenAI uyumlu olmalı ve /v1 içermeli) ve sunucu istiyorsa API anahtarını kontrol edin — sonra Bağlan ile yeniden deneyin.",
+      "dsh": "DSH, ACP profilini başlatamadı. MCP sunucusunda dsh --profile acp komutunu ve Node sürümünü kontrol edip yeniden bağlanın.",
       "gemini": "Arka plandaki aracı yanıt vermiyor — Gemini CLI başlatılamadı. Gemini CLI'nin kurulu ve oturumunun açık olduğundan emin olun (`gemini` komutunu bir kez çalıştırıp Google girişini tamamlayın), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "glm": "Arka plandaki aracı yanıt vermiyor — GLM Code API başlatılamadı. ZAI_API_KEY (Z.AI Coding Plan) değerini ayarlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "grok": "Arka plandaki aracı yanıt vermiyor — Grok CLI başlatılamadı. Grok'un kurulu ve oturumunun açık olduğundan emin olun (`grok` komutunu bir kez çalıştırıp xAI girişini tamamlayın), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",

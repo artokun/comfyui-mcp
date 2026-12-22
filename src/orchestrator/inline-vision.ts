@@ -11,7 +11,7 @@ export interface InlineImage {
   mime: string;
 }
 
-function rasterMime(bytes: Buffer): string | null {
+export function rasterMime(bytes: Buffer): string | null {
   if (bytes.length < 16 || bytes.length > INLINE_IMAGE_LIMIT) return null;
   const latin = (start: number, end: number) => bytes.toString("latin1", start, end);
   if (latin(0, 8) === "\x89PNG\r\n\x1a\n" && latin(12, 16) === "IHDR" && bytes.length >= 45) return "image/png";

@@ -7,7 +7,7 @@
 // session, normalizing the provider's message stream to canonical AgentEvents,
 // interrupt, model enumeration, session resume/fork — to an injected AgentBackend.
 
-import type { ImageRef } from "./panel-agent.js";
+import type { ImageRef, UsageStatus } from "./panel-agent.js";
 import type { AudioRef } from "./audio-attachment.js";
 
 export type BackendId =
@@ -17,6 +17,7 @@ export type BackendId =
   | "gemini"
   | "antigravity"
   | "pi"
+  | "dsh"
   | "grok"
   | "qwen"
   | "glm"
@@ -135,18 +136,23 @@ export interface AssistantUsage {
 export type AgentEvent = (
   /** Session opened/continued; `model` is the SDK-reported active model, if any. */
   | { type: "session"; sessionId: string; model?: string }
+  | { type: "session_usage"; status: UsageStatus & { sessionId: string } }
   /** Incremental assistant/thinking text (token-by-token streaming). */
   | { type: "assistant_delta"; text: string; thinking?: boolean }
   /** A streamed message began; `id` groups its deltas + the final commit. */
   | { type: "stream_start"; id: string | null }
   /** The streamed message finished (close the live preview bubble). */
   | { type: "stream_end" }
+  /** Finish a thought-only DSH segment without creating an empty reply. */
+  | { type: "dsh_thought_end"; id: string }
+  /** Mark a committed pre-tool message as intermediate execution text. */
+  | { type: "dsh_process"; id: string }
   /** Live extended-thinking token count, for a "thinking… (N)" indicator. */
   | { type: "thinking"; tokens: number }
-  /** A turn-ending assistant message; `uuid` (when present) is the rewind anchor.
+  /** A committed assistant message, including pre-tool progress; `uuid` is the rewind anchor.
    *  `id` matches the streamed preview; `usage` is that response's prompt usage. */
   | { type: "assistant"; text: string; uuid?: string; id?: string; usage?: AssistantUsage }
-  | { type: "tool_call"; name: string; phase: "start" | "end"; detail?: unknown }
+  | { type: "tool_call"; name: string; phase: "start" | "end"; detail?: unknown; callId?:string; elapsedMs?:number; ok?:boolean }
   /** A turn completed. `contextWindow`/`costUsd`/`subtype` are provider extras. */
   | {
       type: "result";

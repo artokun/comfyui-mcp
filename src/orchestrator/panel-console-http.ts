@@ -45,6 +45,7 @@ const KNOWN_BACKENDS: string[] = [
   "chatgpt",
   "gemini",
   "antigravity",
+  "dsh",
   "grok",
   ...OPENAI_KEY_PROVIDER_IDS,
   "ollama",

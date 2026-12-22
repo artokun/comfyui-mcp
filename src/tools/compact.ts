@@ -24,7 +24,7 @@ function errorText(s: string): CallToolResult {
 
 function inputJsonSchema(tool: CatalogedTool): Record<string, unknown> | undefined {
   if (!tool.schema || Object.keys(tool.schema).length === 0) return undefined;
-  const json = z.toJSONSchema(z.object(tool.schema), {
+  const json = z.toJSONSchema(tool.inputSchema ?? z.object(tool.schema), {
     io: "input",
     unrepresentable: "any",
   }) as Record<string, unknown>;
@@ -349,7 +349,7 @@ export function registerCompactTools(
       // remaining branch always has a concrete application tool to validate.
       if (!tool) return errorText(unknownToolMessage(catalog, name));
 
-      const validated = z.object(tool.schema ?? {}).safeParse(rawArgs);
+      const validated = (tool.inputSchema ?? z.object(tool.schema ?? {})).safeParse(rawArgs);
       if (!validated.success) {
         const issues = validated.error.issues
           .map((i) => `- ${i.path.join(".") || "(root)"}: ${i.message}`)

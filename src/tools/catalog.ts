@@ -9,6 +9,8 @@ export interface CatalogedTool {
   category: string;
   /** Zod raw shape as passed to server.tool(); undefined for zero-arg tools. */
   schema: z.ZodRawShape | undefined;
+  /** The exact object policy for registrations with custom validation. */
+  inputSchema?: z.ZodObject;
   handler: (args: Record<string, unknown>) => Promise<CallToolResult>;
 }
 

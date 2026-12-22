@@ -60,6 +60,9 @@ describe("ready-banner text + correction (#376)", () => {
   });
 
   it("readyBannerText renders provider-specific phrasing with the label", () => {
+    expect(readyBannerText("dsh", '["local","vision"]', "", "en")).toBe(
+      "Connected to DeepSeek Harness (DSH) with local · vision.",
+    );
     expect(readyBannerText("codex", "gpt-5.5")).toMatch(/gpt-5\.5.*Codex/);
     expect(readyBannerText("custom", "my-model", "http://localhost:8000/v1")).toContain(
       "http://localhost:8000/v1",

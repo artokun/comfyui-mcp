@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { readOAuthStatus } from "../services/code-provider-auth.js";
 import { resolveAgyBin } from "./antigravity-backend.js";
 import { resolvePiLaunch } from "./pi-backend.js";
+import { discoverDsh } from "./dsh-discovery.js";
 // pi's credential detection is large enough (pi's whole env map + auth.json /
 // models.json / Vertex-ADC parsing) to live in its own module; re-exported below
 // so existing importers of `piCredentialPresent` are unaffected.
@@ -266,7 +267,9 @@ function staticAvailability(
   home: string,
   claudeLogin?: ClaudeLoginProbe & { homeIsOwn?: boolean },
 ): boolean {
-  if (["ollama", "lmstudio", "llamacpp"].includes(readiness.backend)) return false;
+  // DSH reports its providers only after opening a profile. A CLI on PATH
+  // alone must never switch an unconfigured panel to that profile.
+  if (["ollama", "lmstudio", "llamacpp", "dsh"].includes(readiness.backend)) return false;
   if (readiness.backend === "claude") return claudeLoginPresent(home, claudeLogin);
   return readiness.ready;
 }
@@ -388,6 +391,15 @@ export function backendReadiness(
   const b = (backend || "").toLowerCase();
   const home = opts?.home ?? homedir();
   const nowMs = opts?.now ?? Date.now();
+  if (b === "dsh") {
+    try {
+      const cli = discoverDsh({ home }) !== null;
+      // Only DSH can verify the provider credentials when a request runs.
+      return { backend: "dsh", cli, auth: null, ready: cli };
+    } catch {
+      return { backend: "dsh", cli: false, auth: null, ready: false };
+    }
+  }
   if (b === "claude") {
     return { backend: "claude", cli: true, auth: true, ready: true };
   }

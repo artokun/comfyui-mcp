@@ -63,6 +63,7 @@
     "check:blog-structure": "node scripts/check-blog-structure.mjs"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "1.4.0",
     "@modelcontextprotocol/sdk": "~1.32.3",
     "@stable-canvas/comfyui-client": "^1.5.9",
     "better-sqlite3": "^13.2.0",

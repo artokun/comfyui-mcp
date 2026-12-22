@@ -8,6 +8,7 @@
       "codex": "🟢 Agent comfyui-mcp prêt — {label} sur votre compte Codex (ChatGPT). Posez vos questions.",
       "copilot": "🟢 Agent comfyui-mcp prêt — {label} sur votre abonnement GitHub Copilot (⚠️ expérimental, risque vis-à-vis des CGU — vous l'avez activé vous-même). Posez vos questions.",
       "custom": "🟢 Agent comfyui-mcp prêt — {label} via votre point de terminaison personnalisé ({url}). Posez vos questions.",
+      "dsh": "Connexion à DeepSeek Harness (DSH) avec {label} établie.",
       "gemini": "🟢 Agent comfyui-mcp prêt — {label} sur votre compte Google (Gemini Code Assist). Posez vos questions.",
       "glm": "🟢 Agent comfyui-mcp prêt — {label} sur votre Z.AI GLM Coding Plan. Posez vos questions.",
       "grok": "🟢 Agent comfyui-mcp prêt — {label} sur votre compte Grok (xAI). Posez vos questions.",
@@ -173,6 +174,7 @@
     "blind_off": "Mode aveugle DÉSACTIVÉ — les outils d'image de l'agent renvoient de nouveau les pixels (effectif après le tour en cours).",
     "blind_on": "Mode aveugle ACTIVÉ — les outils d'image de l'agent ne renvoient plus les pixels (effectif après le tour en cours ; la session reprend automatiquement).",
     "custom_no_base_url": "Aucun point de terminaison configuré — indiquez l'URL de base dans Paramètres → Point de terminaison personnalisé (avec le /v1, par exemple http://192.168.1.20:8000/v1 pour vLLM, ou l'URL compatible OpenAI d'un fournisseur hébergé), plus « Définir la clé API… » si le serveur en exige une. Les deux s'appliquent immédiatement — reconnectez-vous ensuite.",
+    "dsh_file_references": "DSH utilisera des références de fichiers pour les pièces jointes sans aperçu ({count}).",
     "degraded": {
       "antigravity": "L'agent d'arrière-plan ne répond pas — le CLI Antigravity n'a pas pu répondre à `agy models`. Installez-le depuis https://antigravity.google, lancez `agy` une fois et terminez la connexion Google, puis Déconnecter → Connecter pour réessayer.",
       "atlascloud": "L'agent d'arrière-plan ne répond pas — Atlas Cloud n'a pas pu démarrer. Définissez ATLASCLOUD_API_KEY, puis Déconnecter → Connecter pour réessayer.",
@@ -181,6 +183,7 @@
       "codex": "L'agent d'arrière-plan ne répond pas — l'app-server Codex n'a pas pu démarrer. Vérifiez que Codex est installé et que vous y êtes connecté (`codex login`), puis Déconnecter → Connecter pour réessayer.",
       "copilot": "L'agent d'arrière-plan ne répond pas — GitHub Copilot (expérimental) n'a pas pu démarrer. Connectez-vous depuis la ligne expérimentale du panneau, puis Déconnecter → Connecter pour réessayer.",
       "custom": "L'agent d'arrière-plan ne répond pas — votre point de terminaison personnalisé ne répond pas à l'adresse {url}. Vérifiez l'URL de base dans Paramètres → Point de terminaison personnalisé (elle doit être compatible OpenAI et inclure le /v1) ainsi que la clé API si le serveur en exige une — puis Connecter pour réessayer.",
+      "dsh": "DSH n’a pas pu démarrer son profil ACP. Vérifiez dsh --profile acp et la version de Node sur l’hôte MCP, puis reconnectez-vous.",
       "gemini": "L'agent d'arrière-plan ne répond pas — le CLI Gemini n'a pas pu démarrer. Vérifiez que le CLI Gemini est installé et que vous y êtes connecté (lancez `gemini` une fois et terminez la connexion Google), puis Déconnecter → Connecter pour réessayer.",
       "glm": "L'agent d'arrière-plan ne répond pas — GLM Code API n'a pas pu démarrer. Définissez ZAI_API_KEY (Z.AI Coding Plan), puis Déconnecter → Connecter pour réessayer.",
       "grok": "L'agent d'arrière-plan ne répond pas — le CLI Grok n'a pas pu démarrer. Vérifiez que Grok est installé et que vous y êtes connecté (lancez `grok` une fois et terminez la connexion xAI), puis Déconnecter → Connecter pour réessayer.",
