@@ -494,7 +494,7 @@ import {
   resetClient,
   resetObjectInfoCache,
 } from "../comfyui/client.js";
-import { convertUiToApi, collectNodeTypes } from "../services/workflow-converter.js";
+import { convertUiToApi, collectNodeTypes, isApiFormat } from "../services/workflow-converter.js";
 import type { ObjectInfo } from "../comfyui/types.js";
 import {
   outputNodeObjectInfoForPanel,
@@ -14293,48 +14293,18 @@ function recheckStepsFor(
 }
 
 /**
- * #1478 — NAME THE CAUSE OF A MISMATCH THE LOAD MAY HAVE CREATED.
- *
- * An API-format `graph_load` can re-mint the canvas workflow instance, which leaves this
- * session's fence naming the old one — so the very next `panel_graph_outline` is refused
- * with `workflow instance mismatch`. The reporter hit that twice, deterministically. The
- * refusal then says "NO PANEL COMMAND CLAIMED IT", pointing at "the user switched tabs"
- * when a panel command one call earlier is the actual cause.
- *
- * WHAT THIS DELIBERATELY DOES NOT DO — and four review rounds are the reason:
- *
- *  1. It does NOT auto-repair the fence. The obvious fix runs the same re-derivation the
- *     documented recovery runs, and that adopts WHATEVER IS ACTIVE NOW with no tie to the
- *     load: a user switching canvases in the window would stamp the session to a different
- *     workflow and the next edit would land on the wrong graph. `panel_set_workflow_target`
- *     is sound doing this only because the user explicitly asked to follow what is live.
- *  2. It does NOT claim the fence IS stale. Every categorical version of that sentence was
- *     falsified: a UI-format load with an active workflow passes `__cmcpKeepInstance: true`
- *     and preserves the instance outright; and a second API load into the same
- *     already-active `graph_load.json` workflow reuses that object, so its uuid — which is
- *     object-keyed — does not change either. The reply carries nothing that separates
- *     "re-minted" from "reused", so asserting staleness is a guess dressed as a fact.
- *
- * So it states the CONDITIONAL, which is true on every path: this kind of load can move
- * the instance, here is the symptom, here is the cause, here is the one call that clears
- * it. A reader who is not refused ignores it; a reader who is refused stops hunting a tab
- * switch that never happened.
- *
- * The categorical version needs the panel's help: give `graph_load`'s reply a
- * `workflow_uuid`, as #762/#800 did for `workflow_new` / `workflow_save`, and the load can
- * then compare it against the fence and say exactly what happened — or claim the identity
- * it created outright, which is race-proof and refusal-proof and is why those two work
- * that way.
+ * #1478 — only used when an API load succeeded but supplied no verifiable
+ * workflow identity. Older panels can open another tab. An active-tab read
+ * after dispatch would be racy if the user switched workflows in the meantime.
  */
 function noteStaleFenceAfterLoad(): string {
   return (
     `
 
-NOTE: an API-format load CAN re-mint the canvas workflow instance. If your next ` +
-    `graph command is refused with "workflow instance mismatch", that is why — the cause is ` +
-    `this load, NOT the user switching tabs (the refusal's own text suggests otherwise). ` +
-    `Clear it with panel_set_workflow_target({mode:"current"}), which re-derives the fence ` +
-    `from the live canvas, then retry. If the next command is not refused, nothing needs doing.`
+NOTE: this panel did not confirm the workflow identity. An API import can re-mint the canvas workflow instance ` +
+    `even when the user stays on the same tab. If your next graph command is refused with "workflow instance mismatch", ` +
+    `check panel_list_workflows first. Use panel_set_workflow_target({mode:"current"}) only after confirming that ` +
+    `the intended workflow is active. If the next command succeeds, no action is needed.`
   );
 }
 
@@ -17089,8 +17059,31 @@ function assertUiWorkflow(parsed: unknown, sourceLabel: string): UiWorkflow & Re
   return parsed as UiWorkflow & Record<string, unknown>;
 }
 
+/** Only graph_load has a native API importer. Validate the entire map before
+ * replacing a canvas. The importer treats keys as numbers, so aliases like
+ * "01" and "1" would collapse onto the same node. UI graphs take precedence. */
+function assertCanvasWorkflow(parsed: unknown, sourceLabel: string): Record<string, unknown> {
+  if (isPlainObject(parsed)) {
+    if (Array.isArray(parsed.nodes)) return parsed;
+    const prompt = "prompt" in parsed ? parsed.prompt : parsed;
+    if (
+      !("nodes" in parsed) &&
+      isApiFormat(prompt) &&
+      Object.entries(prompt).every(([id, node]) =>
+        /^(?:0|[1-9]\d*)$/.test(id) && Number.isSafeInteger(Number(id)) &&
+        node.class_type.trim() !== "" && isPlainObject(node.inputs),
+      )
+    ) return parsed;
+  }
+  throw new Error(
+    `${sourceLabel} is not a UI workflow or a complete API prompt. Provide a UI workflow with a nodes array ` +
+      "or a numeric node map with a class_type and inputs object for every node (optionally wrapped in prompt).",
+  );
+}
+
 /**
- * Read + parse a UI workflow JSON by path.
+ * Read + parse a workflow JSON by path. UI-only consumers keep the default
+ * validator, including saved graph checks before writing a workflow.
  *
  * An ABSOLUTE path is read off the orchestrator's own disk, unchanged.
  *
@@ -17125,6 +17118,7 @@ function assertUiWorkflow(parsed: unknown, sourceLabel: string): UiWorkflow & Re
 async function readWorkflowFromPath(
   rawPath: string,
   ctx?: PanelToolCtx,
+  validate: (value: unknown, source: string) => Record<string, unknown> = assertUiWorkflow,
 ): Promise<Record<string, unknown>> {
   const p = (rawPath ?? "").trim();
   if (!p) throw new Error("Provide a non-empty `path` to a workflow .json file.");
@@ -17139,7 +17133,7 @@ async function readWorkflowFromPath(
     } catch (err) {
       throw new Error(`"${resolved}" is not valid JSON: ${(err as Error).message}`);
     }
-    return assertUiWorkflow(parsed, `"${resolved}"`);
+    return validate(parsed, `"${resolved}"`);
   };
 
   // ABSOLUTE path → the orchestrator's own disk, unchanged.
@@ -17379,8 +17373,7 @@ async function readWorkflowFromPath(
   }
 
   if (outcome.kind === "found") {
-    // A found-but-non-UI file must surface its own honest error, not silence.
-    return assertUiWorkflow(
+    return validate(
       outcome.parsed,
       `The workflow "${p}" from the ComfyUI userdata library (read as "${resolvedKey}")`,
     );
@@ -19987,9 +19980,8 @@ async function resolveWorkflowInput(
   //   • panel_flatten_workflow(apply:true) reported SUCCESS and loaded a
   //     0-node graph — a false success on a canvas-replacing operation;
   //   • panel_slice_workflow shares the path and had the same latent bug.
-  // panel_load_workflow already refused this correctly via assertUiWorkflow;
-  // routing the other three through the SAME check makes all four agree
-  // instead of one refusing, one crashing and one lying.
+  // Keep these UI-only converters separate from panel_load_workflow, which
+  // can delegate API imports to the frontend.
   //
   // The LIVE-CANVAS path below is deliberately NOT validated here: it is
   // built by graph_serialize/graph_get_state and already carries its own
@@ -23341,31 +23333,34 @@ export function buildPanelToolDefs(): PanelToolDef[] {
         pack: z
           .string()
           .optional()
-          .describe("Bundled pack name (from list_packs, e.g. 'krea2-txt2img-manual'). Its UI workflow.json is read server-side and loaded onto the canvas. These are local-GPU/free."),
+          .describe("Bundled pack name (from list_packs, e.g. 'krea2-txt2img-manual'). Its workflow.json is read server-side and loaded onto the canvas. These are local-GPU/free."),
         path: z
           .string()
           .optional()
-          .describe("Path to a workflow .json — an ABSOLUTE path on the ComfyUI machine's disk, or a name from get_workflow (action:\"list\"), which is looked up in the connected ComfyUI's own saved-workflow library (so a custom --user-directory resolves correctly). Read + parsed server-side and loaded onto the canvas (keeps a large JSON out of chat). A name the library does not have is REFUSED rather than guessed at from a local path."),
+          .describe("Path to a UI workflow or ComfyUI API prompt .json — an ABSOLUTE path on the ComfyUI machine's disk, or a name from get_workflow (action:\"list\"), which is looked up in the connected ComfyUI's own saved-workflow library (so a custom --user-directory resolves correctly). Read + parsed server-side and loaded onto the canvas (keeps a large JSON out of chat). A name the library does not have is REFUSED rather than guessed at from a local path."),
         graph: z
           .union([z.string(), z.record(z.string(), z.unknown())])
           .optional()
-          .describe("A UI workflow graph (object or JSON string) to load instead of a pack/path. Must be UI/litegraph format (a `nodes` array), NOT API/prompt format."),
+          .describe("UI workflow (nodes array) or ComfyUI API prompt (numeric node IDs with class_type and inputs, optionally wrapped in prompt). Accepts an object or JSON string. API imports use the frontend importer and rebuild the layout."),
       },
       async (args: A, ctx) => {
         try {
           let data: unknown;
           if (args.pack) {
             // Read the (large) pack graph SERVER-SIDE so it never enters the agent's context.
-            data = readPackWorkflow(args.pack as string);
+            data = assertCanvasWorkflow(readPackWorkflow(args.pack as string), `Pack "${String(args.pack)}" workflow.json`);
           } else if (args.path) {
             // Read an arbitrary workflow JSON server-side — a local disk path, or
             // (for a relative name under a custom --user-directory) the connected
             // ComfyUI's userdata API — keeping the big JSON out of chat (#202).
-            data = await readWorkflowFromPath(args.path as string, ctx);
+            data = await readWorkflowFromPath(args.path as string, ctx, assertCanvasWorkflow);
           } else if (args.graph != null) {
-            data = typeof args.graph === "string" ? JSON.parse(args.graph as string) : args.graph;
+            data = assertCanvasWorkflow(
+              typeof args.graph === "string" ? JSON.parse(args.graph as string) : args.graph,
+              "graph",
+            );
           } else {
-            throw new Error("Provide one of `pack` (a bundled pack name), `path` (a workflow .json on disk), or `graph` (a UI workflow).");
+            throw new Error("Provide one of `pack` (a bundled pack name), `path` (a workflow .json on disk), or `graph` (a UI workflow or API prompt).");
           }
           // Generous timeout — loading a large graph onto the live canvas can take a moment.
           const tabAtDispatch = ctx.tabId;
@@ -23381,15 +23376,18 @@ export function buildPanelToolDefs(): PanelToolDef[] {
               ? fenceBefore.uuid
               : undefined;
           const destPath = savedPathFromTabId(tabAtDispatch);
-          if (destPath) {
+          // Only UI workflows have an extra field. Adding it to a bare API
+          // prompt makes the panel reject the entire numeric map on saved tabs.
+          const uiGraph = uiWorkflowNodeCount(data) !== undefined;
+          if (uiGraph && destPath) {
             const bound = bindLoadedWorkflowIdentity(data, destPath, destUuid);
             if (bound) data = bound;
-          } else if (destUuid) {
+          } else if (uiGraph && destUuid) {
             const bound = bindImportedTmpWorkflowUuid(data, destUuid);
             if (bound) data = bound;
           }
           let graphBefore: unknown;
-          if (uiWorkflowNodeCount(data) !== undefined) {
+          if (uiGraph) {
             try {
               const before = await ctx.call({ cmd: "graph_serialize" }, 8000);
               if (!before.isError) graphBefore = parseToolResultJson(before)?.workflow;
@@ -23417,41 +23415,15 @@ export function buildPanelToolDefs(): PanelToolDef[] {
               dispatchedRid,
             );
           }
-          // Keyed on the reply SAYING the graph was replaced, not merely on the call not
-          // erroring (codex r2). A non-error envelope that reports `loaded:false` did not
-          // replace anything, and telling that caller their fence is stale would be a
-          // fabricated consequence of a load that never happened — the same
-          // unmeasured-claim defect this note exists to remove.
-          // ONLY THE API-FORMAT LOAD MINTS A NEW INSTANCE (codex r3, checked in the panel).
-          // The UI-format path passes `__cmcpKeepInstance: true` whenever a workflow is
-          // active, deliberately PRESERVING the instance so the agent's own follow-up
-          // commands are not rejected — so a note claiming the fence went stale would be
-          // false for the commonest load. The API path (`app.loadApiJson`) passes no such
-          // option and does re-mint, and it is the path the reporter hit: their reply reads
-          // `format:"api"`. That field is present only on this branch, which makes it the
-          // signal rather than an inference.
           const reply = parseToolResultJson(loaded);
           // #2886 — a successful load replaces the canvas. UI-format keeps the
           // instance uuid, so the fence is still valid, but leftover subgraph
           // identity and the subgraph registry still describe the PREVIOUS graph.
           // Mark mapping stale here; do not re-derive from whatever is active now.
           if (reply?.loaded === true) noteCanvasReplacedForPromotedWrites(ctx);
-          const remintedInstance = reply?.loaded === true && reply?.format === "api";
-          if (!remintedInstance) return loaded;
-          // #1478 — ADOPT the instance this load just proved, rather than warning about it.
-          //
-          // The note below is the right answer only while we cannot know the new uuid. Panel
-          // 0.14.39+ publishes `workflow_uuid` on this very reply
-          // (comfyui-mcp-panel#1225), which is the same race-proof shape
-          // `refreshFenceFromOwnReply` already trusts for workflow_save / workflow_save_as /
-          // workflow_new (#1161): read from the command's OWN reply, never re-derived from
-          // whatever is active now — a re-derivation rejected as a P1 here more than once,
-          // because the active workflow can move during the await.
-          //
-          // It validates before adopting (canonical uuid or nothing), so a malformed or
-          // absent field leaves the fence alone and falls through to the warning. That
-          // matters: anyone on a panel below 0.14.39 still has the original bug, and
-          // withdrawing the note for them would make it silent.
+          // #1478 — current panels import in place, older versions may open a
+          // new workflow. Trust only the identity returned by this API import.
+          if (reply?.loaded !== true || reply?.format !== "api") return loaded;
           const refreshed = refreshFenceFromOwnReply(ctx, loaded);
           return refreshed ? loaded : appendNote(loaded, noteStaleFenceAfterLoad());
         } catch (err) {

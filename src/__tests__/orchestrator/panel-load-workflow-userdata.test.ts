@@ -15,7 +15,7 @@
 // default layout working — and "no answer" means no HTTP Response object exists,
 // not merely a reply we could not decode.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
@@ -117,6 +117,64 @@ afterEach(() => {
   __resetPanelBaseCache();
 });
 
+describe("panel_load_workflow: API imports on a saved tab", () => {
+  const prompt = {
+    "1": { class_type: "EmptyImage", inputs: { width: 64, height: 64 } },
+    "2": { class_type: "PreviewImage", inputs: { images: ["1", 0] } },
+  };
+
+  it.each([prompt, JSON.stringify(prompt), { prompt }])("keeps the numeric API map free of UI identity keys", async (graph) => {
+    const { ctx, calls } = makeCtx();
+    ctx.tabId = "wf:route-id:workflows/current.json";
+    const result = await loadWorkflow().handler({ graph }, ctx);
+    expect(result.isError).toBeFalsy();
+    expect(calls).toEqual([{ cmd: "graph_load", graph: typeof graph === "string" ? prompt : graph }]);
+  });
+
+  it("loads an API export from the connected library without adding extra or dispatching twice", async () => {
+    fetchApi.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(prompt) });
+    const { ctx, calls } = makeCtx();
+    ctx.tabId = "wf:route-id:workflows/current.json";
+    const result = await loadWorkflow().handler({ path: "export.json" }, ctx);
+    expect(result.isError).toBeFalsy();
+    expect(calls).toEqual([{ cmd: "graph_load", graph: prompt }]);
+  });
+
+  it("loads a wrapped API export from disk and leaves the source file alone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "api-canvas-"));
+    try {
+      const file = join(dir, "export.json");
+      const graph = { prompt };
+      writeFileSync(file, JSON.stringify(graph));
+      const { ctx, calls } = makeCtx();
+      ctx.tabId = "wf:route-id:workflows/current.json";
+      const result = await loadWorkflow().handler({ path: file }, ctx);
+      expect(result.isError).toBeFalsy();
+      expect(calls).toEqual([{ cmd: "graph_load", graph }]);
+      expect(readFileSync(file, "utf8")).toEqual(JSON.stringify(graph));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { ...prompt, extra: {} },
+    { ...prompt, "3": null },
+    { ...prompt, "3": { class_type: "Bad", inputs: [] } },
+    { ...prompt, "3": { class_type: " ", inputs: {} } },
+    { ...prompt, "01": prompt["1"] },
+    { ...prompt, "9007199254740992": prompt["1"] },
+    { prompt: {} },
+    { prompt, nodes: "not a UI graph" },
+  ])("never replaces a canvas with a malformed API file or inline payload", async (graph) => {
+    fetchApi.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(graph) });
+    const { ctx, calls } = makeCtx();
+    expect((await loadWorkflow().handler({ path: "broken.json" }, ctx)).isError).toBe(true);
+    expect((await loadWorkflow().handler({ graph }, ctx)).isError).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("panel_load_workflow: userdata fallback for a custom --user-directory (#202)", () => {
   it("resolves a relative name via the userdata API and loads it onto the canvas", async () => {
     const graph = { nodes: [{ id: 1, type: "KSampler" }], links: [] };
@@ -156,8 +214,7 @@ describe("panel_load_workflow: userdata fallback for a custom --user-directory (
     expect(text).toMatch(/a name exactly as shown by get_workflow/);
   });
 
-  it("surfaces an honest error (no graph_load) when the userdata file is not a UI workflow", async () => {
-    // API/prompt format (numeric keys) — not a litegraph UI workflow.
+  it("rejects an incomplete prompt missing its inputs before graph_load", async () => {
     fetchApi.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ "1": { class_type: "KSampler" } }) });
 
     const { ctx, calls } = makeCtx();

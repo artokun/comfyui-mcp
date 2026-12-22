@@ -93,6 +93,16 @@ async function load(
 }
 
 describe("panel_load_workflow post-dispatch fetch failure (#2106)", () => {
+  it("leaves a lost API import reply unknown without replaying or adopting the current canvas", async () => {
+    const { bridge, sent } = bridgeFor();
+    const graph = { "1": { class_type: "EmptyImage", inputs: { width: 64, height: 64 } } };
+    const result = await loadTool().handler({ graph }, makePanelToolCtx(bridge, TAB));
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("OUTCOME UNKNOWN");
+    expect(textOf(result)).toContain(`retry_of:"${DISPATCHED_RID}"`);
+    expect(sent).toEqual(["graph_load"]);
+  });
+
   it("acknowledges a UI graph proven by the same UUID and node count", async () => {
     const { result, sent } = await load();
     const payload = JSON.parse(textOf(result)) as Record<string, unknown>;
