@@ -9060,6 +9060,7 @@ type PromotedTargetProbe = {
   /** #2942 — the probe itself failed (no answer), as opposed to an answer whose
    *  scope was unverifiable. Only a failed read is worth one re-read. */
   readFailed?: boolean;
+  incomplete?: boolean;
 };
 
 function matchingQueriedHostNode(
@@ -9095,6 +9096,7 @@ async function readPromotedTargetScope(
   const normalized = normalizeGraphQueryResult(probe);
   return {
     scope: parseVerifiedQueriedNodeScope(payload, nodeId),
+    incomplete: payload?.truncated !== undefined && payload.truncated !== false,
     rootGraphIdentity: parseRootGraphIdentity(payload),
     hostNode: matchingQueriedHostNode(normalized.nodes, nodeId),
   };
@@ -9699,6 +9701,7 @@ async function preparePromotedWidgetWrite(
   ctx: PanelToolCtx,
   nodeId: unknown,
   widget: string,
+  deferred = false,
 ): Promise<PromotedWritePreflight> {
   // Production PanelToolCtx is always backed by UiBridge, which exposes this
   // per-hello capability getter. A few transport-only forwarding contexts (and
@@ -9778,6 +9781,27 @@ async function preparePromotedWidgetWrite(
     return null;
   };
   if (staleSubgraphMappingTabs.has(ctx.tabId)) {
+    // Panel #1716. A busy refusal marks the mapping stale even for a plain
+    // root field. Asking for the entire outline during the same render can
+    // time out. A fresh, fully witnessed single-node query can prove this
+    // particular deferral without blessing the mapping for other writes.
+    if (deferred && nodeIdentityFenceAdvertised && isUsablePanelConnectionIdentity(identityBefore) &&
+        ctx.tabExpectedNodeTypeFenceCapability?.() === true) {
+      const before = ctx.bridge.workflowUuidFor?.(tabBefore);
+      const probe = await readPromotedTargetScope(ctx, nodeId);
+      const drift = panelBindingDriftReason(ctx, "after the deferred scope probe", hasIdentityApi, identityBefore, tabBefore);
+      if (drift) return ordinaryBindingRefusal(widget, drift);
+      const scope = probe.scope;
+      if (!probe.incomplete && scope?.activeView === "root" && scope.node === "ordinary" &&
+          !scope.scopeOwnerNodeId && scope.graphIdentity && scope.workflowUuid && scope.nodeIdentity) {
+        const active = ctx.bridge.workflowUuidFor?.(ctx.tabId);
+        if (!before?.known || !active?.known ||
+            before.uuid !== scope.workflowUuid || active.uuid !== scope.workflowUuid) {
+          return ordinaryBindingRefusal(widget, "could not confirm the deferred edit's workflow");
+        }
+        return ordinaryWritePlanFromScope(widget, scope, tabBefore, identityBefore);
+      }
+    }
     const refreshError = await refreshSubgraphMapping();
     if (refreshError) return refreshError;
   }
@@ -23382,6 +23406,10 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           ctx,
           args.node_id,
           args.widget as string,
+          graphCmdRequestsDeferredWidget({
+            cmd: "graph_set_widget", widget: args.widget, value,
+            defer_until_idle: args.defer_until_idle, expected_value: args.expected_value,
+          }),
         );
         if (promotedPreflight && "content" in promotedPreflight) return promotedPreflight;
         const promotedPlan = promotedPreflight && promotedPreflight.kind === "promoted-write"
