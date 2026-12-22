@@ -23,6 +23,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { UiBridge } from "../services/ui-bridge.js";
 import type { WorkflowTargetStore } from "../services/workflow-target-store.js";
+import { OBSERVER_INSTRUCTIONS, PANEL_OBSERVER_PATH, registerObserverTools } from "./panel-observer.js";
 import { makePanelToolCtx, registerPanelTools } from "./panel-tools.js";
 import { PANEL_HANDSHAKE_INSTRUCTIONS } from "../handshake-instructions.js";
 import { logger } from "../utils/logger.js";
@@ -37,6 +38,7 @@ interface Session {
 export interface PanelMcpHttpServer {
   /** The bound port (loopback). */
   readonly port: number;
+  readonly observerUrl: string;
   /** Build the URL Codex should connect to for a given tab. */
   urlFor(tabId: string): string;
   /** Stop the HTTP server and tear down every live session. */
@@ -66,10 +68,23 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
 }
 
 /** Extract the tab id from the request URL path (`/<tabId>`). */
-function tabIdFromUrl(url: string | undefined): string | null {
-  if (!url) return null;
-  const path = url.split("?")[0].replace(/^\/+|\/+$/g, "");
-  return path.length ? decodeURIComponent(path) : null;
+interface PanelRoute {
+  profile: "agent" | "observer-v1";
+  tabId: string;
+  sessionKey: string;
+}
+
+function panelRoute(url: string | undefined): PanelRoute | null {
+  const path = (url ?? "").split("?")[0].replace(/^\/+|\/+$/g, "");
+  if (!path) return null;
+  const profile = path === PANEL_OBSERVER_PATH ? "observer-v1" : "agent";
+  let tabId: string;
+  try { tabId = profile === "agent" ? decodeURIComponent(path) : "orchestrator"; }
+  catch { return null; }
+  // Reserve the profile namespace. A malformed version or encoded alias
+  // must never turn an observer endpoint into a full-control tab ID.
+  if (profile === "agent" && /^[\/\\\s]*panel-agent(?:[-/%]|$)/i.test(tabId)) return null;
+  return { profile, tabId, sessionKey: JSON.stringify([profile, tabId]) };
 }
 
 /**
@@ -86,7 +101,7 @@ export function startPanelMcpHttpServer(
   manifestOutcomeTarget?: () => { url: string; generation: number } | undefined,
   compactForTab?: (tabId: string) => boolean,
 ): Promise<PanelMcpHttpServer> {
-  // tabId -> (sessionId -> Session). A tab can hold multiple Codex sessions
+  // [profile, tabId] -> (sessionId -> Session). A tab can hold multiple Codex sessions
   // across reconnects; each is its own server+transport over the SAME tab ctx.
   const tabs = new Map<string, Map<string, Session>>();
 
@@ -98,38 +113,44 @@ export function startPanelMcpHttpServer(
   // arrive. Kept in sync at `listen`, before any of those readers can run.
   let boundPort = port;
 
-  const newSession = async (tabId: string): Promise<Session> => {
+  const newSession = async ({ profile, tabId, sessionKey }: PanelRoute): Promise<Session> => {
     const server = new McpServer(
-      { name: "comfyui-panel", version: "1.0.0" },
+      { name: profile === "agent" ? "comfyui-panel" : "comfyui-panel-observer-v1", version: "1.0.0" },
       // #1747 — live-canvas flows only. Different audience from the stdio
       // server; do not recap that catalog here.
-      { instructions: PANEL_HANDSHAKE_INSTRUCTIONS },
+      profile === "agent"
+        ? { instructions: PANEL_HANDSHAKE_INSTRUCTIONS }
+        : { instructions: OBSERVER_INSTRUCTIONS },
     );
-    // Tab-bound context: every tool forwards to the bridge for THIS tab — the
-    // same surface the Claude in-process server exposes (shared defs).
-    //
-    // `inheritsUserMcpServers: false` is a statement about THIS LANE, not a guess
-    // about the backend behind it (#2311). This server exists only for the
-    // CLI-driven backends, and every one of them is spawned from
-    // makeHttpBackendMcpServers(), which declares exactly two MCP servers — the
-    // stdio `comfyui` child and this loopback `panel` HTTP MCP. The user's
-    // ~/.claude.json entries are never among them. Without this the shared
-    // panel_list_mcp handler reported them as inherited on every lane, which is
-    // how a Codex session was told it had `story-mixer-comfy` and then got
-    // `unknown MCP server` from every call to it.
-    //
-    // It says nothing about MCP servers the CLI's OWN config (~/.codex/config.toml
-    // and friends) may add — we only know what we declared, and the handler's
-    // wording is careful to claim no more than that.
-    registerPanelTools(
-      server,
-      makePanelToolCtx(bridge, tabId, workflowTargets, onRunTicketOpened, {
-        inheritsUserMcpServers: false,
-        manifestOutcomeScope: manifestOutcomeScopeForTab?.(tabId),
-        ...(manifestOutcomeTarget ? { manifestOutcomeTarget } : {}),
-      }),
-      compactForTab?.(tabId) === true,
-    );
+    if (profile === "observer-v1") {
+      registerObserverTools(server, bridge);
+    } else {
+      // Tab-bound context: every tool forwards to the bridge for THIS tab — the
+      // same surface the Claude in-process server exposes (shared defs).
+      //
+      // `inheritsUserMcpServers: false` is a statement about THIS LANE, not a guess
+      // about the backend behind it (#2311). This server exists only for the
+      // CLI-driven backends, and every one of them is spawned from
+      // makeHttpBackendMcpServers(), which declares exactly two MCP servers — the
+      // stdio `comfyui` child and this loopback `panel` HTTP MCP. The user's
+      // ~/.claude.json entries are never among them. Without this the shared
+      // panel_list_mcp handler reported them as inherited on every lane, which is
+      // how a Codex session was told it had `story-mixer-comfy` and then got
+      // `unknown MCP server` from every call to it.
+      //
+      // It says nothing about MCP servers the CLI's OWN config (~/.codex/config.toml
+      // and friends) may add — we only know what we declared, and the handler's
+      // wording is careful to claim no more than that.
+      registerPanelTools(
+        server,
+        makePanelToolCtx(bridge, tabId, workflowTargets, onRunTicketOpened, {
+          inheritsUserMcpServers: false,
+          manifestOutcomeScope: manifestOutcomeScopeForTab?.(tabId),
+          ...(manifestOutcomeTarget ? { manifestOutcomeTarget } : {}),
+        }),
+        compactForTab?.(tabId) === true,
+      );
+    }
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       // Defense in depth against DNS rebinding (a malicious page resolving its own
@@ -139,10 +160,10 @@ export function startPanelMcpHttpServer(
       allowedHosts: [`127.0.0.1:${boundPort}`, `localhost:${boundPort}`],
       allowedOrigins: [], // no browser origin should ever reach this (Codex sends none)
       onsessioninitialized: (sid) => {
-        let m = tabs.get(tabId);
+        let m = tabs.get(sessionKey);
         if (!m) {
           m = new Map();
-          tabs.set(tabId, m);
+          tabs.set(sessionKey, m);
         }
         m.set(sid, { server, transport });
       },
@@ -150,9 +171,9 @@ export function startPanelMcpHttpServer(
     transport.onclose = () => {
       const sid = transport.sessionId;
       if (sid) {
-        const m = tabs.get(tabId);
+        const m = tabs.get(sessionKey);
         m?.delete(sid);
-        if (m && m.size === 0) tabs.delete(tabId); // don't leak empty per-tab maps
+        if (m && m.size === 0) tabs.delete(sessionKey); // don't leak empty per-tab maps
       }
     };
     await server.connect(transport);
@@ -180,15 +201,15 @@ export function startPanelMcpHttpServer(
           );
           return;
         }
-        const tabId = tabIdFromUrl(req.url);
-        if (!tabId) {
+        const route = panelRoute(req.url);
+        if (!route) {
           res.writeHead(404, { "content-type": "application/json" }).end(
-            JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Missing tab id in path (/<tabId>)." }, id: null }),
+            JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Missing tab id or unsupported panel profile." }, id: null }),
           );
           return;
         }
         const sessionId = req.headers["mcp-session-id"] as string | undefined;
-        const tabSessions = tabs.get(tabId);
+        const tabSessions = tabs.get(route.sessionKey);
         const existing = sessionId ? tabSessions?.get(sessionId) : undefined;
 
         // #1524 — a session id we do not know is a SESSION problem, and the status
@@ -234,7 +255,7 @@ export function startPanelMcpHttpServer(
         if (req.method === "POST") {
           const body = await readJsonBody(req);
           if (isInitializeRequest(body)) {
-            const sess = await newSession(tabId);
+            const sess = await newSession(route);
             try {
               await sess.transport.handleRequest(req, res, body);
             } catch (e) {
@@ -293,8 +314,12 @@ export function startPanelMcpHttpServer(
       logger.info(
         `[panel-mcp-http] panel_* MCP listening on http://${host}:${boundPort}/<tabId> (loopback, Codex)`,
       );
+      logger.info(
+        `[panel-mcp-http] external observer endpoint http://${host}:${boundPort}/${PANEL_OBSERVER_PATH}`,
+      );
       resolve({
         port: boundPort,
+        observerUrl: `http://${host}:${boundPort}/${PANEL_OBSERVER_PATH}`,
         urlFor: (tabId: string) => `http://${host}:${boundPort}/${encodeURIComponent(tabId)}`,
         stop: async () => {
           let closeFailed = false;

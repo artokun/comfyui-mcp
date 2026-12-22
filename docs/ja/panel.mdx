@@ -110,6 +110,8 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 オーケストレーターを起動したアプリは、[`--control-stdio`](/docs/orchestrator-stop) を使って待機中のオーケストレーターを停止できます。未完了の処理がある場合は、停止できない理由が返ります。ComfyUI はそのまま動作します。
 
+外部のコーディングエージェントがグラフを編集、実行せずに現在のキャンバスを確認するには、[観察用エンドポイント](/docs/panel-observer) を使います。
+
 ## できること
 
 エージェント（Claude *または* ChatGPT）は comfyui-mcp のモデルスキル（IDEOGRAM、WAN、

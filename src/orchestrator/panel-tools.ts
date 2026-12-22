@@ -3190,10 +3190,12 @@ async function panelObjectInfo(
     // The panel fetches a full /object_info here — megabytes on a large install — so it
     // needs the bounded refresh budget, not the default ack. A false timeout would read as
     // "the panel cannot serve definitions" for a panel that served them.
-    reply = await ctx.bridge.send(
-      { cmd: "graph_get_object_info" },
-      { tabId: ctx.tabId, timeoutMs: OBJECT_INFO_REFRESH_ACK_TIMEOUT_MS },
-    );
+    reply = ctx.observerRead
+      ? await ctx.observerRead({ cmd: "graph_get_object_info" }, OBJECT_INFO_REFRESH_ACK_TIMEOUT_MS)
+      : await ctx.bridge.send(
+          { cmd: "graph_get_object_info" },
+          { tabId: ctx.tabId, timeoutMs: OBJECT_INFO_REFRESH_ACK_TIMEOUT_MS },
+        );
   } catch (err) {
     const raw = err instanceof Error ? err.message : String(err);
     return {
@@ -17826,6 +17828,9 @@ export interface PanelToolCallOptions {
 }
 
 export interface PanelToolCtx {
+  /** Capture and schema helpers normally call the bridge directly. Observers
+   * must keep these reads on the same connection as the rest of the call. */
+  observerRead?: (cmd: Record<string, unknown>, timeoutMs: number) => Promise<unknown>;
   /** Forward a command to the panel and wrap the reply as a tool result. An
    *  optional observer receives the bridge request id after the frame is written,
    *  for commands that can later be proven only by a panel-side receipt. The
@@ -19762,6 +19767,7 @@ async function sendLiveCanvasGraphCmd(
   cmd: "graph_serialize" | "graph_get_state",
   timeoutMs: number,
 ) {
+  if (ctx.observerRead) return ctx.observerRead({ cmd }, timeoutMs);
   const target = ctx.workflowTarget?.get(ctx.tabId);
   const routed = target ? withWorkflowTarget({ cmd }, target) : { cmd };
   return ctx.bridge.send(routed as { cmd: string }, { tabId: ctx.tabId, timeoutMs });
@@ -22416,27 +22422,27 @@ export function buildPanelToolDefs(): PanelToolDef[] {
       // announced. Nothing is shed while the whole reply fits.
       async (args: A, ctx) => {
         const widgetMaxChars = widgetMaxCharsRequest(args);
-        const panelReply = await callAndRememberViewing(
-          ctx.tabId,
-          {
-            cmd: "graph_query",
-            types: args.types,
-            title: args.title,
-            where: args.where,
-            ids: args.ids,
-            upstream_of: args.upstream_of,
-            downstream_of: args.downstream_of,
-            depth: args.depth,
-            fields: args.fields,
-            group_by: args.group_by,
-            limit: args.limit,
-            max_chars: args.max_chars,
-            ...(widgetMaxChars.value === undefined
-              ? {}
-              : { widget_max_chars: widgetMaxChars.value }),
-          },
-          (cmd, timeoutMs) => ctx.call(cmd, timeoutMs),
-        );
+        const query = {
+          cmd: "graph_query",
+          types: args.types,
+          title: args.title,
+          where: args.where,
+          ids: args.ids,
+          upstream_of: args.upstream_of,
+          downstream_of: args.downstream_of,
+          depth: args.depth,
+          fields: args.fields,
+          group_by: args.group_by,
+          limit: args.limit,
+          max_chars: args.max_chars,
+          ...(widgetMaxChars.value === undefined
+            ? {}
+            : { widget_max_chars: widgetMaxChars.value }),
+        };
+        // Reading the canvas externally must not steer an agent's next edit.
+        const panelReply = ctx.observerRead
+          ? await ctx.call(query)
+          : await callAndRememberViewing(ctx.tabId, query, (cmd, timeoutMs) => ctx.call(cmd, timeoutMs));
         // #2544 — content-only [root-shape-mismatch] after custom-widget / builder
         // edits (same node count, unsaved live canvas). Inspect the live graph
         // read-only. Never open or rebind: that would discard the builder work.
