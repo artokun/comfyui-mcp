@@ -1593,6 +1593,18 @@ export class CodexBackend implements AgentBackend {
       ...(threadModel ? { model: threadModel } : {}),
     };
 
+    // A restart can resume an idle thread with a stale gateway. Check before
+    // pulling input so a failed resume cannot consume a user's next request.
+    if (resumeId && this.threadId === resumeId && this.ownsComfyuiFacade() &&
+        this.mayReplace(client, resumeId)) {
+      try {
+        for (const ev of await this.checkMcpServers(client, true)) yield ev;
+      } catch (err) {
+        logger.debug(`[codex-backend] resumed catalog check: ${msgOf(err)}`);
+      }
+      if (!this.client) return;
+    }
+
     // Process the neutral channel one turn at a time. onActivity is the LIVENESS
     // signal — every raw app-server notification for the active turn re-arms
     // PanelAgent's idle watchdog so a long, quiet generation doesn't falsely trip.
@@ -1631,8 +1643,8 @@ export class CodexBackend implements AgentBackend {
    * #2139 / panel #291. Codex 0.179 can keep the thread's first tool list
    * through config/mcpServer/reload and notifications/tools/list_changed.
    * A named lookup WITHOUT threadId starts independent discovery. Only a
-   * proven mismatch after the ordinary reload warrants replacing the idle
-   * app-server. Never issue turn/start or a tool call as part of recovery.
+   * proven mismatch warrants replacing the idle app-server. Never issue
+   * turn/start or a tool call as part of recovery.
    */
   private async resumeStaleCatalog(
     client: AppServerClient,
@@ -1674,11 +1686,32 @@ export class CodexBackend implements AgentBackend {
       // tools, not just the independent probe that justified trying it.
       const observed = await boundedCatalogRequest(this.pollMcpStatus(replacement));
       const restored = presentRequiredMcpTools(observed?.listed ?? [], required);
-      return this.client === replacement && lost.every((name) => restored.has(name));
+      const previouslyAvailable = presentRequiredMcpTools(listed, required);
+      return this.client === replacement &&
+        [...previouslyAvailable, ...lost].every((name) => restored.has(name));
     } catch {
       logger.debug("[codex-backend] could not verify same-thread MCP catalog recovery");
       return false;
     }
+  }
+
+  private ownsComfyuiFacade(): boolean {
+    return this.deps.mcpServers?.comfyui?.transport === "stdio" &&
+      this.deps.requiredMcpTools?.comfyui?.includes("call_tool") === true;
+  }
+
+  /** Only the owned stdio gateway is missing, with every other owned server
+   * present. Never replace a client with inherited or still-starting servers. */
+  private missingIdleGateway(listed: CodexMcpServerListing[]): boolean {
+    if (!this.ownsComfyuiFacade() || this.mcpDown.size || this.mcpReloadPending.size ||
+        this.mcpTransportRecovery.size) return false;
+    const { mcpServers, requiredMcpTools } = this.deps;
+    if (!mcpServers || listed.length !== Object.keys(mcpServers).length ||
+        listed.some((row) => (row.name !== "comfyui" && row.name !== "panel") ||
+          !mcpServers[row.name] || row.runtimeStatus !== "connected" || row.toolsError !== null)) return false;
+    const gaps = missingRequiredMcpTools(listed, requiredMcpTools);
+    if (gaps.length !== 1 || gaps[0].name !== "comfyui" || !gaps[0].missing.includes("call_tool")) return false;
+    return !mcpServers.panel || presentRequiredMcpTools(listed, requiredMcpTools).has("panel");
   }
 
   /**
@@ -1695,12 +1728,13 @@ export class CodexBackend implements AgentBackend {
    * is also evidence of a drop. Recovery is
    * `config/mcpServer/reload`, which the app-server applies on the NEXT
    * turn — so this turn does not claim a verdict from an immediate re-read.
-   * The next poll is the verdict.
+   * The next poll is the verdict. A confirmed stale call_tool binding can
+   * instead be repaired while idle, before sacrificing another turn (#2139).
    * One attempt per down-episode; `needs-auth` / `disabled` are reported
    * and not retried. A poll or reload that throws leaves the session as
    * informed as before and never takes the turn stream down.
    */
-  private async checkMcpServers(client: AppServerClient): Promise<AgentEvent[]> {
+  private async checkMcpServers(client: AppServerClient, resuming = false): Promise<AgentEvent[]> {
     const names = Object.keys(this.deps.mcpServers ?? {});
     if (names.length === 0) return [];
     // A WorkerTransport failure can leave Codex's status inventory cached as
@@ -1711,7 +1745,28 @@ export class CodexBackend implements AgentBackend {
         (name) => !this.mcpDown.has(name) && !this.mcpReloadPending.has(name),
       ),
     );
-    const polled = await this.pollMcpStatus(client);
+    const initial = this.pollMcpStatus(client);
+    let polled = resuming ? await boundedCatalogRequest(initial) : await initial;
+    if (polled && this.missingIdleGateway(polled.listed) && this.threadId &&
+        this.mayReplace(client, this.threadId)) {
+      // A transient partial list can heal on its own. Confirm it on this
+      // thread, then require independent discovery and the idle writer checks.
+      polled = await boundedCatalogRequest(this.pollMcpStatus(client));
+      if (polled && this.missingIdleGateway(polled.listed)) {
+        if (await this.resumeStaleCatalog(client, polled.listed, ["comfyui"])) {
+          return [{ type: "error", sessionNotice: true, message: recoveredMcpNotice(["comfyui"], true) }];
+        }
+        if (client !== this.client) {
+          // The old writer is gone. Do not reload it or attempt a second replacement.
+          this.mcpDown.set("comfyui", true);
+          this.mcpCatalogRecovery.add("comfyui");
+          const missing = [{ name: "comfyui", status: "partial" }];
+          this.reportDegradedMcp(missing, "lost");
+          return [{ type: "error", sessionNotice: true, message: unrecoveredMcpNotice(missing, "unverified") }];
+        }
+      }
+    }
+    if (resuming) return [];
     if (!polled && transportRecovery.size === 0) return [];
     const { reported, listed } = polled ?? { reported: [], listed: [] };
     const events: AgentEvent[] = [];
