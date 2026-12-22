@@ -178,6 +178,68 @@ const indexSrc = (): string =>
   readFileSync(new URL("../../orchestrator/index.ts", import.meta.url), "utf8");
 
 describe("late-mutation notice, end to end over a real bridge (#694)", () => {
+  it("does not substitute different work or consume a late add on a mismatch (#517)", async () => {
+    const sock = await connectPanel("tab-add");
+    const commands: string[] = [];
+    let release!: () => void;
+    sock.on("message", (buf) => {
+      const msg = JSON.parse(buf.toString());
+      if (!msg.rid || !msg.cmd) return;
+      commands.push(msg.cmd);
+      const respond = () => sock.send(JSON.stringify({
+        rid: msg.rid, ok: true, result: { added: { id: 99, type: msg.class_type } },
+      }));
+      if (commands.length === 1) release = respond;
+      else respond();
+    });
+    await settle();
+    const add = buildPanelToolDefs().find((d) => d.name === "panel_add_node")!;
+    const remove = buildPanelToolDefs().find((d) => d.name === "panel_remove_node")!;
+    const ctx = fastCtx("tab-add");
+    const args = { class_type: "LoraLoaderModelOnly", pos: [5, 6], title: "A" };
+    let token = "";
+    await expect(bridge.send({ cmd: "graph_add_node", ...args }, {
+      tabId: "tab-add", timeoutMs: 60, onDispatchedRid: (rid) => { token = rid; },
+    })).rejects.toThrow(/did not reply/);
+    expect(token).toBeTruthy();
+    const retry = { ...args, retry_of: token };
+    for (const change of [{ class_type: "KSampler" }, { pos: [5, 7] }, { title: "B" }]) {
+      const wrong = await add.handler({ ...retry, ...change }, ctx);
+      expect(wrong.isError).toBe(true);
+      expect(textOf(wrong)).toMatch(/different command or workflow/);
+    }
+    const other = await remove.handler({ node_id: 99, retry_of: token }, ctx);
+    expect(other.isError).toBe(true);
+    expect(commands).toEqual(["graph_add_node"]);
+    release();
+    await settle();
+    const changed = await add.handler({ ...retry, class_type: "KSampler" }, ctx);
+    expect(changed.isError).toBe(true);
+    expect(bridge.peekLateMutation(token)?.cmd).toBe("graph_add_node");
+    const exact = await add.handler(retry, ctx);
+    expect(exact.isError).toBeFalsy();
+    expect(textOf(exact)).toMatch(/DID complete/);
+    expect(JSON.stringify(exact.content)).toContain("LoraLoaderModelOnly");
+    expect(commands).toEqual(["graph_add_node"]);
+  });
+
+  it("does not return a settled node edit on a different workflow instance in the same tab", async () => {
+    const sock = await connectPanel("tab-instance");
+    const panel = scriptPanel(sock, 160);
+    const ctx = fastCtx("tab-instance");
+    const args = { node_id: 126, mode: "active" };
+    const first = await setNodeMode().handler(args, ctx);
+    const token = ridFromHint(textOf(first))!;
+    expect(token).toBeTruthy();
+    await panel.lateReplySent;
+    await settle();
+    bridge.setTabWorkflowUuidResolver(() => "22222222-2222-4222-8222-222222222222");
+    const retry = await setNodeMode().handler({ ...args, retry_of: token }, ctx);
+    expect(retry.isError).toBe(true);
+    expect(bridge.peekLateMutation(token)?.cmd).toBe("graph_set_node_mode");
+    expect(panel.rids).toHaveLength(1);
+  });
+
   it("the rid quoted in the retry hint IS the rid the bridge keyed retention by", async () => {
     const sock = await connectPanel("tab-e2e");
     const panel = scriptPanel(sock, 200);

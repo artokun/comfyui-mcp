@@ -2240,7 +2240,7 @@ export function exactFrameKey(frame: Record<string, unknown>): string | undefine
   const canon = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(canon);
     if (v && typeof v === "object") {
-      const out: Record<string, unknown> = {};
+      const out: Record<string, unknown> = Object.create(null);
       for (const k of Object.keys(v as Record<string, unknown>).sort()) {
         out[k] = canon((v as Record<string, unknown>)[k]);
       }
@@ -2745,6 +2745,7 @@ export class UiBridge {
       tabId: string;
       ts: number;
       lateByMs: number;
+      incarnation?: string;
       result?: unknown;
       frame: Record<string, unknown>;
     }
@@ -5081,6 +5082,7 @@ export class UiBridge {
       tabId: started.tabId,
       ts: now,
       lateByMs: now - started.ts,
+      incarnation: started.incarnation,
       frame: started.frame,
       ...retainableLateResult(msg.result),
     });
@@ -5146,6 +5148,36 @@ export class UiBridge {
       out.push({ rid, cmd: e.cmd, tabId: e.tabId, ts: e.ts, frame: e.frame, status: e.status });
     }
     return out;
+  }
+
+  /**
+   * #517: check the actual receiver before returning a late result or
+   * forwarding an explicit retry. A scope address can follow a different
+   * tab, and a reused tab key can point at a different browser document.
+   * A token unknown here can still have an exact receipt in the panel.
+   */
+  mutationRetryRefusal(rid: string, tabId: string): string | undefined {
+    this.pruneLateMutations();
+    const original = this.deliveredMutations.get(rid) ?? this.lateMutations.get(rid);
+    if (!original) {
+      for (const marker of this.uncertainty.values()) {
+        if (marker.rids.has(rid)) {
+          return "Retry rejected: the original command expired and its outcome is unknown. " +
+            "Nothing was repeated. Check the live workflow before issuing a new edit.";
+        }
+      }
+      return undefined;
+    }
+    const mismatch = "Retry rejected: the original tab or workflow is no longer the target. Nothing was repeated.";
+    try {
+      const live = this.resolveTarget(tabId);
+      if (original.tabId !== live.tabId || original.incarnation !== live.incarnationId) return mismatch;
+      const stamp = this.workflowUuidFor(commandStampAddress(original, tabId, live.tabId));
+      if (!stamp.known) return original.frame.workflow_uuid === undefined ? undefined : mismatch;
+      return stamp.uuid === original.frame.workflow_uuid ? undefined : mismatch;
+    } catch {
+      return mismatch;
+    }
   }
 
   /** Look up a delivered mutation by rid without draining a late completion. */

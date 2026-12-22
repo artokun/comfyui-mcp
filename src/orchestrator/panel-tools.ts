@@ -407,6 +407,7 @@ import {
   BRIDGE_DEFAULT_TIMEOUT_MS,
   BRIDGE_READ_DEFAULT_TIMEOUT_MS,
   dispatchOutcomeOf,
+  exactFrameKey,
   GRAPH_CMD_EFFECT,
   isCapabilityRefusal,
   isPanelCmdUnsupportedError,
@@ -1607,39 +1608,28 @@ function isGraphReadSettleCmd(cmd: Record<string, unknown>): boolean {
   return typeof cmd.cmd === "string" && GRAPH_READ_SETTLE_CMDS.has(cmd.cmd);
 }
 
-function sameMutationScalar(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (a == null || b == null) return a == null && b == null;
-  return String(a) === String(b);
-}
-
 /**
- * Semantic identity of a delivered mutation vs a retry, ignoring bridge-owned
- * stamps (`rid`, `retry_of`, `timeout_ms`, `workflow_uuid`) and write-fence
- * witnesses that a later probe may reconstruct (`expected_*`).
+ * Compare every caller-controlled argument. The bridge verifies the receiver
+ * and stamp separately. A widget probe can rebuild the write witnesses, but
+ * expected_value and defer_until_idle are part of the user's request.
  */
 function mutationIdentityMatches(
   retryCmd: Record<string, unknown>,
   delivered: Record<string, unknown>,
 ): boolean {
-  if (retryCmd.cmd !== delivered.cmd) return false;
-  if (retryCmd.cmd === "graph_set_widget") {
-    return (
-      sameMutationScalar(retryCmd.node_id, delivered.node_id) &&
-      sameMutationScalar(retryCmd.widget, delivered.widget) &&
-      sameMutationScalar(retryCmd.value, delivered.value)
-    );
-  }
-  // #2955 — a run token names ONE run: a different batch or branch is a different
-  // run, and must never be answered from (or deduped onto) another run's receipt.
-  if (retryCmd.cmd === "graph_run") {
-    return (
-      sameMutationScalar(retryCmd.batch_count ?? 1, delivered.batch_count ?? 1) &&
-      sameMutationScalar(retryCmd.to_node_id, delivered.to_node_id)
-    );
-  }
-  if ("node_id" in delivered) return sameMutationScalar(retryCmd.node_id, delivered.node_id);
-  return true;
+  const key = (frame: Record<string, unknown>): string | undefined => {
+    const payload = { ...frame };
+    delete payload.workflow_uuid;
+    if (payload.cmd === "graph_set_widget") {
+      delete payload.expected_node_type;
+      delete payload.expected_node_identity;
+      delete payload.expected_scope;
+    }
+    if (payload.cmd === "graph_run") payload.batch_count ??= 1;
+    return exactFrameKey(payload);
+  };
+  const requested = key(retryCmd);
+  return requested !== undefined && requested === key(delivered);
 }
 
 /**
@@ -21419,6 +21409,15 @@ function withRetryToken(d: PanelToolDef): PanelToolDef {
       const retryOf =
         typeof args.retry_of === "string" && args.retry_of !== "" ? args.retry_of : undefined;
       if (!retryOf) return d.handler(args, ctx);
+      const mappedCmd = RETRY_TOKEN_CMD_BY_TOOL[d.name];
+      const expectedCmd = mappedCmd === "workflow_save" && args.name ? "workflow_save_as" : mappedCmd;
+      const mismatch = "Retry rejected: retry_of refers to a different command or workflow. Nothing was repeated.";
+      const refusal = () => ctx.bridge?.mutationRetryRefusal?.(retryOf, ctx.tabId);
+      const initial = ctx.bridge?.peekDeliveredMutation?.(retryOf);
+      if (initial && initial.cmd !== expectedCmd) return fail(mismatch);
+      const initialRefusal = refusal();
+      if (initialRefusal) return fail(initialRefusal);
+
       // #694 — the retried attempt may have ALREADY LANDED. The bridge keeps a
       // late completion when a mutation replies after its reply timeout, and
       // this is the one moment we know the caller cares about that exact rid:
@@ -21447,55 +21446,44 @@ function withRetryToken(d: PanelToolDef): PanelToolDef {
         timeoutMs?: number,
         onDispatchedRid?: (rid: string) => void,
         beforeDispatch?: () => void,
+        options?: PanelToolCallOptions,
       ) => {
-        const cmdName = typeof cmd.cmd === "string" ? cmd.cmd : "";
-        const original = ctx.bridge?.peekDeliveredMutation?.(retryOf);
-        if (original) {
-          if (original.cmd !== cmdName) {
-            return ctx.call(cmd, timeoutMs, onDispatchedRid, beforeDispatch);
-          }
-          const settled = ctx.bridge.peekLateMutation?.(retryOf);
-          if (settled && mutationIdentityMatches(cmd, original.frame)) {
-            return Promise.resolve(
-              ok(settled.result !== undefined ? settled.result : { ok: true, retry_of: retryOf }),
-            );
-          }
-          if (mutationIdentityMatches(cmd, original.frame)) {
-            const replay: Record<string, unknown> = { ...original.frame, retry_of: retryOf };
-            delete replay.rid;
-            let retryRid: string | undefined;
-            const observeRetryRid = (dispatched: string): void => {
-              retryRid = dispatched;
-              onDispatchedRid?.(dispatched);
-            };
-            return ctx.call(replay, timeoutMs, observeRetryRid, beforeDispatch).then((res) => {
-              if (original.status !== "settled") reconcile.last = { cmd: replay, res, retryRid };
-              return res;
-            });
-          }
+        // A helper read or subgraph navigation is not the retried operation.
+        if (cmd.cmd !== expectedCmd) {
+          return ctx.call(cmd, timeoutMs, onDispatchedRid, beforeDispatch, options);
         }
-        // #2955 — no full receipt for this token (never seen, or evicted to an
-        // uncertainty marker): nothing here can prove the retry is the original's
-        // exact command on its receiver, so this path never settles anything.
-        return ctx.call(
-          // Ask the RETRY MAP's question, not the workflow fence's (codex gate).
-          // These were the same answer only while isMutatingGraphCommand
-          // over-classified — the #778 defect. Once the fence got its own effect
-          // ledger they diverged, and gating on the fence would have SILENTLY
-          // DROPPED a caller-supplied retry_of for the four UI-state commands the
-          // map admits on purpose: the schema accepts the token, the description
-          // promises dedupe, and nothing would reach the wire. A caller who
-          // believes their retry is deduped and is wrong is exactly the failure
-          // the token exists to prevent.
-          //
-          // A read probe inside a mutating handler (panel_flatten_workflow's
-          // graph_serialize) is still excluded — RETRY_TOKEN_CMDS contains no
-          // reads, which is asserted in panel-retry-identity.test.ts.
-          RETRY_TOKEN_CMDS.has(cmdName) ? { ...cmd, retry_of: retryOf } : cmd,
-          timeoutMs,
-          onDispatchedRid,
-          beforeDispatch,
-        );
+        const original = ctx.bridge?.peekDeliveredMutation?.(retryOf) ?? initial;
+        const reason = refusal();
+        if (reason) return Promise.resolve(fail(reason));
+        if (original && !mutationIdentityMatches(cmd, original.frame)) {
+          return Promise.resolve(fail(mismatch));
+        }
+        const settled = original && ctx.bridge.peekLateMutation?.(retryOf);
+        if (settled) {
+          return Promise.resolve(
+            ok(settled.result !== undefined ? settled.result : { ok: true, retry_of: retryOf }),
+          );
+        }
+        // A queued call can change targets while awaiting a sibling read.
+        const checkReceiver = () => {
+          beforeDispatch?.();
+          const reason = refusal();
+          if (reason) throw new Error(reason);
+        };
+        if (!original) {
+          return ctx.call({ ...cmd, retry_of: retryOf }, timeoutMs, onDispatchedRid, checkReceiver, options);
+        }
+        const replay: Record<string, unknown> = { ...original.frame, retry_of: retryOf };
+        delete replay.rid;
+        let retryRid: string | undefined;
+        const observeRetryRid = (dispatched: string): void => {
+          retryRid = dispatched;
+          onDispatchedRid?.(dispatched);
+        };
+        return ctx.call(replay, timeoutMs, observeRetryRid, checkReceiver, options).then((res) => {
+          if (original.status !== "settled") reconcile.last = { cmd: replay, res, retryRid };
+          return res;
+        });
       };
       const out = await d.handler(args, wrapped);
       // #2955 — the panel's rid ledger answers an exact retry of a retained
@@ -21532,7 +21520,6 @@ function withRetryToken(d: PanelToolDef): PanelToolDef {
       // permanent loss, one layer over. The caller gets no new token from a
       // failed retry, so a consumed notice here is unrecoverable.
       if (out.isError) return out;
-      const expectedCmd = RETRY_TOKEN_CMD_BY_TOOL[d.name];
       const landed = ctx.bridge?.takeLateMutation?.(retryOf);
       if (!landed || (expectedCmd !== undefined && landed.cmd !== expectedCmd)) return out;
       const secs = (landed.lateByMs / 1000).toFixed(1);
