@@ -14301,9 +14301,10 @@ function noteStaleFenceAfterLoad(): string {
   return (
     `
 
-NOTE: this panel did not confirm the workflow identity. An API import can re-mint the workflow instance. ` +
-    `If a later command reports "workflow instance mismatch", check panel_list_workflows first. ` +
-    `Use panel_set_workflow_target({mode:"current"}) only after confirming that the intended workflow is active.`
+NOTE: this panel did not confirm the workflow identity. An API import can re-mint the canvas workflow instance ` +
+    `even when the user stays on the same tab. If your next graph command is refused with "workflow instance mismatch", ` +
+    `check panel_list_workflows first. Use panel_set_workflow_target({mode:"current"}) only after confirming that ` +
+    `the intended workflow is active. If the next command succeeds, no action is needed.`
   );
 }
 

@@ -94,22 +94,23 @@ beforeEach(() => {
   sent = [];
 });
 
-describe("a load discloses the fence it just invalidated (#1478)", () => {
-  it("says the fence is stale, why, and how to clear it", async () => {
+describe("a load without verified identity discloses a possible mismatch (#1478)", () => {
+  it("asks the caller to verify the intended tab before changing the target", async () => {
     const out = await load();
 
     expect(out.isError).toBe(false);
     expect(out.text).toMatch(/loaded/i);
-    expect(out.text).toMatch(/CAN re-mint the canvas workflow instance/);
-    expect(out.text).toMatch(/panel_set_workflow_target/);
-    // The specific misdirection this replaces: the downstream refusal blames a tab switch.
-    expect(out.text).toMatch(/NOT the user switching tabs/);
+    expect(out.text).toMatch(/can re-mint the canvas workflow instance/i);
+    expect(out.text).toMatch(/panel_list_workflows.*panel_set_workflow_target.*only after confirming/);
+    // An older importer can change identity even without a user tab switch.
+    // The reply alone cannot establish which of those events occurred.
+    expect(out.text).toMatch(/even when the user stays on the same tab/);
     // CONDITIONAL, never categorical. Four review rounds falsified every version that
     // asserted the fence IS stale: a UI load preserves the instance outright, and a second
     // API load into the same already-active workflow reuses the object so its uuid does
     // not change either. The reply cannot tell those apart, so the note must not pretend to.
     expect(out.text).toMatch(/If your next graph command is refused/);
-    expect(out.text).toMatch(/If the next command is not refused, nothing needs doing/);
+    expect(out.text).toMatch(/If the next command succeeds, no action is needed/);
     expect(out.text).not.toMatch(/will be refused/);
   });
 
