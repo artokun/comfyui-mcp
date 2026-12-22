@@ -598,6 +598,57 @@ describe("untyped (legacy) writes probe guarded names and disclose what they cou
   });
 });
 
+describe("optional widget serialization check (#2360)", () => {
+  const h = { nodeType: "CLIPTextEncode", widgets: { text: "before" } };
+  const args = { node_id: NODE_ID, widget: "text", value: "after", verify_serialization: true };
+
+  it("keeps a live match separate from a stale prompt projection", async () => {
+    const serialization = { status: "diverged", workflow: "matched", prompt: "previous" };
+    const out = await setWidget({
+      ...h,
+      setReplyExtras: {
+        set: { node_id: NODE_ID, widget: "text", previous: "before", value: "after", serialization },
+      },
+    }, args);
+    expect(sent.find((c) => c.cmd === "graph_set_widget")?.payload.verify_serialization).toBe(true);
+    expect(out.isError).toBe(false);
+    expect(out.json).toMatchObject({
+      set: { serialization },
+      post_write_readback: { status: "matched", note: expect.stringContaining("live widget") },
+    });
+    expect(dispatchedWrites).toBe(1);
+  });
+
+  it("an older panel's live match does not prove serialization or authorize a replay", async () => {
+    const out = await setWidget(h, args);
+    expect(out.isError).toBe(false);
+    expect(out.json).toMatchObject({
+      set: { value: "after", serialization: { status: "unverified" } },
+      post_write_readback: { status: "matched" },
+    });
+    expect(out.text).toMatch(/do not repeat/i);
+    expect(dispatchedWrites).toBe(1);
+  });
+
+  it("keeps the existing command and response unchanged by default", async () => {
+    const out = await setWidget(h, { ...args, verify_serialization: false });
+    expect(sent.find((c) => c.cmd === "graph_set_widget")?.payload).not.toHaveProperty("verify_serialization");
+    expect(out.json?.set).not.toHaveProperty("serialization");
+    expect(dispatchedWrites).toBe(1);
+  });
+
+  it("keeps the serializer result when long values are summarized", async () => {
+    const value = "long text ".repeat(150);
+    const serialization = { status: "matched", workflow: "matched", prompt: "matched" };
+    const out = await setWidget({
+      ...h, setReplyExtras: { set: { node_id: NODE_ID, widget: "text", previous: "before", value, serialization } },
+    }, { ...args, value });
+    expect(out.json).toMatchObject({ set: { value: { chars: value.length }, serialization } });
+    expect(out.text).not.toContain(value);
+    expect(dispatchedWrites).toBe(1);
+  });
+});
+
 describe("one fenced read after an acknowledged string write (#2918, #2933)", () => {
   it("#2918: a value not observed afterwards is reported as such, without replaying", async () => {
     const out = await setWidget(

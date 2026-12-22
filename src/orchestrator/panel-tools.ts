@@ -5243,7 +5243,9 @@ async function confirmSetWidgetAfterWrite(
     return withPostWriteReadback(written, payload, {
       status: "matched",
       ...(linkDriven ? { driven_by_link: observed.drivenByLink } : {}),
-      note: POST_WRITE_READBACK_MATCHED + (linkDriven ? POST_WRITE_LINK_DRIVEN : ""),
+      note: (record.serialization
+        ? "The live widget held the edited value. Check set.serialization separately for the workflow and prompt."
+        : POST_WRITE_READBACK_MATCHED) + (linkDriven ? POST_WRITE_LINK_DRIVEN : ""),
     });
   }
   if (widgetValuePossiblyClipped(writtenValue, observed.value)) {
@@ -5261,6 +5263,7 @@ async function confirmSetWidgetAfterWrite(
             acknowledged: true,
             value_observed_after_write: false,
             mutation_id: mutationId ?? null,
+            ...(record.serialization ? { serialization: record.serialization } : {}),
             requested: {
               node_id: record.node_id,
               widget,
@@ -7430,6 +7433,29 @@ function summarizeSetWidgetEchoValue(v: unknown, full: boolean): unknown {
     sha256: createHash("sha256").update(v, "utf8").digest("hex"),
     preview: `${v.slice(0, SET_WIDGET_ECHO_PREVIEW_CHARS)}…`,
   };
+}
+
+// An old panel can accept the edit and ignore an unknown flag. The existing
+// live graph read cannot tell what extension serializers will emit (#2360).
+function withSerializationReceipt(res: ToolResult): ToolResult {
+  if (res.isError) return res;
+  const payload = parseToolResultJson(res);
+  const set = payload?.set;
+  if (!payload || !set || typeof set !== "object" || Array.isArray(set)) return res;
+  const record = set as Record<string, unknown>;
+  const report = record.serialization;
+  if (report && typeof report === "object" && !Array.isArray(report) &&
+      "status" in report && typeof report.status === "string" && report.status) return res;
+  return rewriteToolResultJson(res, {
+    ...payload,
+    set: {
+      ...record,
+      serialization: {
+        status: "unverified",
+        note: "The panel returned no serialization check for this edit. Older panels and specialized writes may omit it. Do not repeat the edit just to verify.",
+      },
+    },
+  });
 }
 
 function summarizeSetWidgetEcho(res: ToolResult, full: boolean): ToolResult {
@@ -23504,6 +23530,12 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           .describe(
             "How to echo the previous/new values back. 'summary' (default) replaces a string longer than 1000 chars with {chars, sha256, preview} — the mutation is applied either way. 'full' returns the verbatim strings.",
           ),
+        verify_serialization: z
+          .boolean()
+          .optional()
+          .describe(
+            "For a direct scalar widget with custom state, request this on the initial edit to compare the workflow and prompt serializers with the live value. Runs extension serialization hooks without saving or queuing. Inspect set.serialization for stale, transformed or omitted values. A missing report is unverified. Never replay a write just to check it.",
+          ),
         defer_until_idle: z
           .boolean()
           .optional()
@@ -23616,13 +23648,16 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           let mutationId: string | undefined;
           let dispatchTab = ctx.tabId;
           let dispatchConnection: SetWidgetReadbackConnection | undefined;
-          const written = rewriteMiniMaxH3DirectorWidgetRefusal(
+          const receipt = rewriteMiniMaxH3DirectorWidgetRefusal(
             await ctx.call(
               {
               cmd: "graph_set_widget",
               node_id: nodeId,
               widget,
               value,
+              ...(args.verify_serialization === true && args.defer_until_idle !== true
+                ? { verify_serialization: true }
+                : {}),
               // The caller supplies the type proven for THIS addressed node.
               // The outer final fence is used for direct/re-mapped writes;
               // promoted recovery re-probes its inner node after entering
@@ -23694,6 +23729,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
             ),
           );
           // Read back the RAW echo, before #1695 summarizes a long value away.
+          const written = args.verify_serialization === true ? withSerializationReceipt(receipt) : receipt;
           const confirmed =
             postWriteReadbackScope && args.defer_until_idle !== true
               ? await confirmSetWidgetAfterWrite(
