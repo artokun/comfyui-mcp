@@ -7,6 +7,11 @@ globs:
 
 # ComfyUI Core Knowledge
 
+If a required ComfyUI tool is missing, check deferred tools with ToolSearch.
+If the plugin's tools are still absent, tell the user before attempting the
+workflow and suggest `/comfy:status` in this chat. A skill can load even when
+the MCP server failed to start.
+
 ## Workflow JSON Format (API Format)
 
 ComfyUI workflows are JSON objects mapping string node IDs to node definitions:

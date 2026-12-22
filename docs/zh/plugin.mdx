@@ -1,6 +1,6 @@
 ---
 title: "Claude Code 插件"
-description: "comfyui-mcp 是一套完整的 Claude Code 插件：39 个 AI 技能、11 条斜杠命令、4 个自主智能体，以及 3 个钩子，叠在 37 个 MCP 工具之上 —— 专家级 ComfyUI 知识，随每次发布增长。"
+description: "comfyui-mcp 是一套完整的 Claude Code 插件：39 个 AI 技能、12 条斜杠命令、4 个自主智能体，以及 3 个钩子，叠在 37 个 MCP 工具之上 —— 专家级 ComfyUI 知识，随每次发布增长。"
 icon: "puzzle-piece"
 ---
 
@@ -77,9 +77,17 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 条斜杠命令
+## 检查连接
 
-`/comfy:gen`（从提示生成）、`/comfy:debug`（诊断失败的工作流）、`/comfy:install`
+在遇到问题的 Claude Code 对话中运行 `/comfy:status`。如果插件服务器回复无法连接到 ComfyUI，请检查 ComfyUI 是否正在运行以及配置的地址是否正确。
+
+如果找不到工具，Claude 可能会请求读取 `comfyui-startup.json` 的权限。该文件记录最近一次尝试启动的时间、Node 版本、启动方式、所处阶段和已知错误代码。它不包含路径、凭据、对话内容或日志。请核对时间，因为记录可能来自其他窗口。如果没有记录，就无法确定原因。
+
+解决问题后，如果有 `/mcp` 菜单，请在其中重新连接 `plugin:comfy:comfyui`，然后在同一对话中再次检查。如果找不到该命令，请确认 `comfy` 插件已启用并更新到最新版本。
+
+## 12 条斜杠命令
+
+`/comfy:status`（检查连接）、`/comfy:gen`（从提示生成）、`/comfy:debug`（诊断失败的工作流）、`/comfy:install`
 （安装节点包）、`/comfy:viz`（工作流 → Mermaid）、`/comfy:batch`、`/comfy:compare`、
 `/comfy:convert`、`/comfy:gallery`、`/comfy:recipe`、`/comfy:director`、
 `/comfy:node-skill`。

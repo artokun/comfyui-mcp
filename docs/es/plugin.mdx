@@ -1,6 +1,6 @@
 ---
 title: "Plugin de Claude Code"
-description: "comfyui-mcp es un plugin completo de Claude Code: 39 skills de IA, 11 comandos slash, 4 agentes autónomos y 3 hooks encima de las 37 herramientas MCP — conocimiento experto de ComfyUI que crece con cada versión."
+description: "comfyui-mcp es un plugin completo de Claude Code: 39 skills de IA, 12 comandos slash, 4 agentes autónomos y 3 hooks encima de las 37 herramientas MCP — conocimiento experto de ComfyUI que crece con cada versión."
 icon: "puzzle-piece"
 ---
 
@@ -90,9 +90,25 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 comandos slash
+## Comprobar la conexión
 
-`/comfy:gen` (generar a partir de un prompt), `/comfy:debug` (diagnosticar un
+Ejecuta `/comfy:status` en el chat afectado de Claude Code. Si el servidor del plugin
+responde que no puede acceder a ComfyUI, comprueba que ComfyUI esté en ejecución y que la
+dirección sea correcta.
+
+Si faltan las herramientas, Claude puede pedir permiso para leer `comfyui-startup.json`.
+El archivo registra el último intento de arranque, la versión de Node, el método, la fase
+y los códigos de error conocidos. No incluye rutas, credenciales, mensajes ni registros
+completos. Comprueba la hora, porque puede corresponder a otra ventana. Si falta el
+archivo, la causa sigue sin conocerse.
+
+Tras corregir el problema, si dispones de `/mcp`, vuelve a conectar `plugin:comfy:comfyui`
+y repite la comprobación en el mismo chat. Si falta el comando, comprueba que el plugin
+`comfy` esté habilitado y actualizado.
+
+## 12 comandos slash
+
+`/comfy:status` (comprobar la conexión), `/comfy:gen` (generar a partir de un prompt), `/comfy:debug` (diagnosticar un
 flujo de trabajo fallido), `/comfy:install` (instalar packs de nodos),
 `/comfy:viz` (flujo de trabajo → Mermaid), `/comfy:batch`, `/comfy:compare`,
 `/comfy:convert`, `/comfy:gallery`, `/comfy:recipe`, `/comfy:director`,

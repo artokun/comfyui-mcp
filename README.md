@@ -29,7 +29,7 @@ Works on macOS, Linux, and Windows. Auto-detects your ComfyUI installation and p
 
 **Stuck or have a question? [Join the Discord](https://discord.gg/cW9arBhzCu)** for help, model tips, and release announcements.
 
-**38 MCP tools** | **42 AI skills** (Flux · WAN · LTX 2.3 video · MiniMax H3 · Qwen · Z-Image · Ideogram 4 · ERNIE · ANIMA · model registry · Civitai · node authoring · launch/perf flags) | **56 installer packs** | **11 slash commands** | **4 autonomous agents** | **3 hooks**
+**38 MCP tools** | **42 AI skills** (Flux · WAN · LTX 2.3 video · MiniMax H3 · Qwen · Z-Image · Ideogram 4 · ERNIE · ANIMA · model registry · Civitai · node authoring · launch/perf flags) | **56 installer packs** | **12 slash commands** | **4 autonomous agents** | **3 hooks**
 
 The plugin ships skills that grow with every release: model-specific generation guides with curated download URLs, workflow recipes, troubleshooting, and custom-node authoring. With them, Claude knows the right sampler, CFG, resolution, and model files for each architecture without trial and error.
 
@@ -121,8 +121,11 @@ This package also ships as a Claude Code plugin that adds slash commands, skills
 
 ### Slash commands
 
+If the skills appear but Claude cannot use the tools, run `/comfy:status` in the same chat. It checks the plugin server and the ComfyUI connection separately.
+
 | Command | Description |
 |---------|-------------|
+| `/comfy:status` | Check the current chat's ComfyUI tools and diagnose a failed plugin launch |
 | `/comfy:gen <prompt>` | Generate an image from a text description — auto-selects checkpoint, builds workflow, returns image |
 | `/comfy:viz <workflow>` | Visualize a workflow as a Mermaid diagram with nodes grouped by category |
 | `/comfy:node-skill <pack>` | Generate a Claude skill for a custom node pack from Registry ID or GitHub URL |

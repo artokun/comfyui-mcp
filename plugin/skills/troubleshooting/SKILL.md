@@ -7,6 +7,10 @@ globs:
 
 # ComfyUI Troubleshooting Guide
 
+If Claude has the skills but cannot find the ComfyUI tools even after tool
+search, run `/comfy:status` in the affected chat to check plugin startup
+before diagnosing the workflow.
+
 > Render completes but looks WRONG (artifacts, wrong subject/pose/color, a
 > ControlNet/mask/LoRA not taking, a refiner degrading it)? That's not an error.
 > Use the debug-render skill (`list_packs` with `action: "skill_read"`,
