@@ -194,7 +194,7 @@ fn home(i: &Inner) -> Card {
             _ => {}
         }
         match i.comfy.step {
-            Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("install_panel", "Add and restart")), None),
+            Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("add_panel", "Add and restart")), None),
             Step::Bad => return card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, Some(("retry", "Check again")), Some(("tab:places", "Use another one"))),
             Step::Ok => {
                 if i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some("key")) {
@@ -555,7 +555,7 @@ fn forget(app: AppHandle, url: String) {
 }
 
 #[tauri::command]
-fn install_panel(app: AppHandle) {
+fn add_panel(app: AppHandle) {
     let shared = app.state::<Shared>().inner().clone();
     let (url, g) = {
         let mut i = shared.lock();
@@ -564,7 +564,7 @@ fn install_panel(app: AppHandle) {
         (url, i.generation)
     };
     std::thread::spawn(move || {
-        match agent::install_panel(&url, |text| step(&app, g, |i| i.comfy = Row::new(Step::Busy, text))) {
+        match agent::add_panel(&url, |text| step(&app, g, |i| i.comfy = Row::new(Step::Busy, text))) {
             Ok(()) => { if shared.lock().generation == g { begin(&app); } }
             Err(e) => { step(&app, g, |i| i.comfy = Row::new(Step::Bad, e)); }
         }
@@ -743,7 +743,7 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![get_state, retry, connect, use_local, forget, install_panel, sign_in, cancel_sign_in, open_sign_in,
+        .invoke_handler(tauri::generate_handler![get_state, retry, connect, use_local, forget, add_panel, sign_in, cancel_sign_in, open_sign_in,
             look_for_agents, choose_agent, open_keys, open_comfy, set_autostart, install_update, show_log, hide, quit])
         .setup(|app| {
             #[cfg(target_os = "macos")]

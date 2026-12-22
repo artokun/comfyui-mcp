@@ -338,7 +338,7 @@ const PANEL: &str = "comfyui-agent-panel";
 /// Adds the panel through ComfyUI Manager, then restarts ComfyUI so it loads.
 /// `say` reports each stage and returns false to stop. Three Manager
 /// generations are in use, and each takes a different request.
-pub fn install_panel(url: &str, say: impl Fn(&str) -> bool) -> Result<(), String> {
+pub fn add_panel(url: &str, say: impl Fn(&str) -> bool) -> Result<(), String> {
     let by_hand = |why: &str| format!(
         "{why} You can add “ComfyUI MCP | Agent Panel” from ComfyUI's Manager instead.");
     let stopped = || "Stopped".to_owned();
