@@ -1206,7 +1206,11 @@ describe("panel_set_widget promoted subgraph input routing (#2488)", () => {
     },
   );
 
-  it("does not claim a shared LoadImage or its MaskEditor followed an instance edit (panel #435)", async () => {
+  it.each([
+    { editor: "unreported", fields: {}, scoped: false },
+    { editor: "bound", fields: { mask_editor_scope: "instance" }, scoped: true },
+    { editor: "contradictory", fields: { mask_editor_scope: "instance", mask_editor_uses_shared_image: true }, scoped: false },
+  ])("uses the LoadImage receipt when the instance editor is $editor (panel #435)", async ({ fields, scoped }) => {
     const { text, isError, mutations } = await setWidget(
       { node_id: 78, widget: "image", value: "new.png" },
       {
@@ -1215,7 +1219,7 @@ describe("panel_set_widget promoted subgraph input routing (#2488)", () => {
         promotedDetail: hostDetail,
         hostReceipt: {
           inner_previous: "old.png",
-          promoted_from: { value_scope: "instance", inner_callback_not_invoked: true },
+          promoted_from: { value_scope: "instance", inner_callback_not_invoked: true, ...fields },
         },
         subgraph: {
           ...FRAME_COUNTS_PROMOTED_SUBGRAPH,
@@ -1236,7 +1240,12 @@ describe("panel_set_widget promoted subgraph input routing (#2488)", () => {
     expect(isError, text).toBe(false);
     expect(mutations).toBe(1);
     expect(text).toMatch(/shared inner mapping node 68 "image" keeps its own value/);
-    expect(text).toMatch(/MaskEditor.*standalone LoadImage/);
+    if (scoped) {
+      expect(text).toMatch(/Enter this instance and open MaskEditor/);
+      expect(text).not.toMatch(/standalone LoadImage|open the old image/);
+    } else {
+      expect(text).toMatch(/MaskEditor.*standalone LoadImage/);
+    }
     expect(text).not.toContain("is synchronized");
   });
 
