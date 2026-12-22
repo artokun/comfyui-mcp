@@ -241,6 +241,8 @@ class PendingReplies extends Map<string, Pending> {
 
 interface Conn {
   sock: BridgeSocket;
+  /** Opaque, server-owned key. Same across hello frames, new on reconnect. */
+  socketKey: object;
   tabId: string;
   title: string;
   connectedAt: string;
@@ -3415,6 +3417,7 @@ export class UiBridge {
     // Track from ACCEPT, not from hello: an anonymous socket is still a socket,
     // and stop() must be able to close it (see `sockets`). Removed on close so
     // the set never outgrows the live connections.
+    const socketKey = {};
     this.sockets.add(sock);
     sock.on("close", () => this.sockets.delete(sock));
     // The connection is anonymous until its hello frame names a tab id.
@@ -3615,6 +3618,7 @@ export class UiBridge {
         this.promotedScopes.delete(tabId);
         this.conns.set(tabId, {
           sock,
+          socketKey,
           tabId,
           title: typeof msg.title === "string" && msg.title ? msg.title : "untitled",
           connectedAt: existing?.connectedAt ?? new Date().toISOString(),
@@ -4554,6 +4558,13 @@ export class UiBridge {
         reason: err instanceof Error ? err.message : String(err ?? "unknown error"),
       };
     }
+  }
+
+  /** Direct registrations only. A delayed hello response must not follow a
+   * workflow alias or reach another socket that took over the same route. */
+  tabSocketKey(tabId: string): object | undefined {
+    const conn = this.conns.get(tabId);
+    return conn?.sock.readyState === WebSocket.OPEN ? conn.socketKey : undefined;
   }
 
   /**

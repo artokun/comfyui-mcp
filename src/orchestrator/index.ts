@@ -281,7 +281,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
 import { buildStartFailureNotice, startFailureSay } from "./start-failure-notice.js";
-import { readyBannerText, bannerCorrection, greetingLabel } from "./ready-banner.js";
+import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
 import { startPanelMcpHttpServer, type PanelMcpHttpServer } from "./panel-mcp-http.js";
 import { codexRequiredTools, resolveHttpLaneComfyToolMode } from "./http-backend-tools.js";
@@ -1937,16 +1937,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   const defaultBackend = KNOWN_BACKENDS.has(backendId) ? backendId : "claude";
   const AGENT_KEY_SEP = "::";
   const tabBackends = new Map<string, string>(); // panel tabId -> selected backend
-  // #376: the model label advertised in a tab's ready banner (sent at hello, before
-  // the SDK reports the real model). onSession re-sends a corrected banner when the
-  // resolved model differs from what's stored here. A tab with NO entry never got a
-  // greeting (a resume/reconnect), so it must never be "corrected".
-  const advertisedBannerModel = new Map<string, string>();
-  // The SDK-resolved model per tab, learned from the session/init event. Kept so a
-  // greeting emitted AFTER the model is already known (the onSession-before-greeting
-  // race) can label itself correctly instead of showing the pre-init default.
-  // Tagged with the backend that resolved it: the entry survives a backend switch.
-  const resolvedModelByTab = new Map<string, { backend: string; model: string }>();
+  const readyBanners = new ReadyBanners();
   const headlessTabs = new Set<string>(); // tabs with no ComfyUI canvas (mobile/remote) — deliver renders in-turn
   // The UUID stamped on the NEXT panel command for a tab — the per-workflow
   // COMMAND FENCE (#570 P0c, kept under #884 because it is a ROUTING guard, not
@@ -3012,15 +3003,10 @@ export async function runPanelOrchestrator(): Promise<void> {
       // duplicates). Per tab: each participating tab advertised its own banner.
       // Banner corrections are "say" frames (mirror-safe) — viewers via mirror.
       for (const panelTab of conversationDeliveryTabs(key, "say")) {
-        if (typeof model === "string" && model.trim()) resolvedModelByTab.set(panelTab, { backend: backendForTab(panelTab), model });
-        const corrected = bannerCorrection({
-          backend: backendForTab(panelTab),
-          advertisedLabel: advertisedBannerModel.get(panelTab),
-          resolvedModel: model,
-          customBaseUrl,
-        });
+        const socket = bridge.tabSocketKey(panelTab);
+        if (!socket) continue;
+        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, customBaseUrl);
         if (corrected) {
-          advertisedBannerModel.set(panelTab, model as string);
           bridge.push({ type: "say", text: corrected }, panelTab);
         }
       }
@@ -3979,11 +3965,6 @@ export async function runPanelOrchestrator(): Promise<void> {
     logger.info("[panel-orchestrator] provider key saved → readiness + models refreshed + keyed agents rebuilt");
   });
 
-  // Debounce the connect ack: the panel re-sends `hello` on reconnect and on
-  // workflow-title changes, which would otherwise stack duplicate greetings.
-  const lastAckAt = new Map<string, number>();
-  const ACK_DEBOUNCE_MS = 4000;
-
   // The account's real model list — probed once from the SDK (the only way that
   // works on the subscription lane) and cached. Pushed to each tab so the
   // panel's model/effort picker reflects what's actually available, with each
@@ -4140,8 +4121,10 @@ export async function runPanelOrchestrator(): Promise<void> {
   }
   function pushModels(panelTabId: string): void {
     const backend = backendForTab(panelTabId);
+    const socket = bridge.tabSocketKey(panelTabId);
     void ensureModels(backend)
       .then((models) => {
+        if (!socket || bridge.tabSocketKey(panelTabId) !== socket || backendForTab(panelTabId) !== backend) return;
         // `backend` rides on the models frame so the panel's picker reflects the
         // provider THIS tab selected (single-port multi-provider). `current`
         // reports the model this tab will ACTUALLY spawn with: the picker's
@@ -4795,9 +4778,10 @@ export async function runPanelOrchestrator(): Promise<void> {
       // Re-push the last usage so the context meter isn't blank after a reload.
       const lastStatus = manager.lastStatusFor(key);
       if (lastStatus) pushStatus(panelTab, lastStatus);
-      const now = Date.now();
-      if (now - (lastAckAt.get(panelTab) ?? 0) < ACK_DEBOUNCE_MS) return;
-      lastAckAt.set(panelTab, now);
+      const socket = bridge.tabSocketKey(panelTab);
+      const probe = socket && readyBanners.begin(socket, panelTab, backend);
+      if (!probe) return;
+      const currentProbe = () => probe.current(bridge.tabSocketKey(panelTab), backendForTab(panelTab));
       const isCx = backend === "codex";
       const isCg = backend === "chatgpt";
       const isGm = backend === "gemini";
@@ -4890,6 +4874,7 @@ export async function runPanelOrchestrator(): Promise<void> {
         : ensureModels(backend)
       )
         .then((models) => {
+          if (!currentProbe()) return;
           if (models.length) {
             const agentLabel = reg
               ? (openAiKeyProviderModel(reg) ?? (models[0] as { value?: string }).value ?? reg.ackFallbackLabel)
@@ -4966,13 +4951,8 @@ export async function runPanelOrchestrator(): Promise<void> {
             // Keyed on the panel's raw hint (whether it BELIEVES it has a thread), not on
             // whether we armed it — an unowned-and-dropped hint still means the panel is
             // showing prior content, so a greeting atop it would be redundant.
-            if (!resumeHint) {
-              // Prefer an ALREADY-resolved model if the SDK init raced ahead of this
-              // greeting (#376) — otherwise the pre-init label. Remember what we
-              // advertised so the onSession correction re-sends only on a real
-              // mismatch.
-              const bannerLabel = greetingLabel(resolvedModelByTab.get(panelTab), backend, agentLabel);
-              advertisedBannerModel.set(panelTab, bannerLabel);
+            const bannerLabel = !resumeHint && probe.greeting(agentLabel);
+            if (bannerLabel) {
               bridge.push(
                 { type: "say", text: readyBannerText(backend, bannerLabel, customBaseUrl) },
                 panelTab,
@@ -5030,6 +5010,7 @@ export async function runPanelOrchestrator(): Promise<void> {
           }
         })
         .catch(() => {
+          if (!currentProbe()) return;
           bridge.push({ type: "ack", ok: false, kind: "degraded" }, panelTab);
         });
       return;
@@ -5069,6 +5050,7 @@ export async function runPanelOrchestrator(): Promise<void> {
           bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
         }
       }
+      if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
       // #884 gate-3 confirm (P0) — same rule as the hello switch path: the tab
       // now belongs to another conversation, so any in-flight turn of a
