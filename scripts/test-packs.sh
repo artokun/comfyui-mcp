@@ -28,10 +28,20 @@ cat > "$BIN/curl" <<'EOF'
 #!/usr/bin/env bash
 out=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="${2:-}"; shift 2;; *) shift;; esac; done
-if [ -n "$out" ]; then mkdir -p "$(dirname "$out")"; printf stub > "$out"; echo "[curl] wrote $out"; fi
+if [ -n "$out" ]; then
+  mkdir -p "$(dirname "$out")"
+  # Sparse fixture meets every model size floor with just one byte written.
+  dd if=/dev/zero of="$out" bs=1 count=1 seek=104857600 2>/dev/null
+  echo "[curl] wrote $out"
+fi
 exit 0
 EOF
-chmod +x "$BIN/git" "$BIN/curl"
+# Never install a pack's extra pip dependencies into the caller's Python.
+cat > "$BIN/python" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = "-m" ] && [ "$2" = "pip" ] && [ "$3" = "install" ]
+EOF
+chmod +x "$BIN/git" "$BIN/curl" "$BIN/python"
 
 for dir in "$PACKS"/*/; do
   sh="${dir%/}/install-runpod.sh"
@@ -40,7 +50,7 @@ for dir in "$PACKS"/*/; do
   root="$WORK/$name"; mkdir -p "$root/custom_nodes" "$root/models"
 
   echo "== $name: first run =="
-  ( cd "$root" && PATH="$BIN:$PATH" bash "$sh" ) > "$WORK/r1.log" 2>&1
+  ( cd "$root" && PATH="$BIN:$PATH" PYTHON="$BIN/python" bash "$sh" ) > "$WORK/r1.log" 2>&1
   nodes=$(find "$root/custom_nodes" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
   models=$(find "$root/models" -type f | wc -l | tr -d ' ')
   # Expected node count is derived from the generated installer itself (one
@@ -54,7 +64,7 @@ for dir in "$PACKS"/*/; do
   fi
 
   echo "== $name: second run (idempotency) =="
-  ( cd "$root" && PATH="$BIN:$PATH" bash "$sh" ) > "$WORK/r2.log" 2>&1
+  ( cd "$root" && PATH="$BIN:$PATH" PYTHON="$BIN/python" bash "$sh" ) > "$WORK/r2.log" 2>&1
   redo=$(grep -cE '^\[(git|curl)\]' "$WORK/r2.log" || true)
   if [ "$redo" -ne 0 ]; then
     echo "   [FAIL] second run re-did $redo actions (expected 0)"; fail=1

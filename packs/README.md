@@ -45,6 +45,13 @@ files) and run from a ComfyUI root (the folder containing `custom_nodes/` and
 `models/`). They are derived entirely from `manifest.yaml` + `pack.yaml` — edit
 those, never the generated files.
 
+Model downloads go into a temporary file next to the destination. Both installers
+stop on HTTP errors, incomplete transfers or a file below the category's minimum
+size. A retry skips previously installed models that meet the size check. If an
+older installer saved a small error page in place of a model, inspect the file
+and move it aside before retrying. The installer preserves existing files.
+The size check alone cannot verify a file's hash.
+
 ## Adding a pack
 
 1. Create `packs/<name>/` with `pack.yaml`, `manifest.yaml`, and `workflow.json`.

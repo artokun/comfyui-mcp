@@ -19,10 +19,30 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-grab() { # relpath url
-  mkdir -p "$(dirname "$1")"
-  if [ ! -f "$1" ]; then echo "  downloading $(basename "$1")"; curl -L -o "$1" "$2"; else echo "  $(basename "$1") present - skip"; fi
+model_ready() { # regular file with at least the expected minimum size
+  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
 }
+grab() ( # relpath url minimum_bytes
+  if [ -e "$1" ]; then
+    if ! model_ready "$1" "$3"; then
+      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
+      exit 1
+    fi
+    echo "  $(basename "$1") present - skip"
+    exit 0
+  fi
+  mkdir -p "$(dirname "$1")"
+  echo "  downloading $(basename "$1")"
+  part=$(mktemp "$1.part.XXXXXXXX")
+  trap 'rm -f -- "$part"' EXIT
+  curl -fL --retry 2 -o "$part" "$2"
+  if ! model_ready "$part" "$3"; then
+    echo "[ERROR] Download for $1 is too small to be a model." >&2
+    exit 1
+  fi
+  mv -n "$part" "$1"
+  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
+)
 
 echo "-------- custom nodes --------"
 clone "rgthree-comfy" "https://github.com/rgthree/rgthree-comfy"
@@ -30,10 +50,10 @@ clone "ComfyUI-KJNodes" "https://github.com/kijai/ComfyUI-KJNodes"
 clone "ComfyUI_essentials" "https://github.com/cubiq/ComfyUI_essentials"
 
 echo "-------- models --------"
-grab "models/diffusion_models/ideogram4_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_fp8_scaled.safetensors?download=true"
-grab "models/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors?download=true"
-grab "models/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/gemma-4/resolve/63d0f7c476756b88910170c1df75e2384ea1af31/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors"
-grab "models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors"
-grab "models/vae/flux2-vae.safetensors" "https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors"
+grab "models/diffusion_models/ideogram4_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_fp8_scaled.safetensors?download=true" 104857600
+grab "models/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors?download=true" 104857600
+grab "models/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/gemma-4/resolve/63d0f7c476756b88910170c1df75e2384ea1af31/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors" 41943040
+grab "models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors" 41943040
+grab "models/vae/flux2-vae.safetensors" "https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors" 8388608
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

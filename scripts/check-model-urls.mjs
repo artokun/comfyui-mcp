@@ -10,29 +10,14 @@
 // Exit non-zero if any URL is unreachable or implausibly sized.
 
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
-import { join, basename, dirname } from "node:path";
+import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { category, minimumModelBytes } from "./model-size.mjs";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
-// Minimum plausible size per model category (top folder under models/).
-// Generous on the ceiling; the floor is the real signal (catches error pages).
-const FLOOR = {
-  diffusion_models: 100 * MB,
-  unet: 80 * MB,
-  checkpoints: 100 * MB,
-  text_encoders: 40 * MB,
-  clip: 40 * MB,
-  vae: 8 * MB,
-  loras: 512 * 1024,
-  controlnet: 512 * 1024,
-  upscale_models: 1 * MB,
-  ultralytics: 1 * MB,
-  sams: 40 * MB,
-};
-const DEFAULT_FLOOR = 256 * 1024;
 const CEILING = 80 * GB;
 const CONCURRENCY = 8;
 const TIMEOUT_MS = 30_000;
@@ -42,15 +27,10 @@ const packsRoot = join(repoRoot, "packs");
 
 function packDirs() {
   const arg = process.argv[2];
-  if (arg) return [join(repoRoot, arg)];
+  if (arg) return [resolve(repoRoot, arg)];
   return readdirSync(packsRoot)
     .map((n) => join(packsRoot, n))
     .filter((p) => statSync(p).isDirectory() && existsSync(join(p, "manifest.yaml")));
-}
-
-function category(m) {
-  if (m.local_path) return m.local_path.split(/[\\/]/)[0];
-  return m.model_type || "checkpoints";
 }
 
 function human(n) {
@@ -73,6 +53,7 @@ async function fetchRetry(url, opts) {
     try {
       const r = await fetch(url, { ...opts, signal: ac.signal });
       if (r.status === 429 || r.status >= 500) {
+        try { await r.body?.cancel(); } catch { /* ignore */ }
         lastErr = new Error(`HTTP ${r.status}`);
       } else {
         return r;
@@ -90,21 +71,21 @@ async function fetchRetry(url, opts) {
 async function probe(url) {
   try {
     const r = await fetchRetry(url, { method: "HEAD", redirect: "follow" });
-    // Gated repos (HF 🔒) answer 401/403 without a token — the link is valid,
-    // it just needs auth. Treat as OK (size unverifiable without the token).
-    if (r.status === 401 || r.status === 403) return { ok: true, gated: true, status: r.status, size: NaN };
+    // A 401 or 403 can mean the repository has been disabled. The
+    // generated installers are anonymous, so require a working public GET
+    // if the HEAD request is denied.
     const len = r.headers.get("content-length");
     if (r.ok && len) return { ok: true, status: r.status, size: Number(len) };
     // Fallback: a 1-byte ranged GET yields the total via Content-Range, no download.
     const g = await fetchRetry(url, { headers: { Range: "bytes=0-0" }, redirect: "follow" });
     try { await g.body?.cancel(); } catch { /* ignore */ }
     const cr = g.headers.get("content-range"); // "bytes 0-0/12345"
-    if (cr && cr.includes("/")) {
+    if (g.ok && cr && cr.includes("/")) {
       const total = Number(cr.split("/").pop());
-      if (Number.isFinite(total)) return { ok: g.status === 206 || g.ok, status: g.status, size: total };
+      if (Number.isFinite(total)) return { ok: true, status: g.status, size: total };
     }
     const len2 = g.headers.get("content-length");
-    return { ok: r.ok || g.ok, status: g.ok ? g.status : r.status, size: len2 ? Number(len2) : NaN };
+    return { ok: g.ok, status: g.status, size: len2 ? Number(len2) : NaN };
   } catch (e) {
     return { ok: false, status: 0, size: NaN, error: e?.message ?? String(e) };
   }
@@ -134,16 +115,17 @@ for (const dir of packDirs()) {
 console.log(`Checking ${tasks.length} model URLs across ${new Set(tasks.map((t) => t.pack)).size} packs...\n`);
 
 let bad = 0;
-const results = await mapLimit(tasks, CONCURRENCY, async (t) => {
-  const r = await probe(t.model.url);
-  const floor = FLOOR[t.cat] ?? DEFAULT_FLOOR;
+const urls = [...new Set(tasks.map((t) => t.model.url))];
+const responses = await mapLimit(urls, CONCURRENCY, probe);
+const byUrl = new Map(urls.map((url, index) => [url, responses[index]]));
+const results = tasks.map((t) => {
+  const r = byUrl.get(t.model.url);
+  const floor = minimumModelBytes(t.model);
   let verdict = "OK";
-  if (!r.gated) {
-    if (!r.ok) verdict = `BAD LINK (${r.error || "HTTP " + r.status})`;
-    else if (!Number.isFinite(r.size)) verdict = "NO SIZE (server gave no length)";
-    else if (r.size < floor) verdict = `TOO SMALL (${human(r.size)} < floor ${human(floor)} for ${t.cat})`;
-    else if (r.size > CEILING) verdict = `TOO BIG (${human(r.size)})`;
-  }
+  if (!r.ok) verdict = `BAD LINK (${r.error || "HTTP " + r.status})`;
+  else if (!Number.isFinite(r.size)) verdict = "NO SIZE (server gave no length)";
+  else if (r.size < floor) verdict = `TOO SMALL (${human(r.size)} < floor ${human(floor)} for ${t.cat})`;
+  else if (r.size > CEILING) verdict = `TOO BIG (${human(r.size)})`;
   if (verdict !== "OK") bad++;
   return { ...t, ...r, verdict };
 });
