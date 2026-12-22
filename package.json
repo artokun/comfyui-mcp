@@ -50,7 +50,7 @@
     "release:major": "npm version major && git push --follow-tags",
     "release:beta": "npm version prerelease --preid beta && git push --follow-tags",
     "changelog": "node scripts/gen-changelog.mjs",
-    "version": "node scripts/gen-changelog.mjs --from-pkg && git add CHANGELOG.md",
+    "version": "node scripts/gen-changelog.mjs --from-pkg && node scripts/sync-plugin-version.mjs && git add CHANGELOG.md",
     "prepare": "tsc",
     "i18n:build": "node scripts/i18n-build-en.mjs",
     "i18n:check": "node scripts/i18n-check.mjs",

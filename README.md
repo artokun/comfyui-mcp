@@ -119,6 +119,15 @@ This package also ships as a Claude Code plugin that adds slash commands, skills
 /plugin install comfy
 ```
 
+If an installed copy is missing a new command, update it from a terminal.
+
+```bash
+claude plugin marketplace update comfyui-mcp
+claude plugin update comfy@comfyui-mcp
+```
+
+Run `/reload-plugins` in the open Claude Code session to load the updated server and hooks.
+
 ### Slash commands
 
 | Command | Description |
