@@ -167,6 +167,7 @@ function connectPanel(
   opts: {
     tabSessionId?: string;
     expectedNodeIdentityFence?: boolean;
+    recoverEditReplies?: boolean;
     panelVersion?: string;
   } = {},
 ): Promise<WebSocket> {
@@ -189,6 +190,7 @@ function connectPanel(
             enforces_expected_scope_at_write: true,
             enforces_expected_scope_graph_identity_at_write: true,
             enforces_promoted_parent_rail_at_write: true,
+            ...(opts.recoverEditReplies ? { supports_mutation_reply_request: true } : {}),
             ...(opts.panelVersion ? { panel_version: opts.panelVersion } : {}),
             // The panel's sessionStorage-backed browser-tab identity: unique per
             // browser tab, stable across a reload (#486/#709).
@@ -6980,5 +6982,90 @@ describe("#875: hasLiveHeadlessClient reports the LIVE set, not the sticky one",
     expect(bridge.hasLiveHeadlessClient()).toBe(false);
 
     sock.close();
+  });
+});
+
+describe("UiBridge edit result recovery (#517)", () => {
+  beforeEach(() => bridge.setLateMutationFilter((cmd) => ["graph_add_node", "graph_set_widget"].includes(cmd)));
+
+  it("accepts only a requested, definite result on the issuing socket, without sending a second edit", async () => {
+    const tabId = "recover-add";
+    const panel = await connectPanel(tabId, "wf", { recoverEditReplies: true });
+    const other = await connectPanel("other-receiver", "other", { recoverEditReplies: true });
+    await waitFor(() => expect(bridge.tabs()).toHaveLength(2));
+    const commands: unknown[] = [];
+    const probes: unknown[] = [];
+    let rid = "";
+    const respond = (sock: WebSocket, id: string, result: unknown) =>
+      sock.send(JSON.stringify({ type: "mutation_reply", reply: { rid: id, ok: true, result } }));
+    panel.on("message", (buf) => {
+      const msg = JSON.parse(buf.toString());
+      if (msg.cmd) {
+        commands.push(msg);
+        rid = msg.rid;
+        respond(panel, rid, { added: { id: "unsolicited" } });
+      }
+      if (msg.type !== "request_mutation_reply") return;
+      probes.push(msg);
+      if (probes.length === 1) {
+        respond(other, rid, { added: { id: "foreign" } });
+        respond(panel, "mismatch", { added: { id: "wrong-rid" } });
+        respond(panel, rid, { applied: "unknown" });
+        return;
+      }
+      respond(panel, rid, { added: { id: 33 } });
+    });
+    const added = await bridge.send({ cmd: "graph_add_node", class_type: "LoraLoaderModelOnly" }, { tabId, timeoutMs: 1200 });
+    expect(added).toEqual({ added: { id: 33 } });
+    expect(commands).toHaveLength(1);
+    expect(probes).toEqual(Array(2).fill({ type: "request_mutation_reply", request_id: rid }));
+    expect(bridge.mutationSettlement(rid)).toBe("settled");
+    panel.close();
+    other.close();
+  });
+
+  it("a delayed original reply cannot complete the next widget write on the same node", async () => {
+    const tabId = "recover-widget";
+    const panel = await connectPanel(tabId, "wf", { recoverEditReplies: true });
+    await waitFor(() => expect(bridge.canReach(tabId)).toBe(true));
+    const old = { set: { node_id: 3, widget: "width", value: 512 } };
+    const current = { set: { node_id: 3, widget: "height", value: 768 } };
+    let original = "";
+    let probes = 0;
+    panel.on("message", (buf) => {
+      const msg = JSON.parse(buf.toString());
+      if (msg.cmd === "graph_set_widget" && msg.widget === "width") original = msg.rid;
+      if (msg.type === "request_mutation_reply") {
+        probes++;
+        panel.send(JSON.stringify({ type: "mutation_reply", reply: { rid: original, ok: true, result: old } }));
+      }
+      if (msg.cmd === "graph_set_widget" && msg.widget === "height") {
+        panel.send(JSON.stringify({ rid: original, ok: true, result: old }));
+        panel.send(JSON.stringify({ rid: msg.rid, ok: true, result: current }));
+      }
+    });
+    const opts = { tabId, timeoutMs: 1000 };
+    expect(await bridge.send({ cmd: "graph_set_widget", ...old.set }, opts)).toEqual(old);
+    expect(await bridge.send({ cmd: "graph_set_widget", ...current.set }, opts)).toEqual(current);
+    expect(probes).toBe(1);
+    panel.close();
+  });
+
+  it.each([true, false])("keeps the deadline on a missing result and respects capability %s", async (supported) => {
+    const tabId = "recover-blackout";
+    const panel = await connectPanel(tabId, "wf", supported ? { recoverEditReplies: true } : {});
+    await waitFor(() => expect(bridge.canReach(tabId)).toBe(true));
+    let commands = 0, probes = 0;
+    panel.on("message", (buf) => {
+      const msg = JSON.parse(buf.toString());
+      if (msg.cmd) commands++;
+      if (msg.type === "request_mutation_reply") probes++;
+    });
+    await expect(bridge.send({ cmd: "graph_add_node", class_type: "EmptyLatentImage" },
+      { tabId, timeoutMs: 800 })).rejects.toThrow(/did not reply/i);
+    expect(commands).toBe(1);
+    expect(probes).toBe(supported ? 2 : 0);
+    expect(bridge.listOutstandingMutations(tabId)).toHaveLength(1);
+    panel.close();
   });
 });
