@@ -6,6 +6,8 @@
 // function against a real TCP listener that refuses the WebSocket upgrade.
 
 import { createServer, type Server } from "node:net";
+import { once } from "node:events";
+import WebSocket from "ws";
 import { describe, expect, it } from "vitest";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -407,6 +409,63 @@ function freePort(): Promise<number> {
     });
   });
 }
+
+describe("orchestrator identity probes stay outside workflow routing", () => {
+  it("keeps the canvas as the only target while probes overlap", async () => {
+    const port = await freePort();
+    const bridge = new UiBridge(port);
+    const sockets: WebSocket[] = [];
+    const seen: string[] = [];
+    const epoch = { type: "session_epoch", epoch: "test" };
+    bridge.identityProbeReply = () => epoch;
+    bridge.onPanelMessage = event => {
+      if (event.type !== "hello" || !event.tab_id) return;
+      seen.push(event.tab_id);
+      bridge.push(epoch, event.tab_id);
+    };
+    bridge.start();
+    const hello = async (tab_id: string, extra: Record<string, unknown> = {}) => {
+      const socket = new WebSocket("ws://127.0.0.1:" + port);
+      sockets.push(socket);
+      await once(socket, "open");
+      const reply = once(socket, "message");
+      socket.send(JSON.stringify({ type: "hello", tab_id, backend: "claude", ...extra }));
+      expect(JSON.parse(String((await reply)[0]))).toEqual(epoch);
+    };
+    try {
+      expect(await bridge.whenReady()).toBe(true);
+      await hello("wf:workflows/a.json", { title: "a" });
+      await hello("pack-probe");
+      // Both sockets stay open, as they can when a new /status poll starts.
+      await hello("pack-probe");
+      expect(await probePanelOrchestrator(port, 2000)).toBe(true);
+      expect(bridge.resolveActiveTabId()).toBe("wf:workflows/a.json");
+      expect(bridge.tabs().map(t => t.tab_id)).toEqual(["wf:workflows/a.json"]);
+      expect(seen).toEqual(["wf:workflows/a.json"]);
+      await hello("launcher-probe-123", { title: "a real panel" });
+      await hello("pack-probe", { title: "a real panel" });
+      expect(seen.slice(1)).toEqual(["launcher-probe-123", "pack-probe"]);
+    } finally {
+      for (const socket of sockets) socket.terminate();
+      await bridge.stop();
+    }
+  });
+
+  it("answers the launcher during startup without queuing fictitious panel work", async () => {
+    const port = await freePort();
+    const bridge = new UiBridge(port);
+    bridge.identityProbeReply = () => ({ type: "session_epoch", epoch: "test" });
+    bridge.start();
+    try {
+      expect(await bridge.whenReady()).toBe(true);
+      expect(await probePanelOrchestrator(port, 1500)).toBe(true);
+      expect(bridge.preHandlerBacklog().held).toBe(0);
+      expect(bridge.tabs()).toEqual([]);
+    } finally {
+      await bridge.stop();
+    }
+  });
+});
 
 async function tokenGatedBridge(): Promise<{ port: number; stop: () => Promise<void> }> {
   for (let attempt = 0; attempt < 6; attempt += 1) {

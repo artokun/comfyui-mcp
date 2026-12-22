@@ -1266,6 +1266,7 @@ export async function runPanelOrchestrator(): Promise<void> {
   // lockPort / ports were resolved and pinned at the top of this function.
   const lockPath = orchLockPath(lockPort);
   const bridge = startUiBridge(lockPort, bridgeToken, bridgeHost);
+  bridge.identityProbeReply = buildSessionEpochFrame;
   // Starts empty intentionally: a newly connected panel must be able to clear
   // rows left by an older process before this process sees any progress files.
   const downloadSnapshots = new DownloadProgressSnapshots();
