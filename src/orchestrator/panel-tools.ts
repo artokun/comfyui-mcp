@@ -2415,6 +2415,8 @@ interface PanelReadyResult {
    *  true forever (codex #742 r2). Anything reporting a server as not-back must read this
    *  instead — it is the only field that says what the last observation actually saw. */
   lastStatus?: ProbeStatus;
+  /** A single refusal can be the only sample when the event loop stalls. */
+  previousStatus?: ProbeStatus;
 }
 
 /** True when a decoded /system_stats body has the recognizable ComfyUI shape (a
@@ -3822,7 +3824,7 @@ interface ObserveRecoveryOpts {
    * down) would be ignored as a first-healthy no-op. Carry the latch and the
    * elapsed clock; do not extend a budget that already certified.
    */
-  continueFrom?: Pick<PanelReadyResult, "sawDown" | "attempts" | "waited_ms" | "lastStatus">;
+  continueFrom?: Pick<PanelReadyResult, "sawDown" | "attempts" | "waited_ms" | "lastStatus" | "previousStatus">;
 }
 
 /**
@@ -3866,6 +3868,7 @@ async function observeRecovery(
   const currentDeadline = () => gate?.deadline ?? deadline;
   let sawDown = prior?.sawDown ?? false;
   let lastStatus: ProbeStatus | undefined = prior?.lastStatus;
+  let previousStatus: ProbeStatus | undefined = prior?.previousStatus;
   let attempts = prior?.attempts ?? 0;
   for (;;) {
     if (gate?.cancelled) break;
@@ -3897,6 +3900,7 @@ async function observeRecovery(
     // COUNTING gate: a sample contributes to the cycle only if taken at/after the post-write
     // dispatched instant (defensive — the observer also defers its first probe to dispatch).
     if (gate == null || sampleAt >= gate.dispatchedAt) {
+      previousStatus = lastStatus;
       lastStatus = status;
       if (status === "down") {
         sawDown = true;
@@ -3907,6 +3911,7 @@ async function observeRecovery(
           attempts,
           via: "observed-cycle",
           sawDown,
+          previousStatus,
           lastStatus,
         };
       }
@@ -3917,7 +3922,7 @@ async function observeRecovery(
     if (left <= 0) break;
     await sleep(Math.min(intervalMs, left));
   }
-  return { ready: false, waited_ms: Date.now() - start, attempts, sawDown, lastStatus };
+  return { ready: false, waited_ms: Date.now() - start, attempts, sawDown, previousStatus, lastStatus };
 }
 
 function startPostRestartTabWait(
@@ -29910,17 +29915,14 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           // remote dispatch could sit here far longer than a local one.
           gate.deadline = Math.min(Date.now() + timing.budgetMs, overallDeadline);
           const remote = remoteProbeBase != null ? await recoveryPromise : null;
-          // The trigger reads the LAST observation, not the latched `sawDown` (codex r2):
-          // a remote tunnel/NAT can refuse one connection and then answer — 401, 503, a
-          // timeout, all of which classify "unknown" — leaving `sawDown` true for the rest
-          // of the window while the endpoint was responding the whole time. Reporting a
-          // dead server from that is a false alarm about someone's live install. Requiring
-          // the final sample to still be "down" means the claim describes where the window
-          // actually ENDED, which is the only thing this note asserts.
+          // A transient tunnel refusal can be the only sample before the
+          // deadline. Require two consecutive refusals at the end before
+          // reporting a sustained outage. Keep saw_down for cycle evidence.
           if (
             remote != null &&
             remote.sawDown &&
             !remote.ready &&
+            remote.previousStatus === "down" &&
             remote.lastStatus === "down"
           ) {
             const waited = Math.round(remote.waited_ms / 1000);
