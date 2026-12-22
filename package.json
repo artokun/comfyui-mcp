@@ -77,7 +77,7 @@
     "@ai-sdk/anthropic": "^4.0.125",
     "@ai-sdk/google": "^4.0.145",
     "@ai-sdk/openai": "^4.0.140",
-    "@anthropic-ai/claude-agent-sdk": "^0.3.352",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.354",
     "@aws-sdk/client-s3": "^3.1193.0",
     "@azure/storage-blob": "^12.34.0",
     "@openai/codex": "0.179.0",
