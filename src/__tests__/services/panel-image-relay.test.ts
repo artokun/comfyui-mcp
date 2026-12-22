@@ -462,6 +462,9 @@ describe("panel image relay orchestrator poll", () => {
     const dir = tempChannel();
     const id = "deadline-race-123456";
     const createdAt = Date.now();
+    // Directory scans can consume a real 50 ms budget before the bridge is
+    // reached. Account for work on both sides of the send independently.
+    const now = vi.spyOn(Date, "now").mockReturnValue(createdAt + 15);
     writeFileSync(requestFile(dir, id), JSON.stringify(request(id, {
       createdAt,
       deadlineAt: createdAt + 50,
@@ -475,13 +478,12 @@ describe("panel image relay orchestrator poll", () => {
         canReach: () => true,
         send: async (_command, options) => {
           timeoutMs = options.timeoutMs;
-          await new Promise((resolve) => setTimeout(resolve, 75));
+          now.mockReturnValue(createdAt + 75);
           return { ok: true, base64: "AQID", mimeType: "image/png", bytes: 3 };
         },
       },
     });
-    expect(timeoutMs).toBeGreaterThan(0);
-    expect(timeoutMs).toBeLessThanOrEqual(50);
+    expect(timeoutMs).toBe(35);
     expect(readResponse(dir, id)).toMatchObject({ ok: false, error: "TIMEOUT" });
   });
 
