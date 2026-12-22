@@ -15,6 +15,8 @@ All notable changes to this project are documented here. This project adheres to
 - Local stdio clients can use read-only Civitai sign-in for downloads. (#3116)
 
 #### Fixed
+- Return a temporary preview through the connected panel if the direct ComfyUI connection fails. (#3132)
+- Keep large image comparisons within the response limit. Use `get_image` with `action: "view"` and `asset_ids` to compare up to 32 previews in one batch. The full-size files stay on disk. (#3131)
 - Keep editing the same workflow when the browser reports an old ID or a verified workflow pin loses its ID after a run. A different active workflow still blocks the edit. (#3128) (#3129)
 - Recover a lost panel edit reply by asking for the original result. Explicit retries check every argument and the receiving workflow before dispatch. Use Agent Panel 1.1.0 for automatic reply recovery. (#3125) (#3126)
 - Wait for the original save result and report newer changes that still need saving. (#3122)
@@ -31,6 +33,7 @@ All notable changes to this project are documented here. This project adheres to
 - Validate the hosts and origins of local MCP and panel requests and check workflow connections before use. (#3104)
 
 #### Changed
+- Verify the order of late edit replies without depending on the speed of the test machine. (#3133)
 - Updated the MCP and agent SDKs, dotenv, development tools and the GitHub release action. (#3102) (#3060) (#3101)
 - Published the 1.0 launch notes and documented how to group changelog edits in the release pull request. (#3100) (#3106)
 
