@@ -37,8 +37,10 @@ import { registerCompactTools } from "../tools/compact.js";
 import { logger as toolPolicyLogger } from "../utils/logger.js";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import type { Stats } from "node:fs";
+import type { RemoteStageItem } from "../services/remote-media-stage.js";
 import {
   forwardedByReferenceNote,
+  isStagedInputRef,
   mediaKindFromMime,
   oversizedInlineRefusal,
   remoteViewRefInlineFailedNote,
@@ -30430,7 +30432,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
     ),
     def(
       "panel_show_media",
-      "Display one or more images, videos or AUDIO files directly in the panel chat. Use this whenever the user asks to SEE, SHOW, PLAY or HEAR a file — a disk path you composited/downloaded/generated (absolute path on the orchestrator host) OR a ComfyUI output ref ({ filename, subfolder?, type? }). Items are rendered as media cards in the agent chat area — audio gets a real player (.wav/.mp3/.flac/.ogg/.oga/.opus/.m4a/.aac), so a generated TTS or voice take is played back with this tool, not described; supply optional captions. You are never sent the audio yourself and cannot hear it. Max 8 items per call. A path item OVER the 20 MB inline cap that is not under any directory ComfyUI serves can still be shown by passing stage:true on that item — the orchestrator COPIES it into <output>/_panel_staged (an opt-in, persistent disk write; 512 MB per-file and 2 GB total caps) and displays the copy by reference. Staging needs a LOCAL ComfyUI: it is a filesystem copy into ComfyUI's own output directory, so it cannot run against a remote target (--comfyui-url on another host) and the call reports that instead of staging. NEVER describe an image with emoji or text placeholders — call this tool instead.",
+      "Display one or more images, videos or AUDIO files directly in the panel chat. Use this whenever the user asks to SEE, SHOW, PLAY or HEAR a file — a disk path you composited/downloaded/generated (absolute path on the orchestrator host) OR a ComfyUI output ref ({ filename, subfolder?, type? }). Items are rendered as media cards in the agent chat area — audio gets a real player (.wav/.mp3/.flac/.ogg/.oga/.opus/.m4a/.aac), so a generated TTS or voice take is played back with this tool, not described; supply optional captions. You are never sent the audio yourself and cannot hear it. Max 8 items per call. A path item OVER the 20 MB inline cap that is not under any directory ComfyUI serves can still be shown by passing stage:true on that item — this writes a persistent copy to local output/_panel_staged or UPLOADS the file to the connected remote ComfyUI input/_panel_staged for display by reference. Only stage media the user intends to share with that server. Remote staging requires a browser panel on the configured origin with Media Manager, upload_image permission and room under the server upload limit. Cloud staging is unavailable. Caps are 512 MB per file and 2 GB total. NEVER describe an image with emoji or text placeholders — call this tool instead.",
       {
         items: z
           .array(
@@ -30451,7 +30453,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
                       .boolean()
                       .optional()
                       .describe(
-                        "OPT-IN for a file over the 20 MB inline cap that is NOT under any directory ComfyUI serves: the orchestrator COPIES it into <output>/_panel_staged (a real disk write — caps 512 MB per file, 2 GB total staged; the copy persists until someone deletes it) and displays the copy by reference. Ignored for files already servable or small enough to inline.",
+                        "OPT-IN for files over 20 MB. Copies into local output/_panel_staged or UPLOADS to remote input/_panel_staged on the connected ComfyUI. Only send authorized media. The copy persists until deleted. Caps are 512 MB per file and 2 GB total. Ignored for files already servable or small enough to inline.",
                       ),
                   }),
                   // ComfyUI /view ref
@@ -30598,6 +30600,20 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           ".aac": "audio/aac",
         };
         const MAX_BYTES = 20 * 1024 * 1024; // 20 MB
+        const remoteUploads: RemoteStageItem[] = [];
+        const remote = isRemoteMode() && !isCloudMode() &&
+          items.some(({ source }) => "path" in source ? source.stage : isStagedInputRef(source))
+          ? { base: getComfyUIBaseUrl(), dest: resolveClientKind(ctx), generation: getComfyuiTargetGeneration() }
+          : null;
+        const stillBound = () => {
+          if (!remote || remote.dest.kind !== "interactive" || !isRemoteMode() || isCloudMode() ||
+              getComfyuiTargetGeneration() !== remote.generation || getComfyUIBaseUrl() !== remote.base) return false;
+          const dest = resolveClientKind(ctx);
+          if (dest.kind !== "interactive" || dest.tabId !== remote.dest.tabId) return false;
+          const origin = ctx.bridge?.tabServerOrigin?.(dest.tabId);
+          return !!origin && sameHttpBase(origin, new URL(remote.base).origin);
+        };
+        let reusedUpload = false;
 
         // Capability refusal must be a preflight, before the loop can perform
         // the opt-in stage:true filesystem write. A mixed batch such as a
@@ -30727,6 +30743,13 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
               // are disclosed in the reply, and any staging failure falls
               // through to the ordinary refusal with the reason attached.
               if (src.stage === true) {
+                if (remote) {
+                  // Never resolve a remote server's roots locally. Reserve
+                  // the slot, validating the entire batch before any upload.
+                  remoteUploads.push({ index: resolved.length, path: p, stat, kind, mime });
+                  resolved.push({ kind, filename: p, caption: item.caption });
+                  continue;
+                }
                 const staged = await stageFileIntoServedDir(p);
                 if (staged.status === "staged") {
                   resolved.push({
@@ -30810,6 +30833,22 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
             // path), never a same-named file on the orchestrator disk. A remote
             // interactive tab that cannot be inlined is refused rather than
             // handed a viewRef the panel will drop (painted:0).
+            // Recover a previous staging receipt without another upload or
+            // a large base64 read. Never use an arbitrary remote reference.
+            if (remote && isStagedInputRef(src) && stillBound()) {
+              const qs = new URLSearchParams({ filename: src.filename, type: "input", subfolder: src.subfolder! });
+              try {
+                const view = await comfyuiFetch(`${remote.base}/view?${qs}`, { method: "HEAD", redirect: "error" });
+                if (!view.ok || !mediaKindFromMime(view.headers.get("content-type") ?? "")) {
+                  return fail("ComfyUI could not confirm that staged input. Check its filename and server.");
+                }
+              } catch (err) {
+                return fail(err);
+              }
+              reusedUpload = true;
+              resolved.push({ kind: "viewRef", viewRef: src, filename: src.filename, caption: item.caption });
+              continue;
+            }
             let inlined = false;
             const dest = resolveClientKind(ctx);
             const remoteTarget = isRemoteMode() || isCloudMode();
@@ -30916,13 +30955,37 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
           return fail(formatShowMediaKindUnsupported(blocked));
         }
 
+        let uploadNote = "";
+        if (reusedUpload && !stillBound()) return fail("The panel or server changed while checking staged inputs.");
+        if (remote && remoteUploads.length > 0) {
+          const { stageRemoteMedia } = await import("../services/remote-media-stage.js");
+          const staged = await stageRemoteMedia(remoteUploads, remote.base, stillBound);
+          if (staged.error || staged.uploaded.length !== remoteUploads.length) {
+            return appendReplyNote(
+              fail("Staging WAS requested (stage:true) for a REMOTE ComfyUI. " + (staged.error || "Incomplete upload.")),
+              staged.note,
+            );
+          }
+          for (const { index, ref } of staged.uploaded) {
+            resolved[index] = { kind: "viewRef", viewRef: ref, filename: ref.filename, caption: resolved[index].caption };
+          }
+          uploadNote = staged.note;
+          if (!stillBound()) return appendReplyNote(fail("The panel changed after staging."), uploadNote);
+        }
         // #2010 — the reply below is the CLIENT's, and one of the two clients
         // that answer show_media says `{shown:true}` without reading the items.
         // Correct the claim against what the reply actually accounted for BEFORE
         // any of the notes below are appended, so they annotate the honest
         // document rather than the client's word for it.
+        let panelResult: ToolResult;
+        try {
+          panelResult = await ctx.call({ cmd: "show_media", items: resolved }, 60000);
+        } catch (err) {
+          if (!uploadNote) throw err;
+          return appendReplyNote(fail(err), uploadNote);
+        }
         const res = annotateShowMediaAck(
-          await ctx.call({ cmd: "show_media", items: resolved }, 60000),
+          panelResult,
           resolved.map((r) => ({
             filename: typeof r.filename === "string" ? r.filename : "(unnamed)",
             // As SENT, never re-derived: "image"/"video" for inlined bytes,
@@ -30935,6 +30998,7 @@ CHECKED FOR YOU: the graph read this message prescribes was just run, and it ` +
             inline: typeof r.dataUrl === "string",
           })) satisfies DispatchedMediaItem[],
         );
+        if (uploadNote) res.content.push({ type: "text", text: uploadNote });
         // Why an item the caller passed as a PATH came back described as a
         // reference — the panel cannot say, because it never saw the path or the
         // size. Appended as a separate block so the panel's own reply (which is

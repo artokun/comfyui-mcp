@@ -739,12 +739,17 @@ describe("oversizedInlineRefusal — the outside branch names staging (#802)", (
     expect(msg).toContain("PERSISTS");
   });
 
-  it("does NOT offer staging to a remote caller, who it cannot help", () => {
+  it("offers persistent upload for self-hosted remote sessions only", () => {
     const msg = oversizedInlineRefusal({
       ...base,
       resolution: { status: "remote", reason: "this session targets a REMOTE ComfyUI on a different host" },
     });
-    expect(msg).not.toContain("stage:true");
+    expect(msg).toContain("stage:true");
+    expect(msg).toContain("persistent copy");
+    expect(oversizedInlineRefusal({
+      ...base,
+      resolution: { status: "remote", reason: "Cloud", cloud: true },
+    })).not.toContain("stage:true");
   });
 });
 
