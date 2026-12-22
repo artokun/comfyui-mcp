@@ -1600,7 +1600,7 @@ function resolveMediaMime(
 export const COMFY_DEFAULT_MAX_UPLOAD_MB = 100;
 
 /** Multipart framing headroom on top of the file bytes. */
-const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+export const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 /**
  * The server's upload limit as its launch argv proves it. `unknown` (argv
@@ -1636,7 +1636,7 @@ export function parseMaxUploadSizeFromArgv(argv: unknown): ComfyUploadLimit {
   return { known: true, mb, bytes: Math.round(mb * 1024 * 1024), source: "flag" };
 }
 
-async function readComfyUploadLimit(): Promise<ComfyUploadLimit> {
+export async function readComfyUploadLimit(): Promise<ComfyUploadLimit> {
   if (isCloudMode()) return { known: false };
   try {
     const stats = await getSystemStats();

@@ -1921,7 +1921,7 @@ export async function fetchImage(
 type UploadImageResult = { name: string; subfolder: string; type: string };
 type UploadLanding = "committed" | "absent" | "unknown";
 
-function serializePerTargetUpload<T>(key: string, work: () => Promise<T>): Promise<T> {
+export function serializePerTargetUpload<T>(key: string, work: () => Promise<T>): Promise<T> {
   const prior = uploadChains.get(key);
   let release = () => {};
   const gate = new Promise<void>((resolve) => {
@@ -1950,13 +1950,13 @@ function uploadDeliveryUnknown(err: unknown): boolean {
 
 function buildUploadForm(
   name: string,
-  data: Buffer,
+  data: Buffer | Blob,
   mimeType: string,
   overwrite: boolean,
   subfolder: string,
 ): FormData {
   const formData = new FormData();
-  formData.append("image", new Blob([data], { type: mimeType }), name);
+  formData.append("image", Buffer.isBuffer(data) ? new Blob([data], { type: mimeType }) : data, name);
   formData.append("type", "input");
   formData.append("overwrite", String(overwrite));
   if (subfolder) formData.append("subfolder", subfolder);
@@ -2030,6 +2030,24 @@ async function proveUploadedInputLanded(
     // unknown-ok: a failed /view cannot prove the POST committed or missed
     return "unknown";
   }
+}
+
+/**
+ * One non-overwriting POST of a file-backed Blob. The caller holds the
+ * per-target lock across its quota check and the whole batch. Never buffer
+ * a large local file (or its /view response) to retry an uncertain write.
+ */
+export async function uploadInputBlobOnce(
+  filename: string,
+  file: Blob,
+): Promise<UploadImageResult> {
+  const { subfolder, name } = splitUploadTarget(filename);
+  const res = await comfyuiFetch(`${getComfyUIBaseUrl()}/upload/image`, {
+    method: "POST",
+    redirect: "error",
+    body: buildUploadForm(name, file, file.type, false, subfolder),
+  });
+  return readUploadImageResponse(res);
 }
 
 async function postUploadImage(

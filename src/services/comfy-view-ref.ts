@@ -78,7 +78,7 @@ export type CheckedRoot = { kind: ViewRefKind; dir: string };
 export type ViewRefResolution =
   | { status: "servable"; ref: ComfyServableRef; root: CheckedRoot }
   | { status: "outside"; checked: CheckedRoot[] }
-  | { status: "remote"; reason: string }
+  | { status: "remote"; reason: string; cloud?: boolean }
   | { status: "unknown"; reason: string };
 
 /**
@@ -200,6 +200,7 @@ export async function resolveServableViewRef(
   if (isCloudMode()) {
     return {
       status: "remote",
+      cloud: true,
       reason:
         "this session targets ComfyUI Cloud, which has no access to this machine's filesystem",
     };
@@ -366,6 +367,13 @@ export async function resolveServableViewRef(
 
 /** Subfolder of ComfyUI's output directory that staged copies are written to. */
 export const STAGED_SUBFOLDER = "_panel_staged";
+
+/** Only a generated input name can take the remote staged-reference path.
+ * Other remote refs still need the authenticated inline read (#2861). */
+export function isStagedInputRef(src: { type?: string; subfolder?: string; filename: string }): boolean {
+  return src.type === "input" && src.subfolder === STAGED_SUBFOLDER &&
+    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.[a-z0-9]{2,5}$/.test(src.filename);
+}
 
 /** Per-file staging cap — a guardrail on disk use, not the transport limit. */
 export const STAGE_MAX_FILE_BYTES = 512 * 1024 * 1024; // 512 MB
@@ -662,7 +670,9 @@ export function oversizedInlineRefusal(opts: {
       `${head}\n` +
       `That route is unavailable here: ${resolution.reason}. A path on this machine names a file that server cannot open, so no reference to it would resolve.\n` +
       `What you can do:\n` +
-      `  1. Put the file on the ComfyUI host — upload it into that server's input directory — then call panel_show_media with a ComfyUI reference ({ filename, type: "input" }) instead of a path.\n` +
+      (resolution.cloud
+        ? "  1. Reduce the file below the inline cap. Cloud staging is unavailable.\n"
+        : `  1. With permission to upload this file, pass stage:true on the path. This writes a persistent copy to the remote input directory (${STAGED_SUBFOLDER}, type: "input") for display in a browser panel on the same origin. Requires Media Manager, upload_image permission and room under the upload limit.\n`) +
       `  2. Ask the user to open the file themselves; it is on the machine they are at.`
     );
   }

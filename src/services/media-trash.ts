@@ -71,7 +71,7 @@ export interface MediaFilter {
 async function missingRoutesError(base: string): Promise<ComfyUIError> {
   let detail = "";
   try {
-    const res = await comfyuiFetch(`${base}${VERSION_ROUTE}`, { signal: AbortSignal.timeout(4_000) });
+    const res = await comfyuiFetch(`${base}${VERSION_ROUTE}`, { signal: AbortSignal.timeout(4_000), redirect: "error" });
     if (res.status === 404) {
       detail = "The comfyui-mcp-panel pack is not installed on this ComfyUI. ";
     } else if (res.ok) {
@@ -79,14 +79,14 @@ async function missingRoutesError(base: string): Promise<ComfyUIError> {
       // from an error message that names the remedy either way.
       const body = (await res.json().catch(() => null)) as { version?: unknown } | null;
       if (body && typeof body.version === "string") {
-        detail = `This ComfyUI runs comfyui-mcp-panel ${body.version}, which predates the Media Manager. `;
+        detail = `This ComfyUI reports comfyui-mcp-panel ${body.version}. `;
       }
     }
   } catch {
     // Could not ask; the generic sentence below still names the remedy.
   }
   return new ComfyUIError(
-    `${detail}Trashing and restoring outputs needs the comfyui-mcp-panel Media Manager routes: ` +
+    `${detail}This operation needs the comfyui-mcp-panel Media Manager routes. Check the ComfyUI URL and ` +
       `update the panel to ${MEDIA_MIN_PANEL_VERSION}+ (ComfyUI-Manager, or git pull in ` +
       `custom_nodes/comfyui-mcp-panel), then restart ComfyUI.`,
     "MEDIA_ROUTES_MISSING",
@@ -131,6 +131,21 @@ interface ListPage {
   total: number;
   items: MediaItem[];
   total_bytes: number;
+}
+
+/** New panels measure the staging folder directly. Older Media Manager
+ * versions ignore stage_usage and report total_bytes before pagination.
+ * A missing route or non-conforming response is never an empty folder. */
+export async function inputSubfolderBytes(subfolder: string, base: string): Promise<number> {
+  const query = new URLSearchParams({ dir: "input", subfolder, limit: "1", stage_usage: "1" });
+  const page = await call<ListPage & { ok: boolean; dir: string; api: number }>(
+    `${MEDIA_ROUTE}/list?${query}`, { redirect: "error" }, base,
+  );
+  if (page.ok !== true || page.api !== 1 || page.dir !== "input" ||
+      !Number.isSafeInteger(page.total_bytes) || page.total_bytes < 0) {
+    throw new Error("The remote panel did not report a valid input folder size.");
+  }
+  return page.total_bytes;
 }
 
 /** Every item in `dir` matching `filter`, newest first, up to `max`. */
