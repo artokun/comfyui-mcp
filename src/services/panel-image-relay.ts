@@ -642,6 +642,43 @@ function validateImagePayload(
   return { base64: record.base64, mimeType: record.mimeType, bytes };
 }
 
+// The panel attaches the current graph to successful command results (#1925).
+// Validate that optional field only on the browser side of the relay. Neither
+// the authenticated response nor the file response carries graph metadata.
+function validPanelViewing(record: Record<string, unknown>): boolean {
+  if (hasOwn(record, "viewing")) {
+    const viewing = record.viewing;
+    if (!viewing || typeof viewing !== "object" || Array.isArray(viewing)) return false;
+    const witness = viewing as PanelComfyUIReadViewingWitness & Record<string, unknown>;
+    if (
+      !hasOnlyKeys(witness, ["scope", "owner_node_id", "title", "workflow_uuid", "graph_identity"]) ||
+      (witness.scope !== "root" && witness.scope !== "subgraph")
+    ) return false;
+    if (hasOwn(witness, "owner_node_id")) {
+      const owner = witness.owner_node_id;
+      if (
+        owner !== null &&
+        !(typeof owner === "number" && Number.isSafeInteger(owner)) &&
+        !(typeof owner === "string" && isSafeText(owner, 256))
+      ) return false;
+    }
+    if (hasOwn(witness, "title") && !isSafeText(witness.title, 256)) return false;
+    if (hasOwn(witness, "workflow_uuid") && !isSafeText(witness.workflow_uuid, 256)) return false;
+    if (hasOwn(witness, "graph_identity") && !isSafeText(witness.graph_identity, 256)) return false;
+  }
+  return true;
+}
+
+function panelImagePayload(record: Record<string, unknown> | undefined): PanelImageRelaySuccess | undefined {
+  if (
+    !record ||
+    record.ok !== true ||
+    !hasOnlyKeys(record, ["ok", "base64", "mimeType", "bytes", "viewing"]) ||
+    !validPanelViewing(record)
+  ) return undefined;
+  return validateImagePayload({ base64: record.base64, mimeType: record.mimeType, bytes: record.bytes });
+}
+
 function validateReadPayload(value: unknown): PanelComfyUIReadSuccess | undefined {
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
@@ -654,26 +691,7 @@ function validateReadPayload(value: unknown): PanelComfyUIReadSuccess | undefine
       (typeof record.contentType !== "string" || !isSafeText(record.contentType, 128)))
   ) return undefined;
   const operation = record.operation;
-  if (hasOwn(record, "viewing")) {
-    const viewing = record.viewing;
-    if (!viewing || typeof viewing !== "object" || Array.isArray(viewing)) return undefined;
-    const witness = viewing as PanelComfyUIReadViewingWitness & Record<string, unknown>;
-    if (
-      !hasOnlyKeys(witness, ["scope", "owner_node_id", "title", "workflow_uuid", "graph_identity"]) ||
-      (witness.scope !== "root" && witness.scope !== "subgraph")
-    ) return undefined;
-    if (hasOwn(witness, "owner_node_id")) {
-      const owner = witness.owner_node_id;
-      if (
-        owner !== null &&
-        !(typeof owner === "number" && Number.isSafeInteger(owner)) &&
-        !(typeof owner === "string" && isSafeText(owner, 256))
-      ) return undefined;
-    }
-    if (hasOwn(witness, "title") && !isSafeText(witness.title, 256)) return undefined;
-    if (hasOwn(witness, "workflow_uuid") && !isSafeText(witness.workflow_uuid, 256)) return undefined;
-    if (hasOwn(witness, "graph_identity") && !isSafeText(witness.graph_identity, 256)) return undefined;
-  }
+  if (!validPanelViewing(record)) return undefined;
   const bytes = record.bytes;
   if (
     typeof bytes !== "number" ||
@@ -1259,9 +1277,7 @@ export async function startPanelImageRelayServer(
                   requestDeadline(request),
                 );
                 const replyRecord = reply && typeof reply === "object" ? reply as Record<string, unknown> : undefined;
-                const imagePayload = !isReadRelayRequest(request) && replyRecord
-                  ? validateImagePayload({ base64: replyRecord.base64, mimeType: replyRecord.mimeType, bytes: replyRecord.bytes })
-                  : undefined;
+                const imagePayload = !isReadRelayRequest(request) ? panelImagePayload(replyRecord) : undefined;
                 if (!relayTargetsMatch(options, request, panelTab)) {
                   response = failureResponse(request.requestId, "STALE_TARGET");
                 } else if (Date.now() >= requestDeadline(request)) {
@@ -1281,7 +1297,7 @@ export async function startPanelImageRelayServer(
                   }
                 } else if (replyRecord?.ok === false && hasOnlyKeys(replyRecord, ["ok", "error"]) && isSafeText(replyRecord.error, 160)) {
                   response = failureResponse(request.requestId, "PANEL_FETCH_FAILED");
-                } else if (!replyRecord || replyRecord.ok !== true || !imagePayload || !hasOnlyKeys(replyRecord, ["ok", "base64", "mimeType", "bytes"])) {
+                } else if (!imagePayload) {
                   response = failureResponse(request.requestId, "MALFORMED_REPLY");
                 } else {
                   response = { version: PANEL_IMAGE_RELAY_VERSION, requestId: request.requestId, ok: true, ...imagePayload, updated: Date.now() };
@@ -1713,15 +1729,8 @@ async function processOneRequest(
             { cmd: "fetch_image", filename: request.filename, subfolder: request.subfolder, type: request.type },
             { tabId: panelTab, timeoutMs: Math.min(PANEL_IMAGE_RELAY_TIMEOUT_MS, remainingMs) },
           );
-          const payload =
-            reply && typeof reply === "object"
-              ? validateImagePayload({
-                  base64: (reply as Record<string, unknown>).base64,
-                  mimeType: (reply as Record<string, unknown>).mimeType,
-                  bytes: (reply as Record<string, unknown>).bytes,
-                })
-              : undefined;
           const replyRecord = reply && typeof reply === "object" ? reply as Record<string, unknown> : undefined;
+          const payload = panelImagePayload(replyRecord);
           if (Date.now() >= request.deadlineAt) {
             response = failureResponse(requestId, "TIMEOUT");
           } else if (
@@ -1730,12 +1739,7 @@ async function processOneRequest(
             isSafeText(replyRecord.error, 160)
           ) {
             response = failureResponse(requestId, "PANEL_FETCH_FAILED");
-          } else if (
-            !replyRecord ||
-            replyRecord.ok !== true ||
-            !payload ||
-            !hasOnlyKeys(replyRecord, ["ok", "base64", "mimeType", "bytes"])
-          ) {
+          } else if (!payload) {
             response = failureResponse(requestId, "MALFORMED_REPLY");
           } else {
             response = {

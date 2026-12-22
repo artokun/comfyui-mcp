@@ -29,6 +29,9 @@ import { sharpUnavailableReason, tryLoadSharp } from "./sharp-loader.js";
  * survivable answer.
  */
 
+/** Largest ordered group of registered previews that one request may fetch. */
+export const MAX_VIEW_ASSETS = 32;
+
 /** Default ceiling on the base64 payload handed back inline. */
 export const DEFAULT_INLINE_BUDGET_BYTES = 16 * 1024 * 1024;
 
