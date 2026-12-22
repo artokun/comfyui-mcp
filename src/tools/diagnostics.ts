@@ -6,8 +6,8 @@ import {
   getHistory,
   type HistoryEntry,
 } from "../comfyui/client.js";
-import { selectNewestHistoryEntry, extractWorkflowGraph } from "../services/history-select.js";
-import { extractExecutionWarnings } from "../services/job-history.js";
+import { selectNewestHistoryEntry, historyEntriesNewestFirst, extractWorkflowGraph } from "../services/history-select.js";
+import { extractExecutionWarnings, historyTerminalMessage, historyTerminalTimeMs } from "../services/job-history.js";
 import { validateWorkflow } from "../services/workflow-validator.js";
 import { errorToToolResult } from "../utils/errors.js";
 import {
@@ -345,11 +345,36 @@ export async function getLogsAction(args: {
 
   return { content: [{ type: "text" as const, text }] };
 }
+// A history summary can omit older IDs. Let the agent page through the
+// connected server's history without bringing full prompts, filenames,
+// arbitrary output text or tracebacks into the conversation.
+function historyIdPage(history: Record<string, HistoryEntry>, offset = 0, limit = 20) {
+  const entries = historyEntriesNewestFirst(history);
+  const now = Date.now();
+  const runs = entries.slice(offset, offset + limit).map(([id, entry]) => {
+    const terminal = historyTerminalMessage(entry)?.[0];
+    const raw = entry?.status?.status_str;
+    const status = terminal === "execution_error" ? "error"
+      : terminal === "execution_interrupted" ? "interrupted"
+      : raw === "cancelled" || raw === "canceled" ? "interrupted"
+      : raw === "success" || raw === "error" || raw === "interrupted" ? raw : "unknown";
+    const ms = historyTerminalTimeMs(entry, now);
+    return {
+      prompt_id: /^[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,127}$/.test(id) ? id : null,
+      status,
+      finished_at: ms === undefined ? null : new Date(ms).toISOString(),
+    };
+  });
+  const next = offset + runs.length;
+  const page = { runs, total: entries.length, next_offset: next < entries.length ? next : null };
+  return { content: [{ type: "text" as const, text: JSON.stringify(page) }] };
+}
+
 export function registerDiagnosticsTools(server: McpServer): void {
   server.tool(
     "get_history",
     "Read what has already been generated on this machine — execution history, why a run failed, and the settings your past renders actually used. Driven by the `action` parameter:\n" +
-      '- action:"list" — Execution history for a ComfyUI prompt: status, timing, cached nodes, and output details (media filenames for get_image action:\"get\"). Also carries the raw error/traceback. To diagnose WHY a run FAILED or what is missing, prefer action:"diagnose" — it returns the same failure info PLUS missing models (with the file + widget) and missing node types, which this action does not. Use action:"list" when you need the run\'s OUTPUTS or timing for a specific prompt_id.\n' +
+      '- action:"list" — Execution history for a ComfyUI prompt: status, timing, cached nodes, and output details (media filenames for get_image action:\"get\"). Also carries the raw error/traceback. To diagnose WHY a run FAILED or what is missing, prefer action:"diagnose" — it returns the same failure info PLUS missing models (with the file + widget) and missing node types, which this action does not. Use action:"list" when you need the run\'s OUTPUTS or timing for a specific prompt_id. Set ids_only:true to page through prompt IDs, statuses and finish times on the connected server.\n' +
       '- action:"diagnose" — WHY DID MY RENDER FAIL / WHAT IS MISSING? Explains a failed run in ONE call, without needing a canvas — the headless counterpart to the panel\'s panel_get_errors ("why is this red?"), so mobile/remote sessions get the same answer. Returns: the failed node (id, type) with its `exception_type` + message and a trimmed traceback; **missing_models** (the exact model file that is not installed and the widget holding it — feed the filename to download_model action:\'search_civitai\', then action:\'download_civitai\' — or action:\'search\' then action:\'download\' — to fix it); **missing_node_types** (node classes this install lacks — feed to search_custom_nodes, then install_custom_node); and any other per-input validation errors. Call this whenever a run fails, an enqueue is rejected, or the user asks what is missing — instead of guessing from raw logs. With no prompt_id it diagnoses the most recent FAILED run (falling back to the most recent run). Read-only.\n' +
       '- action:"stats" — Statistics from this MCP server\'s LOCAL generation-history database (populated as you run workflows; NOT from ComfyUI, and not the same source as action:"list"): total generations, count of unique sampler/scheduler/steps/CFG combos, a per-model-family breakdown, and the most-reused settings. Read-only; works without a running ComfyUI. Returns empty stats until you have generated images. For concrete recommended settings rather than aggregate counts, use action:"suggest".\n' +
       '- action:"suggest" — Recommend concrete, proven sampler/scheduler/steps/CFG (and denoise/shift/LoRA) settings derived from that same LOCAL generation-history database. Read-only and works without a running ComfyUI. Narrow results by `model_family`, `lora_hash`, or a name `search`; with no filter it returns the top settings across all history. Returns a ranked list with each combo\'s reuse count, or a "no history" message until you have generated images. Use this for ready-to-apply values; use action:"stats" for aggregate counts and breakdowns rather than specific suggestions.',
@@ -365,6 +390,16 @@ export function registerDiagnosticsTools(server: McpServer): void {
         .describe(
           'Actions "list" and "diagnose" — the prompt ID to look up (returned by enqueue_workflow). For action:"list", if omitted, returns the most recent COMMITTED execution (chosen by ComfyUI\'s queue number, not dict order); immediately after a run finishes it can briefly lag by one until ComfyUI commits the new entry, so pass the prompt_id from enqueue_workflow to get that exact run, and prefer the run-finished event for naming a just-produced output. For action:"diagnose", omit to diagnose the most recent FAILED run — preferred over a newer successful one — falling back to the most recent run if nothing failed.',
         ),
+      ids_only: z
+        .boolean()
+        .optional()
+        .describe('For action "list", return a page of prompt IDs, statuses and finish times in descending queue order. Includes other workflows on this server.'),
+      offset: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('For ids_only, start at this zero-based position. Use next_offset from the previous page.'),
       model_family: z
         .string()
         .optional()
@@ -385,13 +420,14 @@ export function registerDiagnosticsTools(server: McpServer): void {
         .min(1)
         .max(50)
         .optional()
-        .describe('action:"suggest" — max results (default 10).'),
+        .describe('Maximum results for ids_only (default 20) or action "suggest" (default 10). Up to 50.'),
     },
     async (args) => {
       try {
         switch (args.action) {
           case "list": {
             const history = await getHistory(args.prompt_id);
+            if (args.ids_only) return historyIdPage(history, args.offset, args.limit);
             const selected = selectNewestHistoryEntry(history, args.prompt_id);
 
             if (!selected) {

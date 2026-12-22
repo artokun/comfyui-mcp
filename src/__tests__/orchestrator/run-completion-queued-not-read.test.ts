@@ -275,8 +275,9 @@ describe("WIRING: the claim depends on a revoker the orchestrator actually insta
 
     const at = src.indexOf("RunCompletions.setRevoker(");
     expect(at).toBeGreaterThan(-1);
-    const call = src.slice(at, src.indexOf(");", at));
+    const call = src.slice(at, src.indexOf("\n  );", at));
     expect(call).toContain("manager.revokeEvent(");
+    expect(call).toMatch(/if \(!manager\.revokeEvent\(.*\)\) return false;[\s\S]*releaseCompletionFence\(token\);/);
     expect(call).toContain("flushRunCompletions(");
   });
 });

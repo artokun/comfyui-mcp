@@ -354,3 +354,30 @@ describe("run completion scheduling idempotency (#2341)", () => {
     expect(journal.droppedFor("route/session")).toBe(0);
   });
 });
+
+it("an unread history reservation can be reclaimed after actual revocation but never after delivery", () => {
+  const { journal, fence, injected, suppressed, deliver, ack } = productionHarness();
+  const route = "route/session";
+  const pid = "early-history";
+  const payload = {
+    kind: "executed", prompt_id: pid, completion_key: "same-issued-key",
+    reconciled: true, recoveryOutcome: "success", finishedAt: "2026-08-04T01:02:03Z",
+  };
+  const identity = completionFenceIdentity(route, payload)!;
+  const row = journal.record(route, payload);
+  deliver();
+  expect(fence.state(identity)).toBe("accepted");
+  expect(injected[0].run_correlation).not.toBe("matched");
+  journal.setRevoker((_tab, token) => {
+    if (token !== row.token) return false;
+    expect(fence.release(identity)).toBe(true);
+    return true;
+  }, deliver);
+  journal.openRun(pid, { tabId: route, dispatchedAt: Date.now() - 1_000 });
+  expect(injected).toHaveLength(2);
+  expect(injected[1].run_correlation).toBe("matched");
+  expect(suppressed).toHaveLength(0);
+  ack(row.token);
+  expect(fence.state(identity)).toBe("delivered");
+  expect(fence.claim(identity)).toBe(false);
+});

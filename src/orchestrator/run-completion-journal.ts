@@ -57,6 +57,7 @@
 // a hostile panel. Everything is in-memory and process-scoped; an orchestrator
 // restart drops the journal along with the agents it was addressing.
 
+import { recoveredRun } from "./recovered-run-summary.js";
 import { logger } from "../utils/logger.js";
 
 /** How a completion relates to the runs this session queued. Computed ONCE, at
@@ -270,6 +271,11 @@ const MAX_ENTRIES_PER_KEY = 32;
 /** Undelivered completions held across ALL tabs — a global ceiling so a session
  *  that opens and abandons many tabs can't grow the journal without limit. */
 const MAX_ENTRIES_TOTAL = 96;
+// History rows have no thumbnails, metadata or free-form notes. Keep their
+// receipts separate so a long reconciliation does not evict a live render
+// or force the next reconnect to walk the same 32-row window again.
+const MAX_RECOVERIES_PER_KEY = 256;
+const MAX_RECOVERIES_TOTAL = 512;
 /** (tab, run) pairs remembered as already delivered, to suppress a re-sent frame
  *  after its entry was acked and removed. Comfortably larger than MAX_TICKETS so
  *  it outlives the tickets that feed it; a resend later than THIS is delivered
@@ -347,6 +353,24 @@ function recoveryIdentity(owner: string, payload: CompletionPayload): string | u
   const finishedAt = typeof payload.finishedAt === "string" ? payload.finishedAt.trim() : "";
   if (!promptId || !finishedAt) return undefined;
   return `${owner}|${promptId}|${finishedAt}`;
+}
+
+function isCompactRecovery(payload: CompletionPayload): boolean {
+  return recoveredRun(payload)?.id !== undefined &&
+    (payload.finishedAt == null || (typeof payload.finishedAt === "string" && payload.finishedAt.length <= 64));
+}
+
+function compactRecovery(payload: CompletionPayload): CompletionPayload {
+  const recovery = recoveredRun(payload);
+  if (!recovery || !isCompactRecovery(payload)) return payload;
+  return {
+    kind: "executed",
+    prompt_id: recovery.id,
+    completion_key: validCompletionKey(payload.completion_key),
+    reconciled: true,
+    finishedAt: payload.finishedAt ?? null,
+    recoveryOutcome: recovery.outcome,
+  };
 }
 
 /** The party a run's bookkeeping is filed under — the conversation when there is
@@ -904,6 +928,7 @@ export class RunCompletionJournalImpl {
     payload: CompletionPayload,
     opts: { conversation?: string } = {},
   ): JournalEntry {
+    payload = compactRecovery(payload);
     const completionKey = validCompletionKey(payload.completion_key);
     const conversation = opts.conversation;
     const promptId = typeof payload.prompt_id === "string" ? payload.prompt_id.trim() : "";
@@ -1869,6 +1894,7 @@ export class RunCompletionJournalImpl {
    * instead of the loss being silent.
    */
   private trimEntries(key: string): void {
+    if (this.entries.size <= MAX_ENTRIES_PER_KEY) return;
     const evict = (scope: (e: JournalEntry) => boolean, limit: number, label: string): void => {
       let mine = [...this.entries.values()].filter(scope);
       while (mine.length > limit) {
@@ -1900,12 +1926,19 @@ export class RunCompletionJournalImpl {
         );
       }
     };
+    const history = new Set([...this.entries.values()].filter((e) => isCompactRecovery(e.payload)));
     evict(
-      (e) => e.key === key,
+      (e) => e.key === key && !history.has(e),
       MAX_ENTRIES_PER_KEY,
       `journal for tab ${key.slice(0, 8)} exceeded ${MAX_ENTRIES_PER_KEY} undelivered completions`,
     );
-    evict(() => true, MAX_ENTRIES_TOTAL, `journal exceeded ${MAX_ENTRIES_TOTAL} undelivered completions overall`);
+    evict((e) => !history.has(e), MAX_ENTRIES_TOTAL, `journal exceeded ${MAX_ENTRIES_TOTAL} undelivered completions overall`);
+    evict(
+      (e) => e.key === key && history.has(e),
+      MAX_RECOVERIES_PER_KEY,
+      `journal for tab ${key.slice(0, 8)} exceeded ${MAX_RECOVERIES_PER_KEY} history rows`,
+    );
+    evict((e) => history.has(e), MAX_RECOVERIES_TOTAL, `journal exceeded ${MAX_RECOVERIES_TOTAL} history rows overall`);
   }
 }
 
