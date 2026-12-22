@@ -18,6 +18,44 @@ const minimal = () => ({
 });
 
 describe("validateA2UISpecServer", () => {
+  const nav = (action: unknown, extra = {}) => validateA2UISpecServer({
+    root: "go",
+    components: [{ id: "go", type: "Button", label: "Show", action, ...extra }],
+  });
+
+  it.each([
+    { kind: "center_on_node", node_id: 13, select: true, scale: 1.2 },
+    { kind: "select_nodes", node_ids: ["123:9", "sampler", 4] },
+    { kind: "fit" }, { kind: "zoom", scale: 4 }, { kind: "enter_subgraph", node_id: "42" },
+  ])("sends $kind as a distinct component that older renderers cannot mistake for a reply", action => {
+    const result = nav(action);
+    expect(result).toMatchObject({
+      ok: true, spec: { components: [{ id: "go", type: "comfy:navigate", label: "Show", action }] },
+    });
+    if (result.ok) expect(validateA2UISpecServer(result.spec)).toEqual(result);
+  });
+
+  it("rejects unknown actions, unrelated fields and mixed reply/navigation intent", () => {
+    for (const action of [null, "fit", {}, { kind: "graph_run" }, { kind: "fit", command: "delete" },
+      { kind: "zoom", scale: 0.05 }, { kind: "zoom", scale: 5 }, { kind: "center_on_node" },
+      { kind: "center_on_node", node_id: "1:2:", select: true },
+      { kind: "enter_subgraph", node_id: 1.1 }, { kind: "select_nodes", node_ids: [] },
+      { kind: "select_nodes", node_ids: Array(31).fill(1) }]) {
+      expect(nav(action).ok).toBe(false);
+    }
+    for (const type of ["Button", "comfy:navigate"]) {
+      for (const extra of [{ submit: true }, { reply: "oops" }, { submit: false }]) {
+        expect(nav({ kind: "fit" }, { type, ...extra }).ok).toBe(false);
+      }
+    }
+  });
+
+  it("keeps ordinary replies and literal inline references intact", () => {
+    const spec = minimal();
+    spec.components[1].text = "See [this node](node:13).";
+    expect(validateA2UISpecServer(spec)).toMatchObject({ ok: true, spec });
+  });
+
   it("accepts a minimal card and applies the surface default", () => {
     const r = validateA2UISpecServer(minimal());
     expect(r.ok).toBe(true);
