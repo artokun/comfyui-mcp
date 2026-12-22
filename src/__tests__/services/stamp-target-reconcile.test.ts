@@ -76,7 +76,7 @@ function freePort(): Promise<number> {
 /** A self-corroborating workflow_list reply — the active record also appears in the
  *  open-workflow list flagged active, which is what corroboration requires. */
 function settled(uuid: string): Record<string, unknown> {
-  const active = { path: "workflows/a.json", routing_key: TAB, workflow_uuid: uuid };
+  const active = { path: "workflows/a.json", routing_key: "wf:workflows/a.json", workflow_uuid: uuid };
   return { active, workflows: [{ ...active, active: true }], active_confirmed: true };
 }
 
@@ -92,6 +92,7 @@ describe("a stale routed-tab advertisement is RECONCILED by mode:\"current\" (#2
   let sessionStamp: string | undefined;
   /** What the fake panel says the LIVE canvas is when workflow_list is read. */
   let liveCanvas: string;
+  let listReply: () => Record<string, unknown>;
   let received: Array<Record<string, unknown>>;
   /** Every (tabId, uuid) the refresh validator was asked to adopt. */
   let adoptions: Array<{ tabId: string; uuid: string }>;
@@ -101,6 +102,7 @@ describe("a stale routed-tab advertisement is RECONCILED by mode:\"current\" (#2
     carried.clear();
     sessionStamp = undefined;
     liveCanvas = LIVE;
+    listReply = () => settled(liveCanvas);
     received = [];
     adoptions = [];
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -152,6 +154,7 @@ describe("a stale routed-tab advertisement is RECONCILED by mode:\"current\" (#2
             type: "hello",
             tab_id: tabId,
             title: tabId,
+            tab_session_id: "route1",
             enforces_workflow_stamp: true,
             enforces_workflow_stamp_at_write: true,
           }),
@@ -163,7 +166,7 @@ describe("a stale routed-tab advertisement is RECONCILED by mode:\"current\" (#2
         const msg = JSON.parse(buf.toString());
         if (!msg.rid || !msg.cmd) return;
         received.push(msg);
-        const result = msg.cmd === "workflow_list" ? settled(liveCanvas) : { cmd: msg.cmd };
+        const result = msg.cmd === "workflow_list" ? listReply() : { cmd: msg.cmd };
         sock.send(JSON.stringify({ rid: msg.rid, ok: true, result }));
       });
     });
@@ -186,6 +189,79 @@ describe("a stale routed-tab advertisement is RECONCILED by mode:\"current\" (#2
     if (!def) throw new Error("panel_set_workflow_target is not registered");
     return def.handler({ mode: "current" } as never, ctx);
   }
+
+  it.each(["graph_outline", "graph_query"])(
+    "reconciles the tab before %s can queue a corrective hello during the next edit",
+    async (cmd) => {
+      const sock = await inTheReportedState();
+      const targets = new WorkflowTargetStore();
+      const pin = targets.set(SCOPE, { mode: "pinned", path: "workflows/a.json" });
+      const ctx = makePanelToolCtx(bridge, SCOPE, targets);
+      expect((await ctx.call({ cmd })).isError).not.toBe(true);
+      expect(received.map((frame) => frame.cmd)).toEqual(["workflow_list", cmd]);
+      expect(received[1]).toMatchObject({ workflow_uuid: LIVE, workflow_path: pin.path });
+      expect(adoptions).toEqual([{ tabId: TAB, uuid: LIVE }]);
+      expect(targets.get(SCOPE)).toBe(pin);
+      expect(sessionStamp).toBe(LIVE);
+      await ctx.call({ cmd: "graph_outline" });
+      await ctx.call({ cmd: "graph_add_node", node_type: "KSampler" });
+      expect(received.map((frame) => frame.cmd)).toEqual([
+        "workflow_list", cmd, "graph_outline", "graph_add_node",
+      ]);
+      expect(received[3]).toMatchObject({ workflow_uuid: LIVE, workflow_path: pin.path });
+      sock.close();
+    },
+  );
+
+  it("preserves the same temporary route and turn across a stale tab advertisement", async () => {
+    const route = "tmp:f7007f8f-b7ae-478d-8dda-c5d90dd70aa0";
+    advertised.set(route, STALE);
+    sessionStamp = LIVE;
+    const sock = await connectPanel(route);
+    await waitFor(() => expect(bridge.tabs().map((t) => t.tab_id)).toContain(route));
+    const active = { path: null, key: route, routing_key: route, workflow_uuid: LIVE };
+    listReply = () => ({ active, active_confirmed: true, workflows: [{ ...active, active: true }] });
+    const ctx = makePanelToolCtx(bridge, SCOPE, new WorkflowTargetStore());
+    await ctx.call({ cmd: "graph_outline" });
+    expect(adoptions).toEqual([{ tabId: route, uuid: LIVE }]);
+    expect(sessionStamp).toBe(LIVE);
+    expect(received.at(-1)).toMatchObject({ cmd: "graph_outline", workflow_uuid: LIVE });
+    sock.close();
+  });
+
+  it.each(["other canvas", "other pin", "unconfirmed", "mixed", "new turn", "new hello", "other path", "pin changed", "new stamp", "no origin"])(
+    "keeps the original fences during a followed read with %s",
+    async (scenario) => {
+      const sock = await inTheReportedState(scenario === "no origin" ? null : ORIGIN);
+      const targets = new WorkflowTargetStore();
+      if (scenario === "other pin") targets.set(SCOPE, { mode: "pinned", path: "workflows/sub/a.json" });
+      listReply = () => {
+        if (scenario === "other canvas") return settled(OTHER);
+        if (scenario === "unconfirmed") return { ...settled(LIVE), active_confirmed: false };
+        if (scenario === "mixed") return { ...settled(LIVE), workflows: [] };
+        if (scenario === "new turn") sessionStamp = OTHER;
+        if (scenario === "new stamp") advertised.set(TAB, OTHER);
+        if (scenario === "pin changed") targets.set(SCOPE, { mode: "pinned", path: "workflows/b.json" });
+        if (scenario === "other path") {
+          const active = { path: "workflows/b.json", routing_key: "wf:workflows/b.json", workflow_uuid: LIVE };
+          return { active, active_confirmed: true, workflows: [{ ...active, active: true }] };
+        }
+        if (scenario === "new hello") sock.send(JSON.stringify({
+          type: "hello", tab_id: TAB, tab_session_id: "route1",
+          enforces_workflow_stamp: true, enforces_workflow_stamp_at_write: true,
+        }));
+        return settled(LIVE);
+      };
+      const ctx = makePanelToolCtx(bridge, SCOPE, targets);
+      await ctx.call({ cmd: "graph_query" });
+      expect(received.map((f) => f.cmd)).toEqual(["workflow_list", "graph_query"]);
+      expect(adoptions).toEqual(scenario === "no origin" ? [{ tabId: TAB, uuid: LIVE }] : []);
+      expect(advertised.get(TAB)).toBe(scenario === "new stamp" ? OTHER : STALE);
+      expect(sessionStamp).toBe(scenario === "new turn" ? OTHER : LIVE);
+      expect(bridge.tabGraphMutationCapability(SCOPE)).toMatchObject({ canMutate: false });
+      sock.close();
+    },
+  );
 
   it("THE REPORTED FLOW: the refusal, the recovery, and the SAME read going through", async () => {
     const sock = await inTheReportedState();
