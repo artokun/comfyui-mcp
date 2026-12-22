@@ -1818,6 +1818,10 @@ export function defaultBridgeTimeoutMs(cmdName: string): number {
     : BRIDGE_DEFAULT_TIMEOUT_MS;
 }
 
+export type PanelObservation =
+  | { status: "observed"; tabId: string; generation: number }
+  | { status: "not_observed" | "ambiguous" };
+
 export interface BridgeCommand {
   cmd: string;
   [key: string]: unknown;
@@ -4954,6 +4958,19 @@ export class UiBridge {
     return this.resolveTarget().tabId;
   }
 
+  /** External observers have no owning agent or pinned workflow. Only an
+   * interactive canvas can answer. A connection's recency is not evidence
+   * that the operator chose it. */
+  observeInteractiveCanvas(): PanelObservation {
+    const live = [...this.conns.values()].filter(c =>
+      c.sock.readyState === WebSocket.OPEN && !c.headless && !this.mirrorViewers.has(c.sock) &&
+      !isScopeAddress(c.tabId));
+    if (live.length === 0) return { status: "not_observed" };
+    const target = live.length === 1 ? live[0] : live.find(c => c.tabId === this.lastActiveTabId);
+    if (!target) return { status: "ambiguous" };
+    return { status: "observed", tabId: target.tabId, generation: target.helloGeneration };
+  }
+
   /** The ComfyUI origin the given tab's browser was served from (`comfyui_url` in
    *  its `hello`), or undefined if the tab never advertised one / is unknown. Lets a
    *  tool HTTP-probe the EXACT instance THIS tab fronts rather than the process-
@@ -6711,6 +6728,8 @@ export class UiBridge {
       /** Maximum bridge-owned reconnect re-dispatches for this send. The bridge
        * clamps this to its finite global bound; zero makes a read one-shot. */
       maxReconnectRetries?: number;
+      /** Observation results must never appear later in a reconnected tab. */
+      noMailbox?: boolean;
     } = {},
   ): Promise<unknown> {
     if (this.stopAdmission?.stopping) throw new Error("The orchestrator is stopping");
@@ -6744,7 +6763,7 @@ export class UiBridge {
         }
         // Offline target: buffer a finished-render delivery for reconnect instead of
         // failing, so the agent's "here's your image" isn't lost while the phone is away.
-        if (opts.tabId && UiBridge.isMailboxable(cmd)) {
+        if (opts.tabId && !opts.noMailbox && UiBridge.isMailboxable(cmd)) {
           this.storeMailbox(opts.tabId, cmd);
           return this.mailboxReceipt(opts.tabId);
         }
@@ -7225,7 +7244,7 @@ export class UiBridge {
       }
     }
     if (conn.sock.readyState !== WebSocket.OPEN) {
-      if (opts.tabId && UiBridge.isMailboxable(cmd)) {
+      if (opts.tabId && !opts.noMailbox && UiBridge.isMailboxable(cmd)) {
         this.storeMailbox(opts.tabId, cmd);
         return Promise.resolve(this.mailboxReceipt(opts.tabId));
       }
@@ -7300,7 +7319,7 @@ export class UiBridge {
         );
       }
       if (live.sock.readyState !== WebSocket.OPEN) {
-        if (opts.tabId && UiBridge.isMailboxable(cmd)) {
+        if (opts.tabId && !opts.noMailbox && UiBridge.isMailboxable(cmd)) {
           this.storeMailbox(opts.tabId, cmd);
           return Promise.resolve(this.mailboxReceipt(opts.tabId));
         }

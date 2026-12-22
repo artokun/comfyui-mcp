@@ -184,6 +184,10 @@ on demand by the panel's **Connect** button:
 npx -y comfyui-mcp@latest connect
 ```
 
+External coding agents can use the [panel observer endpoint](docs/panel-observer.mdx)
+to inspect the live canvas with seven tools. The default URL is
+`http://127.0.0.1:9198/panel-agent-v1/orchestrator`.
+
 If your app starts the orchestrator, use [`--control-stdio`](docs/orchestrator-stop.mdx)
 to stop it when idle. Your app receives a reason if work is still pending.
 ComfyUI keeps running.
