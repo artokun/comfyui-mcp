@@ -18,6 +18,8 @@ All notable changes to this project are documented here. This project adheres to
 
 - `panel_calliope` lets the agent work in Calliope, a story-to-video app that opens over the canvas. It writes the story, script and shots with Calliope's tools. The user queues every render. Needs a matching Agent Panel.
 
+- `panel_calliope` lets the agent work in Calliope, a story-to-video app that opens over the canvas. It writes the story, script and shots with Calliope's tools. The user queues every render, and the agent can look at the finished picture. Needs a matching Agent Panel.
+
 ## [1.1.0] - 2026-12-21
 
 ### MCP
