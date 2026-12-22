@@ -1174,10 +1174,12 @@ describe("panel_run never reads forgotten receipt history as freshness (#2955)",
       { node_id: SAVE_NODE, widget: "filename_prefix", value: NEW.filename_prefix, retry_of: token } as never,
       newCtx(),
     );
-    await panel.writesArrived(2);
-    panel.writes[1]?.release();
-    expect((await retry).isError, "the retry itself succeeded").not.toBe(true);
-    expect(bridge.listUncertainTargets(TAB)[0]?.rids, "…but proves nothing about the evicted original").toEqual([
+    const refusedRetry = await retry;
+    expect(refusedRetry.isError).toBe(true);
+    expect(textOf(refusedRetry)).toMatch(/retry rejected/i);
+    expect(panel.writes).toHaveLength(1);
+    expect(panel.applyCount).toBe(0);
+    expect(bridge.listUncertainTargets(TAB)[0]?.rids, "only the original reply can clear the marker").toEqual([
       token,
     ]);
     const refused = await panelRun(newCtx());
@@ -1297,7 +1299,7 @@ describe("panel_run never reads forgotten receipt history as freshness (#2955)",
 });
 
 describe("retry_of settles an unknown edit only on proven same-receiver, same-command evidence (#2955)", () => {
-  it("a same-widget/value retry answered on ANOTHER tab does not settle tab A's edit; A still blocks with its token", async () => {
+  it("a retry cannot dispatch the same widget/value on another tab or settle tab A's edit", async () => {
     __panelToolsTestHooks.setOutstandingMutationReadSettleMs(40);
     const panel = await connected({ ledger: true });
     const other = await connected({ ledger: true }, TAB2);
@@ -1305,18 +1307,16 @@ describe("retry_of settles an unknown edit only on proven same-receiver, same-co
     const token = tokenOf(first);
     expect(bridge.peekDeliveredMutation(token)?.status).toBe("timed_out");
 
-    // The session was re-pointed at tab B. B's ledger never saw the original, fails
-    // open, and runs the replayed frame fresh: a terminal success — on B.
+    // A legacy panel on B would run this fresh. Stop before the socket write.
     const retry = defByName("panel_set_widget").handler(
       { node_id: SAVE_NODE, widget: "filename_prefix", value: NEW.filename_prefix, retry_of: token } as never,
       newCtx(TAB2),
     );
-    await other.writesArrived(1);
-    expect(other.writes[0]?.msg.retry_of).toBe(token);
-    other.writes[0]?.release();
-    expect((await retry).isError).not.toBe(true);
-    expect(other.applyCount).toBe(1);
-
+    const refusedRetry = await retry;
+    expect(refusedRetry.isError).toBe(true);
+    expect(textOf(refusedRetry)).toMatch(/retry rejected/i);
+    expect(other.writes).toHaveLength(0);
+    expect(other.applyCount).toBe(0);
     expect(bridge.mutationSettlement(token), "B's answer is not A's outcome").toBe("unknown");
     const res = await panelRun(newCtx());
     expect(res.isError).toBe(true);
@@ -1339,10 +1339,11 @@ describe("retry_of settles an unknown edit only on proven same-receiver, same-co
       { node_id: SAVE_NODE, widget: "filename_prefix", value: NEW.filename_prefix, retry_of: token } as never,
       newCtx(TAB2),
     );
-    await other.writesArrived(1);
-    other.writes[0]?.release();
-    expect((await retry).isError).not.toBe(true);
-
+    const refusedRetry = await retry;
+    expect(refusedRetry.isError).toBe(true);
+    expect(textOf(refusedRetry)).toMatch(/retry rejected/i);
+    expect(other.writes).toHaveLength(0);
+    expect(other.applyCount).toBe(0);
     expect(bridge.listUncertainTargets(TAB)[0]?.rids).toEqual([token]);
     const res = await panelRun(newCtx());
     expect(res.isError).toBe(true);
@@ -1350,7 +1351,7 @@ describe("retry_of settles an unknown edit only on proven same-receiver, same-co
     expect(panel.runs).toHaveLength(0);
   });
 
-  it("a retry answered by a DIFFERENT browser document under the same tab key does not settle the original document's edit", async () => {
+  it("a different browser document under the same tab key receives no retry", async () => {
     __panelToolsTestHooks.setOutstandingMutationReadSettleMs(40);
     const panel = await connected({ ledger: true });
     const first = await setWidget(slowWriteCtx(), SAVE_NODE, "filename_prefix", NEW.filename_prefix);
@@ -1358,17 +1359,18 @@ describe("retry_of settles an unknown edit only on proven same-receiver, same-co
     panel.sock.close();
     await waitFor(() => expect(bridge.canReach(TAB)).toBe(false));
 
-    // Another browser tab opens the same workflow under the same key. Its ledger has
-    // never seen the token: the replayed frame runs fresh there and succeeds.
+    // Another browser tab opens the same workflow under the same key.
     const second = attachPanel(await connectPanel(TAB, "browser-tab-2955-second-document"), { ledger: true });
     await waitFor(() => expect(bridge.canReach(TAB)).toBe(true));
     const retry = defByName("panel_set_widget").handler(
       { node_id: SAVE_NODE, widget: "filename_prefix", value: NEW.filename_prefix, retry_of: token } as never,
       slowWriteCtx(),
     );
-    await second.writesArrived(1);
-    second.writes[0]?.release();
-    expect((await retry).isError).not.toBe(true);
+    const refusedRetry = await retry;
+    expect(refusedRetry.isError).toBe(true);
+    expect(textOf(refusedRetry)).toMatch(/retry rejected/i);
+    expect(second.writes).toHaveLength(0);
+    expect(second.applyCount).toBe(0);
     expect(bridge.mutationSettlement(token), "another document's answer is not this edit's outcome").toBe("unknown");
 
     // The ORIGINAL document comes back: its edit's outcome is still unknown.
@@ -1485,10 +1487,11 @@ describe("retry_of settles an unknown edit only on proven same-receiver, same-co
       { node_id: SAVE_NODE, widget: "filename_prefix", value: NEW.filename_prefix, retry_of: token } as never,
       newCtx(),
     );
-    await panel.writesArrived(2);
-    expect(panel.writes[1]?.msg.workflow_uuid).toBe("44444444-4444-4444-8444-444444444444");
-    panel.writes[1]?.release();
-    expect((await retry).isError).not.toBe(true);
+    const refusedRetry = await retry;
+    expect(refusedRetry.isError).toBe(true);
+    expect(textOf(refusedRetry)).toMatch(/retry rejected/i);
+    expect(panel.writes).toHaveLength(1);
+    expect(panel.applyCount).toBe(0);
     expect(bridge.mutationSettlement(token), "another workflow's write is another command").toBe("unknown");
 
     workflowUuid = WORKFLOW_UUID; // back on the original workflow (A-B-A)
