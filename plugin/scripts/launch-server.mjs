@@ -13,7 +13,7 @@
  * 1. THE WARM PATH. When `comfyui-mcp` is installed globally
  *    (`npm install -g comfyui-mcp`), it resolves `<npm root -g>/comfyui-mcp/
  *    dist/index.js` and runs it with this same node — sub-second start, no
- *    registry round-trip, stdio inherited verbatim. Nothing below touches it.
+ *    registry round-trip, stdin and stdout inherited verbatim.
  *
  * 2. THE COLD PATH (the npx fallback), which is what a FIRST-RUN user gets:
  *    they have no global install, so the fallback is the very cold-npx path
@@ -50,8 +50,9 @@
  *    in the second listing. The handover is not theoretical.
  *
  * STDIO IS THE MCP TRANSPORT. Everything on stdout is the protocol. The warm
- * path inherits stdio and writes nothing; the proxy writes ONLY complete
- * newline-delimited JSON-RPC messages. Diagnostics go to stderr.
+ * path inherits stdin and stdout. The proxy writes ONLY complete
+ * newline-delimited JSON-RPC messages. Diagnostics go to stderr. The optional
+ * launch record for /comfy:status stores only fixed fields and error codes.
  *
  * Import-safe: nothing here runs on import. The resolution and protocol
  * decisions are pure exports so the tests can call the real thing instead of
@@ -63,6 +64,7 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createStartupStatus } from "./startup-status.mjs";
 
 /**
  * An npm probe is normally ~100 ms. These bound a wedged npm: never longer than
@@ -443,6 +445,7 @@ export function attachColdStartProxy({
   childOut,
   deadlineMs,
   onRescue,
+  onHandshake,
   onHandoverFailed,
 }) {
   let phase = "opening";
@@ -584,6 +587,7 @@ export function attachColdStartProxy({
       writeFrame(clientOut, childOut, line);
       return;
     }
+    onHandshake?.(!msg.error);
     if (phase === "opening") {
       // The server won the race. Hand the client its real handshake — error or
       // not, it is the server's own answer — and never look at another frame.
@@ -701,7 +705,11 @@ function probeNpm(args, timeout = NPM_PROBE_CEILING_MS) {
 }
 
 /** Shared child lifecycle: signal forwarding, exit code, spawn failure. */
-function superviseChild(child, spec) {
+function superviseChild(child, spec, status) {
+  if (child.stderr && status) {
+    child.stderr.on("data", (chunk) => status.observeStderr(chunk));
+    child.stderr.pipe(process.stderr, { end: false });
+  }
   // The client kills the WRAPPER when it shuts the server down; without
   // forwarding, the real server would be orphaned holding stdio. Killing the
   // child on signal makes its `exit` fire, which is what exits the wrapper.
@@ -711,9 +719,11 @@ function superviseChild(child, spec) {
 
   child.on("exit", (code, signal) => {
     // A signal death has no code; 1 keeps the client from reading it as clean.
+    status?.exited(code, signal);
     process.exit(code ?? (signal ? 1 : 0));
   });
   child.on("error", (err) => {
+    status?.spawnFailed(err.code);
     // Honest failure, loudly: a server that never started must not look like
     // one that exited cleanly. stderr, never stdout — see the header.
     console.error(`[comfyui-mcp launcher] failed to start ${spec.command}: ${err.message}`);
@@ -721,18 +731,20 @@ function superviseChild(child, spec) {
   });
 }
 
-/** Warm path: stdio inherited verbatim, wrapper is a bystander. */
-function run(spec) {
-  superviseChild(spawn(spec.command, spec.args, { stdio: "inherit", shell: spec.shell }), spec);
+/** Warm path keeps both directions of the MCP transport inherited verbatim. */
+function run(spec, status) {
+  const stdio = status ? ["inherit", "inherit", "pipe"] : "inherit";
+  superviseChild(spawn(spec.command, spec.args, { stdio, shell: spec.shell }), spec, status);
 }
 
 /**
  * Cold path: the wrapper sits in the stdio stream so it can answer the
- * handshake if npm is still working. stderr stays inherited — npm's progress
- * and the server's own logs belong in the client's server log untouched.
+ * handshake if npm is still working. npm's progress and the server's logs
+ * still go to the client's stderr, separately from the MCP transport.
  */
-function runProxied(spec, deadlineMs) {
-  const child = spawn(spec.command, spec.args, { stdio: ["pipe", "pipe", "inherit"], shell: spec.shell });
+function runProxied(spec, deadlineMs, status) {
+  const stdio = ["pipe", "pipe", status ? "pipe" : "inherit"];
+  const child = spawn(spec.command, spec.args, { stdio, shell: spec.shell });
   if (child.stdin && child.stdout) {
     // EPIPE when the install dies mid-frame is not worth a crash: the child's
     // `exit` handler is what reports the failure.
@@ -743,12 +755,15 @@ function runProxied(spec, deadlineMs) {
       childIn: child.stdin,
       childOut: child.stdout,
       deadlineMs,
-      onRescue: () =>
+      onHandshake: (ok) => status?.handshake(ok),
+      onRescue: () => {
+        status?.installing();
         console.error(
           "[comfyui-mcp launcher] the server did not finish starting within " +
             `${deadlineMs}ms (first launch installs ~818MB); answered the MCP handshake on its ` +
             "behalf and will announce its tools when the install completes.",
-        ),
+        );
+      },
       onHandoverFailed: (error) => {
         // The client is holding a handshake this wrapper answered, and the
         // server has now refused its own. Dropping the transport is the only
@@ -768,7 +783,7 @@ function runProxied(spec, deadlineMs) {
       },
     });
   }
-  superviseChild(child, spec);
+  superviseChild(child, spec, status);
 }
 
 /**
@@ -797,6 +812,7 @@ export function isMainModule(moduleUrl, argvPath, { realpath = realpathSync } = 
 
 const isMain = isMainModule(import.meta.url, process.argv[1]);
 if (isMain) {
+  const status = createStartupStatus();
   const extraArgs = process.argv.slice(2);
   // CONCURRENTLY, and bounded by a slice of the client's budget. Sequential
   // probes could each burn the full timeout and leave nothing for the rescue
@@ -809,12 +825,13 @@ if (isMain) {
   const entry = globalEntry(npmRoot);
   // The rescue exists for the npx fallback, which is the only path that can
   // have an install in front of the handshake. A resolved global entry starts
-  // a server that is already on disk, so it keeps inherited stdio and this
+  // a server that is already on disk, so it inherits stdin and stdout. This
   // wrapper stays out of its protocol entirely.
+  status?.starting(Boolean(entry));
   if (entry) {
-    run(serverSpec(entry, extraArgs));
+    run(serverSpec(entry, extraArgs), status);
   } else {
     const cachedInstall = cachedNpxInstallExists(npmCache);
-    runProxied(serverSpec(null, extraArgs), coldStartDeadlineMs(process.env, { cachedInstall }));
+    runProxied(serverSpec(null, extraArgs), coldStartDeadlineMs(process.env, { cachedInstall }), status);
   }
 }

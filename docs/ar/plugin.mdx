@@ -1,6 +1,6 @@
 ---
 title: "إضافة Claude Code"
-description: "comfyui-mcp إضافة كاملة لـ Claude Code: 39 مهارة ذكاء اصطناعي، و11 أمرًا مختصرًا، و4 وكلاء مستقلين، و3 خطافات فوق 37 أداة MCP — معرفة خبيرة بـ ComfyUI تنمو مع كل إصدار."
+description: "comfyui-mcp إضافة كاملة لـ Claude Code: 39 مهارة ذكاء اصطناعي، و12 أمرًا مختصرًا، و4 وكلاء مستقلين، و3 خطافات فوق 37 أداة MCP — معرفة خبيرة بـ ComfyUI تنمو مع كل إصدار."
 icon: "puzzle-piece"
 ---
 
@@ -82,9 +82,22 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 أمرًا مختصرًا
+## التحقق من الاتصال
 
-`/comfy:gen` (ولّد من موجّه)، `/comfy:debug` (شخّص سير عمل فاشل)،
+شغّل `/comfy:status` في محادثة Claude Code التي ظهرت فيها المشكلة. إذا ردّ خادم الإضافة
+بأنّه لا يستطيع الوصول إلى ComfyUI، فتحقّق من تشغيل ComfyUI وصحّة عنوانه.
+
+إذا غابت الأدوات، فقد يطلب Claude إذنك لقراءة `comfyui-startup.json`. يحتوي الملف على وقت
+آخر محاولة تشغيل وإصدار Node وطريقة التشغيل والمرحلة التي وصل إليها الخادم ورموز الأخطاء
+المعروفة. لا يتضمّن المسارات أو بيانات الاعتماد أو المحادثات أو السجلّات. راجع الوقت لأنّ
+المحاولة قد تكون من نافذة أخرى. إذا لم يتوفّر الملف، يبقى السبب مجهولًا.
+
+بعد معالجة المشكلة، أعد الاتصال بالخادم `plugin:comfy:comfyui` من قائمة `/mcp` إن توفّرت
+وكرّر الفحص في المحادثة نفسها. إذا لم يظهر الأمر، فتأكّد من تفعيل إضافة `comfy` وتحديثها.
+
+## 12 أمرًا مختصرًا
+
+`/comfy:status` (تحقّق من الاتصال)، `/comfy:gen` (ولّد من موجّه)، `/comfy:debug` (شخّص سير عمل فاشل)،
 `/comfy:install` (ثبّت حزم العقد)، `/comfy:viz` (سير عمل → Mermaid)،
 `/comfy:batch`، `/comfy:compare`، `/comfy:convert`، `/comfy:gallery`،
 `/comfy:recipe`، `/comfy:director`، `/comfy:node-skill`.

@@ -1,6 +1,6 @@
 ---
 title: "Claude Code Plugin"
-description: "comfyui-mcp is a full Claude Code plugin: 42 AI skills, 11 slash commands, 4 autonomous agents, and 3 hooks on top of the 38 MCP tools — expert ComfyUI knowledge that grows with every release."
+description: "comfyui-mcp is a full Claude Code plugin: 42 AI skills, 12 slash commands, 4 autonomous agents, and 3 hooks on top of the 38 MCP tools — expert ComfyUI knowledge that grows with every release."
 icon: "puzzle-piece"
 ---
 
@@ -87,9 +87,32 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 slash commands
+## Check the connection
 
-`/comfy:gen` (generate from a prompt), `/comfy:debug` (diagnose a failed
+Run `/comfy:status` in the affected Claude Code chat. The command remains
+available when the plugin loads but its MCP server fails to start. It checks
+for the plugin's own tools, including deferred tools, and asks for a health
+report. A reply saying ComfyUI is unreachable means the plugin server
+answered. Check the ComfyUI process and address in that case.
+
+If the tools are missing, Claude can read `comfyui-startup.json` in the
+[plugin data directory](https://code.claude.com/docs/en/plugins/manifest-reference).
+Claude may ask for permission to read that file or run the health check.
+The launcher replaces the record on each launch. It stores timestamps, a
+random launch identifier, the Node version, the launch method, the stage
+and any recognized error or exit code. It excludes logs, paths, credentials
+and chat contents.
+
+The last launch can belong to a different window. Check its timestamp.
+An unavailable record leaves the cause unknown, for example if Node
+could not start the launcher at all. After fixing a startup error, open
+`/mcp` where available, choose Reconnect for `plugin:comfy:comfyui` and
+run `/comfy:status` again in the same chat. If the command itself is missing,
+check that the `comfy` plugin is enabled and up to date in this client.
+
+## 12 slash commands
+
+`/comfy:status` (check the connection), `/comfy:gen` (generate from a prompt), `/comfy:debug` (diagnose a failed
 workflow), `/comfy:install` (install node packs), `/comfy:viz` (workflow →
 Mermaid), `/comfy:batch`, `/comfy:compare`, `/comfy:convert`, `/comfy:gallery`,
 `/comfy:recipe`, `/comfy:director`, `/comfy:node-skill`.

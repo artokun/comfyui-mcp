@@ -1,6 +1,6 @@
 ---
 title: "Claude Code プラグイン"
-description: "comfyui-mcp は完全な Claude Code プラグインです: 39 の AI スキル、11 のスラッシュコマンド、4 つの自律エージェント、37 の MCP ツールの上に 3 つのフック — リリースごとに増える ComfyUI の専門知識です。"
+description: "comfyui-mcp は完全な Claude Code プラグインです: 39 の AI スキル、12 のスラッシュコマンド、4 つの自律エージェント、37 の MCP ツールの上に 3 つのフック — リリースごとに増える ComfyUI の専門知識です。"
 icon: "puzzle-piece"
 ---
 
@@ -83,9 +83,17 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 のスラッシュコマンド
+## 接続を確認する
 
-`/comfy:gen`（プロンプトから生成）、`/comfy:debug`（失敗したワークフローの診断）、
+問題が起きた Claude Code のチャットで `/comfy:status` を実行します。プラグインのサーバーから ComfyUI に接続できないという応答があれば、ComfyUI が起動しているか、アドレスが正しいかを確認してください。
+
+ツールが見つからない場合、Claude が `comfyui-startup.json` の読み取り許可を求めることがあります。このファイルには直近の起動日時、Node のバージョン、起動方法、処理の段階、既知のエラーコードが記録されます。パス、認証情報、会話、ログは含まれません。別のウィンドウでの起動記録の可能性もあるため、日時を確認してください。記録がなければ原因は特定できません。
+
+問題を修正したら、`/mcp` が使える場合は `plugin:comfy:comfyui` に再接続し、同じチャットでもう一度確認します。コマンド自体が見つからない場合は、`comfy` プラグインが有効で最新版かどうかを確認してください。
+
+## 12 のスラッシュコマンド
+
+`/comfy:status`（接続を確認）、`/comfy:gen`（プロンプトから生成）、`/comfy:debug`（失敗したワークフローの診断）、
 `/comfy:install`（ノードパックのインストール）、`/comfy:viz`（ワークフロー → Mermaid）、
 `/comfy:batch`、`/comfy:compare`、`/comfy:convert`、`/comfy:gallery`、
 `/comfy:recipe`、`/comfy:director`、`/comfy:node-skill`。

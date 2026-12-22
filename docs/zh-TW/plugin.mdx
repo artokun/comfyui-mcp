@@ -1,6 +1,6 @@
 ---
 title: "Claude Code 外掛"
-description: "comfyui-mcp 是一套完整的 Claude Code 外掛：39 個 AI 技能、11 條斜線指令、4 個自主代理，以及 3 個鉤子，疊在 37 個 MCP 工具之上 —— 專家級 ComfyUI 知識，隨每次發布增長。"
+description: "comfyui-mcp 是一套完整的 Claude Code 外掛：39 個 AI 技能、12 條斜線指令、4 個自主代理，以及 3 個鉤子，疊在 37 個 MCP 工具之上 —— 專家級 ComfyUI 知識，隨每次發布增長。"
 icon: "puzzle-piece"
 ---
 
@@ -77,9 +77,17 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 條斜線指令
+## 檢查連線
 
-`/comfy:gen`（從提示生成）、`/comfy:debug`（診斷失敗的工作流程）、`/comfy:install`
+在發生問題的 Claude Code 對話中執行 `/comfy:status`。如果外掛伺服器回覆無法連線至 ComfyUI，請檢查 ComfyUI 是否正在執行，以及設定的位址是否正確。
+
+如果找不到工具，Claude 可能會要求讀取 `comfyui-startup.json` 的權限。此檔案記錄最近一次嘗試啟動的時間、Node 版本、啟動方式、目前階段及已知的錯誤代碼。內容不含路徑、認證資訊、對話或日誌。請核對時間，因為記錄可能來自其他視窗。沒有記錄就無法確定原因。
+
+修正問題後，若有 `/mcp` 選單，請重新連線至 `plugin:comfy:comfyui`，然後在同一段對話中再次檢查。如果找不到這個指令，請確認已啟用 `comfy` 外掛並更新至最新版本。
+
+## 12 條斜線指令
+
+`/comfy:status`（檢查連線）、`/comfy:gen`（從提示生成）、`/comfy:debug`（診斷失敗的工作流程）、`/comfy:install`
 （安裝節點包）、`/comfy:viz`（工作流程 → Mermaid）、`/comfy:batch`、`/comfy:compare`、
 `/comfy:convert`、`/comfy:gallery`、`/comfy:recipe`、`/comfy:director`、
 `/comfy:node-skill`。

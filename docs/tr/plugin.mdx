@@ -1,6 +1,6 @@
 ---
 title: "Claude Code Eklentisi"
-description: "comfyui-mcp tam bir Claude Code eklentisidir: 37 MCP aracının üstüne 39 yapay zekâ becerisi, 11 eğik çizgi komutu, 4 otonom ajan ve 3 kanca — her sürümle büyüyen uzman ComfyUI bilgisi."
+description: "comfyui-mcp tam bir Claude Code eklentisidir: 37 MCP aracının üstüne 39 yapay zekâ becerisi, 12 eğik çizgi komutu, 4 otonom ajan ve 3 kanca — her sürümle büyüyen uzman ComfyUI bilgisi."
 icon: "puzzle-piece"
 ---
 
@@ -87,9 +87,25 @@ claude mcp add --transport http civitai https://mcp.civitai.com/mcp \
   --header "Authorization: Bearer YOUR_CIVITAI_API_KEY"
 ```
 
-## 11 eğik çizgi komutu
+## Bağlantıyı denetleyin
 
-`/comfy:gen` (bir istemden üret), `/comfy:debug` (başarısız bir iş akışını
+Sorunun yaşandığı Claude Code sohbetinde `/comfy:status` komutunu çalıştırın. Eklenti
+sunucusu ComfyUI'a erişemediğini bildiriyorsa ComfyUI'ın çalıştığını ve adresin doğru
+olduğunu kontrol edin.
+
+Araçlar görünmüyorsa Claude, `comfyui-startup.json` dosyasını okumak için izin
+isteyebilir. Bu dosyada son başlatma girişiminin zamanı, Node sürümü, başlatma yöntemi,
+ulaşılan aşama ve bilinen hata kodları yer alır. Dosya yolları, kimlik bilgileri,
+sohbetler ve günlükler kaydedilmez. Kayıt başka bir pencereye ait olabileceğinden zamanı
+kontrol edin. Kayıt yoksa sorunun nedeni bilinmez.
+
+Sorunu giderdikten sonra varsa `/mcp` menüsünden `plugin:comfy:comfyui` sunucusuna yeniden
+bağlanıp aynı sohbette denetimi tekrarlayın. Komut yoksa `comfy` eklentisinin etkin ve
+güncel olduğunu doğrulayın.
+
+## 12 eğik çizgi komutu
+
+`/comfy:status` (bağlantıyı denetle), `/comfy:gen` (bir istemden üret), `/comfy:debug` (başarısız bir iş akışını
 tanıla), `/comfy:install` (düğüm paketleri kur), `/comfy:viz` (iş akışı →
 Mermaid), `/comfy:batch`, `/comfy:compare`, `/comfy:convert`, `/comfy:gallery`,
 `/comfy:recipe`, `/comfy:director`, `/comfy:node-skill`.

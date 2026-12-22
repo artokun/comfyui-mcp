@@ -12,7 +12,7 @@
 // transform, which vitest reports as "1 failed / Tests no tests" (#1857).
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -198,8 +198,7 @@ describe("plugin/.mcp.json (#1447)", () => {
     // JSON-RPC frames — which is asserted behaviourally below, by parsing every
     // line the launcher emits, rather than by grepping for a write call.
     expect(src).not.toMatch(/console\.log\(/);
-    // The warm path still hands the real server the client's stdio untouched.
-    expect(src).toMatch(/stdio: "inherit"/);
+    // The warm-path integration test below also exercises stdin and stdout.
   });
 });
 
@@ -832,7 +831,6 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
   beforeAll(async () => {
     await loadLauncher();
     stubDir = mkdtempSync(join(tmpdir(), "launch-1447-"));
-    const emptyGlobal = join(stubDir, "empty-global-root");
     const fakeServer = join(stubDir, "fake-server.mjs");
     writeFileSync(fakeServer, FAKE_SERVER_SOURCE, "utf8");
     // Two npm cache roots: one a first run (no _npx at all), one with a tree
@@ -851,7 +849,7 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
     // POSIX forms (npm/npx are spawned without a shell there) …
     writeFileSync(
       join(stubDir, "npm"),
-      `#!/bin/sh\nif [ "$1" = "config" ]; then echo "$NPM_STUB_CACHE"; else echo "${emptyGlobal}"; fi\n`,
+      `#!/bin/sh\nif [ "$1" = "config" ]; then echo "$NPM_STUB_CACHE"; else echo "$NPM_STUB_GLOBAL"; fi\n`,
       "utf8",
     );
     writeFileSync(join(stubDir, "npx"), `#!/bin/sh\nexec "${process.execPath}" "${fakeServer}"\n`, "utf8");
@@ -860,7 +858,7 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
     // … and the .cmd forms, because the Windows spec goes through cmd.exe.
     writeFileSync(
       join(stubDir, "npm.cmd"),
-      `@echo off\r\nif "%1"=="config" (echo %NPM_STUB_CACHE%) else (echo ${emptyGlobal})\r\n`,
+      `@echo off\r\nif "%1"=="config" (echo %NPM_STUB_CACHE%) else (echo %NPM_STUB_GLOBAL%)\r\n`,
       "utf8",
     );
     writeFileSync(join(stubDir, "npx.cmd"), `@"${process.execPath}" "${fakeServer}"\r\n`, "utf8");
@@ -883,7 +881,10 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
     stderr: () => string;
   } {
     const child = spawn(process.execPath, [launcherPath, "--full"], {
-      env: { ...process.env, ...env, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}` },
+      env: {
+        ...process.env, CLAUDE_PLUGIN_DATA: "", NPM_STUB_GLOBAL: join(stubDir, "empty-global-root"),
+        ...env, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}`,
+      },
       stdio: ["pipe", "pipe", "pipe"],
     }) as ChildProcessWithoutNullStreams;
     children.push(child);
@@ -898,6 +899,34 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
     };
   }
 
+  it("#2292 preserves warm stdio and records only an exit code and a safe diagnostic", () => {
+    const root = join(stubDir, "global");
+    const data = join(stubDir, "profile with spaces");
+    const dist = join(root, "comfyui-mcp", "dist");
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, "index.js"), [
+      'process.stdin.on("data", chunk => process.stdout.write(chunk))',
+      'process.stdin.on("end", () => {',
+      '  process.stderr.write("npm error ENOTFOUND private-host /private/path secret-token")',
+      '  process.exitCode = 17',
+      '})',
+    ].join("\n"));
+    const input = JSON.stringify({ jsonrpc: "2.0", id: 123, method: "ping" }) + "\n";
+    const result = spawnSync(process.execPath, [fileURLToPath(LAUNCHER_URL), "--full"], {
+      input, encoding: "utf8", timeout: 10_000,
+      env: {
+        ...process.env, CLAUDE_PLUGIN_DATA: data, NPM_STUB_CACHE: warmCache, NPM_STUB_GLOBAL: root,
+        PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}`,
+      },
+    });
+    expect(result.status).toBe(17);
+    expect(result.stdout).toBe(input);
+    expect(result.stderr).toContain("ENOTFOUND private-host");
+    const record = readFileSync(join(data, "comfyui-startup.json"), "utf8");
+    expect(JSON.parse(record)).toMatchObject({ source: "global", stage: "failed", exitCode: 17, error: "ENOTFOUND" });
+    expect(record).not.toMatch(/private|secret-token|ping|comfyui-mcp/);
+  }, 15_000);
+
   const INIT: Frame = {
     jsonrpc: "2.0",
     id: 1,
@@ -909,6 +938,8 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
     "answers the handshake while the install is still running, then serves the real tools",
     async () => {
       const log = join(stubDir, "rescue-log.txt");
+      const data = join(stubDir, "cold-profile");
+      const stage = () => JSON.parse(readFileSync(join(data, "comfyui-startup.json"), "utf8")).stage;
       // A first run: `npm config get cache` names a cache with no _npx.
       //
       // The budget here is a GENEROUS 30 s on purpose. If the launcher ignored
@@ -922,6 +953,7 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
         NPM_STUB_CACHE: coldCache,
         FAKE_DELAY_MS: "4000",
         FAKE_LOG: log,
+        CLAUDE_PLUGIN_DATA: data,
       });
       client.send(INIT);
 
@@ -932,6 +964,7 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
       expect(Date.now() - started).toBeLessThan(3500);
       expect(handshake.result.serverInfo.version).toBe(launcher.INSTALLING_VERSION);
       expect(handshake.result.capabilities.tools.listChanged).toBe(true);
+      await waitFor(() => stage() === "installing" ? true : undefined, 1000);
 
       client.send({ jsonrpc: "2.0", method: "notifications/initialized" });
       client.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
@@ -953,6 +986,7 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
         result: { tools: { name: string }[] };
       };
       expect(real.result.tools.map((t) => t.name)).toEqual(["fake_generate"]);
+      expect(stage()).toBe("initialized");
 
       // The server really did receive its own handshake — the wrapper proxied
       // it rather than standing in for the server forever.
