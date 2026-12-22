@@ -1603,6 +1603,20 @@ export class CodexBackend implements AgentBackend {
         logger.debug(`[codex-backend] resumed catalog check: ${msgOf(err)}`);
       }
       if (!this.client) return;
+    } else if (Object.entries(this.deps.requiredMcpTools ?? {}).some(
+      ([name, tools]) => tools.length && this.deps.mcpServers?.[name],
+    )) {
+      // #2139: thread/start can return while MCP tools/list is still in
+      // flight. Codex snapshots the available wrappers for the first turn,
+      // so a healthy status at turn end is too late. The thread-scoped list
+      // waits for discovery, including inherited servers. Idle resumes above
+      // already do this. A busy session may wait without replacing its writer.
+      try {
+        await boundedCatalogRequest(this.pollMcpStatus(client));
+      } catch (err) {
+        logger.debug(`[codex-backend] initial catalog check: ${msgOf(err)}`);
+      }
+      if (this.disposed || this.client !== client) return;
     }
 
     // Process the neutral channel one turn at a time. onActivity is the LIVENESS

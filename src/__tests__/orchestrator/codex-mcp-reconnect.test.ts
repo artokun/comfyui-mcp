@@ -184,6 +184,9 @@ function startDrive(opts: {
         return { turn: { id: `turn-${starts}` } };
       }
       if (method === "mcpServerStatus/list") {
+        // These scripts describe the inventories observed after each turn.
+        // Startup discovery has its own timing tests in codex-catalog-resume.
+        if (starts === 0) return { data: PANEL_UP, nextCursor: null };
         polls += 1;
         drive.polls = polls;
         drive.pollParams.push(params);

@@ -1,7 +1,7 @@
 // Process boundary test: this script stands in for the app-server. The original
 // writer never changes its catalog, even when ordinary reload reports success.
 // Only an independent listing and the new process see the healthy wrappers.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -50,6 +50,21 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'mcpServerStatus/list': {
       const independent = !params.threadId;
       if (independent) record('probe '+params.serverName);
+      if (scenario.startsWith('startup-')) {
+        const data = [
+          {name:'comfyui',runtimeStatus:'connected',toolsError:null,tools:{call_tool:{},list_tools:{}}},
+          {name:'panel',runtimeStatus:'connected',toolsError:null,tools:good},
+          {name:'history',runtimeStatus:'connected',toolsError:null,tools:{history_status:{}}},
+        ];
+        if (turn) { reply({data}); break; }
+        record('discovery '+params.threadId+' '+params.detail);
+        if (scenario === 'startup-unsupported') {
+          send({id:msg.id,error:{code:-32601,message:'status unavailable'}});
+        } else {
+          setTimeout(() => { record('ready'); reply({data}); }, 40);
+        }
+        break;
+      }
       if (gateway) {
         if (!independent) reads++;
         const stale = independent
@@ -89,13 +104,14 @@ async function scenario(mode: string, resume?: string) {
     cwd: dir,
     mcpServers: {
       panel: { transport: "http", url: "http://127.0.0.1:9198/tab" },
-      ...(mode.startsWith("gateway-") ? { comfyui: { transport: "stdio" as const, command: "node" } } : {}),
+      ...(/^(gateway|startup)-/.test(mode) ? { comfyui: { transport: "stdio" as const, command: "node" } } : {}),
     },
     requiredMcpTools: {
       panel: ["panel_graph_outline", "panel_set_widget"],
-      ...(mode.startsWith("gateway-") ? { comfyui: ["call_tool", "list_tools"] } : {}),
+      ...(/^(gateway|startup)-/.test(mode) ? { comfyui: ["call_tool", "list_tools"] } : {}),
     },
     canResumeAfterCatalogLoss: (id) => {
+      if (mode === "startup-busy") return false;
       checks++;
       return id === "thread-original" && mode !== "busy" && mode !== "gateway-busy" &&
         !(mode === "changed" && checks > 2);
@@ -103,6 +119,7 @@ async function scenario(mode: string, resume?: string) {
   });
   Object.assign(backend, { bin });
   async function* channel() {
+    if (mode.startsWith("startup-")) appendFileSync(join(dir, "requests"), "dequeue\n");
     for (const text of ["one","two","three"]) yield { text };
   }
   const events: AgentEvent[] = [];
@@ -115,6 +132,29 @@ async function scenario(mode: string, resume?: string) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+it.each([
+  ["startup-fresh", undefined],
+  ["startup-resume", "thread-original"],
+  ["startup-busy", "thread-original"],
+])("#2139 waits for the thread's tool discovery before pulling its first input (%s)", async (mode, resume) => {
+  const { rows, messages } = await scenario(mode, resume);
+  expect(rows).toEqual([
+    "first", resume ? "resume thread-original" : "start",
+    "discovery thread-original toolsAndAuthOnly", "ready", "dequeue",
+    "input thread-original one", "input thread-original two", "input thread-original three",
+  ]);
+  expect(messages).toEqual([]);
+}, 20_000);
+
+it("#2139 an unavailable status method still lets the first turn through exactly once", async () => {
+  const { rows, messages } = await scenario("startup-unsupported");
+  expect(rows).toEqual([
+    "first", "start", "discovery thread-original toolsAndAuthOnly", "dequeue",
+    "input thread-original one", "input thread-original two", "input thread-original three",
+  ]);
+  expect(messages).toEqual([]);
+}, 20_000);
 
 it.each(["empty", "partial"])("resumes the same thread after verified %s catalog loss, with no turn replay", async (mode) => {
   const { rows, messages } = await scenario(mode);
