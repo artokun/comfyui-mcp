@@ -62,10 +62,6 @@ class RecordingBackend implements AgentBackend {
   readonly capabilities = CLAUDE_CAPABILITIES;
   runCount = 0;
   turnTexts: string[] = [];
-  /** Which run() (i.e. which agent, i.e. which tab) each turn arrived on. Needed to tell
-   *  "the right tab got the note" from "some tab did" — without it, a watch that leaks to
-   *  whichever tab restarts first looks identical to a correctly scoped one. */
-  turns: { run: number; text: string }[] = [];
   autoComplete = true;
   // A LIST, not a single slot: the multi-tab test holds two turns open at once, and one
   // field means the first tab's resolver is overwritten and never settles — the whole
@@ -74,11 +70,9 @@ class RecordingBackend implements AgentBackend {
 
   async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
     this.runCount += 1;
-    const myRun = this.runCount;
     yield { type: "session", sessionId: "sess-x" };
     for await (const turn of opts.channel) {
       this.turnTexts.push(turn.text);
-      this.turns.push({ run: myRun, text: turn.text });
       if (!this.autoComplete) {
         await new Promise<void>((resolve) => {
           this.held.push(resolve);
@@ -106,14 +100,14 @@ class RecordingBackend implements AgentBackend {
 
 /** Same construction as restart-coalesce.test.ts — the backend arrives via
  *  `makeBackend`, not as a `backend` field. */
-const makeManager = (backend: AgentBackend) =>
+const makeManager = (backend: AgentBackend | ((tabId: string) => AgentBackend)) =>
   new PanelAgentManager({
     mcpServers: {},
     systemAppend: "",
     model: "claude-test",
     onSay: () => {},
     onTurn: () => {},
-    makeBackend: () => backend,
+    makeBackend: typeof backend === "function" ? backend : () => backend,
   } as never);
 
 const waitFor = async (cond: () => boolean, ms = 3000): Promise<void> => {
@@ -236,38 +230,37 @@ describe("a DEFERRED respawn reaches the note (#1567)", () => {
     ).toHaveLength(1);
   });
 
-  it("goes to the tab it was armed for, not whichever restarts first", async () => {
-    // Consuming the watch once is not enough on its own: without the tab check the FIRST
-    // tab to restart takes it, so the note lands in a conversation that did not save the
-    // credential. The transfers really are dying, so the text is true — it is just being
-    // told to the wrong person, which is how a report gets ignored.
-    atRisk.jobs = [{ id: "j1", filename: "flux-dev.safetensors", bytes: 4_000_000_000 }];
-    const backend = new RecordingBackend();
-    backend.autoComplete = false;
-    const manager = makeManager(backend);
+  it.each(["tab-a", "tab-b"] as const)(
+    "delivers the note only to the tab that saved the credential when %s restarts first",
+    async (first) => {
+      atRisk.jobs = [{ id: "j1", filename: "flux-dev.safetensors", bytes: 4_000_000_000 }];
+      const tabs = { "tab-a": new RecordingBackend(), "tab-b": new RecordingBackend() };
+      const manager = makeManager((id) => {
+        if (id !== "tab-a" && id !== "tab-b") throw new Error(`unexpected tab ${id}`);
+        return tabs[id];
+      });
+      for (const [id, backend] of Object.entries(tabs)) {
+        backend.autoComplete = false;
+        manager.send(id, `hello from ${id}`);
+        await waitFor(() => backend.turnTexts.length === 1);
+      }
+      expect(manager.restartAllForMcpEnvAfterCredentialChange("tab-b").scheduled).toBe(2);
 
-    // tab-a is created (and therefore restarts) FIRST; the credential belongs to tab-b.
-    manager.send("tab-a", "hello from a");
-    await waitFor(() => backend.runCount >= 1);
-    manager.send("tab-b", "hello from b");
-    await waitFor(() => backend.runCount >= 2 && backend.turnTexts.length >= 2);
-
-        expect(manager.restartAllForMcpEnvAfterCredentialChange("tab-b").scheduled).toBe(2);
-
-    backend.autoComplete = true;
-    backend.release();
-    await waitFor(() => backend.runCount >= 4);
-    await waitFor(() => backend.turnTexts.some((t) => t.includes("flux-dev.safetensors")));
-    await new Promise((r) => setTimeout(r, 120));
-
-    // Exactly one turn carries it…
-    const carrying = backend.turns.filter((t) => t.text.includes("flux-dev.safetensors"));
-    expect(carrying).toHaveLength(1);
-    // …and it must be tab-b's respawned agent, not tab-a's. Tabs restart in insertion
-    // order, so the runs are: 1 = tab-a, 2 = tab-b, 3 = tab-a respawned, 4 = tab-b
-    // respawned. A watch that ignores the tab hands the note to run 3.
-    expect(carrying[0].run, "the note belongs to the tab the credential was saved on").toBe(4);
-  });
+      // Each tab has its own transfer hold. The poll can release either one
+      // first, so identify recipients by the manager's tab ID, never run order.
+      const second = first === "tab-a" ? "tab-b" : "tab-a";
+      for (const backend of [tabs[first], tabs[second]]) {
+        backend.autoComplete = true;
+        backend.release();
+        await waitFor(() => backend.runCount === 2);
+      }
+      const notices = (backend: RecordingBackend) =>
+        backend.turnTexts.filter((text) => text.includes("flux-dev.safetensors"));
+      await waitFor(() => notices(tabs["tab-b"]).length > 0);
+      expect(notices(tabs["tab-b"])).toHaveLength(1);
+      expect(notices(tabs["tab-a"])).toHaveLength(0);
+    },
+  );
 
   it("an armed watch that nothing can deliver does NOT survive to a later restart", async () => {
     // Review, P1. Consuming on delivery alone leaks: a save with no managed tabs queues
