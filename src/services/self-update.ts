@@ -1141,16 +1141,14 @@ async function checkInner(deps: SelfUpdateDeps): Promise<SelfUpdateResult> {
   }
 
   // 6) npx / unknown — can't safely self-replace; notify only.
-  const how =
-    info.mode === "npx"
-      ? "npx already fetches the latest on next run — restart to pick it up."
-      : "Could not classify the install; update manually.";
   return {
     action: "notify",
     mode: info.mode,
     from: info.currentVersion,
     to: latest,
-    note: `${PACKAGE_NAME} ${latest} is available (current ${info.currentVersion}). ${how}`,
+    note: info.mode === "npx"
+      ? npxUpdateNote(latest)
+      : `${PACKAGE_NAME} ${latest} is available (current ${info.currentVersion}). Could not classify the install. Update manually.`,
   };
 }
 

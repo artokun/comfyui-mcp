@@ -369,6 +369,8 @@ describe("checkAndSelfUpdate policy", () => {
     const h = makeDeps({ packageDir: NPX_DIR, currentVersion: "0.19.1", latest: "0.20.0" });
     const res = await checkAndSelfUpdate({ deps: h.deps });
     expect(res.action).toBe("notify");
+    expect(res.note).toContain("long-lived orchestrator process");
+    expect(res.note).not.toContain("restart to pick it up");
     expect(h.npmCalls).toEqual([]);
   });
 

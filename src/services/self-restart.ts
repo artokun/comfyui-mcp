@@ -69,6 +69,7 @@ const MIN_UPTIME_MS = 2 * 60 * 1000;
 
 /** npm's exec runner passes the package spec that selected this process. */
 const NPX_PACKAGE_SPEC_ENV = "npm_config_package";
+const NPX_HANDOFF_ENV = "COMFYUI_MCP_NPX_HANDOFF_VERSION";
 /** An exact version is a pin; tags and ranges retain the normal update policy. */
 const EXACT_VERSION_SPEC =
   /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -138,11 +139,18 @@ export function npxVersionPin(
   packageDir?: string,
   argv: readonly string[] = process.argv,
 ): string | undefined {
-  return (
+  const requested =
     exactVersionFromSpec(envValue(env, NPX_PACKAGE_SPEC_ENV)?.trim()) ??
-    exactVersionFromSpec(npxArgvPackageSpec(argv)) ??
-    exactVersionFromSpec(npxCachePackageSpec(packageDir))
-  );
+    exactVersionFromSpec(npxArgvPackageSpec(argv));
+  if (requested) return requested;
+  const cached = exactVersionFromSpec(npxCachePackageSpec(packageDir));
+  // npm records our own exact replacement in _npx.packages too (#1471).
+  // Only that child may disregard the matching cache entry. A fresh manual
+  // launch of the same cached build must still respect the user's pin.
+  if (cached && Number(env.COMFYUI_MCP_RESTART_GEN) > 0 && env[NPX_HANDOFF_ENV] === cached) {
+    return undefined;
+  }
+  return cached;
 }
 
 export interface SelfRestartDeps {
@@ -256,6 +264,8 @@ export function defaultSpawnReplacement(opts: SpawnReplacementOpts = {}): boolea
     const parentEnv = opts.env ?? process.env;
     const boundPort = opts.boundPort ?? resolveBridgePort(parentEnv);
     const env = selfRestartChildEnv(parentEnv, boundPort);
+    if (opts.npxVersion) env[NPX_HANDOFF_ENV] = opts.npxVersion;
+    else delete env[NPX_HANDOFF_ENV];
     const spawnFn: SpawnReplacementFn = opts.spawn ?? (spawn as unknown as SpawnReplacementFn);
     const isWin = process.platform === "win32";
     const child = opts.npxVersion
@@ -371,6 +381,14 @@ export class SelfRestarter {
       logger.info("[self-restart] dev install — watching the built entry for rebuilds (restart-on-build)");
     } else if (this.info.mode !== "unknown") {
       const period = Number(env.COMFYUI_MCP_UPDATE_CHECK_MS) || DEFAULT_UPDATE_CHECK_MS;
+      // An unversioned npx launch can reuse a stale execution cache. Check
+      // once at the first eligible restart, without moving the panel updater
+      // earlier or overriding a configured polling interval.
+      if (this.info.mode === "npx" && !this.npxPin && !env.COMFYUI_MCP_UPDATE_CHECK_MS) {
+        const first = setTimeout(() => void this.updateTick({ startup: true }), MIN_UPTIME_MS);
+        first.unref?.();
+        this.timers.push(first);
+      }
       const t = setInterval(() => void this.updateTick(), period);
       t.unref?.();
       this.timers.push(t);
@@ -422,12 +440,12 @@ export class SelfRestarter {
   }
 
   /** PUBLISHED: CHECK the registry; APPLY only when the transport gate allows. */
-  async updateTick(opts: { forceApply?: boolean } = {}): Promise<void> {
+  async updateTick(opts: { forceApply?: boolean; startup?: boolean } = {}): Promise<void> {
     if (this.stopped || this.pending || this.restarting) return;
     if (opts.forceApply) this.forceApply = true;
     const apply = this.forceApply || this.deps.applyAllowed();
     try {
-      if (this.deps.panelTick) {
+      if (!opts.startup && this.deps.panelTick) {
         const panelRes = await this.deps.panelTick({ apply });
         if (panelRes?.action === "deferred" && panelRes.from && panelRes.to) {
           this.noteDeferred("panel", panelRes.from, panelRes.to);

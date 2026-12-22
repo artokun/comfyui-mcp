@@ -139,7 +139,7 @@ import {
   boundedDownloadError,
   completionDisagreesWithRecord,
 } from "./download-done-guard.js";
-import { reconcileDownloadDoneBatch } from "./download-done-loop.js";
+import { downloadsIdleForRestart, reconcileDownloadDoneBatch } from "./download-done-loop.js";
 import { assembleVocabularyHash, describeVocabularySkew } from "../tools/vocabulary.js";
 import { buildPanelToolDefs } from "./panel-tools.js";
 
@@ -7505,7 +7505,8 @@ export async function runPanelOrchestrator(): Promise<void> {
       // …and the same for an ask answer the user actually gave that has not
       // reached the agent yet (#486). Restarting would destroy it silently.
       !AskAnswers.hasOutstanding() &&
-      !QueueMonitor.isBusy(),
+      !QueueMonitor.isBusy() &&
+      downloadsIdleForRestart(downloadingRows.length, downloadDonePending.size),
     // #1963 — transport gate is applyAllowed, not allIdle. Idle is in-flight
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.

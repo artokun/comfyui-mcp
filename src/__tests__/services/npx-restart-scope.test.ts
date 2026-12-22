@@ -110,17 +110,15 @@ describe("#1471 the note names the restart that works", () => {
   });
 });
 
-describe("#1471 WIRING: both npx branches use it", () => {
+describe("#1471 WIRING: all npx branches use it", () => {
   const src = readFileSync(join(HERE, "../../services/self-update.ts"), "utf8");
 
   it("the old sentence is gone from self-update", () => {
     expect(src).not.toMatch(/npx fetches the latest on next run; restart to pick it up/);
   });
 
-  it("both npx-mode notes call the shared builder", () => {
-    // There are two: the status path and the notify path the reporter hit. Fixing one
-    // and leaving the other is how half a message survives a rename.
+  it("startup, status and manual update notes call the shared builder", () => {
     expect(src).toMatch(/import \{ npxUpdateNote \} from "\.\/npx-restart-scope\.js";/);
-    expect((src.match(/npxUpdateNote\(latest\)/g) ?? []).length).toBe(2);
+    expect((src.match(/npxUpdateNote\(latest\)/g) ?? []).length).toBe(3);
   });
 });
