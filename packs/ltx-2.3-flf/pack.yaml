@@ -5,6 +5,7 @@ kind: img2vid
 description: >-
   LTX-2.3 first/middle/last-frame video. LTX-2.3 (Lightricks, 22B GGUF) video generation, sliced from the
   LTX-2.3 ULTRA workflow into a standalone single-pipeline pack (no group toggles).
+  Downloads ~76GB of models in total.
 vram: "16GB+"
 workflow: workflow.json
 skill: ltxv2-video

@@ -4,7 +4,7 @@
 // supervised) origin comes back. Everything is exercised through mocked
 // comfyuiFetch + isRemoteMode; no real process/port/network is touched.
 
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { afterEach, describe, expect, it, beforeEach, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
   remoteMode: { value: true },
@@ -59,6 +59,7 @@ import {
   restartComfyUI,
   __processControlTestHooks,
 } from "../../services/process-control.js";
+import { __portOwnerTestHooks } from "../../services/port-owner.js";
 
 type FetchCall = [string, RequestInit | undefined];
 const pathOf = (u: string): string => new URL(u).pathname;
@@ -73,6 +74,14 @@ beforeEach(() => {
   hoisted.getSystemStats.mockClear();
   hoisted.execSync.mockReset();
   hoisted.execSync.mockImplementation(() => "");
+  // Nothing listens, whatever runs on this computer: on Linux the restart would
+  // otherwise find a developer's real ComfyUI in the kernel's table, and stop it.
+  __portOwnerTestHooks.setProcNetReader((table) => {
+    if (table === "/proc/net/tcp") return "  sl  local_address rem_address   st\n";
+    throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+
+afterEach(() => __portOwnerTestHooks.reset());
+  });
   __processControlTestHooks.reset();
 });
 
@@ -134,6 +143,24 @@ describe("restartComfyUI — remote (Manager reboot)", () => {
     // The 502 on the canonical POST route counts as "fired" — the legacy GET
     // route must never be tried.
     expect(findCall((p) => p === "/manager/reboot")).toBeUndefined();
+  });
+
+  it("asks right before the reboot, and sends none when a job has come", async () => {
+    __processControlTestHooks.setRemoteRebootTimingForTests({ settleMs: 0, budgetMs: 100, intervalMs: 5 });
+    hoisted.fetchMock.mockImplementation(async () => new Response("{}", { status: 200 }));
+    let argvReadBefore = 0;
+    const res = await restartComfyUI({
+      stillWanted: async () => {
+        argvReadBefore = hoisted.getSystemStats.mock.calls.length;
+        return false;
+      },
+    });
+    expect(argvReadBefore).toBeGreaterThan(0); // everything slow is already done
+    expect(res).toMatchObject({ stopped: false, started: false, startup: "not-attempted" });
+    expect(findCall((p) => p.includes("reboot"))).toBeUndefined();
+
+    expect((await restartComfyUI({ stillWanted: async () => true })).stopped).toBe(true);
+    expect(findCall((p) => p.includes("reboot"))).toBeDefined();
   });
 
   it("gated Manager (3.45 / 4.6): the reboot POST declares JSON, so the gate lets it fire", async () => {

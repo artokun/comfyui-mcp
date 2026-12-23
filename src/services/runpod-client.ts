@@ -371,25 +371,38 @@ export const RUNPOD_DEFAULT_GPU_TYPES: string[] = (
 // legitimately want a smaller disk or a different CUDA floor, and we cannot
 // verify what their image needs.
 
-/** Container disk (GB) a STOCK-template deploy gets. docker/runpod/README.md's
- *  "Deploy on RunPod" table requires **>= 30 GB** ("the baked ComfyUI + venv +
- *  cu128 torch + any runtime-installed nodes/caches, which are ephemeral").
- *  We used to send 20 — matching the RunPod template's own setting, which is
- *  ALSO below the documented floor — and the pod was created, billed, and never
- *  came up: desiredStatus RUNNING, `runtime` null, no ports, unreachable. */
-export const RUNPOD_STOCK_CONTAINER_DISK_GB = 30;
+/** Container disk (GB) a STOCK-template deploy gets. Image 1.15 is 29.6 GB
+ *  unpacked, and RunPod doesn't document whether the image counts against this
+ *  disk, so it has room for the image plus updates, caches and node installs.
+ *  Too small can mean a pod that is created and billed but never comes up:
+ *  desiredStatus RUNNING, `runtime` null, no ports (#2014, reported at 20 GB). */
+export const RUNPOD_STOCK_CONTAINER_DISK_GB = 50;
+
+/** /workspace (GB) for a STOCK-template deploy: the same as the template's own
+ *  default, so a pod is the same size however it was made. RunPod lets people
+ *  enlarge a volume disk later, but never shrink it. */
+export const RUNPOD_STOCK_VOLUME_GB = 100;
+/** A custom template keeps the size it always got. */
+export const RUNPOD_DEFAULT_VOLUME_GB = 60;
 
 /** Container disk (GB) sent for a NON-stock template. Unchanged from the value
  *  every deploy used before #2014 — raising it for images we did not build
  *  would silently bill those users for disk they may not need. */
 export const RUNPOD_DEFAULT_CONTAINER_DISK_GB = 20;
 
-/** The host CUDA floor the STOCK image needs: driver >= 570 == CUDA 12.8. Set
- *  by docker/runpod/Dockerfile (`MIN_DRIVER_DEFAULT=570`, cu128 torch) and
- *  enforced pod-side by docker/runpod/post_start.sh's driver preflight, which
- *  refuses to launch and holds the pod open on an older host. */
-const STOCK_MIN_CUDA_MAJOR = 12;
-const STOCK_MIN_CUDA_MINOR = 8;
+/** The host CUDA floor a STOCK deploy asks for: driver >= 580 == CUDA 13.0. Set
+ *  by docker/runpod/Dockerfile (`MIN_DRIVER_DEFAULT=580`, cu130 torch) and
+ *  enforced pod-side twice: the base image's NVIDIA_REQUIRE_CUDA can stop the
+ *  container from starting, and post_start.sh's driver preflight holds the pod
+ *  open BEFORE it arms the dead-man switch, so a pod on an older host bills
+ *  until someone stops it.
+ *
+ *  One floor for every image version, on purpose. The template's image can
+ *  change under a released comfyui-mcp, and 1.14 and older (cu128, driver >=
+ *  570) run on newer hosts too, so 13.0 is right for both. It only skips the
+ *  12.8 and 12.9 hosts that those older images could also use. */
+const STOCK_MIN_CUDA_MAJOR = 13;
+const STOCK_MIN_CUDA_MINOR = 0;
 
 /** RunPod matches `allowedCudaVersions` as an ALLOW-LIST of exact "major.minor"
  *  strings against the host's CUDA version — there is no ">=" form and no way
@@ -415,7 +428,7 @@ function cudaVersionsAtLeast(minMajor: number, minMinor: number): string[] {
   return out;
 }
 
-/** Host CUDA versions a STOCK-template deploy will accept (>= 12.8). */
+/** Host CUDA versions a STOCK-template deploy will accept (>= 13.0). */
 export const RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS: string[] = cudaVersionsAtLeast(
   STOCK_MIN_CUDA_MAJOR,
   STOCK_MIN_CUDA_MINOR,
@@ -426,9 +439,9 @@ export const RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS: string[] = cudaVersionsAtLeast(
  *
  *  createPod sends both floors on the API path, but the console path does not
  *  go through createPod: the user fills RunPod's own deploy form, seeded by the
- *  template — and the template itself is still registered at containerDiskInGb
- *  20 with no CUDA constraint, so following the link with its defaults
- *  reproduces BOTH defects on a pod the user pays for. RunPod documents no
+ *  template — whose disk size and CUDA list live on the RunPod account, not in
+ *  this repo — so following the link with its
+ *  defaults can reproduce either defect on a pod the user pays for. RunPod documents no
  *  query parameters that would let the link carry overrides, and the template
  *  lives on the RunPod account rather than in this repo, so the only thing that
  *  closes the gap from here is saying so. Built from the SAME constants the API
@@ -440,18 +453,17 @@ export function runpodDeployRequirements(): string {
   // callers must not render a stray blank block for it.
   if (RUNPOD_TEMPLATE_ID !== DEFAULT_TEMPLATE_ID) return "";
   return (
-    `Two settings on that page are NOT optional for this image — the template's own defaults ` +
-    `are below both, and a pod that misses either boots into an unusable state you still pay for:\n` +
-    `  • Container disk: at least ${RUNPOD_STOCK_CONTAINER_DISK_GB} GB (the template still defaults to ` +
-    `${RUNPOD_DEFAULT_CONTAINER_DISK_GB} GB).\n` +
+    `Check two settings on that page. They are NOT optional for this image: a pod that misses either ` +
+    `can boot into an unusable state you still pay for.\n` +
+    `  • Container disk: at least ${RUNPOD_STOCK_CONTAINER_DISK_GB} GB. Raise it if the page shows less.\n` +
     `  • CUDA version: ${RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS[0]} or newer — filter by "CUDA Version" on the ` +
-    `deploy screen. The image is a cu128 build and refuses to start on an older host.`
+    `deploy screen. Images after 1.14 are CUDA 13.0 builds and do not start on an older host.`
   );
 }
 
 /** Escape hatch for a fleet whose CUDA strings we guessed wrong, and the only
  *  way to widen/narrow the filter without a code change. Comma-separated
- *  ("12.8,12.9"); set it EMPTY to send no filter at all. Unset = use the
+ *  ("13.0,13.2"); set it EMPTY to send no filter at all. Unset = use the
  *  stock default above (and no filter for a custom template). An explicit
  *  value applies to custom templates too — the user is asserting it. */
 export const RUNPOD_ALLOWED_CUDA_VERSIONS: string[] | undefined =
@@ -467,13 +479,12 @@ export interface RunpodCreateOptions {
   cloudType?: "COMMUNITY" | "SECURE";
   name?: string; // default "comfyui-mcp"
   templateId?: string; // default RUNPOD_TEMPLATE_ID (our image)
-  /** default RUNPOD_STOCK_CONTAINER_DISK_GB (30) on the stock template — the
-   *  floor docker/runpod/README.md documents — and 20 on a custom template. */
+  /** default RUNPOD_STOCK_CONTAINER_DISK_GB (50) on the stock template and 20 on a custom template. */
   containerDiskInGb?: number;
-  volumeInGb?: number; // default 60 (/workspace; README states no minimum — "size for your models")
+  volumeInGb?: number; // /workspace; default 100 on the stock template, 60 on a custom one
   /** Host CUDA versions RunPod may schedule this pod onto. Defaults to
    *  RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS on the stock template (whose image
-   *  needs CUDA >= 12.8) and to NO filter on a custom template. Pass `[]` to
+   *  needs CUDA >= 13.0) and to NO filter on a custom template. Pass `[]` to
    *  send no filter. Create-only: RunPod's podResume takes no CUDA field. */
   allowedCudaVersions?: string[];
   /** SSH public key injected as PUBLIC_KEY (trainer drives the pod over ssh). */
@@ -538,7 +549,7 @@ async function deployOnce(
         templateId,
         name: podName,
         containerDiskInGb,
-        volumeInGb: opts.volumeInGb ?? 60,
+        volumeInGb: opts.volumeInGb ?? (templateId === DEFAULT_TEMPLATE_ID ? RUNPOD_STOCK_VOLUME_GB : RUNPOD_DEFAULT_VOLUME_GB),
         volumeMountPath: "/workspace",
         // Keep RunPod off hosts the image cannot run on (#2016). Omitted
         // entirely when empty — sending `allowedCudaVersions: []` would match

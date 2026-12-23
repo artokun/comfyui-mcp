@@ -13,6 +13,7 @@
 // spawn on the same key re-delivers it — NO silent drop.
 
 import { describe, expect, it, beforeAll } from "vitest";
+import { StopAdmission, createGuardedStop } from "../../orchestrator/stop-control.js";
 import type {
   AgentBackend,
   AgentEvent,
@@ -386,5 +387,31 @@ describe("isTurnActive — the held-during-gen spinner-clear guard (#260 review,
     await waitFor(() => !manager.isTurnActive(key), 5000);
 
     await manager.stopAll();
+  });
+});
+
+describe("a stop from the owning process while an agent writes a reply", () => {
+  it("is refused until the reply is done, and the reply is not interrupted", async () => {
+    const backend = new HoldingTurnBackend();
+    const { manager } = makeManager(() => backend);
+    const admission = new StopAdmission();
+    let stopped = 0;
+    const stop = createGuardedStop({
+      admission,
+      blockers: () => (manager.allIdle() ? [] : ["agent_busy"]),
+      targetGeneration: () => 1,
+      queue: async () => ({ queue_running: [], queue_pending: [] }), // ComfyUI itself is idle
+      teardown: async () => void (stopped += 1),
+    });
+    manager.send("tab-reply", "write something long");
+    await waitFor(() => backend.turnStarted);
+    expect(await stop()).toEqual({ status: "refused", reasons: ["agent_busy"] });
+    expect(admission.stopping).toBe(false);
+    expect(manager.isTurnActive("tab-reply")).toBe(true);
+
+    backend.release();
+    await waitFor(() => manager.allIdle());
+    expect(await stop()).toEqual({ status: "stopped" });
+    expect(stopped).toBe(1);
   });
 });

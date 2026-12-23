@@ -98,6 +98,7 @@ import {
 const OLD_ENV = process.env;
 const POD = "https://pod-3000.proxy.example";
 const TOKEN = "tok-secret-0123456789";
+const TICKET = "ticket-0123456789";
 const HEALTH_MS = 30_000;
 const START_RETRY_MS = 10_000;
 const DELETED_LIMIT = 3;
@@ -107,7 +108,9 @@ const RECREATE_MS = 10 * 60_000;
 /** Longer than the slowest gap between two probes of a waiting tunnel. */
 const PROBE_GAP_MS = 6000;
 const host = (n: number): string => `t${n}.tunnels.example`;
-const wss = (n: number): string => `wss://${host(n)}/?token=${TOKEN}`;
+const wss = (n: number): string => `wss://${host(n)}/?token=${TICKET}&proof=1`;
+/** The URL shown to the user on this machine, with the real token. */
+const own = (n: number): string => `wss://${host(n)}/?token=${TOKEN}`;
 
 function dnsError(code: string): Error {
   return Object.assign(new Error(`queryA ${code}`), { code });
@@ -144,6 +147,7 @@ async function setup(extra: Record<string, unknown> = {}) {
     bridgePort: 9199,
     comfyuiUrl: POD,
     token: TOKEN,
+    ticket: TICKET,
     bridge: {} as never,
     onReady,
     // No startTunnel here: the real startQuickTunnel runs, over the fake package.
@@ -220,7 +224,7 @@ describe("a network drop that cloudflared recovers from by itself", () => {
     expect(h.world.started).toHaveLength(1);
     expect(cloudflared(1).stop).not.toHaveBeenCalled();
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(1));
+    expect(bridge.wssUrl).toBe(own(1));
     expect(await bridge.advertise(POD)).toBe(true);
     expect(new Set(advertised())).toEqual(new Set([wss(1)]));
     expect(said(log.warn)).toEqual([]);
@@ -238,7 +242,7 @@ describe("a network drop that cloudflared recovers from by itself", () => {
     await vi.advanceTimersByTimeAsync(HEALTH_MS);
 
     expect(h.world.started).toHaveLength(1);
-    expect(bridge.wssUrl).toBe(wss(1));
+    expect(bridge.wssUrl).toBe(own(1));
     expect(said(log.warn)).toEqual([]);
     bridge.stop();
   });
@@ -255,7 +259,7 @@ describe("a quick tunnel that Cloudflare has deleted", () => {
     // The network goes away, comes back, and the edge no longer knows the tunnel.
     cloudflared(1).say(SERVE_TUNNEL_ERROR, RETRYING);
     for (let i = 0; i < 10; i += 1) cloudflared(1).say(NETWORK_UNREACHABLE, RETRYING);
-    expect(bridge.wssUrl).toBe(wss(1)); // no verdict yet: nothing about the tunnel was said
+    expect(bridge.wssUrl).toBe(own(1)); // no verdict yet: nothing about the tunnel was said
     h.world.mode = "hold"; // the replacement's URL is not known yet
     sayDeleted(1);
 
@@ -278,12 +282,12 @@ describe("a quick tunnel that Cloudflare has deleted", () => {
     h.open(cloudflared(2));
     await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(2));
+    expect(bridge.wssUrl).toBe(own(2));
     expect(advertised().slice(before)).toEqual([wss(2)]);
     expect(await bridge.advertise(POD)).toBe(true);
     expect(advertised().at(-1)).toBe(wss(2));
     expect(onReady).toHaveBeenCalledTimes(2);
-    expect(onReady).toHaveBeenLastCalledWith(wss(2));
+    expect(onReady).toHaveBeenLastCalledWith(own(2));
 
     const warnings = said(log.warn);
     expect(warnings).toHaveLength(1);
@@ -315,7 +319,7 @@ describe("a quick tunnel that Cloudflare has deleted", () => {
     // also start a tunnel when it notices its cloudflared was stopped.
     expect(h.world.started).toHaveLength(2);
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(2));
+    expect(bridge.wssUrl).toBe(own(2));
     expect(advertised().at(-1)).toBe(wss(2));
     expect(said(log.warn).filter((l) => l.includes("Cloudflare deleted quick tunnel"))).toHaveLength(1);
     expect(said(log.warn).some((l) => l.includes("exited before its hostname was published"))).toBe(false);
@@ -335,7 +339,7 @@ describe("a quick tunnel that Cloudflare has deleted", () => {
 
     expect(h.world.started).toHaveLength(2);
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(2));
+    expect(bridge.wssUrl).toBe(own(2));
     expect(said(log.warn)).toHaveLength(1);
     expect(said(log.warn)[0]).toContain("Cloudflare deleted quick tunnel");
     bridge.stop();
@@ -354,7 +358,7 @@ describe("replacing deleted tunnels is rationed", () => {
       sayDeleted(n);
       await vi.advanceTimersByTimeAsync(5 * 60_000);
       expect(h.world.started).toHaveLength(n + 1);
-      expect(bridge.wssUrl).toBe(wss(n + 1));
+      expect(bridge.wssUrl).toBe(own(n + 1));
       // Immediately, then after 30 s, then after 60 s.
       const waited = h.world.startedAt[n] - deletedAt;
       const expected = n === 1 ? 0 : DELETED_BACKOFF_MS * 2 ** (n - 2);
@@ -407,7 +411,7 @@ describe("replacing deleted tunnels is rationed", () => {
       expect(h.world.started).toHaveLength(n + 1);
       expect(h.world.startedAt[n] - deletedAt).toBeLessThan(1000);
       expect(bridge.status()).toBe("ready");
-      expect(bridge.wssUrl).toBe(wss(n + 1));
+      expect(bridge.wssUrl).toBe(own(n + 1));
     }
     expect(said(log.warn).every((l) => l.includes("is requesting a new tunnel now"))).toBe(true);
     expect(log.error).not.toHaveBeenCalled();
@@ -458,7 +462,7 @@ describe("replacing deleted tunnels is rationed", () => {
 
     expect(h.world.started).toHaveLength(3);
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(2));
+    expect(bridge.wssUrl).toBe(own(2));
     expect(advertised().at(-1)).toBe(wss(2));
     expect(said(log.error)).toEqual([]);
     bridge.stop();

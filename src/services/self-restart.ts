@@ -49,6 +49,7 @@ import {
   type InstallInfo,
 } from "./self-update.js";
 import { releaseOwnedPanelLock } from "./panel-pin-guard.js";
+import { replacementProblem } from "./replacement-check.js";
 import { logger } from "../utils/logger.js";
 import { deferredAutoUpdateNote } from "./auto-update-gate.js";
 import { pinBoundBridgePort, resolveBridgePort } from "./bridge-ports.js";
@@ -63,9 +64,20 @@ const DEV_WATCH_MS = 10_000;
 const DEV_SETTLE_POLLS = 2;
 /** How often to re-test the idle gate while a restart is pending. */
 const IDLE_POLL_MS = 5_000;
+/** A panel check that takes longer than this no longer holds up a stop. That is safe: Manager
+ *  works in ComfyUI's process, and our own folder moves are journaled for the next start. */
+const PANEL_CHECK_LIMIT_MS = 30 * 60_000;
 /** Defense-in-depth against restart churn: never restart a process younger
  *  than this (change-driven triggers make a true loop impossible anyway). */
 const MIN_UPTIME_MS = 2 * 60 * 1000;
+
+/** Another process can still be writing the files it installed. npm puts package.json in
+ *  place before it is done, so a version found on disk waits this long before a restart. */
+const FOREIGN_INSTALL_SETTLE_MS = 2 * 60 * 1000;
+/** That wait is a guess. When the new files cannot start yet, look again this often, for
+ *  about 20 minutes. After that the next update check begins anew. */
+const NOT_READY_RETRY_MS = 30_000;
+const NOT_READY_TRIES = 40;
 
 /** npm's exec runner passes the package spec that selected this process. */
 const NPX_PACKAGE_SPEC_ENV = "npm_config_package";
@@ -189,6 +201,8 @@ export interface SelfRestartDeps {
   announce: (text: string) => void;
   /** Clean teardown (close bridge/listeners, stop agents) — NO process.exit. */
   teardown: () => Promise<void>;
+  /** Why the files on disk cannot start, or undefined when they can. Must not start a bridge. */
+  replacementProblem: (newerThan?: string) => Promise<string | undefined>;
   /** Spawn the detached replacement process. Returns false on failure. */
   spawnReplacement: (opts: { npxVersion?: string }) => boolean;
   /**
@@ -298,6 +312,7 @@ export const defaultSelfRestartDeps: SelfRestartDeps = {
   applyAllowed: () => true,
   announce: () => {},
   teardown: async () => {},
+  replacementProblem: (newerThan) => replacementProblem(process.argv[1], newerThan),
   spawnReplacement: defaultSpawnReplacement,
   releasePanelLock: () => {
     releaseOwnedPanelLock();
@@ -324,6 +339,15 @@ export function canSelfRestart(env: NodeJS.ProcessEnv = process.env): boolean {
   return !isAutoUpdateDisabled(env) && !isRestartDisabled(env);
 }
 
+interface PendingRestart {
+  reason: string;
+  npxVersion?: string;
+  /** Set when another process installed the new version: the uptime to wait for. */
+  settledAt?: number;
+  /** How often the new files could not start yet, and the uptime to look again. */
+  notReady?: { times: number; retryAt: number };
+}
+
 export class SelfRestarter {
   private deps: SelfRestartDeps;
   private info: InstallInfo;
@@ -334,8 +358,10 @@ export class SelfRestarter {
   private lastSeenMtime: number | undefined;
   private stablePolls = 0;
   /** Armed restart (reason + optional npx target); only one at a time. */
-  private pending: { reason: string; npxVersion?: string } | null = null;
+  private pending: PendingRestart | null = null;
   private restarting = false;
+  /** The new files are being checked. */
+  private checkingReplacement = false;
   /** Versions already announced when restart is disabled — once each. */
   private announced = new Set<string>();
   /** Exact npx launch pins are intentional and must not trigger a replacement. */
@@ -343,6 +369,13 @@ export class SelfRestarter {
   /** apply_updates_now: one tick (and its armed restart) may ignore the gate. */
   private forceApply = false;
   stopped = false;
+  /** Uptime when the running panel-only check began. Cleared only when it ends, so there is never a second one. */
+  private panelCheckSince: number | undefined;
+
+  /** A panel-only check is running and may be changing the panel's files. */
+  get panelChecking(): boolean {
+    return this.panelCheckSince !== undefined && this.deps.uptimeMs() - this.panelCheckSince < PANEL_CHECK_LIMIT_MS;
+  }
 
   constructor(deps: Partial<SelfRestartDeps> = {}) {
     this.deps = { ...defaultSelfRestartDeps, ...deps };
@@ -358,6 +391,7 @@ export class SelfRestarter {
     const env = this.deps.env();
     if (isAutoUpdateDisabled(env)) {
       logger.info("[self-restart] disabled via COMFYUI_MCP_AUTO_UPDATE_DISABLE/COMFYUI_MCP_AUTOUPDATE");
+      this.startPanelCheck();
       return;
     }
     const gen = Number(env.COMFYUI_MCP_RESTART_GEN ?? "0");
@@ -405,6 +439,20 @@ export class SelfRestarter {
     this.timers.push(idleTimer);
   }
 
+  /**
+   * With COMFYUI_MCP_PANEL_AUTO_UPDATE=1, check only the panel. For the desktop app, which
+   * updates and restarts this package itself, so it works after stop() too. A later stop() ends it.
+   */
+  startPanelCheck(): void {
+    const env = this.deps.env();
+    if (env.COMFYUI_MCP_PANEL_AUTO_UPDATE !== "1") return;
+    if (this.info.isDevLink || this.info.mode === "linked" || this.info.mode === "unknown") return;
+    const t = setInterval(() => void this.panelOnlyTick(), Number(env.COMFYUI_MCP_UPDATE_CHECK_MS) || DEFAULT_UPDATE_CHECK_MS);
+    t.unref?.();
+    this.timers.push(t);
+    logger.info("[self-restart] the panel is still checked for updates (COMFYUI_MCP_PANEL_AUTO_UPDATE)");
+  }
+
   stop(): void {
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
@@ -445,14 +493,7 @@ export class SelfRestarter {
     if (opts.forceApply) this.forceApply = true;
     const apply = this.forceApply || this.deps.applyAllowed();
     try {
-      if (!opts.startup && this.deps.panelTick) {
-        const panelRes = await this.deps.panelTick({ apply });
-        if (panelRes?.action === "deferred" && panelRes.from && panelRes.to) {
-          this.noteDeferred("panel", panelRes.from, panelRes.to);
-        } else if (panelRes?.action === "updated" && panelRes.note) {
-          this.deps.announce(`⬆️ ${panelRes.note}`);
-        }
-      }
+      if (!opts.startup) await this.checkPanel(apply);
       if (!apply) {
         // CHECK-ONLY. Must not call checkAndSelfUpdate — that mutates on disk.
         const latest = await this.deps.latestVersion();
@@ -468,7 +509,10 @@ export class SelfRestarter {
         // the new version. An exact package spec is an explicit stability
         // boundary; never turn `@0.52.66` into `@0.52.67` from inside the
         // healthy process.
-        if (this.npxPin) return;
+        if (this.npxPin) {
+          this.forceApply = false;
+          return;
+        }
         const latest = await this.deps.latestVersion();
         const current = this.info.currentVersion;
         if (!latest || !current || !isNewer(latest, current)) {
@@ -483,12 +527,48 @@ export class SelfRestarter {
       const res = await this.deps.checkAndSelfUpdate();
       if (res.action === "updated") {
         this.arm({ reason: `updated ${res.from ?? "?"} → ${res.to ?? "?"}` });
+      } else if (this.newerOnDisk(res.from)) {
+        // Someone else updated the shared files first, usually an MCP server started for one
+        // of our agents. The check then calls the files current, but we still run the old ones.
+        this.arm({
+          reason: `updated ${this.info.currentVersion} → ${res.from}`,
+          settledAt: this.deps.uptimeMs() + FOREIGN_INSTALL_SETTLE_MS,
+        });
       } else if (!this.pending) {
         this.forceApply = false;
       }
     } catch (err) {
       if (!this.pending) this.forceApply = false;
       logger.debug(`[self-restart] update check failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Is this installed version newer than the one this process started with? */
+  private newerOnDisk(installed: string | undefined): boolean {
+    const running = this.info.currentVersion;
+    return !!installed && !!running && isNewer(installed, running);
+  }
+
+  /** Updates the panel's files and says to restart ComfyUI. It restarts nothing. */
+  private async checkPanel(apply: boolean): Promise<void> {
+    const panelRes = await this.deps.panelTick?.({ apply });
+    if (panelRes?.action === "deferred" && panelRes.from && panelRes.to) {
+      this.noteDeferred("panel", panelRes.from, panelRes.to);
+    } else if (panelRes?.action === "updated" && panelRes.note) {
+      this.deps.announce(`⬆️ ${panelRes.note}`);
+    }
+  }
+
+  /** The panel half of updateTick, for when this package is updated by someone else. */
+  async panelOnlyTick(): Promise<void> {
+    if (this.panelCheckSince !== undefined) return;
+    this.panelCheckSince = this.deps.uptimeMs();
+    try {
+      await this.checkPanel(this.deps.applyAllowed());
+    } catch (err) {
+      logger.debug(`[self-restart] panel check failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.panelCheckSince = undefined;
     }
   }
 
@@ -502,7 +582,7 @@ export class SelfRestarter {
   }
 
   /** Record the restart intent. With AUTORESTART off, notify once instead. */
-  private arm(next: { reason: string; npxVersion?: string }): void {
+  private arm(next: PendingRestart): void {
     if (isRestartDisabled(this.deps.env())) {
       const key = next.npxVersion ?? next.reason;
       if (!this.announced.has(key)) {
@@ -511,6 +591,8 @@ export class SelfRestarter {
         logger.info(`[self-restart] ${note}`);
         this.deps.announce(note);
       }
+      // "Update now" was for this one update. Later checks must respect the gate again.
+      this.forceApply = false;
       return;
     }
     logger.info(`[self-restart] ${next.reason} — restarting when every agent is idle`);
@@ -518,19 +600,76 @@ export class SelfRestarter {
     this.tryRestart();
   }
 
-  /** Fire the armed restart once the process is old enough and ALL idle. */
+  /** Fire the armed restart once the process is old enough, ALL idle, and the new files can start. */
   tryRestart(): void {
-    if (!this.pending || this.restarting || this.stopped) return;
-    if (this.deps.uptimeMs() < MIN_UPTIME_MS) return;
+    if (this.checkingReplacement || !this.mayRestart()) return;
+    // npx fetches the new version itself; there is nothing on disk to look at.
+    if (this.pending!.npxVersion) this.fire();
+    else void this.checkThenRestart(this.pending!);
+  }
+
+  private mayRestart(): boolean {
+    if (!this.pending || this.restarting || this.stopped) return false;
+    const { settledAt = 0, notReady } = this.pending;
+    if (this.deps.uptimeMs() < Math.max(MIN_UPTIME_MS, settledAt, notReady?.retryAt ?? 0)) return false;
     // #1963 — a restart armed at the desk must still refuse to fire after a
     // phone pairs over a quick-tunnel. Pending stays set; the next policy
     // refresh or disconnect (pairTunnel cleared) lets it through.
-    if (!this.forceApply && !this.deps.applyAllowed()) return;
-    if (!this.deps.allIdle()) return;
+    if (!this.forceApply && !this.deps.applyAllowed()) return false;
+    if (!this.deps.allIdle()) return false;
+    // npm puts the old files back when its install fails. Then there is nothing to load.
+    if (this.pending.settledAt !== undefined && !this.newerOnDisk(this.deps.detectInstall().currentVersion)) {
+      this.dropPending();
+      return false;
+    }
+    return true;
+  }
+
+  private dropPending(): void {
+    this.pending = null;
+    this.forceApply = false;
+  }
+
+  private fire(): void {
+    const { reason, npxVersion } = this.pending!;
     this.restarting = true;
-    const { reason, npxVersion } = this.pending;
     this.pending = null;
     void this.doRestart(reason, npxVersion);
+  }
+
+  private async checkThenRestart(armed: PendingRestart): Promise<void> {
+    this.checkingReplacement = true;
+    let problem: string | undefined;
+    try {
+      // A rebuilt checkout keeps its version number.
+      const isDev = this.info.isDevLink || this.info.mode === "linked";
+      problem = await this.deps.replacementProblem(isDev ? undefined : this.info.currentVersion);
+    } catch (err) {
+      problem = err instanceof Error ? err.message : String(err);
+    } finally {
+      this.checkingReplacement = false;
+    }
+    // The check takes a moment, and work may have started in it.
+    if (this.pending !== armed) return;
+    if (problem === undefined) {
+      if (this.mayRestart()) this.fire();
+      return;
+    }
+    const times = (armed.notReady?.times ?? 0) + 1;
+    armed.notReady = { times, retryAt: this.deps.uptimeMs() + NOT_READY_RETRY_MS };
+    if (times === 1) {
+      logger.warn(`[self-restart] ${armed.reason}, but the new files cannot start yet (${problem}). Still running; looking again every ${NOT_READY_RETRY_MS / 1000} s`);
+    }
+    if (times < NOT_READY_TRIES) return;
+    logger.warn(`[self-restart] ${armed.reason}, but the new files still cannot start (${problem}). Trying again at the next update check`);
+    const key = `broken:${armed.reason}`;
+    if (!this.announced.has(key)) {
+      this.announced.add(key);
+      this.deps.announce(
+        `⚠️ ${PACKAGE_NAME}: ${armed.reason}, but the new version can't start yet. Still running the current one. If this stays, install ${PACKAGE_NAME} again.`,
+      );
+    }
+    this.dropPending();
   }
 
   private async doRestart(reason: string, npxVersion?: string): Promise<void> {

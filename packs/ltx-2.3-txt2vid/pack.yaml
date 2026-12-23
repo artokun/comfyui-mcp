@@ -3,9 +3,10 @@ display_name: LTX-2.3 — LTX-2.3 text-to-video
 family: ltx
 kind: txt2vid
 description: >-
-  LTX-2.3 text-to-video. LTX-2.3 (Lightricks, 22B GGUF) video generation, sliced from the
-  LTX-2.3 ULTRA workflow into a standalone single-pipeline pack (no group toggles).
-vram: "16GB+"
+  LTX-2.3 text-to-video. LTX-2.3 (Lightricks, 22B) video generation in a standalone
+  single-pipeline pack (no group toggles). Downloads ~47GB of models in total, 29GB of
+  it the fp8 checkpoint.
+vram: "tested on 32GB"
 workflow: workflow.json
 skill: ltxv2-video
 launch_args: []
@@ -13,6 +14,7 @@ sources:
   model: https://huggingface.co/Lightricks/LTX-2
 notes:
   - Run the generated installer from your ComfyUI root.
+  - Downloads ~47GB of models in total. Check your free disk space first.
   - Sliced + un-bypassed from the LTX-2.3 ULTRA workflow.
   - Needs the kornia fix (fix-ltxvideo-kornia.sh) if ComfyUI-LTXVideo's pyramid import breaks.
 post_install:

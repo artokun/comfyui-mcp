@@ -68,6 +68,7 @@ The GPU does not have enough VRAM to hold the model weights, intermediate tensor
 5. Use tiled VAE decoding. For high-resolution images, tile the VAE decode step
    - Node: `VAEDecodeTiled` instead of `VAEDecode`
    - Breaks the image into tiles, decodes each separately, and stitches them together
+   - For video, set `temporal_size` to 4096 so the clip is decoded in one block. The defaults (64, with `temporal_overlap` 8) can leave a double exposure where two blocks meet. If memory runs out, lower `tile_size` to 512, then 256, before splitting the clip; if you must split it, use `temporal_overlap` 32
 6. Reduce batch size. Set batch_size to 1 in `EmptyLatentImage`
 7. Avoid multiple models. Don't load two full checkpoints at the same time; use one checkpoint and LoRAs instead
 8. For LTXV/video: always use FP8 quantized video models on 24GB cards

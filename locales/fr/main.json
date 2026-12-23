@@ -45,6 +45,7 @@
     "help_full": "enregistrer l'ensemble complet des outils directs",
     "help_full_reference": "Référence complète : {url}",
     "help_help": "afficher cette aide et quitter",
+    "help_version": "afficher la version et quitter",
     "help_host": "hôte d'écoute HTTP",
     "help_http": "transport streamable-HTTP",
     "help_insecure_bridge": "autoriser un pont de panneau non authentifié",
@@ -175,7 +176,6 @@
     "blind_off": "Mode aveugle DÉSACTIVÉ — les outils d'image de l'agent renvoient de nouveau les pixels (effectif après le tour en cours).",
     "blind_on": "Mode aveugle ACTIVÉ — les outils d'image de l'agent ne renvoient plus les pixels (effectif après le tour en cours ; la session reprend automatiquement).",
     "custom_no_base_url": "Aucun point de terminaison configuré — indiquez l'URL de base dans Paramètres → Point de terminaison personnalisé (avec le /v1, par exemple http://192.168.1.20:8000/v1 pour vLLM, ou l'URL compatible OpenAI d'un fournisseur hébergé), plus « Définir la clé API… » si le serveur en exige une. Les deux s'appliquent immédiatement — reconnectez-vous ensuite.",
-    "dsh_file_references": "DSH utilisera des références de fichiers pour les pièces jointes sans aperçu ({count}).",
     "degraded": {
       "antigravity": "L'agent d'arrière-plan ne répond pas — le CLI Antigravity n'a pas pu répondre à `agy models`. Installez-le depuis https://antigravity.google, lancez `agy` une fois et terminez la connexion Google, puis Déconnecter → Connecter pour réessayer.",
       "atlascloud": "L'agent d'arrière-plan ne répond pas — Atlas Cloud n'a pas pu démarrer. Définissez ATLASCLOUD_API_KEY, puis Déconnecter → Connecter pour réessayer.",
@@ -195,18 +195,32 @@
       "minimax": "L'agent d'arrière-plan ne répond pas — MiniMax n'a pas pu démarrer. Définissez MINIMAX_API_KEY depuis platform.minimax.io, puis Déconnecter → Connecter pour réessayer.",
       "moonshot": "L'agent d'arrière-plan ne répond pas — Moonshot (Kimi K3) n'a pas pu démarrer. Définissez MOONSHOT_API_KEY depuis platform.kimi.ai, puis Déconnecter → Connecter pour réessayer.",
       "ollama": "L'agent d'arrière-plan ne répond pas — Ollama est injoignable. Lancez-le avec `ollama serve` et récupérez notre modèle affiné (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 entraîné sur la suite d'outils comfyui-mcp, le meilleur modèle local de l'arène ; `:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
+      "ollama_no_model": "Ollama est lancé, mais n'a encore aucun modèle. Exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal (`:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
       "pi": "L'agent d'arrière-plan ne répond pas — le CLI pi n'a pas pu exécuter `pi --list-models`. Installez-le depuis https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configurez un fournisseur (définissez une clé API de fournisseur ou lancez `pi` une fois puis `/login`), puis Déconnecter → Connecter pour réessayer.",
       "qwen": "L'agent d'arrière-plan ne répond pas — le CLI Qwen Code n'a pas pu démarrer. Assurez-vous que Qwen Code est installé (npm i -g @qwen-code/qwen-code) et connecté (lancez `qwen` une fois et terminez /auth, ou définissez DASHSCOPE_API_KEY), puis Déconnecter → Connecter pour réessayer."
     },
+    "dsh_file_references": "DSH utilisera des références de fichiers pour les pièces jointes sans aperçu ({count}).",
     "llamacpp_no_jinja": "Votre llama-server tourne SANS `--jinja`, donc l'appel d'outils est désactivé — toute action de l'agent échouerait. Relancez-le avec la prise en charge des outils : `llama-server -m <model>.gguf --jinja -c 16384` (les builds récents activent jinja par défaut, les plus anciens ont besoin de l'option), puis Déconnecter → Connecter.",
     "llamacpp_small_context": "Le contexte de votre llama-server est de {tokens} jetons (option de lancement -c). La charge utile des outils de l'agent en demande au moins 16384 — en dessous, les tours longs sont tronqués silencieusement. Envisagez de relancer avec `-c 16384` ou plus.",
     "local_agent_resumed": "Rendu terminé — l'agent local est de retour. Je réponds maintenant à votre message en attente.",
+    "local_model": {
+      "cloud_only": "Ollama n'a que des modèles cloud : {models}. Ils envoient votre conversation aux serveurs d'Ollama, aucun n'est donc choisi à votre place. Choisissez-en un dans le menu des modèles, ou exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal pour un modèle local, puis Déconnecter → Connecter.",
+      "default_missing": "{model} n'est pas installé dans Ollama, j'utilise donc {used}. Vous pouvez en choisir un autre dans le menu des modèles.",
+      "lmstudio_none": "LM Studio est lancé, mais ne propose aucun modèle de chat. Cherchez artokun/gemma4-comfyui-mcp dans LM Studio, téléchargez-le et chargez-le, puis Déconnecter → Connecter.",
+      "missing": "Le modèle que vous avez choisi, {model}, n'est pas disponible dans {server}. Choisissez-en un autre dans le menu des modèles : {models}. Pour garder {model}, installez-le dans {server}, puis Déconnecter → Connecter.",
+      "no_tools": "Aucun des modèles installés dans Ollama ne sait utiliser d'outils, l'agent ne peut donc pas travailler avec eux : {models}. Exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal, puis Déconnecter → Connecter."
+    },
     "message_queued_during_render": "Un rendu est en cours, j'ai donc mis votre message en file d'attente pour laisser le GPU tranquille. Je réponds dès qu'il se termine.",
     "message_queued_opt_out": "Si vous préférez discuter pendant les rendus, définissez COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 dans ~/.comfyui-mcp/.env puis redémarrez — le modèle local et ComfyUI se partageront alors le GPU, ce qui peut ralentir un rendu ou le faire manquer de VRAM.",
     "new_chat_durable_clear_failed": "Nouvelle conversation démarrée, mais la session enregistrée de la conversation précédente n'a pas pu être supprimée du disque (échec d'écriture — système de fichiers plein ou verrouillé ?). Si l'orchestrateur redémarre avant le premier échange de cette conversation, l'ANCIENNE conversation risque de reprendre ; démarrez alors une nouvelle conversation.",
     "oauth_signin_failed": "Échec de la connexion à {provider} : {message}",
     "openrouter_no_key": "OpenRouter n'a aucune clé API — la connexion échouerait dès votre premier message. Définissez-la dans Paramètres → OpenRouter → « Définir la clé API… » (masquée, stockée par l'orchestrateur — effet immédiat, aucune reconnexion nécessaire), ou définissez la variable d'environnement OPENROUTER_API_KEY et redémarrez l'orchestrateur. Clés : https://openrouter.ai/keys",
     "options_change_failed": "Impossible de changer le modèle ou l'effort : {message}",
+    "panel_heal": {
+      "failed": "⚠️ Ce panneau est trop ancien pour se connecter de façon sécurisée et n'a pas pu être mis à jour automatiquement. Dans ComfyUI-Manager, réinstallez « {pack} » en version {version} ou plus récente, puis redémarrez ComfyUI. Rechargez ensuite cette page avec Ctrl+Maj+R (Cmd+Maj+R sur Mac).",
+      "forked": "⚠️ Ce panneau est trop ancien pour se connecter de façon sécurisée. C'est une copie modifiée, elle a donc été laissée telle quelle. Mettez votre copie à jour vers la version {version} du panneau ou une version plus récente, puis redémarrez ComfyUI. Ou, pour utiliser le panneau d'origine, supprimez d'abord votre copie du dossier custom_nodes, afin qu'il n'y en ait jamais deux, puis installez « {pack} » dans ComfyUI-Manager et redémarrez ComfyUI. Rechargez ensuite cette page avec Ctrl+Maj+R (Cmd+Maj+R sur Mac).",
+      "waiting": "Mise à jour du panneau Agent. En attente de ComfyUI Manager, cela peut prendre environ 3 minutes."
+    },
     "pi_no_credential": "pi n'a aucun identifiant de fournisseur utilisable — la connexion afficherait « prêt » puis échouerait à votre premier message. Configurez un fournisseur : définissez une clé API de fournisseur (par exemple OPENAI_API_KEY / CEREBRAS_API_KEY) et redémarrez l'orchestrateur, ou lancez `pi` une fois puis `/login` (enregistré dans ~/.pi/agent/auth.json), puis Déconnecter → Connecter. Si vous avez déjà fait l'un des deux, vérifiez que l'entrée est complète — un enregistrement ~/.pi/agent/auth.json sans `key`, un fournisseur models.json sans `apiKey`, ou GOOGLE_APPLICATION_CREDENTIALS pointant vers un fichier absent ne peuvent pas authentifier. https://pi.dev",
     "restart_lost": {
       "answers": "{count} réponse(s) données sur une carte de question ne sont jamais parvenues à l'agent : {answers}. Une réponse n'est pas un rendu — il n'existe AUCUN historique où la retrouver, et l'agent n'a aucun moyen de la récupérer une fois ce redémarrage terminé. Redonnez-lui votre choix (ou collez le texte ci-dessus) à son retour.",

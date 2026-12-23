@@ -58,7 +58,7 @@ clone "RES4LYF" "https://github.com/ClownsharkBatwing/RES4LYF"
 echo "-------- models --------"
 grab "models/text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q4_K_S.gguf" "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q4_K_XL.gguf" 41943040
 grab "models/text_encoders/umt5-xxl-encoder-Q5_K_S.gguf" "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf" 41943040
-grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors" 8388608
+grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
 grab "models/vae/wan_2.1_vae.safetensors" "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors" 8388608
 grab "models/unet/Qwen_Image_Distill-Q4_K_S.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Distill-GGUF/resolve/775cf6720f00e179754364952b1015ccc85c2927/Qwen_Image_Distill-Q4_K_S.gguf" 83886080
 grab "models/unet/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf" "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf" 83886080

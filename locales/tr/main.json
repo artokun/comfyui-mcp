@@ -45,6 +45,7 @@
     "help_full": "doğrudan araçların tamamını kaydet",
     "help_full_reference": "Tam başvuru: {url}",
     "help_help": "bunu göster ve çık",
+    "help_version": "sürümü göster ve çık",
     "help_host": "HTTP bağlanma adresi",
     "help_http": "streamable-HTTP taşıması",
     "help_insecure_bridge": "kimlik doğrulamasız panel köprüsüne izin ver",
@@ -175,7 +176,6 @@
     "blind_off": "Kör kip KAPALI — aracının görsel araçları yeniden piksel veriyor (bu turdan sonra geçerli olur).",
     "blind_on": "Kör kip AÇIK — aracının görsel araçları artık piksel vermiyor (bu turdan sonra geçerli olur; oturum otomatik devam eder).",
     "custom_no_base_url": "Yapılandırılmış uç nokta yok — temel URL'yi Ayarlar → Özel uç nokta bölümünde belirtin (/v1 dahil olmalı; örneğin vLLM için http://192.168.1.20:8000/v1 ya da barındırılan bir sağlayıcının OpenAI uyumlu URL'si) ve sunucu istiyorsa “API anahtarını ayarla…” ile anahtarı da girin. İkisi de hemen geçerli olur — ardından yeniden bağlanın.",
-    "dsh_file_references": "DSH, önizlemesi olmayan ekler için dosya referanslarını kullanacak ({count}).",
     "degraded": {
       "antigravity": "Arka plandaki aracı yanıt vermiyor — Antigravity CLI `agy models` komutuna yanıt veremedi. https://antigravity.google adresinden kurun, `agy` komutunu bir kez çalıştırıp Google girişini tamamlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "atlascloud": "Arka plandaki aracı yanıt vermiyor — Atlas Cloud başlatılamadı. ATLASCLOUD_API_KEY değerini ayarlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
@@ -195,18 +195,32 @@
       "minimax": "Arka plandaki aracı yanıt vermiyor — MiniMax başlatılamadı. platform.minimax.io adresinden aldığınız MINIMAX_API_KEY değerini ayarlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "moonshot": "Arka plandaki aracı yanıt vermiyor — Moonshot (Kimi K3) başlatılamadı. platform.kimi.ai adresinden aldığınız MOONSHOT_API_KEY değerini ayarlayın, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "ollama": "Arka plandaki aracı yanıt vermiyor — Ollama'ya erişilemiyor. `ollama serve` ile başlatın ve ince ayarlı modelimizi indirin (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — comfyui-mcp araç takımıyla eğitilmiş gemma4, arenadaki en iyi yerel model; yaklaşık 8 GB VRAM için `:12b`), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
+      "ollama_no_model": "Ollama çalışıyor, ancak henüz bir modeli yok. Bir terminalde `ollama pull artokun/gemma4-comfyui-mcp:e4b` komutunu çalıştırın (yaklaşık 8 GB VRAM için `:12b`), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "pi": "Arka plandaki aracı yanıt vermiyor — pi CLI `pi --list-models` komutunu çalıştıramadı. https://pi.dev adresinden kurun (`curl -fsSL https://pi.dev/install.sh | sh`), bir sağlayıcı yapılandırın (bir sağlayıcı API anahtarı ayarlayın ya da `pi` komutunu bir kez çalıştırıp `/login` yapın), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
       "qwen": "Arka plandaki aracı yanıt vermiyor — Qwen Code CLI başlatılamadı. Qwen Code'un kurulu (npm i -g @qwen-code/qwen-code) ve oturum açılmış olduğundan emin olun (`qwen` komutunu bir kez çalıştırıp /auth adımını tamamlayın ya da DASHSCOPE_API_KEY ayarlayın), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin."
     },
+    "dsh_file_references": "DSH, önizlemesi olmayan ekler için dosya referanslarını kullanacak ({count}).",
     "llamacpp_no_jinja": "llama-server sunucunuz `--jinja` OLMADAN çalışıyor, bu yüzden araç çağırma devre dışı — aracının her eylemi başarısız olur. Araç desteğiyle yeniden başlatın: `llama-server -m <model>.gguf --jinja -c 16384` (güncel sürümlerde jinja varsayılan olarak açıktır, eski sürümlerde bu bayrak gerekir), sonra Bağlantıyı kes → Bağlan.",
     "llamacpp_small_context": "llama-server bağlamınız {tokens} belirteç (başlatma bayrağı -c). Aracının araç yükü için en az 16384 gerekir; bunun altında uzun turlar sessizce kırpılır. `-c 16384` veya daha yükseğiyle yeniden başlatmayı düşünün.",
     "local_agent_resumed": "İşleme bitti — yerel aracı geri döndü. Sıradaki mesajınızı şimdi yanıtlıyorum.",
+    "local_model": {
+      "cloud_only": "Ollama'da yalnızca bulut modelleri var: {models}. Bunlar sohbetinizi Ollama'nın sunucularına gönderir, bu yüzden sizin yerinize hiçbiri seçilmez. Model menüsünden birini seçin ya da yerel bir model için bir terminalde `ollama pull artokun/gemma4-comfyui-mcp:e4b` komutunu çalıştırın, sonra Bağlantıyı kes → Bağlan.",
+      "default_missing": "{model} Ollama'da kurulu değil, bu yüzden {used} kullanıyorum. Model menüsünden başka birini seçebilirsiniz.",
+      "lmstudio_none": "LM Studio çalışıyor, ancak hiçbir sohbet modeli sunmuyor. LM Studio'da artokun/gemma4-comfyui-mcp modelini arayın, indirip yükleyin, sonra Bağlantıyı kes → Bağlan.",
+      "missing": "Seçtiğiniz {model} modeli {server} içinde yok. Model menüsünden başka birini seçin: {models}. {model} ile devam etmek için onu {server} içine kurun, sonra Bağlantıyı kes → Bağlan.",
+      "no_tools": "Ollama'da kurulu modellerin hiçbiri araç kullanamıyor, bu yüzden ajan onlarla çalışamaz: {models}. Bir terminalde `ollama pull artokun/gemma4-comfyui-mcp:e4b` komutunu çalıştırın, sonra Bağlantıyı kes → Bağlan."
+    },
     "message_queued_during_render": "Bir işleme sürüyor, GPU'yu ona bırakmak için mesajınızı sıraya aldım. Biter bitmez yanıtlayacağım.",
     "message_queued_opt_out": "İşleme sırasında da sohbet etmek isterseniz ~/.comfyui-mcp/.env dosyasında COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 ayarlayıp yeniden başlatın — o zaman yerel model ile ComfyUI GPU'yu paylaşır, bu da işlemeyi yavaşlatabilir veya VRAM'in tükenmesine yol açabilir.",
     "new_chat_durable_clear_failed": "Yeni sohbet başlatıldı, ancak önceki konuşmanın kayıtlı oturumu diskten silinemedi (yazma başarısız — dosya sistemi dolu ya da kilitli olabilir). Bu konuşmadaki ilk alışveriş tamamlanmadan orkestratör yeniden başlarsa ESKİ konuşma geri gelebilir; öyle olursa yeniden yeni bir sohbet başlatın.",
     "oauth_signin_failed": "{provider} girişi başarısız oldu: {message}",
     "openrouter_no_key": "OpenRouter'ın API anahtarı yok — bağlantı ilk mesajınızda başarısız olur. Ayarlar → OpenRouter → “API anahtarını ayarla…” bölümünden girin (maskelenir, orkestratör tarafından saklanır — hemen geçerli olur, yeniden bağlanmak gerekmez) ya da OPENROUTER_API_KEY ortam değişkenini ayarlayıp orkestratörü yeniden başlatın. Anahtarlar: https://openrouter.ai/keys",
     "options_change_failed": "Model/çaba değiştirilemedi: {message}",
+    "panel_heal": {
+      "failed": "⚠️ Bu panel güvenli bağlantı için çok eski ve otomatik olarak güncellenemedi. ComfyUI-Manager'da \"{pack}\" paketinin {version} veya daha yeni bir sürümünü yeniden kurun ve ComfyUI'yi yeniden başlatın. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
+      "forked": "⚠️ Bu panel güvenli bağlantı için çok eski. Değiştirilmiş bir kopya olduğu için ona dokunulmadı. Kopyanızı panelin {version} veya daha yeni bir sürümüne güncelleyin ve ComfyUI'yi yeniden başlatın. Ya da özgün paneli kullanmak için, iki panel olmaması adına önce kopyanızı custom_nodes klasöründen kaldırın, ardından ComfyUI-Manager'da \"{pack}\" paketini kurun ve ComfyUI'yi yeniden başlatın. Sonra bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin.",
+      "waiting": "Agent paneli güncelleniyor. ComfyUI Manager bekleniyor, bu yaklaşık 3 dakika sürebilir."
+    },
     "pi_no_credential": "pi'nin kullanılabilir bir sağlayıcı kimlik bilgisi yok — bağlantı hazır diye selamlar, sonra ilk mesajınızda başarısız olur. Bir sağlayıcı yapılandırın: bir sağlayıcı API anahtarı ayarlayıp (örneğin OPENAI_API_KEY / CEREBRAS_API_KEY) orkestratörü yeniden başlatın ya da `pi` komutunu bir kez çalıştırıp `/login` yapın (~/.pi/agent/auth.json içinde saklanır), sonra Bağlantıyı kes → Bağlan. Bunlardan birini zaten yaptıysanız kaydın eksiksiz olduğunu doğrulayın — `key` içermeyen bir ~/.pi/agent/auth.json kaydı, `apiKey` içermeyen bir models.json sağlayıcısı ya da olmayan bir dosyayı gösteren GOOGLE_APPLICATION_CREDENTIALS kimlik doğrulaması yapamaz. https://pi.dev",
     "restart_lost": {
       "answers": "Soru kartında verdiğiniz {count} yanıt aracıya hiç ulaşmadı: {answers}. Bir yanıt işleme değildir — bakılabilecek bir geçmiş YOKTUR ve bu yeniden başlatma bittiğinde aracının onu geri getirmesinin bir yolu da yoktur. Aracı geri geldiğinde seçiminizi ona tekrar söyleyin (ya da yukarıdaki metni yapıştırın).",

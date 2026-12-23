@@ -12,15 +12,11 @@
 // and swallowed — freeing/warming VRAM must never break a turn or a render.
 
 import { logger } from "../utils/logger.js";
+import { sameComputer } from "./local-vram.js";
+import { ollamaAddress } from "./ollama-address.js";
 
-export const DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434";
-
-/** Normalize an Ollama host (env OLLAMA_HOST may lack a scheme / have a slash). */
-export function resolveOllamaHost(host?: string): string {
-  const raw = (host || process.env.OLLAMA_HOST || DEFAULT_OLLAMA_HOST).trim();
-  const withScheme = /^https?:\/\//.test(raw) ? raw : `http://${raw}`;
-  return withScheme.replace(/\/+$/, "");
-}
+/** Ollama's own API sits beside /v1, which a configured address may end in. */
+const nativeApi = (host: string): string => ollamaAddress(host).replace(/\/v1$/i, "");
 
 interface PsModel {
   name?: string;
@@ -28,52 +24,98 @@ interface PsModel {
   size_vram?: number;
 }
 
-/** Models Ollama currently holds in VRAM (from /api/ps). */
-async function loadedModels(host: string): Promise<string[]> {
+/** Models Ollama currently holds in VRAM (from /api/ps), or undefined when it doesn't say. */
+async function loadedModels(host: string): Promise<string[] | undefined> {
   try {
     const res = await fetch(`${host}/api/ps`, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return [];
+    if (!res.ok) return undefined;
     const data = (await res.json()) as { models?: PsModel[] };
     return (data.models ?? [])
       .filter((m) => (m.size_vram ?? 0) > 0)
       .map((m) => m.model || m.name || "")
       .filter(Boolean);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
-/** Immediately unload EVERY resident Ollama model (keep_alive:0) to free VRAM
- *  for a render. Returns the models it asked to unload. */
-export async function unloadAllOllama(host: string): Promise<string[]> {
-  const h = resolveOllamaHost(host);
-  const models = await loadedModels(h);
-  if (models.length === 0) return [];
-  await Promise.all(
-    models.map(async (model) => {
-      try {
-        await fetch(`${h}/api/generate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model, keep_alive: 0 }),
-          signal: AbortSignal.timeout(15000),
-        });
-      } catch (err) {
-        logger.debug(
-          `[ollama-vram] unload ${model} failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
+/** The model our chat uses, on the Ollama it uses, and the ComfyUI that renders. */
+export interface OllamaHandoff {
+  address: string;
+  model: string;
+  comfyuiUrl: string;
+  /** --force-remote: a loopback ComfyUI address is really a port-forward. */
+  forceRemote: boolean;
+}
+
+/** Someone else may be using an Ollama on another computer, and unloading there frees
+ *  nothing for our render. Unclear counts as another computer. An Ollama
+ *  forwarded to this computer, for example over SSH, still counts as here. */
+const sharesGpu = (o: OllamaHandoff): boolean => sameComputer(o.address, o.comfyuiUrl, o.forceRemote) === "same";
+
+/** Must a chat wait for the render? Yes, unless Ollama's address is on another computer. */
+export const ollamaMaySlowRender = (o: OllamaHandoff): boolean =>
+  sameComputer(o.address, o.comfyuiUrl, o.forceRemote) !== "other";
+
+/** /api/ps always names the tag; a configured model may leave out ":latest". */
+const tagged = (model: string): string => (/:[^/]*$/.test(model) ? model : `${model}:latest`).toLowerCase();
+
+/** Per Ollama, the models our chat has asked for. After a switch to another model, Ollama
+ *  keeps the previous one loaded for minutes. */
+const usedModels = new Map<string, Set<string>>();
+
+/** Our chat is about to load this model. */
+export function noteOllamaModelUsed(address: string, model: string): void {
+  const h = nativeApi(address);
+  usedModels.set(h, (usedModels.get(h) ?? new Set()).add(tagged(model)));
+}
+
+/** Unload the models our chat has used, and no others, so a render gets their VRAM. True
+ *  when Ollama unloaded at least one. */
+export async function unloadOllamaForRender(handoff: OllamaHandoff): Promise<boolean> {
+  if (!handoff.model || !sharesGpu(handoff)) return false;
+  const h = nativeApi(handoff.address);
+  const loaded = await loadedModels(h);
+  if (!loaded) return false;
+  const used = usedModels.get(h) ?? new Set<string>();
+  const ours = new Set([...used, tagged(handoff.model)]);
+  // What is gone by now is no longer ours: if it comes back, someone else loaded it.
+  used.clear();
+  const unloaded = await Promise.all(
+    loaded.filter((model) => ours.has(tagged(model))).map(async (model) => {
+      const ok = await unload(h, model);
+      if (!ok) noteOllamaModelUsed(h, model); // try again at the next render
+      return ok;
     }),
   );
-  logger.info(`[ollama-vram] unloaded ${models.length} model(s) to free VRAM: ${models.join(", ")}`);
-  return models;
+  return unloaded.includes(true);
+}
+
+async function unload(host: string, model: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${host}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, keep_alive: 0 }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.ok) logger.info(`[ollama-vram] unloaded ${model} to free VRAM`);
+    return res.ok;
+  } catch (err) {
+    logger.debug(`[ollama-vram] unload ${model} failed: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
 }
 
 /** Re-load a model into VRAM (normal keep_alive) so the agent is responsive
- *  again the moment a render finishes — a no-prompt /api/generate just loads. */
-export async function warmOllama(host: string, model: string, keepAlive: string = "10m"): Promise<boolean> {
-  if (!model) return false;
-  const h = resolveOllamaHost(host);
+ *  again the moment a render finishes — a no-prompt /api/generate just loads.
+ *  Only where the model was unloaded for the render: loading it on another computer
+ *  could push out what someone there is using. */
+export async function warmOllama(handoff: OllamaHandoff, keepAlive: string = "10m"): Promise<boolean> {
+  const { model } = handoff;
+  if (!model || !sharesGpu(handoff)) return false;
+  const h = nativeApi(handoff.address);
+  noteOllamaModelUsed(h, model);
   try {
     const res = await fetch(`${h}/api/generate`, {
       method: "POST",

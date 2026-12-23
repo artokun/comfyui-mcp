@@ -29,7 +29,7 @@ models:
     local_path: text_encoders/qwen3vl_4b_fp8_scaled.safetensors
 
   # --- VAE (Qwen image VAE) ---
-  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
 
   # --- Identity Edit LoRA v1.2 ---

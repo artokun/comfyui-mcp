@@ -17,10 +17,11 @@ pip:
 custom_nodes: []
 
 models:
-  # --- Main checkpoint: 22B dev transformer + audio VAE (~46 GB) ---
-  # fp8 (~23 GB) at Lightricks/LTX-2.3-fp8 is the VRAM-friendly alternative.
-  - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/main/ltx-2.3-22b-dev.safetensors
-    local_path: checkpoints/ltx-2.3-22b-dev.safetensors
+  # --- Main checkpoint: 22B dev transformer + audio VAE, fp8 (~29 GB) ---
+  # The full build is ltx-2.3-22b-dev.safetensors (~46 GB) at Lightricks/LTX-2.3.
+  # To use it, download it to checkpoints/ and pick it as ckpt_name in the workflow.
+  - url: https://huggingface.co/Lightricks/LTX-2.3-fp8/resolve/main/ltx-2.3-22b-dev-fp8.safetensors
+    local_path: checkpoints/ltx-2.3-22b-dev-fp8.safetensors
 
   # --- Gemma text encoder (fp8_scaled; powers video + audio/voice) ---
   - url: https://huggingface.co/Comfy-Org/ltx-2/resolve/main/split_files/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors

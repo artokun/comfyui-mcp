@@ -416,19 +416,7 @@ function isRemoteHttpsPod(u: string): boolean {
 async function main() {
   const cli = parseCliArgs(process.argv);
 
-  // `--help` / `-h`: print usage and exit BEFORE anything else. It must precede
-  // every other branch — including `setup` and `connect` — because a user who
-  // asks for help has by definition not decided what to run yet, and starting a
-  // server or writing a harness config in response to a help request is doing
-  // something they did not ask for. Exits 0: asking for help is not an error.
-  //
-  // stdout, not stderr: this is the requested output, and a user piping it to a
-  // pager or grep should get it on the stream that carries results.
-  if (cli.help) {
-    const { renderCliHelp } = await import("./transport/cli.js");
-    process.stdout.write(renderCliHelp());
-    return;
-  }
+  // `--help` and `--version` never get here: index.ts answers them before it loads this file.
 
   if (cli.controlStdio && (!cli.panelOrchestrator || cli.transport !== "stdio" ||
       cli.launcherAction !== undefined || cli.setupAgent !== undefined || process.argv[2] === "civitai")) {

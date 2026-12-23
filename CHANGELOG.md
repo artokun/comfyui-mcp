@@ -4,12 +4,101 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## [1.2.5] - 2026-12-23
 
 ### MCP
 
 #### Fixed
-- Refresh Claude and ChatGPT model choices while the panel is connected. The picker follows account and CLI updates and keeps the last successful list if a refresh fails.
+- Ollama on another port or computer is found everywhere. The desktop app's provider list always asked `127.0.0.1:11434`, and the bridge's own check ignored `OLLAMA_HOST`. Both now use the address the chat uses: `COMFYUI_MCP_OLLAMA_BASE_URL`, then the one saved in the panel, then `OLLAMA_HOST`. `OLLAMA_HOST` may leave out `http://` and the port, and `0.0.0.0` works. (#3176)
+- A render no longer unloads models from an Ollama on another computer, which a remote `OLLAMA_HOST` used to cause. Graphics memory is freed only when Ollama's address is on the same computer as ComfyUI, and only models the panel's chat has used are unloaded. Before, every loaded model was.
+- Chat messages to an Ollama whose address is on another computer than ComfyUI are answered during a render instead of waiting for it.
+- In clips over 512 frames, the `ltx23-distill-3stage` pack no longer leaves a doubled frame and wrong colors where two decoded blocks meet. The blocks now overlap by 32 frames instead of 4.
+- The desktop app's provider list also follows `COMFYUI_MCP_LMSTUDIO_HOST` and `COMFYUI_MCP_LLAMACPP_HOST`.
+- Ollama no longer reports ready with a model that isn't installed, which made the first message fail. If you never chose a model and `artokun/gemma4-comfyui-mcp:e4b` is missing, the panel uses an installed chat model that supports tools and says which one. Cloud models are never picked for you, and a model larger than this computer's memory only when no smaller one fits. A model you chose yourself is never replaced: if it is missing, the panel says so and names the installed ones.
+- With no usable model at all, Ollama and LM Studio say so and name the step that gets one. LM Studio no longer starts with the embedding model that comes with it.
+- A llama.cpp server without tool calling is no longer reported as ready.
+- A model installed while the bridge runs shows up after Disconnect → Connect.
+- The bridge no longer restarts into a new version whose files are incomplete, for example during a manual `npm install` on a slow connection. It first checks that the new version can start. If it can't, the old one keeps running and looks again every 30 seconds.
+- Switching to a ComfyUI that isn't running during a render no longer leaves the bridge believing that the old render still runs. Held chat messages are sent, and a pending restart no longer waits for it.
+- With automatic restarts off, "Update now" counts for that one update only. Before, later updates were also installed while a phone was paired over the tunnel.
+
+## [1.2.4] - 2026-12-23
+
+### MCP
+
+#### Changed
+- The LTX-2.3 image-to-video and text-to-video packs install the fp8 model, which cuts the download from about 64 GB to 47. They are tested on a 32 GB card. The full model still works: the pack's `manifest.yaml` says how.
+- `generate_image` with `action:"video"` says that its clips have no sound.
+- When the ComfyUI on this computer is not running yet, the log says it is waiting for ComfyUI to start. Before, it warned about a terminated pod.
+
+#### Fixed
+- Installing a node pack by name on a new ComfyUI waits up to four minutes while ComfyUI-Manager loads its pack list. Before, the install failed as if the pack did not exist.
+- The LTX-2.3 image-to-video pack shows your picture to the prompt rewriter, as ComfyUI's own template does.
+- The LTX-2.3 text-to-video pack saves its clips as `LTX_2.3_t2v`, not `LTX_2.3_i2v`.
+- The bridge restarts into a new version when another comfyui-mcp process has already updated the files. Before, it kept running the old version until you restarted it.
+- A restart into a new version also waits for a render that is queued and has not started yet. (#3175)
+- The agent's advice on tiled video decoding names the settings to use. `VAEDecodeTiled`'s defaults split a clip in time and left a double exposure at frame 56 of an LTX-2.3 test clip. Decoding the clip in one block avoids it.
+- When the old panel on a remote ComfyUI is a modified copy, the chat says it was left alone for that reason, and how to update or replace it without ending up with two panels.
+- While an update of the old panel on a remote ComfyUI waits for ComfyUI-Manager, the chat says so.
+- `comfyui-mcp --version` and `--help` print only their answer. Before, they first looked for a running ComfyUI.
+
+## [1.2.3] - 2026-12-23
+
+### MCP
+
+#### Added
+- `comfyui-mcp --version` (or `-v`) prints the version and exits.
+
+#### Changed
+- One-tap RunPod deploys ask for a 50 GB container disk instead of 30, because the next image takes 29.6 GB unpacked. A custom template still gets 20 GB, and `containerDiskInGb` still overrides both. (#3173, #3174)
+- They also ask for a 100 GB volume for `/workspace` instead of 60, the same as the RunPod template will. RunPod bills it by size: about $10 a month while the pod runs and $20 while it is stopped. `volumeInGb` still overrides it, and a custom template still gets 60 GB.
+- Packs now download the Qwen-Image VAE from Comfy-Org's Apache 2.0 repository. It is the same file as before.
+- The LTX-2.3 image-to-video and text-to-video packs state their total download, about 64 GB.
+- The base `ltx-2.3` pack installs one GGUF size, Q4_K_S, instead of three, which cuts the download from about 76 GB to 38. `manifest.yaml` has the links for the other sizes.
+- The two LTX-2.3 extender packs no longer download a 2.6 GB detailer LoRA that their workflows never use.
+
+#### Fixed
+- Updating the panel on a remote ComfyUI stops at once when the installed panel is a fork or another pack, instead of retrying for 15 minutes.
+- Faster handling of large error messages from ComfyUI-Manager.
+- The LTX-2.3 fp8 model is listed at its real size, about 29 GB instead of 23.
+- The LTX-2.3 first/last-frame and extender packs look for the upscaler they install, instead of an older file name.
+- The LTX-2.3 skill names the right licence, the LTX-2 Community License Agreement, instead of Apache 2.0.
+- The Ideogram packs' download hints name the text encoder and VAE the workflow uses.
+
+## [1.2.2] - 2026-12-23
+
+### MCP
+
+#### Changed
+- One-tap RunPod deploys ask for a host with CUDA 13.0 or newer, which the next image needs. The current image, 1.14, runs on those hosts too. A custom template still gets no CUDA filter.
+
+#### Fixed
+- The panel finds its bridge again after a ComfyUI on this computer restarts, also when the bridge is not on port 9199. Before, the page could connect to another bridge on 9199 and point that one at the wrong ComfyUI. (#3172)
+- When ComfyUI on another computer has just started, comfyui-mcp now updates an old Agent Panel there. Before, it could give up and leave the old panel in place.
+- When that update fails or leaves an unfinished panel, the old panel's chat says so and names the steps to fix it. Before, the page kept connecting without a word.
+- Before that update restarts ComfyUI, comfyui-mcp checks the queue once more. A job queued at the last moment is no longer cut off.
+- With `COMFYUI_MCP_PANEL_AUTO_UPDATE=1`, a panel on this computer is still updated when `COMFYUI_MCP_AUTO_UPDATE_DISABLE` turns off comfyui-mcp's own updates. ComfyUI is not restarted; the panel asks you to do it.
+- A provider picked in the desktop app stays picked when it has no key yet. The panel asks for the key. Before, it could switch to Ollama.
+- When Ollama is running without a model, the panel says so and names the command that downloads one. Before, it said Ollama could not be reached.
+- While a remote ComfyUI is connected, the log no longer repeats the same line every five seconds.
+- The console's `/api/status` reports the ComfyUI in use now, not the one from startup. It answers only on this computer's own address and leaves out any login or token in the ComfyUI address.
+- With `COMFYUI_MCP_QUIET_PAIRING=1`, which the desktop app sets, the pairing link and code stay out of the log. In a terminal nothing changes.
+
+## [1.2.1] - 2026-12-23
+
+### MCP
+
+#### Security
+- When ComfyUI runs on another computer, only the browser you paired can use the connection to this one. Before, anyone who could open that ComfyUI could connect. Requires Agent Panel 1.2.2. comfyui-mcp updates an older panel itself when nothing is running or queued: it restarts that ComfyUI once and the page reconnects. (#3170)
+- Each session on a relay now belongs to the comfyui-mcp that opened it. If you host your own relay, deploy the current comfyui-mcp-relay.
+
+#### Changed
+- Calliope's About and Videos pages show Benji's AI Playground.
+
+#### Fixed
+- The Claude and ChatGPT model choices refresh while the panel is connected. The picker follows account and CLI updates and keeps the last successful list if a refresh fails. (#3164)
+- Updating a node pack that was installed with git works when its folder is not named after its registry id.
+- The launcher test no longer fails while its temporary folder is being removed. (#3169)
 
 ## [1.2.0] - 2026-12-23
 

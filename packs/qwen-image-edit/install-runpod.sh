@@ -60,7 +60,7 @@ echo "-------- models --------"
 grab "models/unet/Qwen_Image_Edit-Q8_0.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q8_0.gguf" 83886080
 grab "models/text_encoders/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/mmproj/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" 41943040
 grab "models/text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf" "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q8_K_XL.gguf" 41943040
-grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors" 8388608
+grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
 grab "models/loras/Qwen-Image-Lightning-4steps-V1.0.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors" 524288
 grab "models/loras/Qwen-Image-Lightning-8steps-V1.1.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.1.safetensors" 524288
 grab "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576

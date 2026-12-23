@@ -24,6 +24,7 @@ import { join } from "node:path";
 const OLD_ENV = process.env;
 const POD = "https://pod-3000.proxy.example";
 const TOKEN = "tok-secret-0123456789";
+const TICKET = "ticket-0123456789";
 const NOTICE_MS = 25_000;
 const RECREATE_MS = 10 * 60_000;
 const HEALTH_MS = 30_000;
@@ -34,7 +35,9 @@ const PROBE_GAP_MS = 6000;
 const T1 = "t1.tunnels.example";
 const T2 = "t2.tunnels.example";
 const T3 = "t3.tunnels.example";
-const wss = (host: string): string => `wss://${host}/?token=${TOKEN}`;
+const wss = (host: string): string => `wss://${host}/?token=${TICKET}&proof=1`;
+/** The URL shown to the user on this machine, with the real token. */
+const own = (host: string): string => `wss://${host}/?token=${TOKEN}`;
 
 type Dns = "published" | "nxdomain" | "blocked";
 
@@ -142,6 +145,7 @@ async function setup(w: World, extra: Record<string, unknown> = {}) {
     bridgePort: 9199,
     comfyuiUrl: POD,
     token: TOKEN,
+    ticket: TICKET,
     bridge: {} as never,
     onReady: w.onReady,
     tunnelWatch: {
@@ -195,9 +199,9 @@ describe("quick tunnel reachable on the first probe", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(T1));
+    expect(bridge.wssUrl).toBe(own(T1));
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(w.onReady).toHaveBeenCalledWith(wss(T1));
+    expect(w.onReady).toHaveBeenCalledWith(own(T1));
     expect(advertised(w)).toEqual([wss(T1)]);
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(w.tunnels[0].stop).not.toHaveBeenCalled();
@@ -212,7 +216,7 @@ describe("quick tunnel reachable on the first probe", () => {
     const w = makeWorld(); // t1 is NXDOMAIN and stays that way
     const { bridge } = await setup(w);
     expect(bridge.status()).toBe("waiting");
-    expect(bridge.wssUrl).toBe(wss(T1));
+    expect(bridge.wssUrl).toBe(own(T1));
     expect(w.onReady).not.toHaveBeenCalled();
     bridge.stop();
   });
@@ -279,7 +283,7 @@ describe("quick tunnel whose hostname is published late", () => {
     expect(w.startTunnel).toHaveBeenCalledTimes(1);
     expect(w.tunnels[0].stop).not.toHaveBeenCalled();
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(w.onReady).toHaveBeenCalledWith(wss(T1));
+    expect(w.onReady).toHaveBeenCalledWith(own(T1));
     const up = lines(log.info).filter((l) => l.includes("reachable now"));
     expect(up).toHaveLength(1);
     expect(up[0]).toContain(T1);
@@ -348,7 +352,7 @@ describe("quick tunnel whose hostname is never published", () => {
     expect(w.tunnels[0].stop).toHaveBeenCalled();
     expect(w.tunnels[1].stop).not.toHaveBeenCalled();
     expect(bridge.status()).toBe("waiting");
-    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(bridge.wssUrl).toBe(own(T2));
     expect(advertised(w).at(-1)).toBe(wss(T2));
     const replaced = lines(log.warn).filter((l) => l.includes("requesting a new tunnel"));
     expect(replaced).toHaveLength(1);
@@ -362,7 +366,7 @@ describe("quick tunnel whose hostname is never published", () => {
 
     expect(bridge.status()).toBe("ready");
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(w.onReady).toHaveBeenCalledWith(wss(T2));
+    expect(w.onReady).toHaveBeenCalledWith(own(T2));
     const up = lines(log.info).filter((l) => l.includes("reachable now"));
     expect(up).toHaveLength(1);
     expect(up[0]).toContain(T2);
@@ -384,7 +388,7 @@ describe("quick tunnel whose hostname is never published", () => {
     expect(w.tunnels[1].stop).toHaveBeenCalled();
     // The last tunnel is not thrown away: it may still come alive.
     expect(w.tunnels[2].stop).not.toHaveBeenCalled();
-    expect(bridge.wssUrl).toBe(wss(T3));
+    expect(bridge.wssUrl).toBe(own(T3));
     expect(w.onReady).not.toHaveBeenCalled();
 
     const errors = lines(log.error);
@@ -430,7 +434,7 @@ describe("quick tunnel whose hostname is never published", () => {
 
     expect(bridge.status()).toBe("ready");
     expect(w.onReady).toHaveBeenCalledTimes(1);
-    expect(w.onReady).toHaveBeenCalledWith(wss(T3));
+    expect(w.onReady).toHaveBeenCalledWith(own(T3));
     expect(w.startTunnel).toHaveBeenCalledTimes(3);
     const up = lines(log.info).filter((l) => l.includes("reachable now"));
     expect(up).toHaveLength(1);
@@ -485,7 +489,7 @@ describe("cloudflared exits while its tunnel is still unpublished", () => {
     await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
 
     expect(w.startTunnel).toHaveBeenCalledTimes(2);
-    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(bridge.wssUrl).toBe(own(T2));
     expect(advertised(w).at(-1)).toBe(wss(T2));
     const gone = lines(log.warn).filter((l) => l.includes("exited before its hostname was published"));
     expect(gone).toHaveLength(1);
@@ -494,7 +498,7 @@ describe("cloudflared exits while its tunnel is still unpublished", () => {
     w.dns.set(T2, "published");
     await vi.advanceTimersByTimeAsync(PROBE_GAP_MS);
     expect(bridge.status()).toBe("ready");
-    expect(w.onReady).toHaveBeenCalledWith(wss(T2));
+    expect(w.onReady).toHaveBeenCalledWith(own(T2));
     bridge.stop();
   });
 });
@@ -519,7 +523,7 @@ describe("quick tunnel that goes away later", () => {
     expect(w.tunnels[0].stop).toHaveBeenCalled();
     expect(w.startTunnel).toHaveBeenCalledTimes(2);
     expect(bridge.status()).toBe("waiting");
-    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(bridge.wssUrl).toBe(own(T2));
     expect(await bridge.advertise(POD)).toBe(true);
     expect(advertised(w).at(-1)).toBe(wss(T2));
     expect(w.onReady).toHaveBeenCalledTimes(1);
@@ -529,7 +533,7 @@ describe("quick tunnel that goes away later", () => {
 
     expect(bridge.status()).toBe("ready");
     expect(w.onReady).toHaveBeenCalledTimes(2);
-    expect(w.onReady).toHaveBeenLastCalledWith(wss(T2));
+    expect(w.onReady).toHaveBeenLastCalledWith(own(T2));
 
     const gone = lines(log.warn).filter((l) => l.includes("no longer reachable"));
     expect(gone).toHaveLength(1);
@@ -573,7 +577,7 @@ describe("quick tunnel that goes away later", () => {
 
     expect(w.startTunnel).toHaveBeenCalledTimes(2);
     expect(bridge.status()).toBe("ready");
-    expect(bridge.wssUrl).toBe(wss(T2));
+    expect(bridge.wssUrl).toBe(own(T2));
     expect(lines(log.warn).filter((l) => l.includes("cloudflared exited"))).toHaveLength(1);
     bridge.stop();
   });

@@ -27,19 +27,20 @@
 //     repo's README for the wire protocol.
 //
 // Either way: ADVERTISE the resulting URL to the pod's panel pack so the browser
-// panel fetches and uses it automatically — the user never copies a URL. The
-// token is the only thing gating a now-publicly-reachable bridge, so it is
-// generated per session and checked constant-time on every WS upgrade
-// (see UiBridge).
+// panel fetches and uses it automatically — the user never copies a URL. The pod
+// serves that URL to anyone who can reach it, so it carries a ticket, not the
+// token: a ticket gets a connection as far as the waiting room, and only a browser
+// that proves it holds the pairing key gets past it (see UiBridge.useTicket). The
+// token itself is generated per session, printed for the user, and never sent out.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { startQuickTunnel, type QuickTunnel } from "./tunnel.js";
 import { RelayClient } from "./relay-client.js";
 import { logger } from "../utils/logger.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
 import type { UiBridge } from "./ui-bridge.js";
-import { announcePairingOnce, pairingKeyFor, signBridgeUrl } from "./bridge-pairing.js";
+import { announcePairingOnce, noteAdvertisedTo, pairingKeyFor, signBridgeUrl } from "./bridge-pairing.js";
 import {
   localResolverSees,
   probeTunnelOnce,
@@ -85,6 +86,20 @@ function toWssUrl(httpsUrl: string, token: string): string {
   return u.toString();
 }
 
+/**
+ * The URL the pod is given. The pod hands it to anyone who asks, so it carries the
+ * ticket instead of the token, and `proof=1` tells the panel to prove it is paired.
+ * `local` is the port of the same bridge on this computer. The pod's own `local_url`
+ * is not signed, and a proof must not go to a port that somebody else picked.
+ */
+export function advertisedUrl(wssUrl: string, ticket: string, localUrl?: string): string {
+  const u = new URL(wssUrl);
+  u.searchParams.set("token", ticket);
+  u.searchParams.set("proof", "1");
+  if (localUrl) u.searchParams.set("local", new URL(localUrl).port);
+  return u.toString();
+}
+
 /** Mask the token when logging a wss URL. */
 function maskToken(url: string): string {
   return url.replace(/token=[^&]+/, "token=…");
@@ -94,6 +109,34 @@ function maskToken(url: string): string {
  *  budget: three attempts plus backoff must still finish in a bounded time, and a
  *  pod route that has not answered in ten seconds is not about to. */
 const ADVERTISE_TIMEOUT_MS = 10_000;
+
+/** The last failure logged per advertise endpoint. The remote heartbeat repeats every
+ *  5 s, so an outage is logged when it starts or changes, not on every attempt. */
+const loggedAdvertiseFailure = new Map<string, string>();
+
+function warnAdvertiseFailure(endpoint: string, reason: string, message: string): void {
+  if (loggedAdvertiseFailure.get(endpoint) === reason) return;
+  loggedAdvertiseFailure.set(endpoint, reason);
+  logger.warn(message);
+}
+
+/** Logs the outcome of a repeated advertise only when it differs from the last one. */
+function advertiseOutcomeLog(): (target: string, url: string, ok: boolean) => void {
+  let last = "";
+  return (target, url, ok) => {
+    const outcome = `${ok} ${target} ${url}`;
+    if (outcome === last) return;
+    last = outcome;
+    if (ok) {
+      logger.info(`[secure-bridge] advertised the secure bridge URL to the pod panel`);
+    } else {
+      logger.warn(
+        `[secure-bridge] could not reach the pod panel to advertise the bridge URL — ` +
+          `it is sent again by itself once the pod's ComfyUI answers`,
+      );
+    }
+  };
+}
 
 /**
  * POST the bridge URL to the pod's panel pack so its browser panel can fetch it.
@@ -121,6 +164,7 @@ export async function advertiseBridge(
     const key = pairingKeyFor(comfyuiUrl);
     if (key) {
       body.sig = signBridgeUrl(key, wssUrl);
+      noteAdvertisedTo(comfyuiUrl, key);
       announcePairingOnce(comfyuiUrl, key);
     } else {
       logger.warn(
@@ -146,11 +190,23 @@ export async function advertiseBridge(
         // retry the loop was written to perform.
         signal: AbortSignal.timeout(ADVERTISE_TIMEOUT_MS),
       });
-      if (res.ok) return true;
-      logger.warn(`[secure-bridge] advertise got HTTP ${res.status} from the pod panel`);
+      if (res.ok) {
+        loggedAdvertiseFailure.delete(endpoint);
+        return true;
+      }
+      warnAdvertiseFailure(
+        endpoint,
+        `HTTP ${res.status}`,
+        `[secure-bridge] advertise got HTTP ${res.status} from the pod panel`,
+      );
+      // The panel read it and said no. Asking again a moment later gets the same answer.
+      if (res.status === 400 || res.status === 403) return false;
     } catch (err) {
-      logger.warn(
-        `[secure-bridge] advertise attempt ${attempt + 1}/3 failed: ${(err as Error).message}`,
+      const reason = (err as Error).message;
+      warnAdvertiseFailure(
+        endpoint,
+        reason,
+        `[secure-bridge] advertise attempt ${attempt + 1}/3 failed: ${reason}`,
       );
     }
     await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
@@ -251,6 +307,8 @@ export interface SetupSecureBridgeOpts {
   bridgePort: number;
   comfyuiUrl: string;
   token: string;
+  /** What the pod is given in place of `token` (see UiBridge.useTicket). */
+  ticket: string;
   /** Needed only by the relay backend, to feed relay-multiplexed panel
    *  connections into the same routing logic a direct loopback socket gets. */
   bridge: UiBridge;
@@ -496,8 +554,13 @@ export function relayIdentityOrigin(comfyuiUrl: string | undefined): string | un
   }
 }
 
+/** `o1-` tells the relay that this session belongs to whoever knows `owner`. */
+export function relaySessionId(owner: string): string {
+  return `o1-${createHash("sha256").update(owner).digest("hex")}`;
+}
+
 async function setupRelayBridge(opts: SetupSecureBridgeOpts): Promise<SecureBridge> {
-  const { comfyuiUrl, token, bridge } = opts;
+  const { comfyuiUrl, ticket, bridge } = opts;
   const relayUrl = process.env.COMFYUI_MCP_RELAY_URL?.trim();
   if (!relayUrl) {
     throw new Error(
@@ -508,11 +571,18 @@ async function setupRelayBridge(opts: SetupSecureBridgeOpts): Promise<SecureBrid
   }
   // Distinct from the bridge token — the session id is path-visible (low value,
   // just routes to the right Durable Object); the token is the actual secret.
-  const sessionId = randomBytes(8).toString("hex");
+  // The id is the hash of a secret only this process has, and the relay asks for that
+  // secret before it lets anyone be the session's orchestrator. The ticket cannot do
+  // that job: the pod publishes it.
+  const owner = randomBytes(24).toString("hex");
+  const sessionId = relaySessionId(owner);
   const client = new RelayClient({
     relayUrl,
     sessionId,
-    token,
+    owner,
+    // The relay checks this before it forwards a panel, so here it is the ticket:
+    // the bridge asks every relayed panel for its proof.
+    token: ticket,
     accessKey: process.env.COMFYUI_MCP_RELAY_KEY?.trim() || undefined,
     // #1077 — the workflow-instance fence is scoped to the connection's
     // server-observed Origin, and a relay socket has no handshake to observe one
@@ -532,6 +602,7 @@ async function setupRelayBridge(opts: SetupSecureBridgeOpts): Promise<SecureBrid
   client.start();
   try {
     await client.waitUntilOpen();
+    await client.waitUntilOwned();
   } catch (err) {
     // A failed setup must not leave a reconnecting client behind — the 5s
     // retry would pile one on every attempt during a relay outage (codex).
@@ -539,23 +610,18 @@ async function setupRelayBridge(opts: SetupSecureBridgeOpts): Promise<SecureBrid
     throw err;
   }
 
-  const wssUrl = `${relayUrl.replace(/\/+$/, "")}/s/${sessionId}?token=${token}`;
+  const wssUrl = advertisedUrl(`${relayUrl.replace(/\/+$/, "")}/s/${sessionId}`, ticket, opts.localUrl);
   logger.info(`[secure-bridge] bridge exposed via relay at ${maskToken(wssUrl)}`);
 
+  const logOutcome = advertiseOutcomeLog();
   const advertise = async (target: string): Promise<boolean> => {
     const ok = await advertiseBridge(target, wssUrl, opts.shouldAdvertise, opts.localUrl);
-    if (ok) {
-      logger.info(`[secure-bridge] advertised the secure bridge URL to the pod panel`);
-    } else {
-      logger.warn(
-        `[secure-bridge] could not reach the pod panel to advertise the bridge URL — ` +
-          `open the pod's ComfyUI and it will retry on Connect`,
-      );
-    }
+    logOutcome(target, wssUrl, ok);
     return ok;
   };
 
-  opts.onReady?.(wssUrl);
+  // No onReady: that banner says to paste the URL, and this one carries only the
+  // ticket. advertiseBridge prints the pairing link, which is what opens a relay.
 
   if (!opts.shouldAdvertise || opts.shouldAdvertise(comfyuiUrl)) {
     await advertise(comfyuiUrl);
@@ -602,7 +668,7 @@ async function setupRelayBridge(opts: SetupSecureBridgeOpts): Promise<SecureBrid
  * It never switches to the plain ws bridge by itself: that stays the user's call.
  */
 async function setupCloudflaredBridge(opts: SetupSecureBridgeOpts): Promise<SecureBridge> {
-  const { bridgePort, token } = opts;
+  const { bridgePort, token, ticket } = opts;
   const watch = { ...QUICK_TUNNEL_WATCH_DEFAULTS, ...opts.tunnelWatch };
   const startTunnel = opts.tunnelWatch?.startTunnel ?? startQuickTunnel;
   const probeDeps = opts.tunnelWatch?.probe;
@@ -664,21 +730,15 @@ async function setupCloudflaredBridge(opts: SetupSecureBridgeOpts): Promise<Secu
   // shutdown that also calls stop()). Idempotent. Does not fire on SIGKILL.
   process.once("exit", stopLive);
 
+  const logOutcome = advertiseOutcomeLog();
   const advertise = async (target: string): Promise<boolean> => {
     lastTarget = target;
     // Advertised whether or not the hostname is published yet: the panel keeps
     // retrying, so it connects by itself as soon as the name exists.
     const url = liveUrl;
     if (isStopped() || !url) return false;
-    const ok = await advertiseBridge(target, url, opts.shouldAdvertise, opts.localUrl);
-    if (ok) {
-      logger.info(`[secure-bridge] advertised the secure bridge URL to the pod panel`);
-    } else {
-      logger.warn(
-        `[secure-bridge] could not reach the pod panel to advertise the bridge URL — ` +
-          `open the pod's ComfyUI and it will retry on Connect`,
-      );
-    }
+    const ok = await advertiseBridge(target, advertisedUrl(url, ticket, opts.localUrl), opts.shouldAdvertise, opts.localUrl);
+    logOutcome(target, url, ok);
     return ok;
   };
   const advertiseNow = (): void => {

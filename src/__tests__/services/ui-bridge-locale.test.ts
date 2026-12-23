@@ -459,6 +459,16 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
+    fragment: "text: `⚠️ ${problemText}` }",
+    why: "every branch of the ternary above, in sayLocalModelProblem(), is a trFor call in the tab's language",
+  },
+  {
+    file: "services/ui-bridge.ts",
+    fragment: `say: (text) => send({ type: "say", text })`,
+    why: "WaitingPage.say only carries the line; its one caller, tellPage() in panel-remote-heal.ts, trFor's it in page.locale",
+  },
+  {
+    file: "orchestrator/index.ts",
     fragment: `announce: (text) => void bridge.push({ type: "say", text })`,
     why: "TRANSLATED ELSEWHERE (pending): self-restarter owns it, and it broadcasts to every tab at once",
   },

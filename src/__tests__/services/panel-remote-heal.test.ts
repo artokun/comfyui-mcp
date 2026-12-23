@@ -1,0 +1,422 @@
+import { describe, expect, it, vi } from "vitest";
+import { PackNotResolvedError } from "../../services/node-management.js";
+import { createPanelHealer, type PanelHealDeps } from "../../services/panel-remote-heal.js";
+
+const BASE = "https://pod.example";
+
+function setup(over: Partial<PanelHealDeps> = {}) {
+  let version = "1.2.1";
+  let clock = 0;
+  let restartedFor: string | undefined;
+  const calls: string[] = [];
+  const deps: Partial<PanelHealDeps> = {
+    target: () => ({ base: BASE, holds: () => true }),
+    restartedFor: () => restartedFor,
+    noteRestart: (_base, v) => void (restartedFor = v),
+    disabled: () => false,
+    installedVersion: async () => version,
+    availableVersion: async () => "1.2.2",
+    update: async () => (calls.push("update"), true),
+    forked: async () => false,
+    idle: async () => true,
+    restart: async () => {
+      calls.push("restart");
+      version = "1.2.2";
+      return undefined;
+    },
+    sleep: async (ms) => void (clock += ms),
+    now: () => clock,
+    tell: (m) => void calls.push(`tell: ${m}`),
+    ...over,
+  };
+  const page = (tabId = "t", panelVersion: string | undefined = "1.2.1") => ({
+    tabId,
+    panelVersion,
+    canProve: false,
+    origin: `${BASE}:443` as string | undefined, // as the handshake reports it
+    here: () => true,
+    hold: vi.fn(),
+    reload: vi.fn(async () => true),
+    say: vi.fn((_line: string) => true),
+  });
+  return { heal: createPanelHealer(deps), calls, page, advance: (ms: number) => void (clock += ms) };
+}
+
+describe("createPanelHealer", () => {
+  it("updates, restarts and reloads an old page without a word", async () => {
+    const { heal, calls, page } = setup();
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual(["update", "restart"]);
+    expect(p.reload).toHaveBeenCalledOnce();
+    expect(p.say).not.toHaveBeenCalled();
+  });
+
+  it("runs once for several pages", async () => {
+    const { heal, calls, page } = setup();
+    const pages = [page("a"), page("b")];
+    await Promise.all(pages.map((p) => heal(p)));
+    expect(calls).toEqual(["update", "restart"]);
+    for (const p of pages) expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("only reloads when the pod's files are already current, and not forever", async () => {
+    const { heal, calls, page } = setup({ installedVersion: async () => "1.3.0" });
+    const p = page();
+    for (let i = 0; i < 5; i += 1) await heal(p);
+    expect(calls).toEqual([expect.stringMatching(/still an old one after 2 reloads/)]);
+    expect(p.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a current page alone: that one needs pairing, not an update", async () => {
+    const { heal, calls, page } = setup();
+    const p = { ...page("t", "1.2.2"), canProve: true };
+    await heal(p);
+    expect(calls).toEqual([]);
+    expect(p.reload).not.toHaveBeenCalled();
+  });
+
+  it("waits for running work before it restarts ComfyUI", async () => {
+    let checks = 0;
+    const { heal, calls, page } = setup({ idle: async () => ![1, 2, 4].includes(++checks) });
+    await heal(page());
+    expect(checks).toBe(7); // three quiet looks in a row
+    expect(calls).toEqual(["update", "restart"]);
+  });
+
+  it("asks for the version it read, and keeps asking while Manager is still loading", async () => {
+    const asked: Array<string | undefined> = [];
+    const { heal, calls, page } = setup({
+      update: async (_target, version) => asked.push(version) === 4,
+    });
+    const p = page();
+    await heal(p);
+    expect(asked).toEqual(["1.2.2", undefined, "1.2.2", undefined]);
+    expect(calls).toEqual(["restart"]);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, Partial<PanelHealDeps>, RegExp]>([
+    ["ComfyUI never goes idle", { idle: async () => false }, /stayed busy/],
+    ["Manager turns the update down", { update: async () => false }, /did not accept/],
+    ["the registry has no new version", { availableVersion: async () => "1.2.1" }, /does not offer/],
+    ["updates are turned off", { disabled: () => true }, /turned off/],
+    ["the panel is pinned", { update: async () => { throw new Error("pinned"); } }, /pinned/],
+  ])("never restarts and says so once when %s", async (_name, over, message) => {
+    const { heal, calls, page } = setup(over);
+    const p = page();
+    await heal(p);
+    await heal(p);
+    expect(calls).not.toContain("restart");
+    expect(calls.filter((c) => c.startsWith("tell:"))).toEqual([expect.stringMatching(message)]);
+    expect(p.reload).not.toHaveBeenCalled();
+  });
+
+  it("stops when the user moves to another ComfyUI", async () => {
+    let here = true;
+    const { heal, calls, page } = setup({
+      target: () => ({ base: BASE, holds: () => here }),
+      idle: async () => {
+        here = false;
+        return true;
+      },
+    });
+    await heal(page());
+    expect(calls).toEqual(["update"]);
+  });
+
+  it.each([
+    ["another ComfyUI", "https://other.example"],
+    ["nowhere it can name", undefined],
+  ])("ignores a page from %s", async (_name, origin) => {
+    const { heal, calls, page } = setup();
+    await heal({ ...page(), origin });
+    expect(calls).toEqual([]);
+  });
+
+  it("never touches a ComfyUI on this computer", async () => {
+    const base = "http://127.0.0.1:8188";
+    const { heal, calls, page } = setup({ target: () => ({ base, holds: () => true }) });
+    await heal({ ...page(), origin: base });
+    expect(calls).toEqual([]);
+  });
+
+  it("restarts once for a version that does not take, even in a new process", async () => {
+    let remembered: string | undefined;
+    const over = {
+      restart: async () => (calls.push("restart"), undefined),
+      restartedFor: () => remembered,
+      noteRestart: (_b: string, v?: string) => void (remembered = v),
+    };
+    const calls: string[] = [];
+    const first = setup(over);
+    await first.heal(first.page());
+    first.advance(60 * 60_000);
+    await first.heal(first.page());
+    const second = setup(over);
+    await second.heal(second.page());
+    expect(calls).toEqual(["restart"]);
+  });
+
+  it("does not restart when it cannot remember that it did", async () => {
+    const { heal, calls, page } = setup({
+      noteRestart: () => {
+        throw new Error("disk full");
+      },
+    });
+    await heal(page());
+    expect(calls).toEqual(["update", expect.stringMatching(/disk full/)]);
+  });
+
+  it("says why a restart was refused, and does not ask again", async () => {
+    const { heal, calls, page, advance } = setup({ restart: async () => (calls.push("asked"), "no launcher") });
+    await heal(page());
+    advance(31 * 60_000);
+    await heal(page());
+    expect(calls.filter((c) => c === "asked")).toHaveLength(1);
+    expect(calls).toContainEqual(expect.stringMatching(/not restarted: no launcher/));
+  });
+
+  it("does nothing to a ComfyUI that does not answer, and tries again once it does", async () => {
+    let version: string | undefined;
+    const { heal, calls, page } = setup({
+      installedVersion: async () => version,
+      restart: async () => (calls.push("restart"), (version = "1.2.2"), undefined),
+    });
+    await heal(page());
+    expect(calls).toEqual([]);
+    version = "1.2.1";
+    await heal(page());
+    expect(calls).toEqual(["update", "restart"]);
+  });
+
+  it("updates a panel too old to say its version", async () => {
+    let restarted = false;
+    const { heal, calls, page } = setup({
+      installedVersion: async () => (restarted ? "1.2.2" : null),
+      restart: async () => ((restarted = true), undefined),
+    });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual(["update"]);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("forgets pages that have gone, and holds only so many", async () => {
+    let finish!: () => void;
+    const { heal, page } = setup({ idle: () => new Promise((r) => (finish = () => r(true))) , sleep: async () => {} });
+    const gone = { ...page("gone"), here: () => false };
+    const first = heal(gone);
+    const rest = Array.from({ length: 40 }, (_, i) => page(`p${i}`));
+    const all = rest.map((p) => heal(p));
+    const pump = setInterval(() => finish?.(), 1);
+    await Promise.all([first, ...all]);
+    clearInterval(pump);
+    expect(gone.reload).not.toHaveBeenCalled();
+    expect(rest.filter((p) => p.reload.mock.calls.length > 0)).toHaveLength(32);
+  });
+
+  it("holds the page during the update, and reloads only the newest one of a tab", async () => {
+    const { heal, page } = setup();
+    const [old, fresh] = [page("a"), page("a")];
+    await Promise.all([heal(old), heal(fresh)]);
+    expect(fresh.hold).toHaveBeenCalled();
+    expect(old.reload).not.toHaveBeenCalled();
+    expect(fresh.reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not count a reload that never reached the page", async () => {
+    const { heal, page } = setup({ installedVersion: async () => "1.3.0" });
+    const gone = { ...page(), reload: vi.fn(async () => false) };
+    for (let i = 0; i < 4; i += 1) await heal(gone);
+    const p = page();
+    await heal(p);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("holds the restart back for a job queued while it was being prepared", async () => {
+    let looks = 0;
+    let sent = 0;
+    let remembered: string | undefined;
+    const heard: Array<string | undefined> = [];
+    const { heal, page } = setup({
+      idle: async () => ++looks !== 4, // the look right before the first reboot
+      restartedFor: () => remembered,
+      noteRestart: (_b, v) => void (remembered = v),
+      installedVersion: async () => (sent ? "1.2.2" : "1.2.1"),
+      restart: async (_target, ready) => {
+        if (!(await ready())) return "a job came";
+        heard.push(remembered);
+        sent += 1;
+        return undefined;
+      },
+    });
+    const p = page();
+    await heal(p);
+    expect(sent).toBe(1);
+    expect(looks).toBe(8); // three quiet looks and a last one, twice
+    expect(heard).toEqual(["1.2.2"]);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not remember a restart it never sent", async () => {
+    let remembered: string | undefined;
+    const { heal, calls, page } = setup({
+      restartedFor: () => remembered,
+      noteRestart: (_b, v) => void (remembered = v),
+      idle: (() => { let n = 0; return async () => ++n % 4 !== 0; })(),
+      restart: async (_target, ready) => ((await ready()) ? (calls.push("restart"), undefined) : "a job came"),
+    });
+    await heal(page());
+    expect(calls).toEqual(["update", expect.stringMatching(/stayed busy/)]);
+    expect(remembered).toBeFalsy();
+  });
+
+  it("keeps asking a Manager that needs ten minutes to load", async () => {
+    let at = 0;
+    const { heal, calls, page } = setup({
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+      update: async () => at >= 10 * 60_000,
+    });
+    await heal(page());
+    expect(calls).toEqual(["restart"]);
+  });
+
+  it("does not update or restart a ComfyUI at a plain http address", async () => {
+    const base = "http://192.0.2.7:8188";
+    const { heal, calls, page } = setup({ target: () => ({ base, holds: () => true }) });
+    const p = { ...page(), origin: base };
+    await heal(p);
+    await heal(p);
+    expect(calls).toEqual([expect.stringMatching(/not restarted without asking/)]);
+    expect(p.reload).not.toHaveBeenCalled();
+  });
+
+  it("tells the page when Manager took the update but the files never changed", async () => {
+    const { heal, calls, page, advance } = setup({ restart: async () => (calls.push("restart"), undefined) });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual(["update", "restart", expect.stringMatching(/still the old version/)]);
+    expect(p.reload).not.toHaveBeenCalled();
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/reinstall "comfyui-agent-panel" in version 1\.2\.2/));
+    // The same tab hears it once, a new one hears it too, and neither hears the reason.
+    await heal(p);
+    advance(31 * 60_000);
+    await heal(p);
+    expect(p.say).toHaveBeenCalledOnce();
+    const later = page("later");
+    await heal(later);
+    expect(later.say).toHaveBeenCalledOnce();
+    expect(later.say.mock.calls[0]?.[0]).not.toMatch(/pod\.example|old version after/);
+    expect(calls.filter((c) => c === "restart")).toHaveLength(1);
+  });
+
+  it("tells the page when the version is new but the page stays old: half unpacked, or cached", async () => {
+    const { heal, calls, page } = setup();
+    const p = page();
+    for (let i = 0; i < 5; i += 1) await heal(p);
+    expect(p.reload).toHaveBeenCalledTimes(2);
+    expect(p.say).toHaveBeenCalledOnce();
+    expect(calls).toEqual(["update", "restart", expect.stringMatching(/still an old one after 2 reloads/)]);
+  });
+
+  it("speaks the panel's language, and tries again when the line did not arrive", async () => {
+    const { heal, page } = setup({ update: async () => false });
+    const gone = { ...page(), say: vi.fn((_line: string) => false) };
+    await heal(gone);
+    const p = { ...page(), locale: "fr" as const };
+    await heal(p);
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Ce panneau est trop ancien/));
+  });
+
+  it("says nothing to the page when ComfyUI did not answer or another one was chosen", async () => {
+    const silent = setup({ installedVersion: async () => undefined });
+    const a = silent.page();
+    await silent.heal(a);
+    let here = true;
+    const moved = setup({ target: () => ({ base: BASE, holds: () => here }), idle: async () => !(here = false) });
+    const b = moved.page();
+    await moved.heal(b);
+    expect(a.say).not.toHaveBeenCalled();
+    expect(b.say).not.toHaveBeenCalled();
+  });
+
+  it("waits for a git checkout to show up in Manager's list", async () => {
+    let at = 0;
+    const { heal, calls, page } = setup({
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+      update: async () => {
+        if (at < 145_000) throw new PackNotResolvedError("not in the installed-pack list", true);
+        return true;
+      },
+    });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual(["restart"]);
+    expect(p.reload).toHaveBeenCalledOnce();
+    // Several tries, one line, and none of the reason in it.
+    expect(p.say).toHaveBeenCalledExactlyOnceWith("Updating the Agent panel. Waiting for ComfyUI Manager, this can take about 3 minutes.");
+  });
+
+  it.each([
+    ["at once when Manager knows its packs and the panel is not one", false, 1, /automatically: not in the list\./],
+    ["after 15 minutes when Manager never gets that far", true, 46, /did not accept the update: not in the list\./],
+  ])("gives up %s, and says why", async (_name, notYet, asked, message) => {
+    const update = vi.fn(async () => {
+      throw new PackNotResolvedError("not in the list", notYet);
+    });
+    const { heal, calls, page } = setup({ update });
+    const p = page();
+    await heal(p);
+    expect(update).toHaveBeenCalledTimes(asked);
+    expect(calls).toEqual([expect.stringMatching(message)]);
+    expect(p.say.mock.calls.map(([line]) => line)).toEqual([
+      ...(notYet ? [expect.stringMatching(/^Updating the Agent panel/)] : []),
+      expect.stringMatching(/could not be updated automatically/),
+    ]);
+  });
+
+  it("says a modified copy was left alone, and never to install the panel beside it", async () => {
+    const { heal, calls, page } = setup({
+      update: async () => {
+        throw new PackNotResolvedError("not in the list", false);
+      },
+      forked: async () => true,
+    });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual([expect.stringMatching(/modified copy, so it was left alone.*remove it from custom_nodes before installing/)]);
+    expect(p.say).toHaveBeenCalledOnce();
+    const line = p.say.mock.calls[0]![0];
+    expect(line).toMatch(/It is a modified copy, so it was left alone\. Bring your copy up to panel version 1\.2\.2/);
+    expect(line).not.toMatch(/reinstall/);
+    expect(line.indexOf("remove your copy")).toBeLessThan(line.indexOf('install "comfyui-agent-panel"'));
+  });
+
+  it("tells a page that opens during the wait too, in its own language", async () => {
+    let at = 0;
+    const late = { opened: false, page: undefined as ReturnType<ReturnType<typeof setup>["page"]> | undefined };
+    const { heal, page } = setup({
+      now: () => at,
+      sleep: async (ms) => {
+        at += ms;
+        if (late.opened || at < 60_000) return;
+        late.opened = true;
+        void heal({ ...late.page!, locale: "fr" as const });
+      },
+      update: async () => at >= 145_000,
+    });
+    late.page = page("late");
+    await heal(page());
+    expect(late.page.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Mise à jour du panneau Agent/));
+  });
+
+  it("never says it is updating a modified copy", async () => {
+    const { heal, page } = setup({ update: async () => false, forked: async () => true });
+    const p = page();
+    await heal(p);
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/It is a modified copy/));
+  });
+});

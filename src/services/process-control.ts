@@ -384,6 +384,8 @@ export interface RestartComfyUIOptions {
   additionalFlags?: readonly string[];
   /** Exact target identity the caller assessed and authorized for this restart. */
   targetFence?: ComfyUITargetFence;
+  /** Remote ComfyUI only: asked right before the reboot is sent; false sends nothing. */
+  stillWanted?: () => Promise<boolean>;
 }
 
 function currentTargetFence(): ComfyUITargetFence {
@@ -5648,6 +5650,8 @@ function getRemoteRebootTiming(): RemoteRebootTiming {
  * way back.
  */
 async function restartViaManagerReboot(context: {
+  /** See RestartComfyUIOptions.stillWanted. */
+  stillWanted?: () => Promise<boolean>;
   /** Human label for logs and the success message ("remote" | "Desktop"). */
   label: string;
   /**
@@ -5717,6 +5721,7 @@ async function restartViaManagerReboot(context: {
 
 async function restartViaManagerRebootDispatch(
   context: {
+    stillWanted?: () => Promise<boolean>;
     label: string;
     prior?: { argv: string[]; generation: number };
     isDesktop?: boolean;
@@ -5797,6 +5802,16 @@ async function restartViaManagerRebootDispatch(
         "so the reboot was not sent — it would have gone to a different server " +
         "than the one this call read. Nothing was restarted. Re-run the restart " +
         "to act on the current target.",
+      listener_ownership: unclassifiedOwnership(),
+    };
+  }
+
+  if (context.stillWanted && !(await context.stillWanted())) {
+    return {
+      stopped: false,
+      started: false,
+      startup: "not-attempted",
+      message: "Something started on ComfyUI while this restart was preparing, so the reboot was not sent.",
       listener_ownership: unclassifiedOwnership(),
     };
   }
@@ -6375,7 +6390,7 @@ export async function restartComfyUI(
     }
     // Remote target: can't process-control it, but a Manager HTTP reboot brings
     // back a self-supervised ComfyUI (e.g. the tunnelled Desktop app).
-    return restartViaManagerReboot({ label: "remote" });
+    return restartViaManagerReboot({ label: "remote", stillWanted: options.stillWanted });
   }
   // panel#1262: an EXTERNALLY-MANAGED local instance (container, systemd unit,
   // launcher) offers nothing the kill+relaunch path can validate — its bare

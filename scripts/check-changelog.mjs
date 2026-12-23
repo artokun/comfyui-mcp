@@ -420,6 +420,16 @@ function probeShallowRepository({ runGit = git } = {}) {
   }
 }
 
+/**
+ * The pull request this CI run is for, or null outside one. Its squash merge will carry
+ * `(#N)`, which nothing in the history shows before the merge.
+ */
+function readPullRequest(eventPath = process.env.GITHUB_EVENT_PATH) {
+  if (!eventPath) return null;
+  const pr = JSON.parse(readFileSync(eventPath, "utf8")).pull_request;
+  return Number.isInteger(pr?.number) ? { number: pr.number, title: String(pr.title ?? "") } : null;
+}
+
 export function main(argv, { runGit = git, root = ROOT, changelog = CHANGELOG } = {}) {
   const args = argv.slice(2);
   const refIndex = args.indexOf("--ref");
@@ -643,6 +653,27 @@ export function main(argv, { runGit = git, root = ROOT, changelog = CHANGELOG } 
         );
         return 1;
       }
+    }
+  }
+
+  // No tag yet: whatever merges now is part of this release, this pull request included.
+  // Add it as the commit it will become, so that its number must be in the section and may be.
+  if (rangeCommits && targetRef === "HEAD") {
+    let pr;
+    try {
+      pr = readPullRequest();
+    } catch (error) {
+      console.error(
+        `changelog: could not read the pull request from GITHUB_EVENT_PATH ` +
+          `(${String(error.message).split("\n")[0]}). Refusing to report a pass without its number.`,
+      );
+      return 1;
+    }
+    if (pr) {
+      const head = runGit("rev-parse", "HEAD");
+      const pending = parseCommitSubjects(`${head}\x1f${pr.title} (#${pr.number})\x1e`);
+      commits = [...pending, ...commits];
+      rangeCommits = [...pending, ...rangeCommits];
     }
   }
 

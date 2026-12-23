@@ -432,13 +432,21 @@ const deployInputs = (fetchMock: ReturnType<typeof vi.fn>) =>
 const firstDeployInput = (fetchMock: ReturnType<typeof vi.fn>) => deployInputs(fetchMock)[0];
 
 describe("#2014 — stock deploys get the container disk the image documents", () => {
-  it("sends 30 GB on the stock template (docker/runpod/README.md requires >= 30 GB)", async () => {
+  it("sends 50 GB on the stock template, whose image is 29.6 GB unpacked", async () => {
     const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
     await createPod({ gpuTypeIds: ["GPU-A"], name: "disk-stock" });
     // The literal floor, NOT a value recomputed from the code under test — an
     // assertion derived from the constant would move with a mutation of it.
-    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(30);
-    expect(RUNPOD_STOCK_CONTAINER_DISK_GB).toBe(30);
+    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(50);
+    expect(RUNPOD_STOCK_CONTAINER_DISK_GB).toBe(50);
+  });
+
+  it("asks for a 100 GB volume on the stock template, 60 on a custom one, and an explicit size wins", async () => {
+    const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "volume-stock" });
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "volume-custom", templateId: "some-other-template" });
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "volume-explicit", volumeInGb: 30 });
+    expect(deployInputs(fetchMock).map((i) => i.volumeInGb)).toEqual([100, 60, 30]);
   });
 
   it("leaves a CUSTOM template on the pre-#2014 default — we cannot size an image we did not build", async () => {
@@ -449,22 +457,22 @@ describe("#2014 — stock deploys get the container disk the image documents", (
 
   it("an explicit containerDiskInGb still wins on the stock template", async () => {
     const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
-    await createPod({ gpuTypeIds: ["GPU-A"], name: "disk-explicit", containerDiskInGb: 50 });
-    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(50);
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "disk-explicit", containerDiskInGb: 80 });
+    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(80);
   });
 });
 
 describe("#2016 — stock deploys pin the host CUDA version", () => {
-  it("sends allowedCudaVersions covering 12.8+ and NOTHING below the image's floor", async () => {
+  it("sends allowedCudaVersions covering 13.0+ and NOTHING below the image's floor", async () => {
     const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
     await createPod({ gpuTypeIds: ["GPU-A"], name: "cuda-stock" });
     const sent = firstDeployInput(fetchMock).allowedCudaVersions as string[];
-    expect(sent).toContain("12.8"); // driver >= 570 == CUDA 12.8 (Dockerfile MIN_DRIVER_DEFAULT)
-    // The incident host was CUDA 12.6; every version below the floor must be absent.
-    for (const bad of ["11.8", "12.0", "12.4", "12.6", "12.7"]) expect(sent).not.toContain(bad);
+    expect(sent[0]).toBe("13.0"); // driver >= 580 == CUDA 13.0 (Dockerfile MIN_DRIVER_DEFAULT)
+    // 12.8 and 12.9 ran image 1.14, but the cu130 image does not start there.
+    for (const bad of ["11.8", "12.0", "12.4", "12.6", "12.7", "12.8", "12.9"]) expect(sent).not.toContain(bad);
     // Over-narrow is the dangerous direction: a list matching no host makes the
     // pod unschedulable. Newer CUDA than we knew about at build time must pass.
-    for (const good of ["12.9", "13.0", "13.5", "14.0"]) expect(sent).toContain(good);
+    for (const good of ["13.0", "13.1", "13.2", "13.4", "13.5", "14.0"]) expect(sent).toContain(good);
   });
 
   it("sends NO CUDA filter for a CUSTOM template — its image may need a different one", async () => {
@@ -549,8 +557,8 @@ describe("#2014/#2016 wiring — EVERY deploy attempt adopts the floors, not jus
     const inputs = deployInputs(fetchMock);
     // 3 GPU types x 2 cloud types — count the ADOPTING sites, never spot-check one.
     expect(inputs).toHaveLength(gpuTypeIds.length * 2);
-    const adoptingDisk = inputs.filter((i) => i.containerDiskInGb === 30);
-    const adoptingCuda = inputs.filter((i) => (i.allowedCudaVersions as string[] | undefined)?.includes("12.8"));
+    const adoptingDisk = inputs.filter((i) => i.containerDiskInGb === 50);
+    const adoptingCuda = inputs.filter((i) => (i.allowedCudaVersions as string[] | undefined)?.[0] === "13.0");
     expect(adoptingDisk).toHaveLength(inputs.length);
     expect(adoptingCuda).toHaveLength(inputs.length);
   });
@@ -568,12 +576,11 @@ describe("#2014/#2016 wiring — EVERY deploy attempt adopts the floors, not jus
 describe("#2014/#2016 — the CONSOLE deploy path states the floors it cannot enforce", () => {
   it("names BOTH floors, derived from the same constants the API path sends", () => {
     const req = runpodDeployRequirements();
-    // Disk: the README floor, and the 20 GB the template still defaults to, so
-    // a user who reads only this knows what to change and from what.
-    expect(req).toContain("30 GB");
-    expect(req).toContain("20 GB");
+    // Disk: our size, without claiming what the template says today.
+    expect(req).toContain("at least 50 GB");
+    expect(req).not.toContain("20 GB");
     // CUDA: the image's floor, and the console control that applies it.
-    expect(req).toContain("12.8");
+    expect(req).toContain("CUDA version: 13.0 or newer");
     expect(req).toMatch(/CUDA/i);
     // It must read as REQUIRED, not as a tip — the pod is billed either way.
     expect(req).toMatch(/not optional|at least/i);
@@ -587,7 +594,7 @@ describe("#2014/#2016 — the CONSOLE deploy path states the floors it cannot en
 
   it("says NOTHING when the link points at a CUSTOM template — not our floors to state", async () => {
     // runpodDeployLink() carries RUNPOD_TEMPLATE_ID. If the user repointed it,
-    // the console form is seeded by THEIR image and our 30 GB / CUDA 12.8 would
+    // the console form is seeded by THEIR image and our 50 GB / CUDA 13.0 would
     // be wrong advice — the same scoping the API-path defaults use.
     vi.resetModules();
     const saved = process.env.RUNPOD_TEMPLATE_ID;

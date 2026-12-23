@@ -72,6 +72,13 @@ describe("#1397 it is BOUNDED, and says when it truncated", () => {
     expect(excerpt).toMatch(/^Traceback \(most recent call last\):/);
   });
 
+  it("still redacts a git remote glued to the end of a very long word", () => {
+    const body = "x".repeat(50_000) + "https://user:hunter2@host/repo.git";
+    const excerpt = managerBodyExcerpt(body, 60_000);
+    expect(excerpt).not.toMatch(/hunter2/);
+    expect(excerpt).toMatch(/https:\/\/\*\*\*:\*\*\*@host\/repo\.git$/);
+  });
+
   it("MARKS the truncation rather than cutting silently", () => {
     // A silently cut traceback reads as a complete one, and the reader concludes the
     // exception ended where the budget did.

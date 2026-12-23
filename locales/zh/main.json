@@ -45,6 +45,7 @@
     "help_full": "注册完整的直连工具集",
     "help_full_reference": "完整参考：{url}",
     "help_help": "显示本帮助并退出",
+    "help_version": "显示版本并退出",
     "help_host": "HTTP 绑定主机",
     "help_http": "streamable-HTTP 传输",
     "help_insecure_bridge": "允许未经认证的面板桥接",
@@ -175,7 +176,6 @@
     "blind_off": "盲视模式已关闭 —— 智能体的图像工具重新返回像素（在当前这一轮结束后生效）。",
     "blind_on": "盲视模式已开启 —— 智能体的图像工具现在不再返回像素（在当前这一轮结束后生效；会话会自动继续）。",
     "custom_no_base_url": "尚未配置端点 —— 请在设置 → 自定义端点中填写基础地址（要带上 /v1 ，例如 vLLM 用 http://192.168.1.20:8000/v1 ，或托管服务商的 OpenAI 兼容地址）；如果服务器需要密钥，再加上“设置 API 密钥…”。两者都会立即生效 —— 然后重新连接。",
-    "dsh_file_references": "没有预览的附件（{count} 个）将以文件引用的形式发送给 DSH。",
     "degraded": {
       "antigravity": "后台智能体没有响应 —— Antigravity CLI 无法回应 `agy models` 。请从 https://antigravity.google 安装，运行一次 `agy` 并完成 Google 登录，然后依次“断开连接”→“连接”重试。",
       "atlascloud": "后台智能体没有响应 —— Atlas Cloud 无法启动。请设置 ATLASCLOUD_API_KEY ，然后依次“断开连接”→“连接”重试。",
@@ -195,18 +195,32 @@
       "minimax": "后台智能体没有响应 —— MiniMax 无法启动。请设置在 platform.minimax.io 获取的 MINIMAX_API_KEY ，然后依次“断开连接”→“连接”重试。",
       "moonshot": "后台智能体没有响应 —— Moonshot（Kimi K3）无法启动。请设置在 platform.kimi.ai 获取的 MOONSHOT_API_KEY ，然后依次“断开连接”→“连接”重试。",
       "ollama": "后台智能体没有响应 —— 连不上 Ollama 。请用 `ollama serve` 启动，并拉取我们的微调模型（`ollama pull artokun/gemma4-comfyui-mcp:e4b` —— 基于 comfyui-mcp 工具套件训练的 gemma4，竞技场里表现最好的本地模型；显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
+      "ollama_no_model": "Ollama 正在运行，但还没有任何模型。请在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`（显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
       "pi": "后台智能体没有响应 —— pi CLI 无法运行 `pi --list-models` 。请从 https://pi.dev 安装（`curl -fsSL https://pi.dev/install.sh | sh`），配置一个服务商（设置服务商 API 密钥，或运行一次 `pi` 再执行 `/login`），然后依次“断开连接”→“连接”重试。",
       "qwen": "后台智能体没有响应 —— Qwen Code CLI 无法启动。请确认已安装 Qwen Code（npm i -g @qwen-code/qwen-code）并已登录（运行一次 `qwen` 并完成 /auth，或设置 DASHSCOPE_API_KEY），然后依次“断开连接”→“连接”重试。"
     },
+    "dsh_file_references": "没有预览的附件（{count} 个）将以文件引用的形式发送给 DSH。",
     "llamacpp_no_jinja": "你的 llama-server 没有带 `--jinja` 运行，因此工具调用被禁用 —— 智能体的每个动作都会失败。请带上工具支持重新启动：`llama-server -m <model>.gguf --jinja -c 16384` （较新的版本默认启用 jinja，旧版本需要显式加这个参数），然后依次“断开连接”→“连接”。",
     "llamacpp_small_context": "你的 llama-server 上下文为 {tokens} 个 token（启动参数 -c）。智能体的工具负载需要不少于 16384，低于这个值时较长的对话会被悄悄截断。建议用 `-c 16384` 或更高重新启动。",
     "local_agent_resumed": "渲染完成，本地智能体回来了。现在回答你排队中的消息。",
+    "local_model": {
+      "cloud_only": "Ollama 中只有云端模型：{models}。它们会把你的聊天内容发送到 Ollama 的服务器，因此不会自动替你选择。请在模型菜单中选择一个，或在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 安装本地模型，然后依次“断开连接”→“连接”。",
+      "default_missing": "Ollama 中没有安装 {model}，因此我使用 {used}。你可以在模型菜单中另选一个。",
+      "lmstudio_none": "LM Studio 正在运行，但没有提供任何聊天模型。请在 LM Studio 中搜索 artokun/gemma4-comfyui-mcp，下载并加载，然后依次“断开连接”→“连接”。",
+      "missing": "你选择的模型 {model} 在 {server} 中不可用。请在模型菜单中另选一个：{models}。若要继续使用 {model}，请在 {server} 中安装它，然后依次“断开连接”→“连接”。",
+      "no_tools": "Ollama 中已安装的模型都不支持工具，智能体无法使用它们：{models}。请在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`，然后依次“断开连接”→“连接”。"
+    },
     "message_queued_during_render": "正在渲染，为了把 GPU 留给它，我先把你的消息排进队列。渲染一结束我就回答。",
     "message_queued_opt_out": "如果想在渲染期间继续聊天，请在 ~/.comfyui-mcp/.env 中设置 COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 并重启 —— 本地模型会和 ComfyUI 共用同一块 GPU，可能拖慢渲染，甚至耗尽显存。",
     "new_chat_durable_clear_failed": "新对话已开始，但上一段对话保存在磁盘上的会话没能删除（写入失败 —— 可能磁盘已满或文件被锁定）。如果在本次对话完成第一轮问答之前编排器重启，旧对话可能会被恢复；真出现这种情况时请再开一次新对话。",
     "oauth_signin_failed": "{provider} 登录失败：{message}",
     "openrouter_no_key": "OpenRouter 还没有 API 密钥 —— 这样连接会在你的第一条消息时失败。请在设置 → OpenRouter → “设置 API 密钥…”中填写（会被遮罩，由编排器保存 —— 立即生效，无需重新连接），或者设置 OPENROUTER_API_KEY 环境变量并重启编排器。密钥获取：https://openrouter.ai/keys",
     "options_change_failed": "无法更改模型 / 推理强度：{message}",
+    "panel_heal": {
+      "failed": "⚠️ 此面板版本过旧，无法安全连接，也未能自动更新。请在 ComfyUI-Manager 中重新安装“{pack}”{version} 或更高版本，然后重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
+      "forked": "⚠️ 此面板版本过旧，无法安全连接。它是修改过的副本，因此未作改动。请将您的副本更新到面板版本 {version} 或更高版本，然后重启 ComfyUI。如果想使用原版面板，请先从 custom_nodes 文件夹中删除您的副本，以免同时存在两个面板，再在 ComfyUI-Manager 中安装“{pack}”并重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
+      "waiting": "正在更新 Agent 面板。正在等待 ComfyUI Manager，可能需要大约 3 分钟。"
+    },
     "pi_no_credential": "pi 没有可用的服务商凭据 —— 连接时会显示就绪，但你的第一条消息就会失败。请配置一个服务商：设置服务商 API 密钥（例如 OPENAI_API_KEY / CEREBRAS_API_KEY ）并重启编排器，或运行一次 `pi` 再执行 `/login`（保存在 ~/.pi/agent/auth.json），然后依次“断开连接”→“连接”。如果你已经做过其中之一，请检查条目是否完整 —— 缺少 `key` 的 ~/.pi/agent/auth.json 记录、缺少 `apiKey` 的 models.json 服务商，或指向不存在文件的 GOOGLE_APPLICATION_CREDENTIALS 都无法通过认证。https://pi.dev",
     "restart_lost": {
       "answers": "你在问题卡片上给出的 {count} 条回答没有送达智能体：{answers}。回答不是渲染 —— 没有历史记录可以回查，本次重启完成后智能体也无法把它找回来。等它回来后，请再把你的选择告诉它（或直接粘贴上面的内容）。",
