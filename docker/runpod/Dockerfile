@@ -321,6 +321,13 @@ RUN chmod +x /post_start.sh
 COPY deadman_server.py deadman_watch.sh idle_watch.py pod_stop.sh /opt/comfyui-mcp-deadman/
 RUN chmod +x /opt/comfyui-mcp-deadman/deadman_watch.sh /opt/comfyui-mcp-deadman/idle_watch.py \
  && ln -s /opt/comfyui-mcp-deadman/idle_watch.py /usr/local/bin/idle-stop
+# The registry's list of node packs, so that ComfyUI Manager can install a pack by
+# name right after the first start. Bump NODE_LIST_DATE to fetch it again.
+ARG NODE_LIST_DATE=2026-12-23
+COPY fetch_node_list.py /tmp/fetch_node_list.py
+RUN echo "node list of ${NODE_LIST_DATE}" \
+ && python3 -I /tmp/fetch_node_list.py "${COMFYUI_REF}" /opt/comfyui-mcp-node-list \
+ && rm /tmp/fetch_node_list.py
 # Each pod's own passwords for JupyterLab, code-server and File Browser.
 COPY --chmod=755 pod_passwords.sh /usr/local/bin/pod-passwords
 
@@ -444,7 +451,8 @@ RUN set -e; \
              /opt/comfyui-mcp-deadman/deadman_server.py \
              /opt/comfyui-mcp-deadman/deadman_watch.sh \
              /opt/comfyui-mcp-deadman/idle_watch.py \
-             /opt/comfyui-mcp-deadman/pod_stop.sh; do \
+             /opt/comfyui-mcp-deadman/pod_stop.sh \
+             /opt/comfyui-mcp-node-list/881334633_nodes.json; do \
       [ -s "$f" ] || { echo "INTEGRITY GATE FAILED: $f is missing or 0 bytes"; exit 1; }; \
     done; \
     EMPTY="$(find "${COMFY_HOME}/custom_nodes_seed" -type f -size 0 | head -20)"; \

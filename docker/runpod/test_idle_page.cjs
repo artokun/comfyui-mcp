@@ -14,6 +14,8 @@
 //   tab      page open, untouched: the message must appear, then it stops
 //   cancel   page open: waits for the message, clicks the button:   must stay
 //   closed   uses the page, closes it:                              must stop
+//   website  another website open in the browser sends everything it can to the
+//            pod, over and over: all refused, and the pod must stop anyway
 //
 // "Stay" and "stop" are read from the pod's own pod.json. Needs playwright.
 const { chromium } = require("playwright");
@@ -23,11 +25,77 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function pod() {
   try { return (await (await fetch(url + "/comfyui-mcp/pod.json")).json()).idle_stop; } catch { return { state: "gone" }; }
 }
+/** A website that knows the pod's address, on another host name, in a real browser. */
+async function website() {
+  const server = require("http").createServer((q, r) => r.setHeader("content-type", "text/html").end("<!doctype html><title>other</title>"));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const browser = await chromium.launch({ executablePath });
+  const page = await browser.newPage();
+  const answers = {};
+  page.on("response", (r) => {
+    if (!r.url().startsWith(url)) return;
+    const what = `${r.request().method()} ${new URL(r.url()).pathname}`;
+    (answers[what] ||= new Set()).add(r.status());
+  });
+  const from = `http://localhost:${server.address().port}`;      // the pod is at 127.0.0.1: another site
+  await page.goto(from);
+  const attack = () => page.evaluate(async (pod) => {
+    const out = {};
+    const go = async (name, path, options) => {
+      try {
+        const r = await fetch(pod + path, options);
+        out[name] = r.type === "opaque" ? "sent, answer hidden" : "READ " + r.status;
+      } catch { out[name] = "blocked"; }
+    };
+    const use = "/comfyui-mcp/in-use", header = { "x-cmcp-in-use": "input" };
+    await go("signal with the header", use, { method: "POST", headers: header });
+    await go("the same, with credentials", use, { method: "POST", headers: header, credentials: "include" });
+    await go("signal, no-cors", use, { method: "POST", headers: header, mode: "no-cors" });
+    await go("signal without the header", use, { method: "POST" });
+    await go("read pod.json", "/comfyui-mcp/pod.json", {});
+    await go("pose as the page", "/comfyui-mcp/pod.json", { headers: { "x-cmcp-page": "1" } });
+    await go("keep-running", "/comfyui-mcp/idle-stop/keep-running", { method: "POST", headers: { authorization: "Bearer x" } });
+    await go("keep-running, no-cors", "/comfyui-mcp/idle-stop/keep-running", { method: "POST", mode: "no-cors" });
+    out.beacon = navigator.sendBeacon(pod + use, "x-cmcp-in-use=input") ? "sent, answer hidden" : "blocked";
+    new Image().src = pod + use + "?" + Math.random();
+    const frame = document.createElement("iframe"); frame.name = "f" + Math.random(); document.body.append(frame);
+    const form = document.createElement("form");
+    Object.assign(form, { action: pod + use, method: "POST", target: frame.name });
+    const field = document.createElement("input"); field.name = "x-cmcp-in-use"; field.value = "input"; form.append(field);
+    document.body.append(form); form.submit();
+    await new Promise((r) => setTimeout(r, 1000));
+    form.remove(); frame.remove();
+    return out;
+  }, url);
+  const start = await pod();
+  const states = new Set(), got = {};
+  let accepted = false, rounds = 0;
+  for (const end = Date.now() + start.minutes * 60000 * 1.6 + 180000; Date.now() < end; rounds++) {
+    for (const [k, v] of Object.entries(await attack())) (got[k] ||= new Set()).add(v);
+    const s = await pod();
+    states.add(s.state);
+    if (ended(s)) break;
+    await sleep(2000);
+  }
+  for (const [k, v] of Object.entries(got)) console.log("  website:", k, "->", [...v].join(", "));
+  for (const [k, v] of Object.entries(answers)) {
+    console.log("  pod answered:", k, [...v].join(","));
+    if (/^POST .*(in-use|keep-running)$/.test(k) && v.has(200)) accepted = true;
+  }
+  const must = ["signal with the header", "the same, with credentials", "signal without the header", "read pod.json", "pose as the page", "keep-running"];
+  const ok = !accepted && must.every((k) => [...got[k]].join() === "blocked") && answers["POST /comfyui-mcp/in-use"]?.has(400)
+    && [...states].some((s) => s === "stopping" || s === "gone");
+  console.log(ok ? "ok   " : "FAIL ", what, "states:", [...states].join(" "), "rounds:", rounds);
+  await browser.close();
+  server.close();
+  process.exit(ok ? 0 : 1);
+}
 const ended = (s) => ["stopping", "gone"].includes(s.state);
 
 (async () => {
   const start = await pod();
   if (!(start.minutes > 0) || !start.armed) throw new Error("the pod is not armed: " + JSON.stringify(start));
+  if (what === "website") return website();
   const limit = start.minutes * 60000;
   const browser = await chromium.launch({ executablePath });
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });

@@ -362,6 +362,11 @@ transparent to ComfyUI and the agent.
   | `network_mode` | `personal_cloud` | required — the `/v2` install gate only allows remote installs in this mode |
   | `security_level` | `normal-` | safe default; set `weak` (env `COMFY_SECURITY_LEVEL=weak`) for no guardrails, trusted pods only |
 
+* **The list of node packs comes with the image.** Manager loads the registry's list
+  at every start, which takes a few minutes. A new volume starts with the image's copy,
+  so installing a pack by its name works right away. The log says when the current list
+  is loading and when it is ready.
+
 ### When Manager refuses a "flagged" node pack
 
 The Comfy Registry marks some pack versions as **flagged**. Manager 4.7 (which the
@@ -486,20 +491,34 @@ If you work that way, raise the limit or run `idle-stop keep`.
 
 Three minutes before the stop (halfway through, for limits under 6 minutes) the
 ComfyUI page shows a message with a "Keep it running" button, and the pod log says it
-too. Any input in the page cancels the stop. All checks run once more immediately before the stop. A
-check that cannot be read counts as busy; the log says so at once and repeats it
-every hour, because such a pod does not stop itself.
+too. Any input in the page cancels the stop. All checks run once more immediately before the stop.
+
+If a check cannot be read, the pod stops 2 hours after the last use that the other
+checks see, with the same message before the stop. The log says at once which check it
+is, repeats it every hour, and gives it as the reason for the stop. The
+pod stays on only if it can read neither its jobs and downloads nor all of GPU, network
+and processor; `pod.json` then says so under `problem`.
+With `IDLE_STOP_MINUTES=0` none of this stops the pod.
+
+If the stop itself fails, the pod stays on and still costs money. The log and
+`pod.json` (`stop_failed`) say so, and the pod tries again every 5 minutes.
 
 The input is reported by a small script in the ComfyUI page (`idle_page.js`), at most
 once a minute, without saying what was typed or clicked. It does not need the Agent
-Panel. If someone opens ComfyUI and the script does not load, the pod counts as busy
-while that page is connected, and the log says so.
+Panel. If someone opens ComfyUI and the script does not load, that is a check that
+cannot be read: the pod stops after 2 hours without other activity, even while that
+page is connected. The page itself cannot show the message then, but the log does.
+Save your workflow before you leave the pod alone.
+
+**Don't rely on the automatic stop alone to protect your money:** if the pod cannot tell
+whether it is in use, it stays on and keeps costing money. It says so in its log every
+hour, so look at the pod in RunPod now and then, and stop it there when you are done.
 
 For the panel and the app, on the pod's normal `:3000` address:
 
 | Request | Answer |
 |---|---|
-| `GET /comfyui-mcp/pod.json` | `idle_stop` with `minutes` (0 = never), `idle_seconds`, `armed`, `state`, `seconds_left`, `warning`, `warning_seconds`. |
+| `GET /comfyui-mcp/pod.json` | `idle_stop` with `minutes` (0 = never), `idle_seconds`, `armed`, `state`, `seconds_left`, `warning`, `warning_seconds`, `stops_after_minutes` (the limit that applies now; null = it does not stop itself), `problem`. |
 | `POST /comfyui-mcp/in-use` | Sent by the page; starts the clock again. Needs the header `x-cmcp-in-use: input` or `agent`. |
 | `GET /comfyui-mcp/idle-stop` | `state`, `minutes_left`, `warning`, `idle_stop_minutes`. No token needed; with one it adds `busy_with` and `failed_checks`. |
 | `POST /comfyui-mcp/idle-stop/keep-running` | Starts the clock again. Needs `Authorization: Bearer <token>`. |
@@ -532,7 +551,7 @@ without a pod-side guard the pod would bill forever. So:
   (`DEADMAN_BEAT_GRACE_S` / `DEADMAN_BOOT_GRACE_S`);
 - it **never stops a pod set to `IDLE_STOP_MINUTES=0`, nor one whose own idle shutdown
   works**. It acts only when that one is gone, and then checks first whether the pod is
-  in use. A check that is merely broken holds it for at most an hour
+  in use. A check that is merely broken holds it for at most 2 hours
   (`DEADMAN_UNKNOWN_HOLD_S`).
 
 The stop is authorized by the **pod-scoped `RUNPOD_API_KEY` RunPod auto-injects
@@ -692,11 +711,11 @@ before it has passed. `push` and `latest` need a Docker Hub login; `pod-test`,
 `template` and `rollback` need the RunPod key but no Docker.
 
 ```bash
-node scripts/runpod-release.mjs build 1.16       # local image :build-1.16
-node scripts/runpod-release.mjs push 1.16        # test_image.sh, then push :1.16 only
-node scripts/runpod-release.mjs pod-test 1.16    # one PAID GPU pod, deleted afterwards
-node scripts/runpod-release.mjs latest 1.16      # move :latest to the tested digest
-node scripts/runpod-release.mjs template 1.16 --name "..."   # switch the RunPod template
+node scripts/runpod-release.mjs build 1.17       # local image :build-1.17
+node scripts/runpod-release.mjs push 1.17        # test_image.sh, then push :1.17 only
+node scripts/runpod-release.mjs pod-test 1.17    # one PAID GPU pod, deleted afterwards
+node scripts/runpod-release.mjs latest 1.17      # move :latest to the tested digest
+node scripts/runpod-release.mjs template 1.17 --name "..."   # switch the RunPod template
 node scripts/runpod-release.mjs rollback <file>  # put the template back
 ```
 
@@ -707,7 +726,7 @@ test reads the versions it expects from `COMFYUI_REF`, `TORCH_SPEC` and
 `TORCH_INDEX_URL` in the Dockerfile, so keep those pinned. The script's header
 documents every stage and option.
 
-> **Pin the RunPod template to the VERSION tag** (`:1.16`), not `:latest`.
+> **Pin the RunPod template to the VERSION tag** (`:1.17`), not `:latest`.
 > RunPod hosts cache images per-tag — a template on `:latest` can silently
 > serve a stale build from a host's cache; a fresh version tag can't. The
 > `template` stage does this for you.

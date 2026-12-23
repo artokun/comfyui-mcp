@@ -9,15 +9,19 @@ bills until the balance runs out. This daemon runs on EVERY pod and STOPS it
                       changes it on a running pod until the next restart.
 
 Every tick each check answers BUSY, IDLE or UNKNOWN. The idle clock runs only
-while ALL of them say IDLE. UNKNOWN (a check that failed) counts as busy, and is
-logged at once and again every hour, so a broken check cannot quietly keep a pod
-running. All checks run once more immediately before the stop.
+while ALL of them say IDLE. UNKNOWN (a check that failed) is logged at once and
+again every hour, and puts the stop off, but not forever: the pod stops 2 hours
+(UNSURE_S) after the last use that the other checks saw. If the failed check is one
+for running jobs or downloads (JOB_CHECKS), GPU, network and processor (METERS) must
+all be readable and quiet for those 2 hours without a break: real work shows in at
+least one of them. If one of them cannot be read either, the pod stays on.
+All checks run once more immediately before the stop.
 
 Deliberately NOT activity: an open browser tab, an open but untouched terminal,
 the app's heartbeats and polling. Chat with the agent and unsaved canvas edits
 never reach the pod, so idle_page.js reports input in the ComfyUI page. If a page
-was opened but that script does not answer, the pod counts as busy while the page
-is connected: better to bill than to stop someone who is working.
+was opened but that script does not answer, that is a failed check too, for as long
+as the page is connected.
 
 HTTP on 127.0.0.1 only (nginx publishes all but the last on :3000):
   GET  /comfyui-mcp/pod.json                for the app and the page; no secrets
@@ -75,11 +79,18 @@ WARN_S = 180.0
 STALL_S = max(300.0, TICK_S * 10)     # no finished look for this long: the loop hangs
 PAGE_GRACE_S = float(ENV.get("IDLE_STOP_PAGE_GRACE_S", "120"))  # for idle_page.js to report in
 LONG_DOWNLOAD_S = 60.0
+UNSURE_S = float(ENV.get("IDLE_STOP_UNSURE_S", "7200"))   # with a failed check: from the last use seen to the stop
+JOB_CHECKS = {"comfyui", "manager", "panel_downloads", "aria2", "network"}
+METERS = {"gpu", "network", "processes"}
 
 COMFY_PORT = ENV.get("COMFY_PORT", "3001")
 COMFY_URL = f"http://127.0.0.1:{COMFY_PORT}"
 COMFY_LOG = os.path.join(ENV.get("LOG_DIR", "/var/log/comfyui-mcp"), "comfyui.log")
 WEB_LOG = ENV.get("IDLE_STOP_WEB_LOG", "/var/log/nginx/comfyui-mcp-activity.log")
+# Manager's copy of the registry's list of node packs. Manager loads it again at every
+# start and uses the copy meanwhile. The one from the image has an old date.
+NODE_LISTS = ENV.get("IDLE_STOP_NODE_LISTS", "/workspace/user/__manager/cache/*_nodes.json")
+NODE_LIST_FRESH_S = 86400
 ARIA2_ENV = os.path.join(RUN_DIR, "aria2-rpc.env")
 PASSWORDS_ENV = ENV.get("POD_PASSWORDS_ENV", "/var/lib/comfyui-mcp/passwords.env")
 JUPYTER_URL = "http://127.0.0.1:8888"
@@ -87,9 +98,23 @@ JUPYTER_LOG = "/jupyter.log"
 # code-server keeps a local history: one entry per saved file, written at each save.
 EDITOR_HISTORY = "/root/.local/share/code-server/User/History/*/entries.json"
 
-# Sustained traffic, not chatter: an open tab with the live GPU monitor stays far
-# below this, any useful download or upload far above it.
+# What counts as quiet. Measured on 2026-12-23 on a RunPod pod (RTX PRO 4000, image
+# 1.16, empty volume, nobody using it), one reading every 30 s for 19 minutes:
+#
+#                               network          GPU   ComfyUI       any other process
+#   no page open                0.0 kB/s         0 %   0.003 cores   0.002 cores
+#   Manager loading its list    48 to 67 kB/s    0 %   0.032 cores   0.002 cores
+#   page open, not touched      0.5 to 0.6 kB/s  0 %   0.003 cores   0.002 cores
+#   someone opens the page      289, 1093 kB/s   0 %   0.063 cores   0.001 cores
+#
+# So the pod's own traffic (proxy, health checks, Manager's list) stays below every
+# limit here. Not measured: a connected agent that waits, and a model that stays in GPU
+# memory for a long time (10 readings in the 50 s after a render showed 0 %).
 NET_BYTES_PER_S = 100_000
+# Manager loads its list for minutes after every start, faster on a fast line: about
+# 100 kB/s on a home PC. While it loads, only traffic above this counts as use.
+LIST_BYTES_PER_S = 1_000_000
+LIST_MAX_S = 900.0
 GPU_BUSY_PERCENT = 5
 RATE_MIN_S = min(5.0, TICK_S * 0.8)   # rates over a shorter window are noise
 PROC_CPU = 0.10        # cores, for a process that is not one of the pod's services
@@ -116,6 +141,10 @@ def say(stage, text):
 def mins(seconds):
     n = max(1, round(seconds / 60))
     return f"{n} minute" + ("" if n == 1 else "s")
+
+
+def span(seconds):
+    return f"{seconds / 3600:g} hours" if seconds >= 7200 else mins(seconds)
 
 
 def write(line):
@@ -227,7 +256,11 @@ class LogTail:
         self.path, self.inode, self.pos = path, None, 0
 
     def lines(self):
-        st = os.stat(self.path)
+        try:
+            st = os.stat(self.path)
+        except FileNotFoundError:
+            self.inode, self.pos = 0, 0              # all of it is new once it exists
+            raise
         if self.inode is None:                       # first look: only what comes next
             self.inode, self.pos = st.st_ino, st.st_size
             return []
@@ -266,6 +299,8 @@ class Checks:
         self.page_opened = None              # someone opened ComfyUI in a browser
         self.page_seen = None                # idle_page.js last asked for pod.json
         self.held = set()                    # connections to ComfyUI at the previous look
+        self.list_until = 0.0                # Manager is loading its list, until this time at most
+        self.node_list_ended = False         # Manager's start is over, with or without a new list
 
     def run(self):
         """Slow checks first, so the queue is the last thing read before a stop."""
@@ -301,9 +336,13 @@ class Checks:
 
     def check_comfyui(self):
         """Jobs running or queued, and short jobs that came and went between ticks."""
-        ran = []
-        if os.path.exists(COMFY_LOG):
-            ran = [l for l in self.comfy_log.lines() if "got prompt" in l or "Prompt executed" in l]
+        try:
+            lines = self.comfy_log.lines()
+        except FileNotFoundError:
+            lines = []
+        ran = [l for l in lines if "got prompt" in l or "Prompt executed" in l]
+        if any("Cannot connect to comfyregistry" in l or "All startup tasks have been completed" in l for l in lines):
+            self.node_list_ended = True
         try:
             left = int(get_json(COMFY_URL + "/prompt")["exec_info"]["queue_remaining"])
         except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
@@ -320,6 +359,12 @@ class Checks:
         if ran:
             return Result(BUSY, "a ComfyUI job just ran")
         return Result(IDLE, "queue empty")
+
+    @staticmethod
+    def node_list():
+        """Manager's list of node packs: "fresh", "old" or None (there is none yet)."""
+        ages = [time.time() - os.stat(p).st_mtime for p in glob.glob(NODE_LISTS)]
+        return None if not ages else "fresh" if min(ages) <= NODE_LIST_FRESH_S else "old"
 
     def check_manager(self):
         if not self.comfy_running() or not self.comfy_answered:
@@ -372,8 +417,8 @@ class Checks:
             return Result(prev[2], prev[3])
         rate = max(0, total - prev[1]) / (now - prev[0]) if prev else 0
         self.net_rate = rate
-        state = BUSY if rate >= NET_BYTES_PER_S else IDLE
-        detail = f"network transfer at {rate / 1e6:.1f} MB/s" if state == BUSY else "network quiet"
+        state = BUSY if rate >= (LIST_BYTES_PER_S if now < self.list_until else NET_BYTES_PER_S) else IDLE
+        detail = f"network transfer at {rate / 1e6:.1f} MB/s" if state == BUSY else f"network quiet ({rate / 1e3:.0f} kB/s)"
         self.net_prev = (now, total, state, detail)
         return Result(state, detail)
 
@@ -390,7 +435,7 @@ class Checks:
                 peak = max([peak] + [int(v) for v in out.stdout.split()])
         except FileNotFoundError:
             return Result(IDLE, "this pod has no GPU")
-        return Result(BUSY, f"GPU at {peak}%") if peak >= GPU_BUSY_PERCENT else Result(IDLE, "GPU idle")
+        return Result(BUSY, f"GPU at {peak}%") if peak >= GPU_BUSY_PERCENT else Result(IDLE, f"GPU idle ({peak}%)")
 
     def check_terminals(self):
         """SSH, web terminal, tmux, Jupyter and code-server terminals are all ptys.
@@ -420,7 +465,7 @@ class Checks:
         measured = prev is not None and now - prev[0] >= RATE_MIN_S
         if prev is None or measured:
             self.cpu_prev = (now, cpu)
-        mine = os.getpid()
+        mine, most = os.getpid(), (0.0, "nothing")
         for p in self.procs.values():
             if p.pid == mine or p.ppid == mine or p.state in "ZTtX":
                 continue
@@ -429,6 +474,7 @@ class Checks:
             if measured:
                 # A pid we have not seen before started since: all its CPU is new.
                 used = max(0.0, p.cpu - prev[1].get(p.pid, 0.0)) / (now - prev[0])
+                most = max(most, (used, name))
             if is_comfy(p):
                 if used >= COMFY_CPU:
                     return Result(BUSY, f"ComfyUI is working outside its queue ({used:.1f} cores)")
@@ -441,7 +487,7 @@ class Checks:
                 return Result(BUSY, f"{name} is running (pid {p.pid})")
             if name not in PASSIVE and used >= PROC_CPU:
                 return Result(BUSY, f"{name} is working (pid {p.pid}, {used:.1f} cores)")
-        return Result(IDLE, "nothing else is working")
+        return Result(IDLE, f"nothing else is working (most: {most[1]}, {most[0]:.2f} cores)")
 
     def check_jupyter(self):
         if not any("jupyter-lab" in " ".join(p.argv) or "jupyter lab" in " ".join(p.argv) for p in self.procs.values()):
@@ -522,6 +568,9 @@ class Watcher:
         self.checks, self.now = checks, now
         self.lock = threading.RLock()
         self.last_activity = now()
+        self.last_seen = self.last_activity  # the same, but a failed check does not move it
+        self.unsure = None                   # the failed check that puts the stop off
+        self.not_before = 0.0                # leaves time for the warning when the limit has already passed
         self.results = {}
         self.state = "active"
         self.warned = False
@@ -535,7 +584,9 @@ class Watcher:
         self.signal = (self.last_activity, None)          # last "in use" from the page; read without the lock
         self.looked = now()                  # last finished tick
         self.said_idle = (0, now())          # last "idle" line: which minute, when
+        self.said_problem = {}               # text -> when
         self.said_ready = False
+        self.node_list = None                # "loading", then "done"
         self.download = None                 # [first seen, last seen, announced]
 
     def read_minutes(self):
@@ -560,23 +611,64 @@ class Watcher:
     def used_at(self):
         return max(self.last_activity, self.signal[0])
 
+    def unsure_s(self):
+        return max(self.minutes * 60, UNSURE_S)
+
+    def idle_since(self):
+        return max(self.last_seen, self.signal[0]) if self.unsure else self.used_at()
+
     def left_s(self):
-        return max(0.0, self.used_at() + self.minutes * 60 - self.now())
+        # The second limit also holds for a check that fails only now and then.
+        end = max(self.last_seen, self.signal[0]) + self.unsure_s()
+        if not self.unsure:
+            end = min(end, self.used_at() + self.minutes * 60)
+        return max(0.0, max(end, self.not_before) - self.now())
 
     def signalled(self):
         """Take over a signal from the page. True if it is newer than anything else."""
         at, why = self.signal
         if why and at > self.last_activity:
             self.touch(why)
-            self.last_activity = at
+            self.last_activity = self.last_seen = at
             return True
         return False
+
+    def not_sure(self, broken):
+        """A check failed and the others see no use. True while the stop is put off."""
+        broken = sorted(broken, key=lambda b: b.split(":")[0] not in JOB_CHECKS)
+        self.unsure, self.last_activity = broken[0], self.now()
+        if self.left_s() <= self.warn_s():
+            return False
+        if self.state in ("warning", "stopping", "stop_failed"):
+            log(f"shutdown put off, a check failed: {broken[0]}")
+            say("active", "the stop is put off, because this pod cannot tell whether it is in use")
+        self.state, self.warned, self.not_before = "active", False, 0.0
+        self.said_idle = (0, self.said_idle[1])
+        return True
+
+    @staticmethod
+    def must_hold(broken):
+        """Work may be running that nothing else would show: do not stop at all."""
+        names = {b.split(":")[0] for b in broken}
+        return bool(names & JOB_CHECKS and names & METERS)
+
+    def problem(self):
+        """What the failed checks mean for the owner: (does it still stop?, text), or None."""
+        broken = [n for n, r in list(self.results.items()) if r.state == UNKNOWN]
+        if not broken or not self.minutes:
+            return None
+        if self.must_hold(broken):
+            return False, "this pod cannot tell whether it is in use, so it does not stop by itself for now"
+        return True, (("an open ComfyUI page cannot report use" if broken == ["page"] else
+                       "this pod cannot check everything that shows use")
+                      + f", so it stops {span(self.unsure_s())} after the last use it can see")
 
     def touch(self, why):
         if self.state in ("warning", "stopping", "stop_failed"):
             log(f"shutdown cancelled: {why}")
             say("active", "in use again, the stop is cancelled")
-        self.last_activity = self.now()
+        self.last_activity = self.last_seen = self.now()
+        self.unsure, self.not_before = None, 0.0
         self.warned = False
         self.said_idle = (0, self.said_idle[1])
         self.state = "active"
@@ -586,6 +678,8 @@ class Watcher:
         if self.checks.comfy_answered and not self.said_ready:
             self.said_ready = True
             say("ready", "ComfyUI answers")
+        if self.said_ready and self.node_list != "done":
+            self.report_node_list()
         now = self.now()
         # Manager loads its catalogue slowly after every start; that is not worth a line.
         moving = self.checks.net_rate >= 1e6 or any(
@@ -601,6 +695,21 @@ class Watcher:
                 say("download", f"finished after {mins(self.download[1] - self.download[0])}")
             self.download = None
 
+    def report_node_list(self):
+        have = self.checks.node_list()
+        if have == "fresh":
+            self.node_list, self.checks.list_until = "done", 0.0
+            say("download", "ComfyUI Manager's list of node packs is ready")
+        elif self.checks.node_list_ended:
+            self.node_list, self.checks.list_until = "done", 0.0
+            say("download", "ComfyUI Manager could not load the current list of node packs, "
+                + ("so it uses an older one" if have else "so installing a pack by name may fail"))
+        elif self.node_list is None:
+            self.node_list, self.checks.list_until = "loading", time.monotonic() + LIST_MAX_S
+            say("download", "ComfyUI Manager is loading the current list of node packs, this takes a few minutes"
+                + (". Installing by name already works with an older list" if have
+                   else ". Until then installing a pack by name may fail"))
+
     def look(self):
         """Run every check once; note and report the ones that failed."""
         self.results = self.checks.run()
@@ -612,12 +721,17 @@ class Watcher:
                     del self.unknown[name]
             elif name not in self.unknown:
                 self.unknown[name] = [r.detail, now, now]
-                log(f"WARNING: check '{name}' failed, so the pod counts as busy: {r.detail}")
-                say("problem", "this pod cannot tell whether it is in use, so it does not stop by itself for now")
+                log(f"WARNING: check '{name}' failed: {r.detail}")
             elif now - self.unknown[name][2] >= REMIND_S:
                 self.unknown[name][2] = now
+                stays = self.minutes and not self.problem()[0]
                 log(f"WARNING: check '{name}' has failed for {(now - self.unknown[name][1]) / 3600:.1f} h. "
-                    f"THIS POD WILL NOT STOP ITSELF and keeps billing until that is fixed: {r.detail}")
+                    + ("THIS POD WILL NOT STOP ITSELF and keeps billing until that is fixed: " if stays else "") + r.detail)
+        # Tell the owner what it means, but not over and over when a check comes and goes.
+        problem = self.problem()
+        if problem and now - self.said_problem.get(problem[1], -REMIND_S) >= REMIND_S:
+            self.said_problem[problem[1]] = now
+            say("problem", problem[1])
         reasons = [f"{n}: {r.detail}" for n, r in self.results.items() if r.state == BUSY]
         broken = [f"{n}: {r.detail}" for n, r in self.results.items() if r.state == UNKNOWN]
         return reasons, broken
@@ -645,6 +759,7 @@ class Watcher:
                     self.warned = False
             if minutes == 0:
                 self.state, self.last_activity = "off", self.now()
+                self.last_seen, self.unsure, self.not_before = self.last_activity, None, 0.0
                 self.results = self.checks.run()     # only to report "ready" and downloads
                 self.report()
                 return
@@ -654,7 +769,7 @@ class Watcher:
             reasons, broken = self.look()
             self.report()
             now = self.now()
-            if reasons or broken:
+            if reasons or self.must_hold(broken):
                 self.busy_since = self.busy_since or now
                 self.touch((reasons or broken)[0])
                 if now - self.reminded >= REMIND_S:
@@ -664,8 +779,12 @@ class Watcher:
                 return
             self.busy_since, self.reminded = None, now
             self.signalled()
+            if not broken:
+                self.unsure = None
+            elif self.not_sure(broken):
+                return
 
-            left, idle = self.left_s(), now - self.last_activity
+            left, idle = self.left_s(), now - self.idle_since()
             minute = int((idle + 2) // 60)
             speak = minute > self.said_idle[0] and now - self.said_idle[1] >= 55
             if left > self.warn_s():
@@ -676,8 +795,12 @@ class Watcher:
                 return
             if not self.warned:
                 self.warned, self.state, self.said_idle = True, "warning", (minute, now)
+                if left < self.warn_s() - 2 * TICK_S:
+                    left = self.warn_s()         # time to react, also when the limit has already passed
+                    self.not_before = now + left
                 say("warning", f"stopping in {mins(left)} because nobody is using this pod")
-                log(f"WARNING: nobody has used this pod for {(now - self.last_activity) / 60:.0f} min. It STOPS in "
+                log(f"WARNING: nobody has used this pod for {idle / 60:.0f} min"
+                    + (f", as far as it can tell ({self.unsure})" if self.unsure else "") + f". It STOPS in "
                     f"{left / 60:.0f} min, at {clock(time.time() + left)}. To keep it running, use it or run: "
                     f"idle-stop keep. {COST_NOTE}")
                 return                           # never warn and stop in one go
@@ -691,18 +814,30 @@ class Watcher:
     def stop(self):
         # Work can arrive between the reading above and now: look again, queue last.
         reasons, broken = self.look()
-        if reasons or broken:
+        if reasons or self.must_hold(broken):
             self.touch((reasons or broken)[0])
             return
         if self.signalled():
             return
+        if not broken:
+            self.unsure = None
+        elif self.not_sure(broken):
+            return
         self.state = "stopping"
-        say("stopping", f"stopping now after {self.minutes:g} minutes without use")
-        log(f"stopping this pod: no activity for {(self.now() - self.last_activity) / 60:.0f} min "
-            f"(limit {self.minutes:g}). {COST_NOTE}")
+        why = f"idle for {self.minutes:g} min"
+        if self.unsure:
+            why = f"no use seen for {span(self.unsure_s())}, with a check that fails ({self.unsure.split(':')[0]})"
+            say("stopping", f"stopping now, no use seen for {span(self.unsure_s())} and "
+                + ("an open ComfyUI page cannot report use" if self.unsure.startswith("page:") else
+                   "this pod cannot check everything that shows use"))
+        else:
+            say("stopping", f"stopping now after {self.minutes:g} minutes without use")
+        log(f"stopping this pod: no activity for {(self.now() - self.idle_since()) / 60:.0f} min "
+            f"(limit {self.minutes:g}"
+            + (f", {span(self.unsure_s())} while a check fails: {self.unsure}" if self.unsure else "") + f"). {COST_NOTE}")
         try:
             r = subprocess.run(["bash", os.path.join(HERE, "pod_stop.sh"),
-                                f"idle for {self.minutes:g} min"], capture_output=True, text=True, timeout=60)
+                                why], capture_output=True, text=True, timeout=60)
             ok, out = r.returncode == 0, (r.stdout + r.stderr).strip()
         except Exception as e:
             ok, out = False, f"{type(e).__name__}: {e}"
@@ -741,7 +876,8 @@ class Watcher:
     def pod_json(self):
         minutes, state = self.minutes, self.shown_state()
         counting = bool(minutes) and state in ("idle", "warning", "stopping", "stop_failed")
-        idle = None if not minutes else round(self.now() - self.used_at()) if counting else 0
+        problem = self.problem()
+        idle = None if not minutes else round(self.now() - self.idle_since()) if counting else 0
         return {"idle_stop": {
             "version": 1,
             "minutes": minutes,
@@ -751,6 +887,11 @@ class Watcher:
             "seconds_left": round(self.left_s()) if counting else None,
             "warning": state in ("warning", "stopping", "stop_failed"),
             "warning_seconds": round(self.warn_s()) if minutes else None,
+            # The limit that applies right now: longer while a check fails, null = it does not stop itself.
+            "stops_after_minutes": None if not minutes or not self.can_stop or (problem and not problem[0])
+            else round(self.unsure_s() / 60, 2) if problem else minutes,
+            # Checks that fail: null, or what that means. "stops": false = it stays on.
+            "problem": dict(zip(("stops", "text"), problem)) if problem else None,
         }}
 
     def in_use(self, why):
@@ -786,7 +927,9 @@ def one_look(recent_s):
     for state in (BUSY, UNKNOWN):
         for name, r in results.items():
             if r.state == state:
-                return f"{state} {name}: {r.detail}"
+                # The same rule as above: a failed check for jobs or downloads holds the pod.
+                held = state == UNKNOWN and Watcher.must_hold([n for n, x in results.items() if x.state == UNKNOWN])
+                return f"{BUSY if held else state} {name}: {r.detail}"
     # Signals sent while no watcher was listening are still in nginx's log.
     try:
         with open(WEB_LOG, "rb") as f:

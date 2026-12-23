@@ -237,6 +237,22 @@ write_manager_config "${USER_DIR}/__manager/config.ini"
 write_manager_config "${USER_DIR}/default/ComfyUI-Manager/config.ini"
 log "Manager config asserted: network_mode=${COMFY_NETWORK_MODE} security_level=${COMFY_SECURITY_LEVEL}"
 
+# Manager needs minutes to load the registry's list of node packs. On a volume that
+# has none yet, start with the image's copy, so installing by name works at once.
+# Manager replaces it with the current list. Never touch an existing one.
+for f in /opt/comfyui-mcp-node-list/*_nodes.json; do
+  dst="${USER_DIR}/__manager/cache/$(basename "${f}")"
+  if [ -s "${f}" ] && [ ! -s "${dst}" ]; then
+    mkdir -p "$(dirname "${dst}")"
+    if cp -p "${f}" "${dst}.new" && mv -f "${dst}.new" "${dst}"; then
+      log "Manager starts with the list of node packs that came with the image"
+    else
+      rm -f "${dst}.new"
+      log "WARN: could not copy the list of node packs, Manager loads its own"
+    fi
+  fi
+done
+
 # -----------------------------------------------------------------------------
 # 3.5 Manager AUTO-UPDATE (honors the template's COMFY_AUTOUPDATE_MANAGER env,
 #     which existed on the template for ages but was silently ignored). The
@@ -562,13 +578,22 @@ ff_baked_node() {  # $1 = dir under custom_nodes, $2 = display name
     return 0
   fi
   log "checking for a newer ${label} (branch: ${branch})…"
-  if git -C "${dir}" fetch --depth 1 origin "${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1 \
+  # Only the download has a time limit: git cleans up after itself when it is asked to
+  # end, and the checkout is not touched until the download is complete. An up-to-date
+  # check took 6 s on one RunPod pod and 42 s on another.
+  local rc=0
+  timeout "${NODE_UPDATE_TIMEOUT_S}" git -C "${dir}" fetch --depth 1 origin "${branch}" \
+    >>"${LOG_DIR}/panel-update.log" 2>&1 || rc=$?
+  if [ "${rc}" = 124 ]; then
+    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — keeping the existing copy; the next start checks again"
+  elif [ "${rc}" = 0 ] \
      && git -C "${dir}" reset --hard "origin/${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1; then
     log "${label} up to date: $(git -C "${dir}" rev-parse --short HEAD 2>/dev/null)"
   else
     log "WARN: ${label} update check failed — keeping the existing copy (see panel-update.log)"
   fi
 }
+NODE_UPDATE_TIMEOUT_S=60
 PANEL_DIR="${CN_VOL}/comfyui-mcp-panel"
 if [ "${PANEL_AUTO_UPDATE}" = "1" ]; then
   ff_baked_node "comfyui-mcp-panel" "Agent Panel"

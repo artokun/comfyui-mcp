@@ -101,6 +101,7 @@ class Pod:
                     "IDLE_STOP_MINUTES": str(minutes), "IDLE_STOP_TICK_S": str(TICK_S),
                     "IDLE_STOP_REMIND_S": "3", "IDLE_STOP_RETRY_S": "2", "IDLE_STOP_PORT": "18190",
                     "POD_PASSWORDS_ENV": os.path.join(self.tmp, "passwords.env"), "IDLE_STOP_PAGE_GRACE_S": "2",
+                    "IDLE_STOP_NODE_LISTS": os.path.join(self.tmp, "*_nodes.json"),
                     "IDLE_STOP_RUN_DIR": self.tmp, "LOG_DIR": self.tmp, "IDLE_STOP_WEB_LOG": self.web,
                     "COMFY_PORT": "13001", "JUPYTER_PASSWORD": "pw", **env}
         for k in [k for k, v in self.env.items() if v is None]:
@@ -221,7 +222,7 @@ def idle_pod_warns_then_stops(p):
     assert body["variables"] == {"input": {"podId": "podX"}} and auth == "Bearer test-key"
     wait(lambda: "stop accepted" in p.log(), 5, "acceptance not logged")
     owner = [l.split("[comfyui-mcp/pod] ")[1].split(":")[0] for l in p.log().splitlines() if "[comfyui-mcp/pod]" in l]
-    assert owner == ["setting", "ready", "warning", "stopping"], f"lines for the owner: {owner}"
+    assert owner == ["setting", "ready", "download", "warning", "stopping"], f"lines for the owner: {owner}"
     warn = [l for l in p.log().splitlines() if "nobody has used" in l]
     assert len(warn) == 1 and "storage" in warn[0] and "GPU may not be available" in warn[0], warn
 
@@ -357,24 +358,197 @@ def open_tab_alone_does_not_count(p):
 
 
 @case
-def broken_check_counts_as_busy_and_says_so(p):
+def queue_and_gpu_unreadable_holds_the_pod_and_says_so(p):
     F.prompt_status = 500
+    p.gpu("Unable to determine the device handle", rc=9)
+    p.env["IDLE_STOP_UNSURE_S"] = "4"
     p.start()
-    never(lambda: F.stops, HOLD_S, "stopped although the queue could not be read")
-    assert "check 'comfyui' failed, so the pod counts as busy" in p.log(), p.log()
+    never(lambda: F.stops, HOLD_S, "stopped although neither the queue nor the GPU could be read")
+    assert "check 'comfyui' failed" in p.log() and "does not stop by itself for now" in p.log(), p.log()
+    assert p.http(PAGE)[1]["idle_stop"]["problem"]["stops"] is False
     assert p.log().count("THIS POD WILL NOT STOP ITSELF") >= 2, "the failure is not repeated in the log"
     assert "comfyui" in p.http(PATHS, token=p.token())[1]["failed_checks"]
     F.prompt_status = 200
-    wait(lambda: F.stops, 20, "did not stop after the check recovered")
+    p.gpu("0")
+    wait(lambda: F.stops, 20, "did not stop after the checks recovered")
     assert "check 'comfyui' works again" in p.log()
 
 
 @case
-def broken_gpu_check_counts_as_busy(p):
+def queue_unreadable_but_all_quiet_stops_later(p):
+    F.prompt_status = 500
+    p.env["IDLE_STOP_UNSURE_S"] = "15"
+    p.start()
+    t = time.time()
+    wait(lambda: F.stops, 45, "an unreadable queue kept a quiet pod running forever\n" + p.log())
+    assert time.time() - t > 12, "stopped at the normal limit although the queue could not be read"
+
+
+@case
+def broken_gpu_check_puts_the_stop_off_but_not_forever(p):
+    p.env["IDLE_STOP_UNSURE_S"] = "15"
     p.gpu("Unable to determine the device handle", rc=9)
     p.start()
-    never(lambda: F.stops, HOLD_S, "stopped although the GPU could not be read")
-    assert "check 'gpu' failed" in p.log()
+    t = time.time()
+    wait(lambda: F.stops, 40, "a broken GPU check kept the pod running forever\n" + p.log())
+    assert time.time() - t > 12, "stopped at the normal limit although the GPU could not be read"
+    log = p.log()
+    assert "check 'gpu' failed" in log and "stopping now, no use seen for" in log and "warning: stopping in" in log, log
+
+
+@case
+def work_restarts_the_longer_limit(p):
+    p.env["IDLE_STOP_UNSURE_S"] = "10"
+    p.gpu("Unable to determine the device handle", rc=9)
+    p.start()
+    F.queue = 1
+    never(lambda: F.stops, 20, "stopped during a job, with a broken GPU check")
+    F.queue = 0
+    never(lambda: F.stops, 7, "the job did not restart the longer limit")
+    wait(lambda: F.stops, 20, "did not stop after the job")
+
+
+class Told:
+    """Checks that answer what the test says; with it the watcher runs on simulated time."""
+    def __init__(self, states):
+        self.states, self.comfy_answered, self.net_rate, self.node_list_ended = states, False, 0.0, False
+
+    def run(self):
+        return {n: IW.Result(self.states.get(n, IW.IDLE), n) for n in ("gpu", "network", "processes", "page", "requests", "comfyui")}
+
+
+@case
+def two_hours_exactly_on_simulated_time(p):
+    """The real limits: 10 minutes, 3 minutes of warning, 2 hours with a failed check."""
+    global IW
+    sys.path.insert(0, DIR)
+    import idle_watch as IW
+    lines, stops, t, answer = [], [], [0.0], [0]
+    IW.write, IW.TICK_S = lines.append, 30.0
+    IW.OVERRIDE_FILE = os.path.join(p.tmp, "minutes")
+
+    class Run:
+        def __init__(self, *a, **k):
+            stops.append(t[0])
+            self.returncode, self.stdout, self.stderr = answer[0], "", ""
+
+    def play(minutes, script, hours, before=lambda w, t: None):
+        """script: time -> failed or busy checks. Returns (times of stop calls, states seen, time of the first warning)."""
+        os.environ["IDLE_STOP_MINUTES"], os.environ["RUNPOD_API_KEY"], os.environ["RUNPOD_POD_ID"] = str(minutes), "k", "p"
+        lines.clear(), stops.clear()
+        t[0] = 0.0
+        c = Told({})
+        w = IW.Watcher(c, now=lambda: t[0])
+        states, warned = [], None
+        while t[0] < hours * 3600 and (not stops or answer[0]):
+            c.states = script(t[0])
+            before(w, t[0])
+            w.tick()
+            states.append(w.pod_json()["idle_stop"]["state"])
+            if warned is None and w.pod_json()["idle_stop"]["warning"]:
+                warned = t[0]
+            t[0] += 30
+        return list(stops), states, warned
+
+    real, IW.subprocess = IW.subprocess, type("S", (), {"run": Run})
+    U, B, H = IW.UNKNOWN, IW.BUSY, 3600
+    near = lambda a, b: a and abs(a[0] - b) <= 60
+    try:
+        stop, _, warned = play(10, lambda t: {}, 1)
+        assert near(stop, 600) and abs(warned - 420) <= 30, (stop, warned)
+        for name in ("gpu", "page"):
+            stop, states, warned = play(10, lambda t: {name: U}, 5)
+            assert near(stop, 2 * H) and 150 <= stop[0] - warned <= 210, (name, stop, warned)
+            assert "stopping now, no use seen for 2 hours" in "".join(lines), lines
+        # use restarts the 2 hours
+        stop, _, _ = play(10, lambda t: {"page": U, **({"comfyui": B} if 5000 <= t < 5400 else {})}, 6)
+        assert near(stop, 5400 + 2 * H), stop
+        stop, _, _ = play(10, lambda t: {"page": U}, 6, lambda w, t: w.in_use("agent") if t == 7080 else None)
+        assert near(stop, 7080 + 2 * H), stop
+        # fails only now and then: still 2 hours, with the full warning
+        stop, _, warned = play(10, lambda t: {"gpu": U} if t % 300 == 0 else {}, 5)
+        assert near(stop, 2 * H) and stop[0] - warned >= 150, (stop, warned)
+        # fixed after an hour: the normal limit counts from then
+        stop, _, _ = play(10, lambda t: {"gpu": U} if t < H else {}, 5)
+        assert near(stop, H + 600), stop
+        # breaks during the warning: put off, not stopped
+        stop, _, _ = play(10, lambda t: {"gpu": U} if t >= 500 else {}, 5)
+        assert near(stop, 2 * H), stop
+        # a longer limit of the owner's wins
+        assert near(play(180, lambda t: {"gpu": U}, 5)[0], 3 * H)
+        # a limit lowered below the time already idle still leaves the warning time
+        def lower(w, t):
+            if t == 1800:
+                with open(IW.OVERRIDE_FILE, "w") as f:
+                    f.write("10")
+        stop, _, warned = play(60, lambda t: {}, 3, lower)
+        os.remove(IW.OVERRIDE_FILE)
+        assert 1950 <= stop[0] <= 2040 and stop[0] - warned >= 150, (stop, warned)
+        # jobs cannot be read: 2 hours in which GPU, network and processor are read and quiet
+        stop, _, warned = play(10, lambda t: {"comfyui": U}, 5)
+        assert near(stop, 2 * H) and stop[0] - warned >= 150 and "while a check fails: comfyui" in "".join(lines), (stop, warned)
+        for meter in ("gpu", "network", "processes"):
+            stop, _, _ = play(10, lambda t: {"comfyui": U, **({meter: B} if t == 6000 else {})}, 6)
+            assert near(stop, 6000 + 2 * H), (meter, "one busy moment must restart the 2 hours", stop)
+            stop, _, _ = play(10, lambda t: {"comfyui": U, **({meter: U} if t == 6000 else {})}, 6)
+            assert near(stop, 6000 + 2 * H), (meter, "one unreadable moment must restart them too", stop)
+            seen = []
+            assert not play(10, lambda t: {"comfyui": U, meter: U}, 30,
+                            lambda w, t: seen.append(w.pod_json()["idle_stop"]["problem"]))[0], meter
+            assert seen[-1]["stops"] is False and "does not stop by itself" in seen[-1]["text"], seen[-1]
+            assert sum("WILL NOT STOP ITSELF" in l and "'comfyui'" in l for l in lines) >= 25, "not repeated every hour"
+        # the network check is both: a download may be running and a meter is missing
+        assert not play(10, lambda t: {"network": U}, 30)[0]
+        # pod.json names the limit that applies right now, also after the check works again
+        def limits(minutes, *failed):
+            seen = []
+            play(minutes, lambda t: failed[min(int(t // 60), len(failed) - 1)], 0.1,
+                 lambda w, t: t and t % 60 == 30 and seen.append(w.pod_json()["idle_stop"]["stops_after_minutes"]))
+            return seen[:len(failed)]
+        assert limits(10, {}, {"page": U}, {"gpu": U}, {"comfyui": U}, {"comfyui": U, "gpu": U}, {}) == [10, 120, 120, 120, None, 10]
+        assert limits(180, {"gpu": U}) == [180] and limits(0, {"gpu": U}) == [None]
+        # 0 = never, whatever fails
+        for failed in ({"page": U}, {"gpu": U}, {"comfyui": U}, {}):
+            stop, states, _ = play(0, lambda t: failed, 30)
+            assert not stop and set(states) == {"off"}, (failed, stop)
+        # the stop itself fails: stays on, says so, tries again
+        answer[0] = 1
+        stop, states, _ = play(10, lambda t: {"gpu": U}, 3)
+        assert len(stop) >= 8 and near(stop, 2 * H) and set(states[-60:]) == {"stop_failed"}, (stop, states[-60:])
+        assert sum("stop_failed: the stop failed and this pod still costs money" in l for l in lines) == len(stop)
+    finally:
+        IW.subprocess = real
+
+
+@case
+def managers_list_of_node_packs_is_reported(p):
+    p.env["IDLE_STOP_MINUTES"] = "5"
+    f = os.path.join(p.tmp, "1_nodes.json")
+
+    def told():
+        return [l.split("download: ")[1] for l in p.log().splitlines() if "[comfyui-mcp/pod] download: ComfyUI Manager" in l]
+
+    def again(age=None):
+        if p.proc:
+            p.proc.kill(); p.proc.wait()
+        if age is not None:
+            open(f, "w").close()
+            os.utime(f, (time.time() - age,) * 2)
+        p.start()
+        wait(told, 10, "nothing about Manager's list")
+    again()
+    assert "is loading" in told()[0] and "may fail" in told()[0], told()
+    open(f, "w").close()
+    wait(lambda: len(told()) == 2, 10, "did not say that the list is ready")
+    assert told()[1].endswith("is ready"), told()
+    again(90000)
+    assert "is loading" in told()[0] and "already works" in told()[0], told()
+    p.add(p.comfy, "Cannot connect to comfyregistry.")
+    wait(lambda: len(told()) == 2, 10, "did not say that loading failed")
+    assert "could not load" in told()[1] and "older one" in told()[1], told()
+    again(60)
+    time.sleep(2)
+    assert len(told()) == 1 and told()[0].endswith("is ready"), told()
 
 
 @case
@@ -531,7 +705,10 @@ def pod_json_is_what_the_app_expects(p):
     p.start()
     time.sleep(2)
     s = p.http(PAGE)[1]["idle_stop"]
-    assert set(s) == {"version", "minutes", "idle_seconds", "armed", "state", "seconds_left", "warning", "warning_seconds"}, s
+    assert set(s) == {"version", "minutes", "idle_seconds", "armed", "state", "seconds_left", "warning", "warning_seconds", "problem",
+                      "stops_after_minutes"}, s
+    assert s["stops_after_minutes"] == 10, s
+    assert s["problem"] is None, s
     assert s["version"] == 1 and s["minutes"] == 10 and s["armed"] is True and s["warning_seconds"] == 180, s
     assert 0 <= s["idle_seconds"] < 60 and 540 < s["seconds_left"] <= 600, s
     p.proc.kill(); p.proc.wait()
@@ -543,7 +720,8 @@ def pod_json_is_what_the_app_expects(p):
     p.env["IDLE_STOP_MINUTES"] = "10"
     del p.env["RUNPOD_API_KEY"]
     p.start()
-    assert p.http(PAGE)[1]["idle_stop"]["armed"] is False
+    s = p.http(PAGE)[1]["idle_stop"]
+    assert s["armed"] is False and s["stops_after_minutes"] is None, s
 
 
 @case
@@ -556,6 +734,18 @@ def a_page_that_cannot_report_input_holds_the_pod(p):
     assert "does not report input" in p.log(), p.log()
     ws.close()
     wait(lambda: F.stops, 30, "did not stop after the page was closed")
+
+
+@case
+def a_page_that_cannot_report_input_does_not_hold_it_forever(p):
+    p.env["IDLE_STOP_UNSURE_S"] = "15"
+    p.start()
+    wait(lambda: "ready:" in p.log(), 10, "not ready")
+    ws = socket.create_connection(("127.0.0.1", 13001))
+    p.add(p.web, f"{time.time():.3f} GET / 200")
+    wait(lambda: F.stops, 50, "a page that cannot report input kept the pod running forever")
+    ws.close()
+    assert "an open ComfyUI page cannot report use" in p.log(), p.log()
 
 
 @case
@@ -631,7 +821,7 @@ def deadman_without_the_watcher_waits_for_work(p):
 
 @case
 def deadman_without_the_watcher_does_not_wait_forever_for_a_broken_check(p):
-    F.prompt_status = 500
+    p.gpu("Unable to determine the device handle", rc=9)
     d = deadman(p, DEADMAN_UNKNOWN_HOLD_S="15")
     try:
         never(lambda: F.stops, 12, "stopped at once on a broken check")

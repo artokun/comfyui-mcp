@@ -46,7 +46,7 @@ TICK="${DEADMAN_TICK_S:-60}"                 # check cadence (env for tests)
 BEAT_FILE="${DEADMAN_BEAT_FILE:-/tmp/comfyui-mcp-deadman-beat}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IDLE_URL="${DEADMAN_IDLE_URL:-http://127.0.0.1:${IDLE_STOP_PORT:-8190}}"
-UNKNOWN_HOLD="${DEADMAN_UNKNOWN_HOLD_S:-3600}"  # with no watcher: longest that a broken check holds the stop
+UNKNOWN_HOLD="${DEADMAN_UNKNOWN_HOLD_S:-7200}"  # with no watcher: longest that a broken check holds the stop
 HOLD=""
 UNKNOWN_SINCE=""
 START_TS="$(date +%s)"
@@ -61,7 +61,7 @@ log "armed: boot grace ${BOOT_GRACE}s, beat grace ${BEAT_GRACE}s, tick ${TICK}s,
 # 0 = do not stop the pod now.
 #   managed      the idle watcher works, or the pod is set to never stop: its call
 #   otherwise    no watcher. Look once:
-#     off/busy   set to never stop, or in use: hold
+#     off/busy   set to never stop, in use, or too little can be read to tell: hold
 #     unknown    hold, but only for UNKNOWN_HOLD: nothing else ends this bill
 #     idle       stop
 held() {

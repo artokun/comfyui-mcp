@@ -224,6 +224,41 @@ if boot "cmcp-t1-$$"; then
       fail "boot 1: Manager v2 API or panel extension missing"
     fi
   fi
+  # Right after the first start, on an empty volume, with Manager still loading its
+  # own list: a pack must install by its name.
+  if docker exec -i "cmcp-t1-$$" /opt/ComfyUI/venv/bin/python - <<'PY'
+import glob, json, os, sys, time, urllib.request
+sys.path.insert(0, "/opt/ComfyUI")
+seed = glob.glob("/opt/comfyui-mcp-node-list/*_nodes.json")
+assert len(seed) == 1 and len(json.load(open(seed[0]))["nodes"]) > 5000, seed
+from comfyui_manager.common import manager_util
+name = os.path.basename(manager_util.get_cache_path("https://api.comfy.org/nodes"))
+assert name == os.path.basename(seed[0]), f"Manager looks for {name}"
+have = os.stat("/workspace/user/__manager/cache/" + name)
+print("list on the volume: %d bytes, %s" % (have.st_size, "still the image's" if have.st_size == os.path.getsize(seed[0]) else "already replaced"))
+def req(path, body=None):
+    r = urllib.request.Request("http://127.0.0.1:3001" + path, headers={"content-type": "application/json"},
+                               data=None if body is None else json.dumps(body).encode())
+    data = urllib.request.urlopen(r, timeout=30).read()
+    return json.loads(data) if data else None
+t = time.time()
+req("/v2/manager/queue/task", {"ui_id": "byname", "client_id": "t", "kind": "install", "params": {
+    "id": "cg-use-everywhere", "version": "latest", "selected_version": "latest", "mode": "remote", "channel": "default"}})
+req("/v2/manager/queue/start", {})
+while time.time() - t < 120:
+    h = (req("/v2/manager/queue/history?ui_id=byname") or {}).get("history") or {}
+    if h.get("ui_id") == "byname":
+        break
+    time.sleep(1)
+print("installed by name in %.0f s:" % (time.time() - t), h.get("status"))
+assert h["status"]["status_str"] == "success", h
+assert os.path.isfile("/workspace/custom_nodes/cg-use-everywhere/__init__.py"), os.listdir("/workspace/custom_nodes")
+PY
+  then
+    pass "boot 1: a node pack installs by name right after the first start"
+  else
+    fail "boot 1: a node pack did not install by name right after the first start"
+  fi
   if docker exec "cmcp-t1-$$" bash -c '
         (exec 3<>/dev/tcp/127.0.0.1/22 && head -c 4 <&3 | grep -q "SSH-") || { echo "sshd not answering"; exit 1; }
         curl -sf -m 10 "http://127.0.0.1:8888/api/status?token=cmcp-test" >/dev/null || { echo "jupyter not answering"; exit 1; }
@@ -266,8 +301,17 @@ fi
 docker rm -f "cmcp-t1-$$" >/dev/null
 
 say "boot 2: redeploy (fresh container, same volume)…"
+# The image's list of node packs must not replace one that is already on the volume.
+# (Manager itself does, minutes later: so this is the first check after the start.)
+docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
+  'for f in /workspace/user/__manager/cache/*_nodes.json; do echo "{\"nodes\":[]}" > "$f"; done' >/dev/null
 JUPYTER_ENV=()   # as in the template: no password set
 if boot "cmcp-t2-$$"; then
+  if docker exec "cmcp-t2-$$" bash -c '[ "$(cat /workspace/user/__manager/cache/*_nodes.json)" = "{\"nodes\":[]}" ]'; then
+    pass "boot 2: a list of node packs already on the volume is not overwritten"
+  else
+    fail "boot 2: the volume's list of node packs was overwritten"
+  fi
   tools_locked "cmcp-t2-$$" "boot 2: with no password set, JupyterLab runs with this pod's own"
   if [ "$PW1" = "$(pw_sum "cmcp-t2-$$")" ]; then
     pass "boot 2: the passwords are the same after a redeploy"
@@ -472,6 +516,23 @@ asyncio.run(main())'
 import urllib.request
 r = urllib.request.urlopen("http://feeder:8000/")
 while r.read(65536): pass'
+  # What the pod log says about Manager's list must match what Manager's own log says.
+  # (Manager gives up on the whole list when one of its 200-odd pages times out.)
+  LISTS="$(docker logs "$T5" 2>&1 | grep '^\[comfyui-mcp/pod\] download: ComfyUI Manager')"
+  if docker exec "$T5" grep -q "default cache updated: https://api.comfy.org/nodes" /var/log/comfyui-mcp/comfyui.log; then
+    WANT="list of node packs is ready$"
+  elif docker exec "$T5" grep -q "Cannot connect to comfyregistry" /var/log/comfyui-mcp/comfyui.log; then
+    say "  note: the registry failed this time, so the pod log must say that"
+    WANT="could not load the current list of node packs, so it uses an older one$"
+  else
+    WANT="(Manager's own log says neither)"
+  fi
+  if printf '%s\n' "$LISTS" | head -1 | grep -q "is loading the current list of node packs.*already works" \
+     && printf '%s\n' "$LISTS" | sed -n '2,$p' | grep -q "$WANT" && [ "$(printf '%s\n' "$LISTS" | wc -l)" -eq 2 ]; then
+    pass "boot 5: the pod log says that Manager's list is loading, and how that ended"
+  else
+    fail "boot 5: the pod log does not follow Manager's list (wanted: $WANT): ${LISTS:-nothing}"
+  fi
   for _ in $(seq 1 60); do stopped && break; sleep 5; done
   if stopped && docker exec "$T5" test -e /tmp/tab-open && docker exec "$T5" grep -q '"podId":"cmcptest"' /tmp/stops \
      && docker logs "$T5" 2>&1 | grep -q 'nobody has used this pod'; then
