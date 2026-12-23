@@ -10,13 +10,15 @@ security create-keychain -p "$password" "$keychain"
 security set-keychain-settings "$keychain"
 security unlock-keychain -p "$password" "$keychain"
 (umask 077 && printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$work/certificate.p12")
-security import "$work/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign > /dev/null
-security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+# Like Tauri's import. Without the format, macOS calls the password wrong for a .p12 with today's
+# encryption (PBES2), which is what OpenSSL 3 writes.
+security import "$work/certificate.p12" -f pkcs12 -t agg -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign > /dev/null
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
 # codesign looks for the certificate's issuers in the listed keychains only. The list can be
 # empty, which this bash (3.2) calls unset.
 eval "others=($(security list-keychains -d user | tr '\n' ' '))"
 security list-keychains -d user -s "$keychain" ${others[@]+"${others[@]}"}
-identity="$(security find-identity -v -p codesigning "$keychain" | awk '$1 == "1)" { print $2 }')"
-[ -n "$identity" ] || { echo "::error::No usable signing certificate"; exit 1; }
+identity="$(security find-identity -p codesigning "$keychain" | awk '/"Developer ID Application:/ && !id { id = $2 } END { print id }')"
+[ -n "$identity" ] || { echo "::error::No Developer ID Application certificate"; exit 1; }
 codesign --sign "$identity" --keychain "$keychain" --timestamp "$1"
 codesign --verify --strict "$1"
