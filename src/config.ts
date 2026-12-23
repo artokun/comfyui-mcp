@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { keepAddressShort } from "./utils/short-address.js";
 import { fileURLToPath } from "url";
 import { dirname, resolve, join } from "path";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1002,6 +1003,7 @@ export function setComfyuiTarget(url: string): boolean {
   } catch {
     return false;
   }
+  keepAddressShort(url);
   // Bump the target generation BEFORE the mutation is observable (#742 r12):
   // the contract is that ANY observer of the new target value — including a
   // synchronous target-change listener fired below — sees the new generation
