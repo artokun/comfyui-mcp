@@ -1,0 +1,162 @@
+name: Desktop app
+
+# A pull request builds the app everywhere, unsigned, with no access to secrets.
+# A desktop-v* tag builds it signed and publishes it. The tag must match the
+# version in desktop/src-tauri/tauri.conf.json.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  push:
+    tags: ["desktop-v*"]
+
+permissions: {}
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # The signing secrets live in this environment, which only allows desktop-v* tags.
+    environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac (Apple silicon), os: macos-latest, target: aarch64-apple-darwin, bundles: "app,dmg" }
+          - { name: Mac (Intel), os: macos-latest, target: x86_64-apple-darwin, bundles: "app,dmg" }
+          - { name: Windows, os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
+          # The oldest supported Ubuntu, so the app also runs on newer ones.
+          - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "deb,appimage" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Tag matches the app's version
+        if: github.event_name == 'push'
+        run: |
+          version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          if [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+
+      - run: npm ci
+      - run: npm run node -- ${{ matrix.target }}
+      # rust-toolchain.toml picks the compiler; rustup installs it here.
+      - name: Rust target
+        working-directory: desktop/src-tauri
+        run: rustup target add ${{ matrix.target }}
+      - name: Tests
+        if: matrix.target != 'x86_64-apple-darwin'
+        working-directory: desktop/src-tauri
+        run: cargo test --locked --target ${{ matrix.target }}
+
+      - name: Build (unsigned)
+        if: github.event_name == 'pull_request'
+        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -c '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Build (signed)
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          # Tauri notarizes the app but not the disk image, which Mac then refuses to open.
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          dmg="$(ls "$bundle"/dmg/*.dmg)"
+          xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$dmg"
+          spctl -a -vv "$bundle"/macos/*.app
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+
+      # The Windows installer has no Windows certificate yet. Its updates are signed with our key.
+      - name: Build (signed updates)
+        if: github.event_name == 'push' && runner.os != 'macOS'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - run: node scripts/collect.mjs collect ${{ matrix.target }} out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.target }}
+          path: desktop/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: out
+          merge-multiple: true
+      - run: node desktop/scripts/collect.mjs manifest out "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+      # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
+      - name: Publish this version
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "ComfyUI MCP app ${GITHUB_REF_NAME#desktop-v}" \
+            --notes "Download the file for your computer. The app updates itself after that." out/ComfyUI-MCP-* out/SHA256SUMS.txt
+      # Installed apps read latest.json from here, and the panel links to this page.
+      # It goes last, so nobody is offered an update whose files aren't up yet.
+      - name: Point desktop-latest at it
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          v="${GITHUB_REF_NAME#desktop-v}"
+          cat > notes.md <<EOF
+          | Your computer | Download |
+          | --- | --- |
+          | Mac with Apple silicon (M1 or newer) | [Download]($base/ComfyUI-MCP-$v-mac-apple-silicon.dmg) |
+          | Mac with Intel | [Download]($base/ComfyUI-MCP-$v-mac-intel.dmg) |
+          | Windows | [Download]($base/ComfyUI-MCP-$v-windows-setup.exe) |
+          | Ubuntu and Debian | [Download]($base/ComfyUI-MCP-$v-ubuntu.deb) |
+          | Other Linux | [Download]($base/ComfyUI-MCP-$v-linux.AppImage) |
+
+          Windows may warn that it doesn't recognize the app. Choose **More info**, then **Run anyway**.
+          EOF
+          if gh release view desktop-latest >/dev/null 2>&1; then
+            gh release edit desktop-latest --title "ComfyUI MCP app $v" --notes-file notes.md
+          else
+            gh release create desktop-latest --target "$GITHUB_SHA" --latest=false --title "ComfyUI MCP app $v" --notes-file notes.md
+          fi
+          gh release upload desktop-latest out/latest.json --clobber

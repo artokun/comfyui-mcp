@@ -15,6 +15,7 @@ import { kimiCodeAuthCandidates } from "../services/code-provider-auth.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readOAuthStatus } from "../services/code-provider-auth.js";
+import { OPENAI_KEY_PROVIDER_IDS } from "../services/openai-provider-registry.js";
 import { resolveAgyBin } from "./antigravity-backend.js";
 import { resolvePiLaunch } from "./pi-backend.js";
 import { discoverDsh } from "./dsh-discovery.js";
@@ -591,6 +592,27 @@ export function backendReadiness(
   }
   return { backend: b, cli: false, auth: false, ready: false };
 }
+
+/** Every agent provider a panel tab can run on. */
+export const KNOWN_BACKENDS: ReadonlySet<string> = new Set([
+  "claude",
+  "codex",
+  "chatgpt",
+  "gemini",
+  "antigravity",
+  "pi",
+  "dsh",
+  "grok",
+  "qwen",
+  // Simple api-key providers (glm/kimi/moonshot) come from the registry.
+  ...OPENAI_KEY_PROVIDER_IDS,
+  "ollama",
+  "openrouter",
+  "lmstudio",
+  "llamacpp",
+  "custom",
+  "copilot", // EXPERIMENTAL: device-code sign-in, never a default or auto-pick
+]);
 
 /** Readiness for every known backend, plus a rolled-up any_ready. */
 export function allBackendReadiness(

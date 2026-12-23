@@ -274,6 +274,7 @@ import { DSH_PROMPT_ID, DSH_PANEL_PERSONA, buildDshSystemAppend, assertDshAppend
 import {
   allBackendReadiness,
   discoverBackendAvailability,
+  KNOWN_BACKENDS,
   piCredentialPresent,
 } from "./backend-readiness.js";
 import { detectPiMcpBridge, type PiMcpBridge } from "./pi-mcp-bridge.js";
@@ -1931,26 +1932,15 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // out to every connected tab on the agent's backend (conversationTargets).
   // `backendId`/`codexModel`/`geminiModel` above are the DEFAULT + per-provider
   // model config; the process is no longer pinned to one.
-  const KNOWN_BACKENDS = new Set([
-    "claude",
-    "codex",
-    "chatgpt",
-    "gemini",
-    "antigravity",
-    "pi",
-    "dsh",
-    "grok",
-    "qwen",
-    // Simple api-key providers (glm/kimi/moonshot) come from the registry.
-    ...OPENAI_KEY_PROVIDER_IDS,
-    "ollama",
-    "openrouter",
-    "lmstudio",
-    "llamacpp",
-    "custom",
-    "copilot", // EXPERIMENTAL — see copilotModel's comment above
-  ]);
   const defaultBackend = KNOWN_BACKENDS.has(backendId) ? backendId : "claude";
+  // What the person last picked outside the panel (the desktop app). Sent with every
+  // `backends` frame. `at` identifies the pick, so a panel follows each one once and
+  // whatever is chosen in the panel afterwards stands.
+  const chosenAt = Number(process.env.COMFYUI_MCP_AGENT_CHOSEN_AT);
+  let chosenAgent: { backend: string; at: number } | null =
+    process.env.PANEL_AGENT_BACKEND && KNOWN_BACKENDS.has(backendId) && chosenAt > 0
+      ? { backend: backendId, at: chosenAt }
+      : null;
   const AGENT_KEY_SEP = "::";
   const tabBackends = new Map<string, string>(); // panel tabId -> selected backend
   const readyBanners = new ReadyBanners();
@@ -2510,7 +2500,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // frame.
   let panelConsoleHttp: PanelConsoleHttpServer | null = null;
   const consolePort = Number(process.env.COMFYUI_MCP_CONSOLE_PORT) || ports.console;
-  const consoleToken = randomBytes(24).toString("hex");
+  // The desktop app starts this process and passes a token so it can talk to the
+  // console. Removed from the environment at once: agents inherit that.
+  const givenToken = process.env.COMFYUI_MCP_CONSOLE_TOKEN?.trim();
+  const consoleToken = givenToken || randomBytes(24).toString("hex");
+  delete process.env.COMFYUI_MCP_CONSOLE_TOKEN;
   try {
     panelConsoleHttp = await startPanelConsoleHttpServer({
       stopAdmission,
@@ -2518,6 +2512,22 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       bridgePort,
       comfyuiUrl,
       token: consoleToken,
+      agent: {
+        // The newest tab that has a canvas is the one being looked at.
+        current: () => {
+          const tab = bridge
+            .tabs()
+            .filter((t) => !headlessTabs.has(t.tab_id))
+            .sort((a, b) => String(b.connected_at).localeCompare(String(a.connected_at)))[0];
+          return tab ? backendForTab(tab.tab_id) : (chosenAgent?.backend ?? defaultBackend);
+        },
+        choose: (backend) => {
+          if (!KNOWN_BACKENDS.has(backend)) return null;
+          chosenAgent = { backend, at: Date.now() };
+          for (const tab of bridge.tabs()) pushReadiness(tab.tab_id);
+          return chosenAgent.at;
+        },
+      },
     });
   } catch (err) {
     logger.warn(
@@ -4250,6 +4260,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           backends,
           any_ready,
           discovery_complete: false,
+          ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
           console_url: consoleUrl,
           console_token: consoleToken,
         },
@@ -4269,6 +4280,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               backends: discovered,
               any_ready: discovered.some((entry) => entry.ready),
               discovery_complete: true,
+              ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
               console_url: consoleUrl,
               console_token: consoleToken,
             },
@@ -4286,6 +4298,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               backends,
               any_ready,
               discovery_complete: true,
+              ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
               console_url: consoleUrl,
               console_token: consoleToken,
             },

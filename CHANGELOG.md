@@ -6,6 +6,11 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+### MCP
+
+#### Added
+- `comfyui-mcp agents` lists the agent providers on this computer and what each still needs. The desktop app uses it, and can switch the panel's agent while it runs.
+
 ## [1.1.0] - 2026-12-21
 
 ### MCP
