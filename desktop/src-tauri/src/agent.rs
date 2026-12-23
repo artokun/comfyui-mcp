@@ -232,6 +232,8 @@ impl Paths {
             // The app installs updates itself, and must keep owning the process.
             .env("COMFYUI_MCP_AUTO_UPDATE_DISABLE", "1")
             .env("COMFYUI_MCP_AUTORESTART", "0")
+            // The panel in ComfyUI is still the agent's to update.
+            .env("COMFYUI_MCP_PANEL_AUTO_UPDATE", "1")
             // Home opens the pairing link, so the bridge needn't write it into the log.
             .env("COMFYUI_MCP_QUIET_PAIRING", "1")
             .stdin(Stdio::piped()).stdout(log).stderr(err)
