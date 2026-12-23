@@ -9,7 +9,7 @@ All notable changes to this project are documented here. This project adheres to
 ### MCP
 
 #### Added
-- The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version isn't signed yet, so Windows or an antivirus may warn about it or block it. (#3171)
+- The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version is signed, but Windows may still warn about it while it is new. (#3171)
 
 ## [1.2.3] - 2026-12-23
 
