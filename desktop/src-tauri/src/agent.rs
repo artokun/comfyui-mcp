@@ -479,7 +479,8 @@ fn get_json(url: &str, path: &str) -> Option<Value> {
 }
 
 const PANEL: &str = "comfyui-agent-panel";
-/// Older panels can't connect to the agent this app installs.
+pub const ADDING: &str = "Adding the Agent panel…";
+/// Older panels can't pair a browser, which a remote ComfyUI needs.
 const OLDEST_PANEL: &str = "1.2.2";
 
 /// The registry's newest panel. Manager's own "latest" can be an older one, which it
@@ -507,7 +508,6 @@ fn install_result(result: &str) -> Result<(), Refusal> {
 /// `say` reports each stage and returns false to stop. Three Manager
 /// generations are in use, and each takes a different request.
 pub fn add_panel(url: &str, say: impl Fn(&str) -> bool) -> Result<(), String> {
-    const ADDING: &str = "Adding the Agent panel…";
     const RESTARTING: &str = "Restarting ComfyUI. This can take a few minutes.";
     let by_hand = |why: &str| format!("{why} To add it yourself, run this in ComfyUI's custom_nodes folder, then \
         restart ComfyUI: git clone https://github.com/artokun/comfyui-mcp-panel");

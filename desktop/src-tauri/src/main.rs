@@ -3,7 +3,7 @@ mod agent;
 #[cfg(target_os = "linux")]
 mod linux;
 
-use agent::{AgentInfo, Comfy, Paths};
+use agent::{ADDING, AgentInfo, Comfy, Paths};
 use serde::{Deserialize, Serialize};
 use std::process::Child;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -246,6 +246,10 @@ fn home(i: &Inner) -> Card {
             }
             _ => {}
         }
+    }
+    if i.adding_panel && i.comfy.step == Step::Busy {
+        let now = if i.comfy.text == ADDING { "ComfyUI restarts once it's there." } else { &i.comfy.text };
+        return card("Adding the Agent panel", now, None, None);
     }
     if first { return card("Let's get you connected", "This takes a few minutes, once.", None, None); }
     let now = if i.agent.step == Step::Busy { &i.agent.text } else { &i.comfy.text };
@@ -675,7 +679,7 @@ fn add_panel(app: AppHandle) {
         let Some(url) = i.need_panel.take() else { return };
         i.settings.url = Some(url.clone());
         i.adding_panel = true;
-        i.comfy = Row::new(Step::Busy, "Adding the Agent panel…");
+        i.comfy = Row::new(Step::Busy, ADDING);
         (url, i.generation)
     };
     std::thread::spawn(move || {
@@ -1177,6 +1181,17 @@ mod tests {
         let mut i = running("http://127.0.0.1:8188");
         i.agents = vec![AgentInfo { id: "claude".into(), label: "Claude".into(), ready: false, needs: Some("key".into()) }];
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn adding_the_panel_does_not_look_like_starting_over() {
+        let mut i = running("http://127.0.0.1:8188");
+        i.settings.set_up = false;
+        i.adding_panel = true;
+        i.comfy = Row::new(Step::Busy, ADDING);
+        assert_eq!(home(&i).title, "Adding the Agent panel");
+        i.comfy.text = "Restarting ComfyUI.".into();
+        assert_eq!(home(&i).lead, "Restarting ComfyUI.");
     }
 
     #[test]
