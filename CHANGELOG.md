@@ -6,10 +6,44 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.2.0] - 2026-12-22
+
 ### MCP
 
 #### Added
 - `comfyui-mcp agents` lists the agent providers on this computer and what each still needs. The desktop app uses it, and can switch the panel's agent while it runs.
+- Source and build setup for a desktop app that installs, runs and updates the agent. Downloads are not available yet. (#3165)
+
+#### Changed
+- Wait for Codex tools before the first message after startup or reconnect (#3163)
+- Keep API workflow imports editable on saved tabs and load prompt files (#3162)
+- Detect the dynamic VRAM sampling leak risk and MOSS shift mismatch (#3161)
+- Expose separate workflow and prompt serialization checks on panel_set_widget (#3160)
+- Advance Claude plugin cache versions with stable MCP releases (#3159)
+- Show plugin startup failures and ComfyUI health in /comfy:status (#3158)
+- Recover a stale Codex gateway before taking the next message (#3157)
+- Recover remote health, history and output reads after proxy HTML 404s (#3156)
+- Prevent exact remote cleanup requests from turning into folder-wide moves (#3155)
+- Stream oversized panel media to the connected remote ComfyUI (#3154)
+- Use the confirmed MaskEditor target in promoted image write receipts (#3153)
+- Expose a versioned seven-tool observer endpoint for interactive panel canvases (#3152)
+- Check credential restart notices by tab identity in both restart orders (#3151)
+- Let an external controller stop an idle panel orchestrator over private pipes (#3150)
+- Keep panel and launcher health checks out of workflow routing (#3149)
+- Add opt-in DeepSeek Harness sessions with bounded image delivery (#3148)
+- Acknowledge fast reconnects and keep the panel greeting across workflow saves (#3147)
+- Keep unpinned npx installs current across updates and wait for downloads (#3146)
+- Retire stale download failures when a corrected URL replaces the same file (#3145)
+- Support local canvas navigation in panel cards without a chat turn (#3144)
+- Show Opus 5.6 and Sonnet 5.6 in the Claude model picker (#3143)
+- Bind restart approvals to the exact request and warn before interrupting jobs (#3142)
+- Stop waiting for a cold boot when Manager leaves ComfyUI continuously healthy (#3141)
+- Keep loopback MCP connections alive between panel edits (#3140)
+- Summarize history after reconnect without evicting live render results (#3139)
+- Keep deferred prompts on the verified subgraph host and report their actual status (#3138)
+- Keep verified deferred root edits available during a busy render (#3137)
+- Stop automatic panel_run retries when the panel refuses a changed graph (#3136)
+- Make the panel image deadline test independent of disk latency (#3135)
 
 ## [1.1.0] - 2026-12-21
 
