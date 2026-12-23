@@ -17,6 +17,7 @@
 // the bridge port the orchestrator owns.
 
 import { SHARED_SESSION_SCOPE, backendOfAgentKey } from "../services/session-scope.js";
+import { PackageIncompleteError } from "../services/package-files.js";
 import type {
   Options,
   ModelInfo,
@@ -589,10 +590,10 @@ export class PanelAgent {
   lastStatus: UsageStatus | null = null;
   /** Set true when start()'s bounded self-restart loop GAVE UP (the session kept
    *  dropping immediately) — as opposed to an intentional stop(). The manager
-   *  reads this to distinguish a fatal "agent backend is dead" settle (which must
-   *  bubble up so the orchestrator can self-exit + let the pack respawn a clean
-   *  one) from an ordinary retire. */
+   *  reads this to tell a failed session from an ordinary retire. */
   gaveUp = false;
+  /** The backend's last error, for the message when it gives up. */
+  lastError: string | null = null;
 
   constructor(tabId: string, deps: PanelAgentDeps, backend?: AgentBackend) {
     this.tabId = tabId;
@@ -1978,6 +1979,7 @@ export class PanelAgent {
         }
         const emsg = msgOf(err);
         logger.error(`[panel-agent ${this.short()}] stream error: ${emsg}`);
+        this.lastError = emsg;
         // A resume whose target session is unavailable — e.g. the orchestrator was
         // relaunched from a different cwd, the session transcript was pruned, or
         // another Codex client currently owns its writer — fails with "No
@@ -2057,12 +2059,7 @@ export class PanelAgent {
       if (quickRestarts >= 4) {
         logger.error(`[panel-agent ${this.short()}] session keeps ending immediately — giving up`);
         this.sessionId = null; // don't resume a session that won't stay up
-        // Flag the fatal give-up so the manager → orchestrator can self-exit and
-        // let the pack respawn a clean orchestrator (root-cause fix for the
-        // "bridge open but no panel agent responded" wedge: a live orchestrator
-        // serving a permanently-dead agent). We DON'T onSay the old "Disconnect →
-        // Connect" nudge here — the orchestrator is about to exit and the panel's
-        // sticky reconnect respawns automatically.
+        // The manager drops this agent and tells the user; the next message starts a new one.
         this.gaveUp = true;
         break;
       }
@@ -2624,19 +2621,11 @@ export interface PanelAgentManagerOptions {
    * down every other tab. When absent, the manager falls back to a generic
    * onSay notice (still per-tab, still no fatal escalation).
    */
-  onStartFailure?: (tabId: string, message: string) => void;
-  /**
-   * Fired when a tab's agent dies FATALLY: its bounded self-restart loop gave up
-   * (the session kept dropping immediately). This is the "agent backend is dead"
-   * signal: the orchestrator is alive and the bridge is up, but no agent will
-   * ever handshake. The orchestrator wires this to a clean self-exit so the panel
-   * pack's bridge-death → reclaim + sticky-reconnect path respawns a FRESH
-   * orchestrator, instead of leaving the user wedged on "bridge open but no panel
-   * agent responded". `reason` is a short human label for the log.
-   * NOTE (issue #250): plain start failures no longer route here — they are
-   * per-tab configuration errors handled by onStartFailure above.
-   */
-  onAgentFatal?: (tabId: string, reason: string) => void;
+  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean) => void;
+  /** npm may be replacing our files. Undefined when they are fine; otherwise settles once they are, or rejects. */
+  waitForFiles?: () => Promise<void> | undefined;
+  /** An agent is waiting for that. */
+  onWaitingForFiles?: (tabId: string) => void;
   /** #468 — a turn carrying these run-completion journal tokens ENDED, so the
    *  completions genuinely reached the agent. Forwarded verbatim from the agent. */
   /** #486 — `carrier` identifies the AGENT INSTANCE whose turn carried these
@@ -2703,6 +2692,9 @@ export function tallyRestart(tally: McpEnvRestartTally, outcome: McpEnvRestartOu
     tally.live++;
   }
 }
+
+/** An agent that waits this long for an update says so in the chat. */
+const WAIT_NOTE_MS = 1500;
 
 /** Owns one PanelAgent per tab id, spawned lazily on the tab's first message. */
 export class PanelAgentManager {
@@ -3669,6 +3661,16 @@ export class PanelAgentManager {
       if (key === undefined) return; // already replaced/dropped — nothing to settle
       const gaveUp = agent.gaveUp;
       this.agents.delete(key);
+      // It failed because npm took the files away. Start it again; that start waits for them.
+      const files = err || gaveUp ? this.opts.waitForFiles?.() : undefined;
+      if (files && !(err instanceof PackageIncompleteError)) {
+        files.catch(() => {}); // the new start reports it
+        logger.warn(`[panel-agent ${key.slice(0, 8)}] failed while comfyui-mcp is being updated — starting it again after that`);
+        this.holdOrphanedMail(key, agent.takePending(), "a start during an update");
+        void agent.stop().catch(() => {});
+        if (this.heldMessages.has(key)) this.spawn(key, resume);
+        return;
+      }
       if (err) {
         const m = msgOf(err);
         logger.error(`[panel-agent ${key.slice(0, 8)}] failed to start: ${m}`);
@@ -3689,7 +3691,7 @@ export class PanelAgentManager {
         // Report under the CURRENT key (not the spawn-time tabId) so the
         // orchestrator's composite-key → panel-tab split reaches the tab that
         // owns the agent NOW, even after a rebind (issue #255).
-        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m);
+        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError);
         else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
         // Insurance, not correctness: every current backend self-cleans when
         // prepare() throws, but that's per-backend convention — stop() makes
@@ -3707,11 +3709,23 @@ export class PanelAgentManager {
         // so anything left over is handed back.
         this.holdOrphanedMail(key, agent.takePending(), "an agent that gave up");
         void agent.stop().catch(() => {});
-        // Fatal signal: let the orchestrator self-exit + respawn.
-        this.opts.onAgentFatal?.(key, "agent session kept dropping (self-restart gave up)");
+        // Only this conversation is affected. The whole bridge used to exit here, for a panel
+        // that started a new one. The panel can't do that any more, so everything was down.
+        const m = `it ended right after each of several starts${agent.lastError ? ` (${agent.lastError})` : ""}`;
+        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, false);
+        else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
       }
     };
-    void agent.start(resume).then(
+    const files = this.opts.waitForFiles?.();
+    if (files) {
+      logger.info(`[panel-agent ${tabId.slice(0, 8)}] comfyui-mcp's files are changing — starting after that`);
+      // Not for a short check of files that are complete.
+      const note = setTimeout(() => this.opts.onWaitingForFiles?.(tabId), WAIT_NOTE_MS);
+      const clear = () => clearTimeout(note);
+      files.then(clear, clear);
+    }
+    // Messages sent while it waits stay in the agent's queue.
+    void (files ? files.then(() => (agent.isStopped ? undefined : agent.start(resume))) : agent.start(resume)).then(
       () => settle(),
       (err) => settle(err),
     );
@@ -4232,6 +4246,11 @@ export class PanelAgentManager {
       if (a.isBusy || a.hasPending) return false;
     }
     return !this.hasHeldMail();
+  }
+
+  /** No agent works or has a message to work on. Held mail doesn't count: it waits for the user. */
+  agentsIdle(): boolean {
+    return [...this.agents.values()].every((a) => !a.isBusy && !a.hasPending);
   }
 
   get defaults(): { model: string; effort?: Effort } {

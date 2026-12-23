@@ -2287,6 +2287,16 @@ export function buildComfyuiMcpEnv(base: Record<string, string>): Record<string,
       ? { COMFYUI_CODE_PATH: process.env.COMFYUI_CODE_PATH }
       : {}),
     ...base,
+    // The bridge updates this package, when no agent is working. See selfUpdateOnLoad().
+    COMFYUI_MCP_UPDATED_BY_BRIDGE: "1",
+    // Updates turned off for the bridge are off for its tool servers too. Codex passes only
+    // this map on, not the bridge's own environment.
+    ...(process.env.COMFYUI_MCP_AUTO_UPDATE_DISABLE !== undefined
+      ? { COMFYUI_MCP_AUTO_UPDATE_DISABLE: process.env.COMFYUI_MCP_AUTO_UPDATE_DISABLE }
+      : {}),
+    ...(process.env.COMFYUI_MCP_AUTOUPDATE !== undefined
+      ? { COMFYUI_MCP_AUTOUPDATE: process.env.COMFYUI_MCP_AUTOUPDATE }
+      : {}),
     // PIN the canonical dotenv path into the child (#826). The child resolves
     // credentials from that file at access time, so if the orchestrator writes
     // to a non-default path (COMFYUI_MCP_ENV_FILE) while the child resolves the

@@ -13,7 +13,7 @@ const ASCII_CONTROL_RE = /[\x00-\x1F\x7F]/;
 async function findHfCli(): Promise<"hf" | "huggingface-cli"> {
   for (const command of ["hf", "huggingface-cli"] as const) {
     try {
-      await execFileAsync(command, ["--version"]);
+      await execFileAsync(command, ["--version"], { windowsHide: true });
       return command;
     } catch {
       // Try the next known CLI name.
@@ -66,7 +66,7 @@ export async function uploadHfFile(
     const args = ["upload"];
     if (repoType !== "model") args.push("--repo-type", repoType);
     args.push("--", destination.repo, localPath, remotePath);
-    await execFileAsync(command, args);
+    await execFileAsync(command, args, { windowsHide: true });
 
     const prefix = repoType === "dataset" ? "datasets/" : repoType === "space" ? "spaces/" : "";
     return {

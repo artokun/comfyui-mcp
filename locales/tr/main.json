@@ -237,6 +237,10 @@
       },
       "notice": "{backend} aracısı başlatılamadı: {message} — {hint}"
     },
-    "too_many_question_cards": "Bu sekmede aynı anda çok fazla soru kartı açık, bu yüzden en eskileri artık yanıt kabul edemiyor — üzerlerine tıklamak bir şey yapmaz. En yeni kartı yanıtlayın ya da seçiminizi doğrudan sohbete yazın, aracı bunu dikkate alacaktır."
+    "too_many_question_cards": "Bu sekmede aynı anda çok fazla soru kartı açık, bu yüzden en eskileri artık yanıt kabul edemiyor — üzerlerine tıklamak bir şey yapmaz. En yeni kartı yanıtlayın ya da seçiminizi doğrudan sohbete yazın, aracı bunu dikkate alacaktır.",
+    "update": {
+      "incomplete": "Bir ComfyUI-MCP güncellemesi bir dakika sonra hâlâ bitmedi, bu yüzden ajan başlatılamadı. Mesajınız saklandı ve bir sonrakiyle birlikte gönderilecek. Biraz bekleyip yeniden yazın. Sorun sürerse ComfyUI-MCP'yi yeniden yükleyip yeniden başlatın.",
+      "waiting": "Bir ComfyUI-MCP güncellemesi yükleniyor. Mesajınız saklandı ve yükleme biter bitmez gönderilecek; bu genellikle bir dakikadan kısa sürer."
+    }
   }
 }

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listAgents } from "../../orchestrator/list-agents.js";
 import type { BackendStartOptions, NeutralTurn } from "../../orchestrator/agent-backend.js";
 import { OllamaBackend } from "../../orchestrator/ollama-backend.js";
-import { unloadOllamaForRender } from "../../services/ollama-vram.js";
+import { unloadOllamaForRender, warmOllama } from "../../services/ollama-vram.js";
 import { setAgentSettings } from "../../services/panel-settings.js";
 
 const servers: Server[] = [];
@@ -117,5 +117,39 @@ describe("the Ollama chat", () => {
     // The chat has moved on to a third model that hasn't answered yet.
     await unloadOllamaForRender({ address, model: "third:4b", comfyuiUrl: "http://127.0.0.1:8188", forceRemote: false });
     expect(unloaded.sort()).toEqual(["first:4b", "second:4b"]);
+  });
+
+  // Ollama loads a model anew when the context size differs, and the next message would wait for it.
+  it.each([
+    ["the size worked out for another model", "other:4b", {}, 40960],
+    ["a size set in the panel", "artokun/gemma4-comfyui-mcp:e4b", { contextSetting: () => 12288 }, 12288],
+    ["no size for our own model, which has one built in", "artokun/gemma4-comfyui-mcp:e4b", {}, undefined],
+  ])("is loaded again after a render with the context size the chat uses: %s", async (_name, model, deps, expected) => {
+    const sent: Record<string, number | undefined> = {};
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk)).on("end", () => {
+        if (req.url === "/api/chat" || req.url === "/api/generate") {
+          sent[req.url] = (JSON.parse(body) as { options?: { num_ctx?: number } }).options?.num_ctx;
+        }
+        const known: Record<string, unknown> = {
+          "/api/version": { version: "0.40.25" },
+          "/api/show": { model_info: { "general.architecture": "x", "x.context_length": 40960 } },
+          "/api/chat": { message: { role: "assistant", content: "hello" }, done: true },
+          "/api/generate": { done: true },
+        };
+        res.statusCode = known[req.url ?? ""] ? 200 : 404;
+        res.end(`${JSON.stringify(known[req.url ?? ""] ?? {})}\n`);
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    async function* channel() {
+      yield { text: "hi" } as NeutralTurn;
+    }
+    for await (const _event of new OllamaBackend({ host: address, model, ...deps }).run({ channel: channel() } as BackendStartOptions));
+    expect(await warmOllama({ address, model, comfyuiUrl: "http://127.0.0.1:8188", forceRemote: false })).toBe(true);
+    expect(sent).toEqual({ "/api/chat": expected, "/api/generate": expected });
   });
 });

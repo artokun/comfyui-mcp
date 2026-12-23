@@ -237,6 +237,10 @@
       },
       "notice": "L'agent {backend} n'a pas pu démarrer : {message} — {hint}"
     },
-    "too_many_question_cards": "Trop de cartes de question sont ouvertes en même temps dans cet onglet : les plus anciennes n'acceptent plus de réponse — cliquer dessus ne fera rien. Répondez à la carte la plus récente, ou tapez simplement votre choix dans le chat et l'agent le prendra en compte."
+    "too_many_question_cards": "Trop de cartes de question sont ouvertes en même temps dans cet onglet : les plus anciennes n'acceptent plus de réponse — cliquer dessus ne fera rien. Répondez à la carte la plus récente, ou tapez simplement votre choix dans le chat et l'agent le prendra en compte.",
+    "update": {
+      "incomplete": "Une mise à jour de ComfyUI-MCP n'est pas terminée au bout d'une minute, l'agent n'a donc pas pu démarrer. Votre message est conservé et sera envoyé avec le prochain. Attendez un peu, puis écrivez de nouveau. Si cela persiste, réinstallez ComfyUI-MCP et redémarrez-le.",
+      "waiting": "Une mise à jour de ComfyUI-MCP est en cours d'installation. Votre message est conservé et sera envoyé dès qu'elle sera terminée, généralement en moins d'une minute."
+    }
   }
 }

@@ -237,6 +237,10 @@
       },
       "notice": "O agente {backend} não conseguiu iniciar: {message} — {hint}"
     },
-    "too_many_question_cards": "Há cartões de pergunta demais abertos ao mesmo tempo nesta aba, então os mais antigos não aceitam mais resposta — clicar neles não faz nada. Responda ao cartão mais recente, ou simplesmente digite a sua escolha no chat que o agente vai considerar."
+    "too_many_question_cards": "Há cartões de pergunta demais abertos ao mesmo tempo nesta aba, então os mais antigos não aceitam mais resposta — clicar neles não faz nada. Responda ao cartão mais recente, ou simplesmente digite a sua escolha no chat que o agente vai considerar.",
+    "update": {
+      "incomplete": "Uma atualização do ComfyUI-MCP não terminou depois de um minuto, então o agente não pôde iniciar. Sua mensagem está guardada e será enviada junto com a próxima. Espere um pouco e escreva de novo. Se continuar assim, instale o ComfyUI-MCP novamente e reinicie-o.",
+      "waiting": "Uma atualização do ComfyUI-MCP está sendo instalada. Sua mensagem está guardada e será enviada assim que terminar, normalmente em menos de um minuto."
+    }
   }
 }

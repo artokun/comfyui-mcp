@@ -359,6 +359,114 @@ describe("SelfRestarter — published installs", () => {
     }
   });
 
+  it("installs only once no agent is working, and looks two minutes after the start", async () => {
+    vi.useFakeTimers();
+    const panelTick = vi.fn(async () => undefined);
+    const h = makeHarness({ mode: "global", panelTick });
+    try {
+      h.setIdle(false);
+      h.restarter.start();
+      await vi.advanceTimersByTimeAsync(125_000);
+      expect(h.calls).toEqual([]);
+      h.setIdle(true);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.calls).toEqual(["check"]);
+      // Done: not again at every idle poll.
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(h.calls).toEqual(["check"]);
+      expect(panelTick).not.toHaveBeenCalled();
+    } finally {
+      h.restarter.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("a message held after a failed agent start doesn't keep an update away", async () => {
+    const check = vi.fn(async () => ({ action: "up-to-date", mode: "global", from: "1.0.0" }) as SelfUpdateResult);
+    const restarter = new SelfRestarter({
+      env: () => ({}),
+      detectInstall: () => ({ mode: "global", packageDir: "/pkg", currentVersion: "1.0.0", isDevLink: false }),
+      checkAndSelfUpdate: check,
+      allIdle: () => false,
+      agentsIdle: () => true,
+    });
+    await restarter.updateTick();
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it("\"Update now\" waits for a working agent, says so, and then installs in spite of the gate", async () => {
+    const h = makeHarness({ mode: "global", latest: "1.1.0", applyAllowed: () => false });
+    h.setIdle(false);
+    await h.restarter.updateTick({ forceApply: true });
+    expect(h.calls).toEqual([]);
+    expect(h.announces).toEqual([expect.stringMatching(/still working.*1\.1\.0 is installed as soon as/)]);
+    h.setIdle(true);
+    h.restarter.idleTick();
+    await settled();
+    expect(h.calls).toEqual(["check"]);
+  });
+
+  it("\"Update now\" announces nothing when there is no newer version", async () => {
+    const h = makeHarness({ mode: "global", latest: "1.0.0" });
+    h.setIdle(false);
+    await h.restarter.updateTick({ forceApply: true });
+    expect(h.announces).toEqual([]);
+  });
+
+  it.each([
+    ["two presses of \"Update now\"", { forceApply: true }],
+    ["the hourly look and \"Update now\"", {}],
+  ])("%s install only once, even while the panel check is slow", async (_name, first) => {
+    let panelDone = () => {};
+    const panel = new Promise<void>((r) => (panelDone = r));
+    let running = 0;
+    let most = 0;
+    const checks = vi.fn(async () => {
+      most = Math.max(most, ++running);
+      await settled();
+      running--;
+      return { action: "updated", mode: "global", from: "1.0.0", to: "1.1.0" } as SelfUpdateResult;
+    });
+    const restarter = new SelfRestarter({
+      env: () => ({}),
+      detectInstall: () => ({ mode: "global", packageDir: "/pkg", currentVersion: "1.0.0", isDevLink: false }),
+      checkAndSelfUpdate: checks,
+      panelTick: () => panel,
+      allIdle: () => true,
+      applyAllowed: () => true,
+      uptimeMs: () => 0,
+      announce: () => {},
+    });
+    const both = [restarter.updateTick(first), restarter.updateTick({ forceApply: true })];
+    panelDone();
+    await Promise.all(both);
+    expect(most).toBe(1);
+    expect(checks).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't start a second install while one is running", async () => {
+    let finish = () => {};
+    const checks = vi.fn(
+      () =>
+        new Promise<SelfUpdateResult>((resolve) => {
+          finish = () => resolve({ action: "up-to-date", mode: "global", from: "1.0.0" });
+        }),
+    );
+    const restarter = new SelfRestarter({
+      env: () => ({}),
+      detectInstall: () => ({ mode: "global", packageDir: "/pkg", currentVersion: "1.0.0", isDevLink: false }),
+      checkAndSelfUpdate: checks,
+      allIdle: () => true,
+      applyAllowed: () => true,
+    });
+    const first = restarter.updateTick();
+    await settled();
+    await restarter.updateTick();
+    expect(checks).toHaveBeenCalledTimes(1);
+    finish();
+    await first;
+  });
+
   it("npx: same version → no restart", async () => {
     const h = makeHarness({ mode: "npx", currentVersion: "1.2.0", latest: "1.2.0" });
     h.restarter.start();

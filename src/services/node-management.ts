@@ -2673,6 +2673,7 @@ function gitFetchAllTags(nodeDir: string, cwd: string): void {
   //
   try {
     execFileSync("git", ["-C", nodeDir, "fetch", "--all", "--tags"], {
+      windowsHide: true,
       cwd,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
@@ -2689,6 +2690,7 @@ function gitShowRefExists(nodeDir: string, refPath: string, cwd: string): boolea
     // refPath is always constructed with a refs/* prefix; no user string is
     // passed as an option, and --verify requires an exact ref path.
     execFileSync("git", ["-C", nodeDir, "show-ref", "--verify", "--quiet", refPath], {
+      windowsHide: true,
       cwd,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
@@ -2710,6 +2712,7 @@ function gitRemoteRefFor(nodeDir: string, ref: string, cwd: string): string | un
       "git",
       ["-C", nodeDir, "for-each-ref", "--format=%(refname)", "refs/remotes"],
       {
+        windowsHide: true,
         cwd,
         encoding: "utf-8",
         timeout: GIT_CLONE_TIMEOUT,
@@ -2833,6 +2836,7 @@ function missingRefOnOrigin(nodeDir: string, ref: string, cwd: string): string |
 
   try {
     execFileSync("git", ["-C", nodeDir, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{object}`], {
+      windowsHide: true,
       cwd,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
@@ -2910,6 +2914,7 @@ function runGitCheckout(
 
   try {
     execFileSync("git", ["-C", nodeDir, "fetch", "--all", "--tags"], {
+      windowsHide: true,
       cwd: comfyuiBase,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
@@ -2919,6 +2924,7 @@ function runGitCheckout(
     // checkoutRef has already passed validateGitRef(), which rejects leading
     // dashes and control/whitespace characters before it reaches argv.
     const checkout = (target: string) => execFileSync("git", ["-C", nodeDir, "checkout", "--detach", target], {
+      windowsHide: true,
       cwd: comfyuiBase,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
@@ -3804,7 +3810,7 @@ async function refuseEmptyRegistryPack(
 function killGitProcessTree(pid: number): void {
   if (process.platform === "win32") {
     // No graceful tree-signal exists on Windows; /T /F is the reliable path.
-    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
     return;
   }
   try {
@@ -4249,6 +4255,7 @@ async function cloneCustomNodeFallback(
     logger.info("Cloning unregistered custom node", { gitId, nodeDir, gitRef });
     try {
       execFileSync("git", cloneArgs, {
+        windowsHide: true,
         cwd: comfyuiBase,
         encoding: "utf-8",
         timeout: GIT_CLONE_TIMEOUT,
@@ -4348,6 +4355,7 @@ async function cloneCustomNodeFallback(
       const python = resolved.python;
       try {
         execFileSync(python, ["-m", "pip", "install", "-r", requirements], {
+          windowsHide: true,
           cwd: nodeDir,
           encoding: "utf-8",
           timeout: COMFY_CLI_TIMEOUT,
@@ -4360,6 +4368,7 @@ async function cloneCustomNodeFallback(
       const python = resolved.python;
       try {
         execFileSync(python, [installScript], {
+          windowsHide: true,
           cwd: nodeDir,
           encoding: "utf-8",
           timeout: COMFY_CLI_TIMEOUT,
@@ -7103,6 +7112,7 @@ function legacyInstalledOriginMatches(wanted: string, reported: string | undefin
 function readGitRemoteOrigin(nodeDir: string): string | undefined {
   try {
     const out = execFileSync("git", ["-C", nodeDir, "remote", "get-url", "origin"], {
+      windowsHide: true,
       encoding: "utf-8",
       timeout: GIT_CLONE_TIMEOUT,
       env: nonInteractiveGitEnv(),
