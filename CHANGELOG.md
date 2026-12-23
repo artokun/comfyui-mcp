@@ -6,16 +6,39 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.2.0] - 2026-12-23
+
 ### MCP
 
 #### Added
-- `comfyui-mcp agents` lists the agent providers on this computer and what each still needs. The desktop app uses it, and can switch the panel's agent while it runs.
+- Signing in to CivitAI from the panel no longer needs a copied address when ComfyUI is on another computer. comfyui-mcp receives CivitAI's return on this computer and passes it to ComfyUI. Requires Agent Panel 1.2.0. (#3166)
+- Calliope, a story-to-video app, can be installed and opened from the panel. `panel_calliope` lets the agent write the story, script and shots with Calliope's tools and look at finished pictures. The user queues every render. Requires Agent Panel 1.2.0. (#3168)
+- `comfyui-mcp agents` lists the agent providers on this computer and what each still needs. Source and build setup for a desktop app that installs, runs and updates the agent is included; downloads are not available yet. (#3165)
+- DeepSeek Harness sessions can be turned on as an agent provider. (#3148)
+- Opus 5.6 and Sonnet 5.6 appear in the Claude model picker. (#3143)
+- Panel cards can move the canvas without a chat turn. (#3144)
+- `panel_set_widget` can check what a widget sends to the workflow and to the prompt separately. (#3160)
+- An external controller can watch interactive panel canvases through a versioned endpoint with seven tools, and stop an idle panel orchestrator over private pipes. (#3150) (#3152)
+- `/comfy:status` shows plugin startup failures and ComfyUI health. (#3158)
+- Checks detect the dynamic VRAM sampling leak risk and a MOSS shift mismatch. (#3161)
 
-### Panel
+#### Fixed
+- Codex tools are ready before the first message after startup or reconnect, and a stale Codex gateway recovers before the next message. (#3157) (#3163)
+- API workflow imports stay editable on saved tabs, and prompt files load. (#3162)
+- Deferred prompts stay on the verified subgraph and report their actual status. Verified root edits stay available during a busy render. (#3137) (#3138)
+- `panel_run` stops retrying by itself when the panel refuses a changed graph. (#3136)
+- Image write receipts use the confirmed MaskEditor target. (#3153)
+- Remote health, history and output reads recover when a proxy answers with an HTML 404. Oversized panel media is streamed to the connected remote ComfyUI. (#3154) (#3156)
+- A request to clean up exact remote files can no longer move a whole folder. (#3155)
+- Restart approvals apply to the exact request and warn before interrupting jobs. A restart no longer waits for a cold boot when ComfyUI stayed healthy, and credential restart notices are matched to their tab. (#3141) (#3142) (#3151)
+- Reconnects are acknowledged quickly, the panel greeting stays through workflow saves, and history after a reconnect is summarized without dropping live render results. (#3139) (#3147)
+- Local MCP connections stay open between panel edits, and health checks no longer take part in workflow routing. (#3140) (#3149)
+- Unpinned `npx` installs stay current across updates and wait for downloads. (#3146)
+- A failed download is cleared once a corrected URL replaces the same file. (#3145)
 
-#### Added
-- Signing in to CivitAI from the panel no longer needs a copied address when ComfyUI is on another computer. comfyui-mcp receives CivitAI's return on this computer and passes it to ComfyUI. Requires the matching panel update.
-- `panel_calliope` lets the agent work in Calliope, a story-to-video app that opens over the canvas. It writes the story, script and shots with Calliope's tools. The user queues every render, and the agent can look at the finished picture. Needs a matching Agent Panel.
+#### Changed
+- Claude plugin cache versions advance with each stable release. (#3159)
+- The panel image deadline test no longer depends on disk speed. (#3135)
 
 ## [1.1.0] - 2026-12-21
 
