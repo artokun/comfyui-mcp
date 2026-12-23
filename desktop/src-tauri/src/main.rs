@@ -365,7 +365,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
         let result = p.download("latest", |bytes| {
             let mb = bytes / 1_000_000;
             step(app, g, |i| {
-                i.agent.text = if mb < FULL_SIZE_MB { format!("{mb} MB of about 1 GB") } else { "Finishing…".into() };
+                i.agent.text = if mb < FULL_SIZE_MB { format!("{mb} MB of 1 GB") } else { "Finishing…".into() };
                 i.progress = Some((mb * 100 / FULL_SIZE_MB).min(98));
             })
         });
