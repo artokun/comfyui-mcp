@@ -198,6 +198,7 @@ import {
   resetManagerApiCacheForTests,
   probeManagerQueueAvailability,
   NodeManagementError,
+  PackNotResolvedError,
 } from "../../services/node-management.js";
 import { ProcessControlError, ValidationError } from "../../utils/errors.js";
 import { withPanelMutationLock } from "../../services/panel-pin-guard.js";
@@ -2619,6 +2620,15 @@ describe("node-management service", () => {
         .map((c) => c.body as { kind?: string; params?: { node_name?: string } } | undefined)
         .filter((b) => b?.kind === "update");
       expect(sent.map((b) => b?.params?.node_name)).toEqual([cnrId, cnrId]);
+    });
+
+    it("names the refusal of a git checkout Manager has not matched to the registry yet", async () => {
+      // As Manager 4.6 and 4.7 list it until their catalogue is in.
+      fsCtl.readdirSync = () => [];
+      const cold = { "comfyui-mcp-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "artokun/comfyui-mcp-panel", enabled: true } };
+      const { calls } = stubFetch({ installedBody: cold });
+      await expect(updateCustomNode({ id: "comfyui-agent-panel" })).rejects.toBeInstanceOf(PackNotResolvedError);
+      expect(calls.some((c) => (c.body as { kind?: string } | undefined)?.kind)).toBe(false);
     });
 
     it("still succeeds for an installed-but-not-in-registry (git-cloned) pack", async () => {

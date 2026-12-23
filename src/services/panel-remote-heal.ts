@@ -15,7 +15,7 @@ import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
 import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin } from "./bridge-pairing.js";
-import { fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, updateCustomNode } from "./node-management.js";
+import { fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
 import { isNewer } from "./self-update.js";
@@ -125,11 +125,14 @@ const defaultDeps: PanelHealDeps = {
     return typeof result !== "string" || result === "success";
   },
   idle: async (base) => {
-    const q = await getJson(`${base}/queue`);
-    if (!Array.isArray(q?.queue_running) || q.queue_running.length > 0) return false;
-    if (!Array.isArray(q.queue_pending) || q.queue_pending.length > 0) return false;
     const manager = await fetchManagerQueueCounts(base);
-    return !!manager && (!manager.processing && manager.pending === 0 && manager.inProgress === 0);
+    if (!manager || manager.processing || manager.pending > 0 || manager.inProgress > 0) return false;
+    // Last, so that the answer is as fresh as it can be when the reboot is sent on it.
+    const q = await getJson(`${base}/queue`);
+    return (
+      Array.isArray(q?.queue_running) && q.queue_running.length === 0 &&
+      Array.isArray(q.queue_pending) && q.queue_pending.length === 0
+    );
   },
   restart: async ({ fence }, ready) => {
     const r = await restartComfyUI({ targetFence: fence, stillWanted: ready });
@@ -212,8 +215,21 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     // By turns: the exact version needs no catalogue, but an older Manager on an open
     // address may refuse to install one and still allow a plain update.
     let exact = false;
-    const attempt = (): Promise<boolean> => deps.update(target, (exact = !exact) ? version : undefined);
-    if (!(await waitFor(attempt, UPDATE_LIMIT_MS, 1, UPDATE_RETRY_MS))) return "ComfyUI-Manager did not accept the update";
+    let unresolved = "";
+    const attempt = async (): Promise<boolean> => {
+      unresolved = "";
+      try {
+        return await deps.update(target, (exact = !exact) ? version : undefined);
+      } catch (err) {
+        // A git checkout is missing from Manager's list until its catalogue is in.
+        if (!(err instanceof PackNotResolvedError)) throw err;
+        unresolved = `: ${err.message}`;
+        return false;
+      }
+    };
+    if (!(await waitFor(attempt, UPDATE_LIMIT_MS, 1, UPDATE_RETRY_MS))) {
+      return `ComfyUI-Manager did not accept the update${unresolved}`;
+    }
     const before = deps.restartedFor(base) ?? "";
     const busyUntil = deps.now() + IDLE_LIMIT_MS;
     let refused: string | undefined;
