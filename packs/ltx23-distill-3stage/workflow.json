@@ -503,7 +503,7 @@
       "tile_size": 512,
       "overlap": 64,
       "temporal_size": 512,
-      "temporal_overlap": 4,
+      "temporal_overlap": 32,
       "samples": [
         "99",
         0

@@ -31,7 +31,7 @@ When the user says "LTX3.2" / "LTX2.3", treat it as **LTX-2.3**. This skill cove
 
 | Component | File | Source repo | Folder | Notes |
 |-----------|------|-------------|--------|-------|
-| **Checkpoint** | `ltx-2.3-22b-dev.safetensors` (46 GB, max quality) **or** `ltx-2.3-22b-dev-fp8.safetensors` (~29 GB, official, for cards with less VRAM) | `Lightricks/LTX-2.3` / `Lightricks/LTX-2.3-fp8` | **`checkpoints/`** (NOT `unet/`) | The checkpoint carries the transformer **and** the audio VAE. Loaded by `CheckpointLoaderSimple` + reused by `LTXVAudioVAELoader` + `LTXAVTextEncoderLoader`. |
+| **Checkpoint** | `ltx-2.3-22b-dev-fp8.safetensors` (~29 GB, official; what the img2vid and txt2vid packs install, tested on 32 GB) **or** `ltx-2.3-22b-dev.safetensors` (46 GB, full build) | `Lightricks/LTX-2.3-fp8` / `Lightricks/LTX-2.3` | **`checkpoints/`** (NOT `unet/`) | The checkpoint carries the transformer **and** the audio VAE. Loaded by `CheckpointLoaderSimple` + reused by `LTXVAudioVAELoader` + `LTXAVTextEncoderLoader`. |
 | **Gemma text encoder** | `gemma_3_12B_it_fp8_scaled.safetensors` (13 GB) | `Comfy-Org/ltx-2` → `split_files/text_encoders/` | `text_encoders/` | Use fp8_scaled (unpacked). The Aitrepreneur `fp4_mixed` mirror file is **truncated (5.3 GB vs 9.4 GB) AND a packed-fp4 layout** core can't reshape → `shape [15360,1920] invalid for input 27582328`. |
 | **Distilled speed LoRA** | `ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors` @ **0.5** | `Comfy-Org/ltx-2.3` → `split_files/loras/` | `loras/` | The newer *dynamic rank-111* distilled LoRA — NOT the older `...384-1.1`. |
 | **Gemma abliterated LoRA** ⭐ | `gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors` @ **1.0** | `Comfy-Org/ltx-2` → `split_files/loras/` | `loras/` | **Applied to the text-encoder CLIP via a `LoraLoader`. This is the prompt-accuracy / correct-eyes fix.** Missing this = subtly-wrong faces. |
@@ -49,6 +49,7 @@ When the user says "LTX3.2" / "LTX2.3", treat it as **LTX-2.3**. This skill cove
 `ComfyUI-LTXVideo` (LTXV* nodes, `MultimodalGuider`, `GuiderParameters`, `LTXVPreprocess`, `LTXVTiledVAEDecode`, `GemmaAPITextEncode`, `LTXFloatToInt`) + `RES4LYF` (`ClownSampler_Beta`, only for the repo-example sampler). `LTXAVTextEncoderLoader`, `ResizeImageMaskNode`, `CreateVideo`, `SaveVideo`, `ManualSigmas`, `LTXVScheduler`, the `Primitive*` nodes are all CORE ComfyUI.
 
 ### Quality troubleshooting (symptom → cause → fix)
+- **No sound in a `generate_image` (action:"video") clip** → that short path makes silent video. For sound, run the `ltx-2.3-txt2vid` or `ltx-2.3-img2vid` pack's workflow.
 - **Mushy/garbage, no clear subject** → empty positive prompt, or `DualCLIPLoader`+projection text encoder. Fix: set a prompt; use `LTXAVTextEncoderLoader`.
 - **Coherent but soft/blurry, faces & eyes slightly wrong** → no two-stage upscale and/or missing the gemma abliterated LoRA and/or the old distilled LoRA. Fix: full two-stage template + both LoRAs above.
 - **`status: success` but no video file / `outputs` only has a math or text node** → the output node (SaveVideo/VHS) failed validation and was *silently dropped*; the graph short-circuited. Check the ComfyUI log for `Failed to validate prompt for output N` and fix that node (missing ffmpeg, a broken connection, a model-not-in-list).
@@ -388,6 +389,9 @@ The table is for LTX-2 (19B). **LTX-2.3 (22B) needs more:** the fp8 checkpoint i
 ### Tips for 24GB GPUs
 
 1. Use `VAEDecodeTiled` or `LTXVSpatioTemporalTiledVAEDecode` instead of standard `VAEDecode`
+   - On `VAEDecodeTiled`, set `temporal_size` to 4096 so the clip is decoded in one block. The node's defaults (`temporal_size` 64, `temporal_overlap` 8) leave a double exposure where two blocks meet, at frame 56 for example.
+   - If memory runs out, lower `tile_size` first: 768, then 512, then 256. Only if 256 still fails, split the clip with `temporal_size` 64 and `temporal_overlap` 32.
+   - Measured with LTX-2.3 at 1344x768, decoder only: 121 frames in one block took 7.6 GiB at 768, 5.6 at 512 and 1.2 at 256. 257 frames took 9.0, 7.6 and 3.8.
 2. Start at 768x512 resolution, upscale in Stage 2
 3. Use FP4 Gemma text encoder (installed)
 4. For LTX-2.3, pick the GGUF quant to match VRAM: **Q4_K_S** (<12GB), **Q5_K_S** (12 to 16GB), **Q8_0** (24GB+). The dev GGUF needs ~20+ steps; the distilled LoRA path runs ~8 steps

@@ -36,6 +36,9 @@ import {
 const ROOT = join(import.meta.dirname, "..", "..");
 const GUARD = join(ROOT, "scripts", "check-changelog.mjs");
 
+// In a pull request's CI run this names the real pull request. The histories below are not it.
+delete process.env.GITHUB_EVENT_PATH;
+
 // ── the pure audit ───────────────────────────────────────────────────────────
 
 /** A commit as the guard sees it, with its issue/PR references already parsed. */
@@ -765,6 +768,57 @@ describe("#2407 end to end: the guard blocks the cut that shipped 0.52.138", () 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("does not mention PR #901");
     expect(result.stderr).toContain("reachable from HEAD");
+  });
+
+  describe("inside a pull request that lands in the release", () => {
+    // 1.2.3 failed after its tag was pushed: the squash merge gave the commit its number,
+    // (#3173), and only then was that number missing from the section.
+    const release = (entry: string) => {
+      writeChangelog("# Changelog", "", "## Unreleased", "", "## [1.1.0] - 2026-08-27", "", "### Fixed", entry, "",
+        "## [1.0.0] - 2026-08-26", "", "### Fixed", "- the first thing (#801)", "");
+      commit("Release 1.1.0: a new thing");
+    };
+    const inPullRequest = (event: unknown) => {
+      const file = join(dir, "event.json");
+      writeFileSync(file, typeof event === "string" ? event : JSON.stringify(event));
+      return spawnSync(process.execPath, [GUARD, "1.1.0"], {
+        cwd: dir,
+        encoding: "utf-8",
+        env: { ...process.env, COMFYUI_MCP_CHANGELOG_ROOT: dir, GITHUB_EVENT_PATH: file },
+      });
+    };
+    const pr = (number: number, title = "Release 1.1.0: a new thing") => ({ pull_request: { number, title } });
+
+    it("fails when the section does not name that pull request", () => {
+      release("- a new thing");
+      const result = inPullRequest(pr(901));
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("does not mention PR #901");
+    });
+
+    it("passes when it does, though no commit carries the number yet", () => {
+      release("- a new thing (#901)");
+      expect(inPullRequest(pr(901))).toMatchObject({ status: 0, stderr: "" });
+    });
+
+    it("asks nothing of a pull request that is only the version bump", () => {
+      release("- a new thing");
+      expect(inPullRequest(pr(901, "chore: release v1.1.0")).status).toBe(0);
+    });
+
+    it("asks nothing once the release is tagged: later pull requests are not in it", () => {
+      release("- a new thing");
+      git("tag", "v1.1.0");
+      expect(inPullRequest(pr(901)).status).toBe(0);
+    });
+
+    it("asks nothing in a push, and fails when the event can't be read", () => {
+      release("- a new thing");
+      expect(inPullRequest({ ref: "refs/heads/main" }).status).toBe(0);
+      const unreadable = inPullRequest("{");
+      expect(unreadable.status).toBe(1);
+      expect(unreadable.stderr).toContain("could not read the pull request");
+    });
   });
 
   it("invents NOTHING on a shallow clone, and does not call that a verified pass", () => {

@@ -121,7 +121,12 @@ If the user requests it, apply the fix directly:
 2. Identify the model precision and resolution in the workflow
 3. Suggest FP8 model if using FP16/FP32
 4. Suggest reducing resolution to the model's native resolution
-5. Suggest `VAEDecodeTiled` for high-res VAE decode
+5. Suggest `VAEDecodeTiled` for high-res VAE decode. For video, set `temporal_size` to 4096 and lower `tile_size` (512, then 256) if memory runs out; the default split in time can leave a double exposure
+
+### Scenario: One Video Frame Looks Doubled
+
+1. Look for `VAEDecodeTiled` with a `temporal_size` shorter than the clip and a small `temporal_overlap` (the defaults are 64 and 8)
+2. Set `temporal_size` to 4096 and decode the same latent again; if memory runs out, lower `tile_size` before splitting the clip
 
 ### Scenario: Wrong Colors / Artifacts
 

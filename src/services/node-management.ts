@@ -1504,6 +1504,11 @@ const queueTiming = {
    * stop us waiting forever, not to police the download.
    */
   modelTimeoutMs: 4 * 60 * 60_000,
+  // Manager v4 loads its pack list for about 2.5 minutes after a first start and
+  // cannot resolve any pack until then. The wait stays below the 300s after which
+  // MCP clients give up on a tool call.
+  listRetryMs: 15_000,
+  listWaitMs: 240_000,
 };
 
 /** Per-kind queue budget. Only `install-model` gets the large one — a node
@@ -1953,6 +1958,56 @@ async function queueManagerTaskTracked(
   // Thread the kind so a model download gets the model budget, not the node one (#817).
   const status = await runManagerQueue(used, base, kind);
   return { status, uiId };
+}
+
+/** `details.kind` of the error queueRegistryInstall throws. */
+const UNRESOLVED_INSTALL_KIND = "manager-install-target-unresolved";
+
+/**
+ * Install a pack by its registry id, waiting while Manager still loads its list.
+ *
+ * Until the list is in, Manager v4 fails every install with "Cannot resolve
+ * install target", the same words it uses for an id that does not exist. It says
+ * so before it touches any file, so asking again is safe. Git installs must not
+ * come through here: for them the same answer means "clone it yourself", at once.
+ */
+async function queueRegistryInstall(
+  params: { id: string } & Record<string, unknown>,
+  base: string,
+  beforeRetry?: () => void,
+): Promise<QueueStatus> {
+  const deadline = Date.now() + queueTiming.listWaitMs;
+  for (let attempt = 1; ; attempt++) {
+    const { status, uiId } = await queueManagerTaskTracked("install", params, base);
+    // unknown-ok: without a readable record the caller's own presence check decides.
+    const record = await fetchManagerTaskHistoryEntry(uiId, base).catch(() => undefined);
+    if (!/^\s*cannot resolve install target\b/i.test(record?.result ?? "")) return status;
+    // A wrong id never resolves. The presence check that follows reports it.
+    if (attempt === 1 && (await registryLacksPack(params.id))) return status;
+    if (Date.now() + queueTiming.listRetryMs > deadline) {
+      throw new NodeManagementError(
+        `ComfyUI-Manager could not find "${params.id}" (version ${String(params.version)}), and nothing was installed. ` +
+          "Either it is still loading its pack list, which takes about three minutes after ComfyUI's first start, " +
+          "or the pack id or version is wrong. Check both, then try again in a few minutes.",
+        { kind: UNRESOLVED_INSTALL_KIND, attempts: attempt, queueStatus: status },
+      );
+    }
+    if (attempt === 1) {
+      logger.info(`ComfyUI-Manager is still loading its pack list. Waiting to install "${params.id}".`);
+    }
+    await sleep(queueTiming.listRetryMs);
+    beforeRetry?.();
+  }
+}
+
+/** True only when the registry itself answers that it has no such pack. */
+async function registryLacksPack(id: string): Promise<boolean> {
+  try {
+    await getNodePackDetails(id);
+    return false;
+  } catch (err) {
+    return (err as { details?: { status?: unknown } }).details?.status === 404;
+  }
 }
 
 /** Params for a Manager task: a fixed body, or a resolver invoked with the
@@ -3280,6 +3335,18 @@ function enablePackViaComfyCliFromDisk(
 
 /** How Manager names the panel's own repository. A fork never gets the panel's registry id. */
 const PANEL_REPO = "artokun/comfyui-mcp-panel";
+
+/**
+ * True when the panel on this ComfyUI is a modified copy: Manager lists a checkout of the
+ * panel from another repository, and no original beside it. Throws when the list can't be read.
+ */
+export async function isPanelFork(base: string): Promise<boolean> {
+  const installed = await listInstalledNodesAt(base);
+  const active = installed.filter((n) => n.enabled !== false);
+  const isPanel = (name: string | undefined): boolean => !!name && targetsPanelPackExactly(name);
+  if (active.some((n) => isPanel(n.cnrId) || n.auxId?.toLowerCase() === PANEL_REPO)) return false;
+  return active.some((n) => !!n.auxId && (isPanel(n.auxId) || isPanel(n.module)));
+}
 
 export type PackPresence =
   | { state: "manager-listed"; node?: InstalledNode }
@@ -5186,13 +5253,13 @@ async function installCustomNodeImpl(
   // "dev"/"cache" is used ONLY for the git registry-first lookup above. Then
   // VERIFY the pack actually landed — a non-URL id can't be cloned, so an absent
   // pack is a hard error rather than a silent no-op.
-  const status = await queueManagerTask("install", {
+  const status = await queueRegistryInstall({
     id,
     version: version ?? "latest",
     selected_version: version ?? "latest",
     channel,
     mode,
-  }, managerBase);
+  }, managerBase, () => assertInstallTargetStable(targetGeneration, managerBase, "started"));
   assertInstallTargetStable(targetGeneration, managerBase, "started");
   // #797: verify across BOTH sources (Manager list + local disk) and keep
   // "could not determine" distinct from "determined absent" — an unreadable
@@ -5878,13 +5945,21 @@ async function reinstallCustomNodeImpl(
   // identity; a git/aux pack without one keeps the caller's spelling (the v4
   // backend also resolves repo names), as before.
   const reinstallId = tracked.cnrId ?? id;
-  const status = await queueManagerTask("install", {
+  const status = await queueRegistryInstall({
     id: reinstallId,
     version: version ?? "latest",
     selected_version: version ?? "latest",
     channel,
     mode,
-  }, base);
+  }, base).catch((err: unknown) => {
+    const details = err instanceof NodeManagementError ? err.details : undefined;
+    if ((details as { kind?: unknown } | undefined)?.kind !== UNRESOLVED_INSTALL_KIND) throw err;
+    throw new NodeManagementError(
+      `The reinstall of "${id}" left the pack REMOVED: it was uninstalled, but could not be installed again. ` +
+        `Install it with install_custom_node ("${reinstallId}"). ${(err as Error).message}`,
+      details,
+    );
+  });
   // VERIFY (#730): same queue-drain trust hole as update — for an id that
   // resolves nowhere BOTH cycles no-op and both drains pass trivially. Require
   // the pack to be present afterward before claiming a reinstall. An OBSERVED

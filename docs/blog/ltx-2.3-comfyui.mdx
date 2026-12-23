@@ -61,9 +61,13 @@ it, and the one import bug everyone hits.
 >   "ffmpeg could not be found" without it.
 >
 > The model files now go in `models/checkpoints/` (the full 46 GB
-> `ltx-2.3-22b-dev` or the ~23 GB fp8 build), **not** `models/unet/`. The
+> `ltx-2.3-22b-dev` or the ~29 GB fp8 build), **not** `models/unet/`. The
 > render-proven specifics live in the
 > [`ltxv2-video` skill](https://github.com/artokun/comfyui-mcp/tree/main/plugin/skills/ltxv2-video).
+
+> **Update (December 23, 2026).** From comfyui-mcp 1.2.4, both packs install the
+> smaller **fp8 checkpoint** (`ltx-2.3-22b-dev-fp8.safetensors`, ~29 GB) instead of
+> the full 46 GB file. The whole download drops from about 64 GB to about 47 GB.
 
 ## What is LTX-2.3?
 
@@ -89,15 +93,9 @@ that matter for running it locally:
   two-stage "generate small, upscale in latent space" pipeline, plus an IC-LoRA
   detailer for refinement.
 
-> **Open weight, not Apache.** LTX-2 ships under the
-> [**LTX-2 Community License Agreement**](https://huggingface.co/Lightricks/LTX-2/blob/main/LICENSE),
-> not Apache 2.0 — open weights, but commercial use requires a separate paid
-> license once your annual revenue reaches **$10,000,000 USD**. Permissive for
-> almost everyone, and worth knowing about before you build a business on it.
-> LTX-2.3's exact license and the canonical repo you should pull from
-> (`huggingface.co/Lightricks`) are worth confirming before commercial use; some
-> community write-ups treat 2.3's terms as identical to LTX-2's, which we have not
-> independently verified. Flagging it so you check rather than assume.
+> **Licence.** LTX-2.3 uses the
+> [**LTX-2 Community License Agreement**](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2).
+> It's free below 10 million dollars in yearly revenue; check the licence.
 
 ### A quick word on the name (it is not "LTX 3.2")
 
@@ -138,20 +136,11 @@ mind the cost, WAN 2.2.
 
 ## Licensing
 
-**LTX-2 is open-weight, not Apache.** It ships under the **LTX-2 Community License
-Agreement**, which permits commercial use only while your **annual revenue is under
-$10,000,000 USD**. Above that you need a separate license from Lightricks.
-[Lightricks/LTX-2](https://huggingface.co/Lightricks/LTX-2) declares
-`license_name: ltx-2-community-license-agreement`, and the repo's LICENSE file is
-that agreement — not Apache 2.0.
+LTX-2.3 uses the
+[**LTX-2 Community License Agreement**](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2).
+It's free below 10 million dollars in yearly revenue; check the licence.
 
-For most individuals and small studios that is effectively permissive. For anyone
-inside a larger company it is a real gate, and the threshold counts the company, not
-the team.
-
-LTX-2.3's exact terms are worth confirming on the official Lightricks repo before
-commercial use, and the community "sulphur" finetune is a separate third-party
-project under its own license.
+The community "sulphur" finetune is a separate project with its own licence.
 
 ## VRAM and GGUF tiers
 
@@ -164,8 +153,8 @@ cards. Pick the quant that matches your GPU:
 | **Q5_K_S** | **12–16 GB** | Balanced quality/VRAM |
 | **Q8_0** | **24 GB+** | Highest quality quant; for 24 GB cards like the 4090 |
 
-Keep only the quant you'll use — the pack lists all three so it's self-contained,
-but you don't need to download every one. The separate VAEs and the FP4 Gemma
+You only need the quant you'll use. The `ltx-2.3` pack installs Q4_K_S, and its
+`manifest.yaml` has the links for the other two. The separate VAEs and the FP4 Gemma
 encoder add a few more GB on top. Plan for **8 GB as a realistic floor** (Q4_K_S,
 small resolution, short clips) and 24 GB for comfortable Q8_0 work with the
 two-stage upscale.
@@ -178,29 +167,32 @@ each model into the right folder:
 
 | File | Folder |
 |------|--------|
-| `ltx-2.3-22b-dev.safetensors` (22B dev transformer + audio VAE, ~46 GB) | `models/checkpoints/` |
+| `ltx-2.3-22b-dev-fp8.safetensors` (22B dev transformer + audio VAE, ~29 GB) | `models/checkpoints/` |
 | `gemma_3_12B_it_fp8_scaled.safetensors` (text encoder) | `models/text_encoders/` |
 | `ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors` (fast path) | `models/loras/` |
 | `gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors` | `models/loras/` |
 | `ltx-2.3-spatial-upscaler-x2-1.1.safetensors` | `models/latent_upscale_models/` |
 
 <Note>
-  Tight on VRAM? The 22B checkpoint has an **fp8 build at roughly half the size**
-  (~23 GB) at [Lightricks/LTX-2.3-fp8](https://huggingface.co/Lightricks/LTX-2.3-fp8) —
-  swap it in at the same path.
+  The fp8 file comes from
+  [Lightricks/LTX-2.3-fp8](https://huggingface.co/Lightricks/LTX-2.3-fp8). The full
+  `ltx-2.3-22b-dev.safetensors` (~46 GB, from
+  [Lightricks/LTX-2.3](https://huggingface.co/Lightricks/LTX-2.3)) still works: download
+  it to `models/checkpoints/` and pick it in the workflow. The fp8 file is still too big
+  to fit whole on a 24 GB card, so with 24 GB or less, use a
+  [GGUF from the table above](#vram-and-gguf-tiers) instead.
 </Note>
 
-(Official weights live in the **Lightricks** HF org; the pack's installer pulls
-matching files from a third-party mirror — verify against the official repo if
-licensing matters to you.)
+(The packs download the checkpoint and the upscaler from the **Lightricks** HF org, and
+the text encoder and the two LoRAs from **Comfy-Org**.)
 
 ### The fast way — comfyui-mcp + the Panel
 
-Cloning a dozen custom nodes and downloading the right GGUF quant plus two VAEs to
-the right folders is exactly the busywork the
-[comfyui-mcp](https://github.com/artokun/comfyui-mcp) **`ltx-2.3` pack** removes.
-One declarative manifest installs the nodes and pulls every model to the correct
-folder — and the same manifest drives both an MCP-native install and the generated
+Finding the right checkpoint, text encoder, LoRAs and upscaler and putting each one in
+the right folder is exactly the busywork the
+[comfyui-mcp](https://github.com/artokun/comfyui-mcp) **`ltx-2.3-txt2vid`** and
+**`ltx-2.3-img2vid` packs** remove. One declarative manifest pulls every model to the
+correct folder — and the same manifest drives both an MCP-native install and the generated
 double-click scripts:
 
 ```bash
@@ -372,21 +364,20 @@ drafts; dev (~20 steps, cfg 3) for final quality.
 adds keyframes, prompt relay across the clip, custom audio, and built-in T2V/I2V to
 LTX-2.3 inside ComfyUI.
 
-**Is it really open / free?** Open weights, but not Apache. LTX-2 shipped under the
-**LTX-2 Community License Agreement**, which permits commercial use only while your
-annual revenue is under **$10,000,000 USD**. LTX-2.3's exact
-terms are worth confirming on the official Lightricks repo before commercial use —
-and the "sulphur" finetune is a separate third-party project with its own license.
+**Is it really open / free?** The weights are open, under the
+[**LTX-2 Community License Agreement**](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2).
+It's free below 10 million dollars in yearly revenue; check the licence.
 
 ---
 
 ## Get it running in one command
 
 1. Install [comfyui-mcp](https://github.com/artokun/comfyui-mcp) and the [Panel](../panel) — then start the agent with `npx -y comfyui-mcp@latest connect` and click **Connect** in the panel (no API keys; sign in with `claude` once).
-2. Apply the **`ltx-2.3` pack** — GGUF UNet, both VAEs, the Gemma encoder, text
-   projection, upscaler, and LoRAs land in the right folders, validated.
-3. Run the bundled **kornia fix**, restart, then open the [Panel](../panel) and let
-   the panel's agent wire the GGUF graph and build prompts for you.
+2. Apply the **`ltx-2.3-txt2vid`** or **`ltx-2.3-img2vid` pack** — the fp8 checkpoint,
+   the Gemma encoder, the LoRAs and the upscaler land in the right folders. They need no
+   custom nodes, so there is no kornia fix to run.
+3. Open the [Panel](../panel) and let the panel's agent load the pack's workflow and
+   build prompts for you.
 
 That's the whole point of the project: expert ComfyUI setups that install in one
 step and drive themselves from your own agent session. **Next in the series:**

@@ -17,6 +17,7 @@ function setup(over: Partial<PanelHealDeps> = {}) {
     installedVersion: async () => version,
     availableVersion: async () => "1.2.2",
     update: async () => (calls.push("update"), true),
+    forked: async () => false,
     idle: async () => true,
     restart: async () => {
       calls.push("restart");
@@ -355,7 +356,8 @@ describe("createPanelHealer", () => {
     await heal(p);
     expect(calls).toEqual(["restart"]);
     expect(p.reload).toHaveBeenCalledOnce();
-    expect(p.say).not.toHaveBeenCalled();
+    // Several tries, one line, and none of the reason in it.
+    expect(p.say).toHaveBeenCalledExactlyOnceWith("Updating the Agent panel. Waiting for ComfyUI Manager, this can take about 3 minutes.");
   });
 
   it.each([
@@ -370,6 +372,51 @@ describe("createPanelHealer", () => {
     await heal(p);
     expect(update).toHaveBeenCalledTimes(asked);
     expect(calls).toEqual([expect.stringMatching(message)]);
+    expect(p.say.mock.calls.map(([line]) => line)).toEqual([
+      ...(notYet ? [expect.stringMatching(/^Updating the Agent panel/)] : []),
+      expect.stringMatching(/could not be updated automatically/),
+    ]);
+  });
+
+  it("says a modified copy was left alone, and never to install the panel beside it", async () => {
+    const { heal, calls, page } = setup({
+      update: async () => {
+        throw new PackNotResolvedError("not in the list", false);
+      },
+      forked: async () => true,
+    });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual([expect.stringMatching(/modified copy, so it was left alone.*remove it from custom_nodes before installing/)]);
     expect(p.say).toHaveBeenCalledOnce();
+    const line = p.say.mock.calls[0]![0];
+    expect(line).toMatch(/It is a modified copy, so it was left alone\. Bring your copy up to panel version 1\.2\.2/);
+    expect(line).not.toMatch(/reinstall/);
+    expect(line.indexOf("remove your copy")).toBeLessThan(line.indexOf('install "comfyui-agent-panel"'));
+  });
+
+  it("tells a page that opens during the wait too, in its own language", async () => {
+    let at = 0;
+    const late = { opened: false, page: undefined as ReturnType<ReturnType<typeof setup>["page"]> | undefined };
+    const { heal, page } = setup({
+      now: () => at,
+      sleep: async (ms) => {
+        at += ms;
+        if (late.opened || at < 60_000) return;
+        late.opened = true;
+        void heal({ ...late.page!, locale: "fr" as const });
+      },
+      update: async () => at >= 145_000,
+    });
+    late.page = page("late");
+    await heal(page());
+    expect(late.page.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Mise à jour du panneau Agent/));
+  });
+
+  it("never says it is updating a modified copy", async () => {
+    const { heal, page } = setup({ update: async () => false, forked: async () => true });
+    const p = page();
+    await heal(p);
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/It is a modified copy/));
   });
 });

@@ -199,6 +199,7 @@ import {
   probeManagerQueueAvailability,
   NodeManagementError,
   PackNotResolvedError,
+  isPanelFork,
 } from "../../services/node-management.js";
 import { ProcessControlError, ValidationError } from "../../utils/errors.js";
 import { withPanelMutationLock } from "../../services/panel-pin-guard.js";
@@ -290,6 +291,8 @@ function stubFetch(opts: {
   queueOpDelayMs?: number;
   /** Body for `https://api.comfy.org/nodes/:id` (registry-zip empty-pack fallback). */
   registryDetails?: unknown;
+  /** Status for `https://api.comfy.org/nodes/:id` when it is not 200. */
+  registryStatus?: number;
   /** Body for v4 per-task queue history lookups. */
   managerTaskHistory?: unknown | ((uiId: string) => unknown);
   /** #2922 — body for Manager's `/externalmodel/getlist` model list. */
@@ -321,6 +324,7 @@ function stubFetch(opts: {
       const path = parsed.pathname + (parsed.search || "");
 
       if (parsed.hostname === "api.comfy.org") {
+        if (opts.registryStatus !== undefined) return new Response("", { status: opts.registryStatus });
         return jsonResponse(opts.registryDetails ?? {});
       }
       if (
@@ -2654,6 +2658,18 @@ describe("node-management service", () => {
       });
     });
 
+    it.each([
+      ["a checkout of someone's fork", { "comfyui-mcp-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "someone/comfyui-mcp-panel", enabled: true } }, true],
+      ["a renamed fork in the panel's folder", { "comfyui-agent-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "someone/my-panel", enabled: true } }, true],
+      ["the original, not matched yet", { "comfyui-mcp-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "artokun/comfyui-mcp-panel", enabled: true } }, false],
+      ["the original from the registry", { "comfyui-agent-panel": { ver: "1.2.1", cnr_id: "comfyui-agent-panel", enabled: true } }, false],
+      ["a fork that is switched off", { "comfyui-mcp-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "someone/comfyui-mcp-panel", enabled: false } }, false],
+      ["some other checkout", { folder: { ver: "0471ecd8", cnr_id: "", aux_id: "someone/some-pack", enabled: true } }, false],
+    ])("isPanelFork: %s", async (_name, installedBody, fork) => {
+      stubFetch({ installedBody });
+      expect(await isPanelFork("http://127.0.0.1:8188")).toBe(fork);
+    });
+
     it("routes 'all' to /v2/manager/queue/update_all with QUERY params (not body)", async () => {
       const { calls } = stubFetch();
       await updateCustomNode({ id: "all", mode: "local" });
@@ -2672,6 +2688,76 @@ describe("node-management service", () => {
   });
 
   // ---- reinstall ---------------------------------------------------------
+
+  describe("installs while Manager still loads its pack list", () => {
+    const installs = (calls: Call[]) =>
+      calls.filter((c) => (c.body as { kind?: string } | undefined)?.kind === "install");
+    const unresolved = (uiId: string) => ({
+      history: {
+        ui_id: uiId,
+        kind: "install",
+        result: "Cannot resolve install target: 'my-pack@latest'",
+        status: { status_str: "error" },
+      },
+    });
+    const done = (uiId: string) => ({
+      history: { ui_id: uiId, kind: "install", result: "success", status: { status_str: "success" } },
+    });
+    const installed = { "my-pack": { ver: "1.0.0", cnr_id: "my-pack", enabled: true } };
+
+    beforeEach(() => setQueueTimingForTests({ listRetryMs: 1, listWaitMs: 5_000 }));
+    afterEach(() => setQueueTimingForTests({ listRetryMs: 15_000, listWaitMs: 240_000 }));
+
+    it("asks again until the pack resolves, and reports one install", async () => {
+      let asked = 0;
+      const { calls } = stubFetch({
+        managerTaskHistory: (uiId) => (++asked < 3 ? unresolved(uiId) : done(uiId)),
+        installedBody: () => (asked < 3 ? {} : installed),
+      });
+      const res = await installCustomNode({ id: "my-pack" });
+      expect(res.message).toContain('Installed "my-pack"');
+      expect(installs(calls)).toHaveLength(3);
+    });
+
+    it("does not wait for an id the registry does not have", async () => {
+      fsCtl.readdirSync = () => [];
+      const { calls } = stubFetch({ managerTaskHistory: unresolved, registryStatus: 404 });
+      await expect(installCustomNode({ id: "my-pack" })).rejects.toThrow(/not found in the/);
+      expect(installs(calls)).toHaveLength(1);
+    });
+
+    it("keeps waiting when the registry cannot be asked", async () => {
+      let asked = 0;
+      const { calls } = stubFetch({
+        managerTaskHistory: (uiId) => (++asked < 2 ? unresolved(uiId) : done(uiId)),
+        installedBody: installed,
+        registryStatus: 503,
+      });
+      await installCustomNode({ id: "my-pack" });
+      expect(installs(calls)).toHaveLength(2);
+    });
+
+    it("gives up after the limit and names both possible causes", async () => {
+      setQueueTimingForTests({ listWaitMs: 0 });
+      stubFetch({ managerTaskHistory: unresolved });
+      const err = (await installCustomNode({ id: "my-pack" }).catch((e: Error) => e)) as Error;
+      expect(err).toBeInstanceOf(NodeManagementError);
+      expect(err.message).toMatch(/still loading its pack list/);
+      expect(err.message).toMatch(/pack id or version is wrong/);
+    });
+
+    it("says the pack is gone when a reinstall cannot install it again", async () => {
+      setQueueTimingForTests({ listWaitMs: 0 });
+      stubFetch({ managerTaskHistory: unresolved, installedBody: installed });
+      await expect(reinstallCustomNode({ id: "my-pack" })).rejects.toThrow(/left the pack REMOVED/);
+    });
+
+    it("does not ask again for a git address, which is cloned instead", async () => {
+      const { calls } = stubFetch({ managerTaskHistory: unresolved });
+      await installCustomNode({ id: "https://github.com/foo/bar" }).catch(() => undefined);
+      expect(installs(calls)).toHaveLength(1);
+    });
+  });
 
   describe("reinstallCustomNode", () => {
     // Same #730 post-op presence gate as update (reinstall is uninstall +

@@ -109,6 +109,8 @@ Custom nodes cloned by all three scripts:
 
 The LTX-2.3 path differs from LTX-2 in three places: the model is a **GGUF UNet** loaded with `UnetLoaderGGUF` (no `CheckpointLoaderSimple`), the **VAE is loaded separately** with `VAELoader`, and the dev model wants **more steps (~20+) at low CFG**. Everything downstream (LTXVConditioning, EmptyLTXVLatentVideo, LTXVScheduler, SamplerCustomAdvanced) is the same.
 
+Set `unet_name` to the size you installed. The base `ltx-2.3` pack installs `ltx-2.3-22b-dev-Q4_K_S.gguf`.
+
 ```json
 {
   "1": { "class_type": "UnetLoaderGGUF", "inputs": { "unet_name": "ltx-2.3-22b-dev-Q8_0.gguf" }},
