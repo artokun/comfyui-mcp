@@ -1,8 +1,9 @@
 // Gathers one build's files under plain names, plus the update entries for it:
-//   node scripts/collect.mjs collect <rust target> <out dir>
-//   node scripts/collect.mjs manifest <dir with every build> <download base URL>
+//   node scripts/collect.mjs collect <rust target> <out dir> [public key] [--signed]
+//   node scripts/collect.mjs manifest <dir with every build> <download base URL> [public key]
+// The public key is the app's own, unless a test gives another. --signed: every update must be there and signed.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,7 +16,20 @@ const FILES = {
   "x86_64-unknown-linux-gnu": [["appimage", ".AppImage", "linux.AppImage", "linux-x86_64"], ["deb", ".deb", "ubuntu.deb", "linux-x86_64-deb"]],
 };
 
-const [, , command, first, second] = process.argv;
+/** Whether a Tauri (minisign) signature was made over this file with the private half of `pubkey`. */
+function fits(file, signature) {
+  // Line 2 of both: 2 bytes for the kind, 8 that name the key, then the key or signature itself.
+  const line2 = (text) => Buffer.from(Buffer.from(text, "base64").toString().split("\n")[1] ?? "", "base64");
+  const key = line2(pubkey);
+  const sig = line2(signature);
+  if (sig.length !== 74 || !sig.subarray(2, 10).equals(key.subarray(2, 10))) return false;
+  const signed = sig.subarray(0, 2).toString() === "ED" ? createHash("blake2b512").update(file).digest() : file;
+  const der = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), key.subarray(10)]);
+  return verify(null, signed, createPublicKey({ key: der, format: "der", type: "spki" }), sig.subarray(10));
+}
+
+const [, , command, first, second, pubkey = plugins.updater.pubkey] = process.argv.filter((a) => a !== "--signed");
+const signed = process.argv.includes("--signed");
 if (command === "collect") {
   const bundle = fileURLToPath(new URL(`../src-tauri/target/${first}/release/bundle/`, import.meta.url));
   mkdirSync(second, { recursive: true });
@@ -24,13 +38,16 @@ if (command === "collect") {
     const found = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ending) && f.includes(platform?.startsWith("darwin") ? "" : version)) : [];
     if (found.length !== 1) {
       // Unsigned test builds have no update file on Mac.
-      if (platform?.startsWith("darwin") && !process.env.TAURI_SIGNING_PRIVATE_KEY) continue;
+      if (platform?.startsWith("darwin") && !signed) continue;
       throw new Error(`Expected one *${ending} in ${dir}, found ${found.length}`);
     }
     const file = `ComfyUI-MCP-${version}-${name}`;
     copyFileSync(join(dir, found[0]), join(second, file));
     const sig = join(dir, `${found[0]}.sig`);
+    if (platform && signed && !existsSync(sig)) throw new Error(`No update signature for ${found[0]}`);
     if (platform && existsSync(sig)) {
+      // Signing the Windows installer after its update signature would break updates.
+      if (!fits(readFileSync(join(second, file)), readFileSync(sig, "utf8"))) throw new Error(`The update signature doesn't fit ${found[0]} and the app's key`);
       writeFileSync(join(second, `${platform}.update.json`), JSON.stringify({ platform, file, signature: readFileSync(sig, "utf8") }));
     }
   }
@@ -39,15 +56,14 @@ if (command === "collect") {
   const platforms = {};
   for (const n of names.filter((f) => f.endsWith(".update.json"))) {
     const { platform, file, signature } = JSON.parse(readFileSync(join(first, n), "utf8"));
-    platforms[platform] = { signature, url: `${second}/${file}` };
+    platforms[platform] = { signature, url: `${second}/${file}`, file };
   }
   const missing = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64", "linux-x86_64-deb"].filter((p) => !platforms[p]);
   if (missing.length) throw new Error(`No signed update for ${missing.join(", ")}`);
-  // An app refuses an update signed with any other key, and Tauri only warns about it.
-  // Bytes 2 to 10 name the key, in the public key and in each signature.
-  const key = (text) => Buffer.from(Buffer.from(text, "base64").toString().split("\n")[1] ?? "", "base64").subarray(2, 10).toString("hex");
-  const wrong = Object.keys(platforms).filter((p) => key(platforms[p].signature) !== key(plugins.updater.pubkey));
-  if (wrong.length) throw new Error(`Signed with another key than the app's: ${wrong.join(", ")}`);
+  // An app refuses an update whose signature doesn't fit the file and its own key.
+  const wrong = Object.entries(platforms).filter(([, { file, signature }]) => !fits(readFileSync(join(first, file)), signature));
+  if (wrong.length) throw new Error(`The update signature doesn't fit the file and the app's key: ${wrong.map(([p]) => p).join(", ")}`);
+  for (const entry of Object.values(platforms)) delete entry.file;
   writeFileSync(join(first, "latest.json"), JSON.stringify({ version, pub_date: new Date().toISOString(), platforms }, null, 2));
   const sums = names.filter((f) => f.startsWith("ComfyUI-MCP-"))
     .map((f) => `${createHash("sha256").update(readFileSync(join(first, f))).digest("hex")}  ${f}\n`);
