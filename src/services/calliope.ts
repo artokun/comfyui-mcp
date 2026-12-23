@@ -106,17 +106,33 @@ export async function openCalliope({ install }: { install: boolean }): Promise<C
   return calliopeStatus();
 }
 
-/** Python settings of the program that started us must not reach Calliope's Python. */
-function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env = { ...process.env, ...extra };
-  for (const name of ["VIRTUAL_ENV", "CONDA_PREFIX", "PYTHONPATH", "PYTHONHOME"]) delete env[name];
-  return env;
+/** All that Calliope and its installer get from our environment, in upper case. */
+const PASSED_ON = new Set([
+  ...["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TEMP", "TMP", "TZ", "LANG", "LANGUAGE"],
+  // Windows programs don't start or find their folders without these.
+  ...["SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "OS", "USERNAME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"],
+  ...["APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"],
+  // Networks that need a proxy or a certificate of their own.
+  ...["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"],
+  ...["SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "UV_NATIVE_TLS", "UV_SYSTEM_CERTS"],
+]);
+
+/**
+ * The environment for every program started here. Ours holds API keys and the console
+ * token, and may hold another Python's settings, so only names on the list go through.
+ */
+export function calliopeEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const passed = Object.entries(process.env).filter(([name]) => {
+    const upper = name.toUpperCase(); // Windows says "Path"; proxies are often lower case
+    return PASSED_ON.has(upper) || upper.startsWith("LC_");
+  });
+  return { ...Object.fromEntries(passed), ...extra };
 }
 
 /** Run a program to its end. A failure is thrown with the last lines it printed. */
 function run(program: string, args: string[], env?: NodeJS.ProcessEnv): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { cwd: root(), env: env ?? cleanEnv(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(program, args, { cwd: root(), env: env ?? calliopeEnv(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     const keep = (chunk: Buffer) => {
       output = (output + chunk.toString("utf8")).slice(-4000);
@@ -174,7 +190,7 @@ async function installCalliope(): Promise<void> {
   await unpack(`https://codeload.github.com/artokun/Calliope/tar.gz/${CALLIOPE_COMMIT}`, appDir(), { strip: true });
 
   step = "install";
-  const env = cleanEnv({ UV_PYTHON_INSTALL_DIR: join(root(), "python"), UV_CACHE_DIR: join(root(), "cache") });
+  const env = calliopeEnv({ UV_PYTHON_INSTALL_DIR: join(root(), "python"), UV_CACHE_DIR: join(root(), "cache") });
   const venv = join(appDir(), ".venv");
   await run(uv, ["venv", "--python", "3.12", "--python-preference", "only-managed", venv], env);
   await run(uv, ["pip", "install", "--python", venv, "-r", join(appDir(), "requirements.txt")], env);
@@ -238,7 +254,7 @@ async function startCalliope(): Promise<void> {
   const launch = (program: string, args: string[], cwd: string, env?: Record<string, string>) => {
     const child = spawn(join(programs(), windows ? `${program}.exe` : program), args, {
       cwd,
-      env: cleanEnv(env),
+      env: calliopeEnv(env),
       windowsHide: true,
       stdio: ["ignore", out, out],
     });

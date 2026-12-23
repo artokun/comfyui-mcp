@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { downloadFetch } from "../../services/download-proxy.js";
-import { calliopeStatus, openCalliope, writeCalliopeConfig } from "../../services/calliope.js";
+import { calliopeEnv, calliopeStatus, openCalliope, writeCalliopeConfig } from "../../services/calliope.js";
 
 vi.mock("../../services/download-proxy.js", () => ({ downloadFetch: vi.fn() }));
 
@@ -40,6 +40,27 @@ describe("Calliope's settings file", () => {
     writeFileSync(file, JSON.stringify({ ...json(file), comfyui_base_url: "http://render-box:8188" }));
     writeCalliopeConfig(dir, second);
     expect(json(file)).toMatchObject({ ...second, comfyui_base_url: "http://render-box:8188" });
+  });
+});
+
+describe("the environment Calliope runs in", () => {
+  it("holds none of our secrets, nor another Python's settings", () => {
+    const kept = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "COMFYUI_MCP_CONSOLE_TOKEN", "HF_TOKEN", "A_KEY_ADDED_LATER", "PYTHONPATH", "VIRTUAL_ENV"];
+    for (const name of kept) vi.stubEnv(name, "private");
+    const env = calliopeEnv({ CALLIOPE_CONFIG_FILE: "config.json" });
+    expect(Object.values(env)).not.toContain("private");
+    expect(env.CALLIOPE_CONFIG_FILE).toBe("config.json");
+  });
+
+  it("keeps the search path and the network settings, however they are written", () => {
+    vi.stubEnv("https_proxy", "http://proxy.example:3128");
+    vi.stubEnv("SSL_CERT_FILE", "/certs/office.pem");
+    vi.stubEnv("LC_ALL", "en_US.UTF-8");
+    const env = calliopeEnv();
+    const get = (name: string) => Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1];
+    expect(get("PATH")).toBe(process.env.PATH);
+    expect(get("HTTPS_PROXY")).toBe("http://proxy.example:3128");
+    expect(env).toMatchObject({ SSL_CERT_FILE: "/certs/office.pem", LC_ALL: "en_US.UTF-8" });
   });
 });
 
