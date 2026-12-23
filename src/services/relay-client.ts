@@ -19,7 +19,7 @@ const OPEN = 1;
 const CLOSED = 3;
 
 interface Envelope {
-  t: "open" | "data" | "close" | "ping" | "pong";
+  t: "open" | "data" | "close" | "ping" | "pong" | "owned";
   id?: string;
   d?: string;
 }
@@ -31,6 +31,7 @@ class RelaySocketShim extends EventEmitter implements BridgeSocket {
   constructor(
     private readonly connId: string,
     private readonly sendUp: (connId: string, data: string) => void,
+    private readonly closeUp: (connId: string) => void,
   ) {
     super();
   }
@@ -41,6 +42,13 @@ class RelaySocketShim extends EventEmitter implements BridgeSocket {
   }
 
   close(): void {
+    if (this.readyState === CLOSED) return;
+    this.closeUp(this.connId);
+    this.gone();
+  }
+
+  /** The panel, or the whole relay connection, went away by itself. */
+  gone(): void {
     if (this.readyState === CLOSED) return;
     this.readyState = CLOSED;
     this.emit("close");
@@ -61,6 +69,8 @@ export interface RelayClientOptions {
   relayUrl: string;
   sessionId: string;
   token: string;
+  /** The secret `sessionId` is the hash of; see relaySessionId. */
+  owner?: string;
   accessKey?: string;
   /** UiBridge.attachRelayConnection, called once per new panel tab. */
   onAttach: (sock: BridgeSocket) => void;
@@ -73,6 +83,8 @@ export class RelayClient {
   private ws: WebSocket | null = null;
   private shims = new Map<string, RelaySocketShim>();
   private stopped = false;
+  private confirmOwned: () => void = () => {};
+  private readonly owned = new Promise<void>((resolve) => { this.confirmOwned = resolve; });
   private reconnectAttempt = 0;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -105,10 +117,28 @@ export class RelayClient {
     });
   }
 
+  /** Resolves once the relay says it checks `owner`. An older relay never does, and
+   *  there anyone who reads the published ticket could take this process's place. */
+  async waitUntilOwned(timeoutMs = 10_000): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("the relay is an older version that cannot protect the session; deploy the current comfyui-mcp-relay")),
+        timeoutMs,
+      );
+    });
+    try {
+      await Promise.race([this.owned, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private controlUrl(): string {
     const u = new URL(`${this.opts.relayUrl.replace(/\/+$/, "")}/s/${this.opts.sessionId}`);
     u.searchParams.set("role", "orchestrator");
     u.searchParams.set("token", this.opts.token);
+    if (this.opts.owner) u.searchParams.set("owner", this.opts.owner);
     if (this.opts.accessKey) u.searchParams.set("key", this.opts.accessKey);
     return u.toString();
   }
@@ -132,7 +162,14 @@ export class RelayClient {
         return;
       }
       if (msg.t === "open" && msg.id) {
-        const shim = new RelaySocketShim(msg.id, (id, data) => this.sendData(id, data));
+        const shim = new RelaySocketShim(
+          msg.id,
+          (id, data) => this.sendUp({ t: "data", id, d: data }),
+          (id) => {
+            this.shims.delete(id);
+            this.sendUp({ t: "close", id });
+          },
+        );
         this.shims.set(msg.id, shim);
         this.opts.onAttach(shim);
       } else if (msg.t === "data" && msg.id) {
@@ -140,7 +177,9 @@ export class RelayClient {
       } else if (msg.t === "close" && msg.id) {
         const shim = this.shims.get(msg.id);
         this.shims.delete(msg.id);
-        shim?.close();
+        shim?.gone();
+      } else if (msg.t === "owned") {
+        this.confirmOwned();
       }
       // "pong" needs no handling — receiving ANY message is itself proof of life.
     });
@@ -150,7 +189,7 @@ export class RelayClient {
       // Every relay-mediated panel connection dies with the control channel —
       // they'll reappear (with fresh connection ids) once the panel's own
       // reconnect logic redials and this client re-establishes the session.
-      for (const shim of this.shims.values()) shim.close();
+      for (const shim of this.shims.values()) shim.gone();
       this.shims.clear();
       if (this.stopped) return;
       logger.warn("[relay-client] relay control channel closed — reconnecting");
@@ -162,10 +201,8 @@ export class RelayClient {
     });
   }
 
-  private sendData(connId: string, data: string): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ t: "data", id: connId, d: data } satisfies Envelope));
-    }
+  private sendUp(msg: Envelope): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
   private startPing(): void {

@@ -2599,17 +2599,17 @@ describe("node-management service", () => {
       ).toBe(false);
     });
 
-    it("update sends the MANAGER module name as node_name when it differs from the registry id", async () => {
-      const { calls } = stubFetch({
-        installedBody: {
-          "ComfyUI-Impact-Pack": { ver: "8.28.3", cnr_id: "comfyui-impact-pack", enabled: true },
-        },
-      });
-      const res = await updateCustomNode({ id: "comfyui-impact-pack" });
-      expect(res.mechanism).toBe("manager-http");
-      expect(taskOf(calls, "update").params).toMatchObject({
-        node_name: "ComfyUI-Impact-Pack",
-      });
+    it.each([
+      ["comfyui-impact-pack", "ComfyUI-Impact-Pack", "8.28.3"],
+      // A git checkout, as RunPod pods have it. Manager fails an update that names the folder.
+      ["comfyui-agent-panel", "comfyui-mcp-panel", "0471ecd867e66b8efb0caaac2dd12af08211baca"],
+    ])("update names %s by its registry id, not by its folder %s", async (cnrId, folder, ver) => {
+      const { calls } = stubFetch({ installedBody: { [folder]: { ver, cnr_id: cnrId, enabled: true } } });
+      for (const id of [cnrId, folder]) await updateCustomNode({ id });
+      const sent = calls
+        .map((c) => c.body as { kind?: string; params?: { node_name?: string } } | undefined)
+        .filter((b) => b?.kind === "update");
+      expect(sent.map((b) => b?.params?.node_name)).toEqual([cnrId, cnrId]);
     });
 
     it("still succeeds for an installed-but-not-in-registry (git-cloned) pack", async () => {
