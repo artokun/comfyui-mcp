@@ -372,7 +372,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
         go(step(app, g, |i| i.progress = None))?;
         if let Err(e) = result { step(app, g, |i| i.agent = Row::new(Step::Bad, e)); return None; }
     }
-    if p.waiting().is_some() && !agent::agent_listening() {
+    if p.can_swap(agent::agent_listening) {
         go(step(app, g, |i| { i.agent = Row::new(Step::Busy, "Installing…"); i.agent_update = None; }))?;
         let _one = shared.download.lock().unwrap_or_else(|e| e.into_inner());
         if let Err(e) = p.swap() {

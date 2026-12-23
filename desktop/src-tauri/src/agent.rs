@@ -140,6 +140,12 @@ impl Paths {
         })
     }
 
+    /// Whether the waiting download can be put in place now. A running agent may be using
+    /// the installed one. With none installed, any running one is from somewhere else.
+    pub fn can_swap(&self, running: impl FnOnce() -> bool) -> bool {
+        self.waiting().is_some() && (!self.installed() || !running())
+    }
+
     /// Puts the waiting download in place. The agent must not be running.
     pub fn swap(&self) -> Result<(), String> {
         let (agent, next, old) = (self.agent(), self.next(), self.old());
@@ -743,6 +749,27 @@ mod tests {
         p.accept();
         assert_eq!(current(), "3");
         assert!(!p.on_trial());
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn an_agent_from_elsewhere_holds_up_an_update_but_not_the_first_install() {
+        let data = std::env::temp_dir().join(format!("cmcp-first-{}", std::process::id()));
+        let p = Paths { node: PathBuf::new(), npm: PathBuf::new(), data: data.clone() };
+        let put = |root: PathBuf| {
+            let package = root.join("node_modules/comfyui-mcp");
+            fs::create_dir_all(package.join("dist")).unwrap();
+            fs::write(package.join("package.json"), r#"{"version":"1.2.2"}"#).unwrap();
+            fs::write(package.join("dist/index.js"), "").unwrap();
+        };
+        assert!(!p.can_swap(|| false)); // nothing is waiting
+        put(p.next());
+        assert!(p.can_swap(|| true));
+        p.swap().unwrap();
+        assert!(p.installed());
+        put(p.next());
+        assert!(!p.can_swap(|| true));
+        assert!(p.can_swap(|| false));
         fs::remove_dir_all(data).unwrap();
     }
 
