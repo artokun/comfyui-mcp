@@ -92,6 +92,8 @@ impl Paths {
         path.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
         if let Ok(joined) = std::env::join_paths(path) { c.env("PATH", joined); }
         c.env_remove("NODE_OPTIONS").stdin(Stdio::null());
+        #[cfg(target_os = "linux")]
+        crate::linux::host_env(&mut c);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -245,7 +247,7 @@ impl Paths {
         let Some(pid) = fs::read_to_string(&file).ok().and_then(|t| t.trim().parse::<u32>().ok()) else { return };
         let _ = fs::remove_file(&file);
         #[cfg(unix)]
-        let out = Command::new("ps").args(["-ww", "-o", "command=", "-p", &pid.to_string()]).output();
+        let out = self.command(Path::new("ps")).args(["-ww", "-o", "command=", "-p", &pid.to_string()]).output();
         #[cfg(windows)]
         let out = self.command(Path::new("powershell.exe")).args(["-NoProfile", "-NonInteractive", "-Command",
             &format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine")]).output();

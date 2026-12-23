@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
+#[cfg(target_os = "linux")]
+mod linux;
 
 use agent::{AgentInfo, Comfy, Paths};
 use serde::{Deserialize, Serialize};
@@ -731,6 +733,8 @@ fn use_agent(app: &AppHandle, shared: &Shared, id: &str, running: bool) {
 
 /// Opens a page or file with whatever the person uses for it.
 fn open(app: &AppHandle, target: &str) {
+    #[cfg(target_os = "linux")]
+    if linux::open(target) { return; }
     let _ = if target.contains("://") { app.opener().open_url(target, None::<&str>) } else { app.opener().open_path(target, None::<&str>) };
 }
 
@@ -835,7 +839,17 @@ async fn install_update(app: AppHandle) {
     if !new_app { begin(&app); return; }
     push(&app);
     let error = match replace_app(&app).await {
-        Ok(true) => { stop_for_update(&app); app.restart(); }
+        Ok(true) => {
+            stop_for_update(&app);
+            #[cfg(target_os = "linux")]
+            {
+                let handle = app.clone();
+                let (done, wait) = std::sync::mpsc::channel::<()>();
+                let _ = app.run_on_main_thread(move || { linux::restart(&handle); drop(done); });
+                let _ = wait.recv();
+            }
+            app.restart();
+        }
         Ok(false) => None,
         Err(e) => {
             let p = &app.state::<Shared>().paths;
@@ -969,6 +983,8 @@ fn show(app: &AppHandle) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::keep_handles_private();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
@@ -1078,6 +1094,13 @@ fn main() {
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |e| open_link(&handle, &e.urls()));
             if let Ok(Some(links)) = app.deep_link().get_current() { open_link(app.handle(), &links); }
+            #[cfg(target_os = "linux")]
+            {
+                let (app, data) = (app.handle().clone(), app.path().data_dir()?);
+                std::thread::spawn(move || if let Err(e) = linux::register_link(&data) {
+                    app.state::<Shared>().paths.note(&format!("The panel's Connect button can't open this app: {e}"));
+                });
+            }
             begin(app.handle());
             watch_for_updates(app.handle().clone());
             #[cfg(windows)]
