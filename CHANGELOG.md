@@ -9,7 +9,7 @@ All notable changes to this project are documented here. This project adheres to
 ### MCP
 
 #### Fixed
-- Ollama on another port or computer is found everywhere. The desktop app's provider list always asked `127.0.0.1:11434`, and the bridge's own check ignored `OLLAMA_HOST`. Both now use the address the chat uses: `COMFYUI_MCP_OLLAMA_BASE_URL`, then the one saved in the panel, then `OLLAMA_HOST`. `OLLAMA_HOST` may leave out `http://` and the port, and `0.0.0.0` works.
+- Ollama on another port or computer is found everywhere. The desktop app's provider list always asked `127.0.0.1:11434`, and the bridge's own check ignored `OLLAMA_HOST`. Both now use the address the chat uses: `COMFYUI_MCP_OLLAMA_BASE_URL`, then the one saved in the panel, then `OLLAMA_HOST`. `OLLAMA_HOST` may leave out `http://` and the port, and `0.0.0.0` works. (#3176)
 - A render no longer unloads models from an Ollama on another computer, which a remote `OLLAMA_HOST` used to cause. Graphics memory is freed only when Ollama's address is on the same computer as ComfyUI, and only models the panel's chat has used are unloaded. Before, every loaded model was.
 - Chat messages to an Ollama whose address is on another computer than ComfyUI are answered during a render instead of waiting for it.
 - In clips over 512 frames, the `ltx23-distill-3stage` pack no longer leaves a doubled frame and wrong colors where two decoded blocks meet. The blocks now overlap by 32 frames instead of 4.
