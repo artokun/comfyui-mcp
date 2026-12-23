@@ -132,18 +132,13 @@ jobs:
           path: out
           merge-multiple: true
       - run: node desktop/scripts/collect.mjs manifest out "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-      # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
-      - name: Publish this version
-        run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "ComfyUI MCP app ${GITHUB_REF_NAME#desktop-v}" \
-            --notes "Download the file for your computer. The app updates itself after that." out/ComfyUI-MCP-* out/SHA256SUMS.txt
-      # Installed apps read latest.json from here, and the panel links to this page.
-      # It goes last, so nobody is offered an update whose files aren't up yet.
-      - name: Point desktop-latest at it
+      - name: Release notes
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           v="${GITHUB_REF_NAME#desktop-v}"
           cat > notes.md <<EOF
+          This app installs ComfyUI-MCP Agent, connects it to your ComfyUI, and keeps both up to date. It runs in the menu bar or tray, on your own Claude plan or another AI agent you already use.
+
           | Your computer | Download |
           | --- | --- |
           | Mac with Apple silicon (M1 or newer) | [Download]($base/ComfyUI-MCP-$v-mac-apple-silicon.dmg) |
@@ -152,15 +147,29 @@ jobs:
           | Ubuntu and Debian | [Download]($base/ComfyUI-MCP-$v-ubuntu.deb) |
           | Other Linux | [Download]($base/ComfyUI-MCP-$v-linux.AppImage) |
 
-          Windows may warn that it doesn't recognize the app. Choose **More info**, then **Run anyway**.
+          On a Mac, drag the app to Applications before you open it. The first start downloads about 1 GB.
+
+          **Windows:** the Windows version isn't signed yet, so Windows or your antivirus may warn about it or block it. If Windows says it doesn't recognize the app, choose **More info**, then **Run anyway**. Download it only from this page.
           EOF
+      # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
+      # Running this job again after it failed halfway picks up where it stopped.
+      - name: Publish this version
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "ComfyUI MCP app ${GITHUB_REF_NAME#desktop-v}" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" out/ComfyUI-MCP-* out/SHA256SUMS.txt --clobber
+      # Installed apps read latest.json from here, and the panel links to this page.
+      # It goes last, so nobody is offered an update whose files aren't up yet.
+      - name: Point desktop-latest at it
+        run: |
+          v="${GITHUB_REF_NAME#desktop-v}"
           if gh release view desktop-latest >/dev/null 2>&1; then
             gh release edit desktop-latest --title "ComfyUI MCP app $v" --notes-file notes.md
           else
             gh release create desktop-latest --target "$GITHUB_SHA" --latest=false --title "ComfyUI MCP app $v" --notes-file notes.md
           fi
           # The panel's Connect button downloads these, so their names never change.
-          mkdir stable
+          mkdir -p stable
           for f in mac-apple-silicon.dmg mac-intel.dmg windows-setup.exe ubuntu.deb linux.AppImage; do
             cp "out/ComfyUI-MCP-$v-$f" "stable/ComfyUI-MCP-$f"
           done

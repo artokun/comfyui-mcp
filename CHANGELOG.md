@@ -6,6 +6,11 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+### MCP
+
+#### Added
+- The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent, with no terminal needed. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version isn't signed yet, so Windows or an antivirus may warn about it or block it. (#3171)
+
 ## [1.2.1] - 2026-12-23
 
 ### MCP
