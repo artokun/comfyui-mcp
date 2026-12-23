@@ -12,8 +12,16 @@ const expect = (what, found, wanted) => {
   if (String(found) !== String(wanted)) problems.push(`${what} is ${found}, expected ${wanted}`);
 };
 
+/** Like in make.sh: "Resource busy" passes, and a finished build shouldn't fail on it. */
+const again = (...command) => {
+  for (const wait of [5, 10, 20, 40]) {
+    try { return run(...command); } catch { run("sleep", [String(wait)]); }
+  }
+  return run(...command);
+};
+
 const mount = mkdtempSync(join(tmpdir(), "dmg-"));
-run("hdiutil", ["attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, process.argv[2]]);
+again("hdiutil", ["attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, process.argv[2]]);
 try {
   const store = readFileSync(join(mount, ".DS_Store"));
   /** One setting: the item's name, the setting's name and "blob", the length, then the value. */
@@ -46,8 +54,11 @@ try {
   expect("App is there", lstatSync(join(mount, "ComfyUI MCP.app")).isDirectory(), true);
   expect("Applications link", readlinkSync(join(mount, "Applications")), "/Applications");
 } finally {
-  run("hdiutil", ["detach", "-quiet", "-force", mount]);
-  rmdirSync(mount);
+  // A disk that stays is no fault of the .dmg, and mustn't hide one.
+  try {
+    again("hdiutil", ["detach", "-quiet", "-force", mount]);
+    rmdirSync(mount);
+  } catch (e) { console.log(`::warning::${e.message}`); }
 }
 if (problems.length) {
   for (const p of problems) console.log(`::error::${p}`);

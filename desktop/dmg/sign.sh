@@ -12,9 +12,10 @@ security unlock-keychain -p "$password" "$keychain"
 (umask 077 && printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$work/certificate.p12")
 security import "$work/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign > /dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
-# codesign looks for the certificate's issuers in the listed keychains only.
+# codesign looks for the certificate's issuers in the listed keychains only. The list can be
+# empty, which this bash (3.2) calls unset.
 eval "others=($(security list-keychains -d user | tr '\n' ' '))"
-security list-keychains -d user -s "$keychain" "${others[@]}"
+security list-keychains -d user -s "$keychain" ${others[@]+"${others[@]}"}
 identity="$(security find-identity -v -p codesigning "$keychain" | awk '$1 == "1)" { print $2 }')"
 [ -n "$identity" ] || { echo "::error::No usable signing certificate"; exit 1; }
 codesign --sign "$identity" --keychain "$keychain" --timestamp "$1"
