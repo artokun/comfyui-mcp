@@ -195,7 +195,7 @@ fn status(i: &Inner) -> (&'static str, &'static str) {
     if i.leaving.is_some() { return ("action", "Needs you"); }
     if i.agent.step == Step::Ok && i.comfy.step == Step::Bad && pod_here(i).is_some_and(|p| p.state == "stopped") { return ("off", "Pod stopped"); }
     if i.agent.step == Step::Ok && i.comfy.step != Step::Ok && pod_at_home(i).is_some_and(|p| on_its_way(i, p)) { return ("busy", "Starting"); }
-    if is_ready(i) { return if needs_key(i) || needs_pairing(i) { ("action", "Needs you") } else { ("ok", "Running") }; }
+    if is_ready(i) { return if needs_key(i) || needs_pairing(i) || needs_model(i) { ("action", "Needs you") } else { ("ok", "Running") }; }
     if i.comfy.step == Step::Ask || i.ai.step == Step::Bad || i.comfy.step == Step::Bad { return ("action", "Needs you"); }
     ("busy", "Setting up")
 }
@@ -223,7 +223,12 @@ fn is_ready(i: &Inner) -> bool { [&i.agent, &i.ai, &i.comfy].iter().all(|r| r.st
 /// Setup waits for a Claude login, made outside this app.
 fn needs_claude(i: &Inner) -> bool { i.ai.step == Step::Bad && i.ai.text == NO_CLAUDE }
 
-fn needs_key(i: &Inner) -> bool { i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some("key")) }
+fn needs(i: &Inner, what: &str) -> bool { i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some(what)) }
+
+fn needs_key(i: &Inner) -> bool { needs(i, "key") }
+
+/// Its local server runs, without a model to answer with. The panel says which one to get.
+fn needs_model(i: &Inner) -> bool { needs(i, "model") }
 
 /// The ComfyUI in use, which a page can change.
 fn here(i: &Inner) -> Option<&str> { i.works_in.as_deref().or(i.settings.url.as_deref()) }
@@ -322,6 +327,9 @@ fn home(i: &Inner) -> Card {
                 }
                 if needs_pairing(i) {
                     return card("Pair your browser", "Open ComfyUI from here the first time. Its Agent panel then connects to this computer, and to no one else's.", act("open_comfy", "Open ComfyUI"), None);
+                }
+                if needs_model(i) {
+                    return card(&format!("{} needs a model", ai_label(i, ai(i))), "Open ComfyUI. The Agent panel says which one to get.", act("open_comfy", "Open ComfyUI"), other);
                 }
                 let more = if i.agent.text == OUTSIDE { "The agent was started outside this app, which leaves it running." }
                     // The app can't see whether pairing worked, or that a browser forgot it.
@@ -1789,6 +1797,18 @@ mod tests {
         let mut i = running("http://127.0.0.1:8188");
         i.agents = vec![AgentInfo { id: "claude".into(), label: "Claude".into(), ready: false, needs: Some("key".into()) }];
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn a_local_server_without_a_model_is_not_ready() {
+        let mut i = running("http://127.0.0.1:8188");
+        i.settings.ai = Some(("ollama".into(), 0));
+        i.agents = vec![AgentInfo { id: "ollama".into(), label: "Ollama".into(), ready: true, needs: Some("model".into()) }];
+        let c = home(&i);
+        assert_eq!((status(&i).0, c.title.as_str()), ("action", "Ollama needs a model"));
+        assert_eq!(c.action, act("open_comfy", "Open ComfyUI"));
+        i.agents[0].needs = None;
+        assert_eq!((status(&i).0, home(&i).title), ("ok", format!("{NAME} is ready")));
     }
 
     #[test]

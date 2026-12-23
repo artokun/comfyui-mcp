@@ -309,4 +309,5 @@ listen("open", (e) => open(e.payload));
 listen("pod_log", (e) => podLog(e.payload));
 open("home");
 invoke("get_state").then(render);
-addEventListener("focus", () => { if (!$("#agents").hidden) invoke("look_for_agents"); });
+// What an agent needs is often done in another window, such as getting a model.
+addEventListener("focus", () => { if (!$("#agents").hidden || last?.status === "action") invoke("look_for_agents"); });
