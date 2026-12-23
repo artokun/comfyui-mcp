@@ -74,6 +74,7 @@ async function armedRestart() {
         activeDownloads: () => downloads.active,
         unreportedDownloads: () => downloads.unreported,
       }) === undefined,
+    replacementProblem: async () => undefined,
     spawnReplacement: spawn,
     releasePanelLock: () => {},
     exit: () => {},
@@ -83,8 +84,9 @@ async function armedRestart() {
   uptime += 5 * MINUTE; // past the wait for the other process's install
   return {
     /** One look of the 5 second timer. */
-    restarts: () => {
+    restarts: async () => {
       restarter.tryRestart();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
       return spawn.mock.calls.length > 0;
     },
   };
@@ -128,17 +130,17 @@ afterEach(async () => {
 
 describe("a restart into an update waits for running work", () => {
   it("restarts when nothing is running", async () => {
-    expect((await armedRestart()).restarts()).toBe(true);
+    expect(await (await armedRestart()).restarts()).toBe(true);
   });
 
   it("waits for an agent's turn, then restarts", async () => {
     manager.send("tab::claude", "a long task");
     await vi.waitFor(() => expect(turn.started).toBe(true));
     const bridge = await armedRestart();
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
     turn.end();
     await vi.waitFor(() => expect(manager.allIdle()).toBe(true));
-    expect(bridge.restarts()).toBe(true);
+    expect(await bridge.restarts()).toBe(true);
   });
 
   it("waits for a download and for its agent to be told, then restarts", async () => {
@@ -155,37 +157,77 @@ describe("a restart into an update waits for running work", () => {
       );
     await write("downloading");
     const bridge = await armedRestart();
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
     await write("done");
     downloads.unreported = 1;
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
     downloads.unreported = 0;
-    expect(bridge.restarts()).toBe(true);
+    expect(await bridge.restarts()).toBe(true);
   });
 
   it("waits for a running render and the one queued behind it, then restarts", async () => {
     queue = { queue_running: [job("one")], queue_pending: [job("two")] };
     await QueueMonitor.poll();
     const bridge = await armedRestart();
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
     queue = { queue_running: [], queue_pending: [job("two")] }; // between the two
     await QueueMonitor.poll();
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
     queue = { queue_running: [], queue_pending: [] };
     await QueueMonitor.poll();
-    expect(bridge.restarts()).toBe(true);
+    expect(await bridge.restarts()).toBe(true);
   });
 
   it("waits for a render that is queued and has not started", async () => {
     queue = { queue_running: [], queue_pending: [job("one")] };
     await QueueMonitor.poll();
     const bridge = await armedRestart();
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
   });
 
   it("waits for a render that ComfyUI has announced but the next poll has not seen", async () => {
     monitor.onMessage(JSON.stringify({ type: "status", data: { status: { exec_info: { queue_remaining: 1 } } } }));
     const bridge = await armedRestart();
-    expect(bridge.restarts()).toBe(false);
+    expect(await bridge.restarts()).toBe(false);
+  });
+
+  // The new ComfyUI may not be running, and then no poll would correct what the monitor knew.
+  describe("when ComfyUI is switched during a render", () => {
+    const ended = vi.fn();
+    beforeEach(async () => {
+      ended.mockClear();
+      QueueMonitor.setTransitionHandlers({ onRunEnd: ended });
+      queue = { queue_running: [job("one")], queue_pending: [job("two")] };
+      await QueueMonitor.poll();
+      vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("ECONNREFUSED"))));
+    });
+    afterEach(() => {
+      QueueMonitor.stop();
+      QueueMonitor.setTransitionHandlers({});
+    });
+    const switchTo = async (url: string) => {
+      QueueMonitor.stop(); // as the orchestrator does it
+      QueueMonitor.start(url);
+      const duringSwitch = ended.mock.calls.length;
+      await QueueMonitor.poll();
+      return duringSwitch;
+    };
+
+    it("does not wait for the render of the old one", async () => {
+      const bridge = await armedRestart();
+      expect(await bridge.restarts()).toBe(false);
+      // Messages held for that render go out, but only after the switch is complete.
+      expect(await switchTo("http://127.0.0.1:59992")).toBe(0);
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(QueueMonitor.snapshot()).toMatchObject({ running: false, runningPromptId: null, queueDepth: 0 });
+      expect(await bridge.restarts()).toBe(true);
+    });
+
+    it("still waits when only the spelling of the address changed", async () => {
+      const bridge = await armedRestart();
+      await switchTo(COMFY.replace("127.0.0.1", "localhost"));
+      expect(ended).not.toHaveBeenCalled();
+      expect(await bridge.restarts()).toBe(false);
+    });
   });
 });

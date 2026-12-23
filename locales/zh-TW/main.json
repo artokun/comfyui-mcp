@@ -203,6 +203,13 @@
     "llamacpp_no_jinja": "你的 llama-server 沒有帶 `--jinja` 執行，因此工具呼叫被停用 —— 代理程式的每個動作都會失敗。請帶上工具支援重新啟動：`llama-server -m <model>.gguf --jinja -c 16384` （較新的版本預設啟用 jinja，較舊的版本需要明確加上這個旗標），然後依序「中斷連線」→「連線」。",
     "llamacpp_small_context": "你的 llama-server 上下文為 {tokens} 個 token（啟動旗標 -c）。代理程式的工具內容需要至少 16384，低於這個值時較長的回合會被無聲截斷。建議用 `-c 16384` 或更高重新啟動。",
     "local_agent_resumed": "算圖完成，本機代理程式回來了。現在回覆你排隊中的訊息。",
+    "local_model": {
+      "cloud_only": "Ollama 中只有雲端模型：{models}。它們會把你的聊天內容傳送到 Ollama 的伺服器，因此不會自動替你選擇。請在模型選單中選擇一個，或在終端機執行 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 安裝本機模型，然後依序「中斷連線」→「連線」。",
+      "default_missing": "Ollama 中沒有安裝 {model}，因此我使用 {used}。你可以在模型選單中另選一個。",
+      "lmstudio_none": "LM Studio 正在執行，但沒有提供任何聊天模型。請在 LM Studio 中搜尋 artokun/gemma4-comfyui-mcp，下載並載入，然後依序「中斷連線」→「連線」。",
+      "missing": "你選擇的模型 {model} 在 {server} 中無法使用。請在模型選單中另選一個：{models}。若要繼續使用 {model}，請在 {server} 中安裝它，然後依序「中斷連線」→「連線」。",
+      "no_tools": "Ollama 中已安裝的模型都不支援工具，代理無法使用它們：{models}。請在終端機執行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`，然後依序「中斷連線」→「連線」。"
+    },
     "message_queued_during_render": "正在算圖，為了把 GPU 留給它，我先把你的訊息排進佇列。一結束我就回覆。",
     "message_queued_opt_out": "如果想在算圖期間繼續聊天，請在 ~/.comfyui-mcp/.env 中設定 COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 並重新啟動 —— 本機模型會和 ComfyUI 共用同一張 GPU，可能拖慢算圖，甚至耗盡 VRAM。",
     "new_chat_durable_clear_failed": "新對話已開始，但上一段對話儲存在磁碟上的工作階段沒能刪除（寫入失敗 —— 可能磁碟已滿或檔案被鎖住）。如果在這段對話完成第一輪往返之前編排器重新啟動，舊對話可能會被復原；真的發生時請再開一次新對話。",

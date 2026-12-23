@@ -451,7 +451,9 @@ schemas. Default model: **`artokun/gemma4-comfyui-mcp:e4b`** — [our gemma4
 fine-tune](#our-fine-tuned-local-models-free-recommended), trained on this
 exact tool suite (supersedes stock `gemma4:e4b`, the previous Arena best);
 override with `COMFYUI_MCP_OLLAMA_MODEL` or the panel's model picker, which
-lists whatever you've pulled locally. Expect honest trade-offs versus frontier
+lists whatever you've pulled locally. If you never chose a model and the default
+isn't installed, the panel uses an installed one that supports tools and tells
+you which. It never replaces a model you chose. Expect honest trade-offs versus frontier
 backends: slower turns (especially the first, while the model loads), no
 vision, no conversation rollback.
 
