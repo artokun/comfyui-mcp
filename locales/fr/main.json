@@ -45,6 +45,7 @@
     "help_full": "enregistrer l'ensemble complet des outils directs",
     "help_full_reference": "Référence complète : {url}",
     "help_help": "afficher cette aide et quitter",
+    "help_version": "afficher la version et quitter",
     "help_host": "hôte d'écoute HTTP",
     "help_http": "transport streamable-HTTP",
     "help_insecure_bridge": "autoriser un pont de panneau non authentifié",

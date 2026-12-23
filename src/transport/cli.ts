@@ -12,6 +12,8 @@ export interface CliOptions {
    *  and compact became the DEFAULT in #667, meaning the behaviour changed under
    *  users with no local way to discover the flag that controls it (#860). */
   help: boolean;
+  /** --version / -v: print the version and exit WITHOUT starting a server. */
+  version?: true;
   transport: TransportMode;
   /** --full / --tool-mode full / COMFYUI_MCP_TOOL_MODE=full (DEFAULT since
    *  0.50.0): register the direct tool surface.
@@ -93,6 +95,7 @@ export function parseCliArgs(
   const args = argv.slice(2);
 
   let help = false;
+  let version = false;
   let controlStdio = false;
   let transport: TransportMode = env.MCP_TRANSPORT === "http" ? "http" : "stdio";
   // 0.50.0 flip: full is the default, compact is the opt-in. Only the exact
@@ -148,6 +151,8 @@ export function parseCliArgs(
       }
     } else if (a === "--help" || a === "-h") {
       help = true;
+    } else if (a === "--version" || a === "-v") {
+      version = true;
     } else if (a === "--http") {
       transport = "http";
     } else if (a === "--stdio") {
@@ -229,6 +234,7 @@ export function parseCliArgs(
 
   return {
     help,
+    ...(version ? { version: true as const } : {}),
     transport,
     toolMode,
     toolModeExplicit,
@@ -441,6 +447,7 @@ export function renderCliHelp(): string {
       `env: COMFYUI_MCP_LANG   ${tr("cli.help_active", "(active: {locale})", { locale: processLocale() })}`,
     ),
     helpRow("-h, --help", tr("cli.help_help", "show this and exit")),
+    helpRow("-v, --version", tr("cli.help_version", "show the version and exit")),
     "",
     tr("cli.help_full_reference", "Full reference: {url}", {
       url: "https://github.com/artokun/comfyui-mcp#readme",

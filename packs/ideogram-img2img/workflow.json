@@ -518,8 +518,8 @@
         "secondTabWidth": 65,
         "models": [
           {
-            "name": "qwen_3_06b_base.safetensors",
-            "url": "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors",
+            "name": "qwen3vl_8b_fp8_scaled.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
             "directory": "text_encoders"
           }
         ]
@@ -1038,8 +1038,8 @@
         "secondTabWidth": 65,
         "models": [
           {
-            "name": "qwen_image_vae.safetensors",
-            "url": "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+            "name": "flux2-vae.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors",
             "directory": "vae"
           }
         ]

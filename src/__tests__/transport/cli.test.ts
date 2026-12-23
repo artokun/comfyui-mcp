@@ -289,6 +289,13 @@ describe("--help (#860)", () => {
   });
   afterEach(() => restore());
 
+  it("sets version for both --version and -v, and only then", () => {
+    for (const flag of ["--version", "-v"]) {
+      expect(parseCliArgs(["node", "index.js", flag], {}).version).toBe(true);
+    }
+    expect(parseCliArgs(["node", "index.js"], {}).version).toBeUndefined();
+  });
+
   it("sets help for both --help and -h, and does not disturb other options", () => {
     for (const flag of ["--help", "-h"]) {
       const cli = parseCliArgs([...base, flag], {});
@@ -341,6 +348,7 @@ describe("--help (#860)", () => {
       "--token", "--tunnel", "--allow-unauthenticated-non-loopback",
       "--panel-orchestrator", "--comfyui-url", "--insecure-bridge",
       "--help",
+      "--version",
     ]) {
       expect(help, `${flag} must appear in --help`).toContain(flag);
     }

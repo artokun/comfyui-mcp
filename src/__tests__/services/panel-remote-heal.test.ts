@@ -347,7 +347,7 @@ describe("createPanelHealer", () => {
       now: () => at,
       sleep: async (ms) => void (at += ms),
       update: async () => {
-        if (at < 145_000) throw new PackNotResolvedError("not in the installed-pack list");
+        if (at < 145_000) throw new PackNotResolvedError("not in the installed-pack list", true);
         return true;
       },
     });
@@ -358,15 +358,18 @@ describe("createPanelHealer", () => {
     expect(p.say).not.toHaveBeenCalled();
   });
 
-  it("gives up on a panel Manager never lists, and says why", async () => {
-    const { heal, calls, page } = setup({
-      update: async () => {
-        throw new PackNotResolvedError("not in the installed-pack list");
-      },
+  it.each([
+    ["at once when Manager knows its packs and the panel is not one", false, 1, /automatically: not in the list\./],
+    ["after 15 minutes when Manager never gets that far", true, 46, /did not accept the update: not in the list\./],
+  ])("gives up %s, and says why", async (_name, notYet, asked, message) => {
+    const update = vi.fn(async () => {
+      throw new PackNotResolvedError("not in the list", notYet);
     });
+    const { heal, calls, page } = setup({ update });
     const p = page();
     await heal(p);
-    expect(calls).toEqual([expect.stringMatching(/did not accept the update: not in the installed-pack list/)]);
+    expect(update).toHaveBeenCalledTimes(asked);
+    expect(calls).toEqual([expect.stringMatching(message)]);
     expect(p.say).toHaveBeenCalledOnce();
   });
 });

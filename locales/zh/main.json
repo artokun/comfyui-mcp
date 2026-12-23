@@ -45,6 +45,7 @@
     "help_full": "注册完整的直连工具集",
     "help_full_reference": "完整参考：{url}",
     "help_help": "显示本帮助并退出",
+    "help_version": "显示版本并退出",
     "help_host": "HTTP 绑定主机",
     "help_http": "streamable-HTTP 传输",
     "help_insecure_bridge": "允许未经认证的面板桥接",

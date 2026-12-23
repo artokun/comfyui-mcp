@@ -49,8 +49,6 @@ models:
   - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors
     local_path: latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors
 
-  # --- LoRAs (distilled speed LoRA + IC detailer) ---
+  # --- LoRA (distilled speed LoRA) ---
   - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors
     local_path: loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors
-  - url: https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/resolve/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors
-    local_path: loras/ltx-2-19b-ic-lora-detailer.safetensors

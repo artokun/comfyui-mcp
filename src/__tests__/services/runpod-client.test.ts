@@ -432,13 +432,21 @@ const deployInputs = (fetchMock: ReturnType<typeof vi.fn>) =>
 const firstDeployInput = (fetchMock: ReturnType<typeof vi.fn>) => deployInputs(fetchMock)[0];
 
 describe("#2014 — stock deploys get the container disk the image documents", () => {
-  it("sends 30 GB on the stock template (docker/runpod/README.md requires >= 30 GB)", async () => {
+  it("sends 50 GB on the stock template, whose image is 29.6 GB unpacked", async () => {
     const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
     await createPod({ gpuTypeIds: ["GPU-A"], name: "disk-stock" });
     // The literal floor, NOT a value recomputed from the code under test — an
     // assertion derived from the constant would move with a mutation of it.
-    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(30);
-    expect(RUNPOD_STOCK_CONTAINER_DISK_GB).toBe(30);
+    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(50);
+    expect(RUNPOD_STOCK_CONTAINER_DISK_GB).toBe(50);
+  });
+
+  it("asks for a 100 GB volume on the stock template, 60 on a custom one, and an explicit size wins", async () => {
+    const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "volume-stock" });
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "volume-custom", templateId: "some-other-template" });
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "volume-explicit", volumeInGb: 30 });
+    expect(deployInputs(fetchMock).map((i) => i.volumeInGb)).toEqual([100, 60, 30]);
   });
 
   it("leaves a CUSTOM template on the pre-#2014 default — we cannot size an image we did not build", async () => {
@@ -449,8 +457,8 @@ describe("#2014 — stock deploys get the container disk the image documents", (
 
   it("an explicit containerDiskInGb still wins on the stock template", async () => {
     const { fetchMock } = mockGql((b) => (b.query.includes("myself") ? emptyList : deployed("pod1")));
-    await createPod({ gpuTypeIds: ["GPU-A"], name: "disk-explicit", containerDiskInGb: 50 });
-    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(50);
+    await createPod({ gpuTypeIds: ["GPU-A"], name: "disk-explicit", containerDiskInGb: 80 });
+    expect(firstDeployInput(fetchMock).containerDiskInGb).toBe(80);
   });
 });
 
@@ -549,7 +557,7 @@ describe("#2014/#2016 wiring — EVERY deploy attempt adopts the floors, not jus
     const inputs = deployInputs(fetchMock);
     // 3 GPU types x 2 cloud types — count the ADOPTING sites, never spot-check one.
     expect(inputs).toHaveLength(gpuTypeIds.length * 2);
-    const adoptingDisk = inputs.filter((i) => i.containerDiskInGb === 30);
+    const adoptingDisk = inputs.filter((i) => i.containerDiskInGb === 50);
     const adoptingCuda = inputs.filter((i) => (i.allowedCudaVersions as string[] | undefined)?.[0] === "13.0");
     expect(adoptingDisk).toHaveLength(inputs.length);
     expect(adoptingCuda).toHaveLength(inputs.length);
@@ -568,10 +576,9 @@ describe("#2014/#2016 wiring — EVERY deploy attempt adopts the floors, not jus
 describe("#2014/#2016 — the CONSOLE deploy path states the floors it cannot enforce", () => {
   it("names BOTH floors, derived from the same constants the API path sends", () => {
     const req = runpodDeployRequirements();
-    // Disk: the README floor, and the 20 GB the template still defaults to, so
-    // a user who reads only this knows what to change and from what.
-    expect(req).toContain("30 GB");
-    expect(req).toContain("20 GB");
+    // Disk: our size, without claiming what the template says today.
+    expect(req).toContain("at least 50 GB");
+    expect(req).not.toContain("20 GB");
     // CUDA: the image's floor, and the console control that applies it.
     expect(req).toContain("CUDA version: 13.0 or newer");
     expect(req).toMatch(/CUDA/i);
@@ -587,7 +594,7 @@ describe("#2014/#2016 — the CONSOLE deploy path states the floors it cannot en
 
   it("says NOTHING when the link points at a CUSTOM template — not our floors to state", async () => {
     // runpodDeployLink() carries RUNPOD_TEMPLATE_ID. If the user repointed it,
-    // the console form is seeded by THEIR image and our 30 GB / CUDA 13.0 would
+    // the console form is seeded by THEIR image and our 50 GB / CUDA 13.0 would
     // be wrong advice — the same scoping the API-path defaults use.
     vi.resetModules();
     const saved = process.env.RUNPOD_TEMPLATE_ID;

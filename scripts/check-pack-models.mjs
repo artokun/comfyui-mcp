@@ -33,6 +33,9 @@ const SENTINELS = new Set(["none", "undefined", "null", ""]);
 const SELF_MANAGING = /(^DownloadAndLoad)|Preprocessor$|RIFE|InsightFace/i;
 const isSelfManaging = (type) => SELF_MANAGING.test(String(type || ""));
 
+// Where a link inside a subgraph starts when it comes from the subgraph's own inputs.
+const SUBGRAPH_INPUT = -10;
+
 // Widget names that are unambiguous MODEL selectors on every node exposing them.
 // Kept in sync by hand with ASSET_WIDGET_NAMES in src/services/workflow-converter.ts
 // (this script is standalone .mjs and deliberately does not import from src/).
@@ -133,10 +136,10 @@ function countModelStrings(v) {
  * — and closing it properly needs object_info, which this script deliberately
  * does not load.
  */
-function linkedAssetWidgetCount(node) {
+function linkedAssetWidgetCount(node, isFed) {
   let n = 0;
   for (const input of node.inputs || []) {
-    if (!input || !input.widget || input.link == null) continue;
+    if (!input || !input.widget || input.link == null || !isFed(input.link)) continue;
     if (ASSET_WIDGET_NAMES.has(String(input.widget.name))) n++;
   }
   return n;
@@ -164,8 +167,29 @@ function referencedFiles(workflow) {
     else if (v && typeof v === "object") Object.values(v).forEach((x) => walk(x, node));
     else record(v, node);
   };
-  if (Array.isArray(workflow.nodes)) {
-    for (const node of workflow.nodes) {
+  const subgraphs = new Map((workflow.definitions?.subgraphs || []).map((g) => [g.id, g]));
+  // Scan one graph level, then the subgraphs its nodes stand for. `isFed(linkId)`
+  // says whether a link really brings a value: a widget shown on the outside of a
+  // subgraph has a link from the subgraph's own input even when nothing is
+  // connected out there, and then ComfyUI still loads the value stored inside.
+  // `outer` is the mode of a muted or bypassed subgraph around this level, `path`
+  // the definitions we are in, so a definition that contains itself ends.
+  const scan = (nodes, isFed, outer, path) => {
+    for (const inner of nodes) {
+      const node = outer ? { ...inner, mode: outer } : inner;
+      const def = subgraphs.get(node.type);
+      if (def && !path.includes(def.id)) {
+        const links = new Map((def.links || []).map((l) => [l.id, l]));
+        const innerFed = (id) => {
+          const link = links.get(id);
+          if (!link || link.origin_id !== SUBGRAPH_INPUT) return true;
+          const name = def.inputs?.[link.origin_slot]?.name;
+          const outside = (node.inputs || []).find((i) => i.name === name);
+          return outside?.link != null && isFed(outside.link);
+        };
+        const off = node.mode === 2 || node.mode === 4 ? node.mode : 0;
+        scan(def.nodes || [], innerFed, off, [...path, def.id]);
+      }
       // `widgets_values` is POSITIONAL and this script has no object_info, so it
       // cannot map a slot index back to a widget name. It can still decide the
       // question safely by ARITY: if every model-extension string on the node is
@@ -177,9 +201,12 @@ function referencedFiles(workflow) {
       // the author can silence explicitly, whereas guessing would yield a false
       // NEGATIVE — a genuinely missing model, silently unreported.
       const modelStrings = countModelStrings(node.widgets_values);
-      if (modelStrings > 0 && modelStrings <= linkedAssetWidgetCount(node)) continue;
+      if (modelStrings > 0 && modelStrings <= linkedAssetWidgetCount(node, isFed)) continue;
       walk(node.widgets_values, node);
     }
+  };
+  if (Array.isArray(workflow.nodes)) {
+    scan(workflow.nodes, () => true, 0, []);
   } else {
     // API/prompt-format workflow: { "<id>": { class_type, inputs } }. Scan only
     // scalar input values (link references are [nodeId, slot] arrays, but a

@@ -2622,12 +2622,17 @@ describe("node-management service", () => {
       expect(sent.map((b) => b?.params?.node_name)).toEqual([cnrId, cnrId]);
     });
 
-    it("names the refusal of a git checkout Manager has not matched to the registry yet", async () => {
-      // As Manager 4.6 and 4.7 list it until their catalogue is in.
+    it.each([
+      // As Manager 4.6 and 4.7 list the panel's checkout until their catalogue is in.
+      ["not yet", "the panel's checkout is not matched to the registry yet", "artokun/comfyui-mcp-panel", true],
+      ["no", "only a fork is there, which never gets the registry id", "someone/comfyui-mcp-panel", false],
+      ["no", "only some other checkout is there", "someone/some-pack", false],
+    ])("answers %s when %s, with nothing queued", async (_answer, _why, aux_id, notYet) => {
       fsCtl.readdirSync = () => [];
-      const cold = { "comfyui-mcp-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "artokun/comfyui-mcp-panel", enabled: true } };
-      const { calls } = stubFetch({ installedBody: cold });
-      await expect(updateCustomNode({ id: "comfyui-agent-panel" })).rejects.toBeInstanceOf(PackNotResolvedError);
+      const { calls } = stubFetch({ installedBody: { folder: { ver: "0471ecd8", cnr_id: "", aux_id, enabled: true } } });
+      const err = await updateCustomNode({ id: "comfyui-agent-panel" }).catch((e: Error) => e);
+      expect(err).toBeInstanceOf(PackNotResolvedError);
+      expect(err).toMatchObject({ notYet });
       expect(calls.some((c) => (c.body as { kind?: string } | undefined)?.kind)).toBe(false);
     });
 
