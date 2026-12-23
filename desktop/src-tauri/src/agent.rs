@@ -288,9 +288,13 @@ impl Paths {
     #[cfg(windows)]
     pub fn forget_app_copy(&self) {
         // An installer that is still running may still need it.
-        if !self.app_update().exists() { let _ = fs::remove_dir_all(self.app_copy()); }
+        if self.app_update().exists() { return; }
+        let _ = fs::remove_dir_all(self.app_copy());
+        for left in [self.installer_pid(), self.after_installer()] { let _ = fs::remove_file(left); }
     }
 
+    #[cfg(windows)]
+    fn after_installer(&self) -> PathBuf { self.data.join("after-installer.js") }
     #[cfg(windows)]
     fn installer_pid(&self) -> PathBuf { self.data.join("app-update.pid") }
     #[cfg(windows)]
@@ -301,7 +305,7 @@ impl Paths {
     pub fn watch_installer(&self, version: &str, product: &str) -> std::io::Result<()> {
         let (copy, exe) = (self.app_copy(), std::env::current_exe()?);
         let missing = || std::io::Error::from(std::io::ErrorKind::NotFound);
-        let script = self.data.join("after-installer.js");
+        let script = self.after_installer();
         let _ = fs::remove_file(self.installer_pid());
         fs::write(&script, include_str!("after-installer.js"))?;
         self.command(&copy.join(self.node.file_name().ok_or_else(missing)?)).arg(script)
