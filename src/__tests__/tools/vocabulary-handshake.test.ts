@@ -18,7 +18,7 @@ import {
   TOOL_NAMES,
 } from "../../tools/vocabulary.js";
 
-const HASH = "184e53142944516b15294367c7fefcd8869aeb451d0de4744cee96a8764b7693";
+const HASH = "9931247e15a0b60bc511cd7b6284f363bb264905460bdf97603bd3901837b91f";
 
 describe("computeVocabularyHash", () => {
   it("is stable for the same names regardless of the array identity", () => {

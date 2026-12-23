@@ -4147,6 +4147,29 @@ describe("panel-tools: agent-driven CivitAI + training modals", () => {
     expect(id.safeParse(1).success).toBe(true);
   });
 
+  it("panel_calliope forwards one action, and refuses a call without a tool", async () => {
+    const { ctx, calls } = makeFakeCtx();
+    const tool = defByName("panel_calliope");
+    await tool.handler({ action: "call", tool: "add_beat", args: { title: "Storm" }, project_id: 3 }, ctx);
+    expect(calls).toEqual([
+      { cmd: "calliope", action: "call", tool: "add_beat", args: { title: "Storm" }, project_id: 3 },
+    ]);
+    const refused = await tool.handler({ action: "call" }, ctx);
+    expect(refused.isError).toBe(true);
+    expect((await tool.handler({ action: "look" }, ctx)).isError).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("panel_calliope returns a looked-at picture as an image, not as text", async () => {
+    const { ctx } = makeFakeCtx();
+    ctx.call = async () => ({
+      content: [{ type: "text", text: JSON.stringify({ ok: true, job_id: 1, mimeType: "image/jpeg", image: "QUJD" }) }],
+    });
+    const res = await defByName("panel_calliope").handler({ action: "look", job_id: 1 }, ctx);
+    expect(res.content[0]).toEqual({ type: "image", data: "QUJD", mimeType: "image/jpeg" });
+    expect(JSON.stringify(res.content[1])).not.toContain("QUJD");
+  });
+
   it("panel_training_open forwards open_training with an optional dock flag", async () => {
     const { ctx, calls } = makeFakeCtx();
     await defByName("panel_training_open").handler({ dock: false }, ctx);

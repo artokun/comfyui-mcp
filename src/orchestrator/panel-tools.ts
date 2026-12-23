@@ -684,6 +684,15 @@ function ok(value: unknown): ToolResult {
   };
 }
 
+/** A panel reply carrying a base64 picture, as an image the model can see. */
+function pictureResult(res: ToolResult): ToolResult {
+  if (res.isError) return res;
+  const reply = parseToolResultJson(res);
+  if (typeof reply?.image !== "string" || typeof reply.mimeType !== "string") return res;
+  const { image, mimeType, ...rest } = reply;
+  return { content: [{ type: "image", data: image as string, mimeType: mimeType as string }, ...ok(rest).content] };
+}
+
 /**
  * #2887 — litegraph unpacks by slot INDEX. After a MiniMax-style autogrow rebuild
  * the same index can be a different named child, so a count of surviving wires is
@@ -27078,6 +27087,40 @@ export function buildPanelToolDefs(): PanelToolDef[] {
           .describe("The result id to open in the lightbox (from panel_civitai_results)."),
       },
       async (args: A, ctx) => ctx.call({ cmd: "civitai_open_lightbox", id: args.id }, 10000),
+    ),
+    def(
+      "panel_calliope",
+      // One line on purpose: every chat carries this, and most never use Calliope. The
+      // guide comes from Calliope itself, with the first reply after it opens.
+      "Open or work in CALLIOPE, a story-to-video studio beside the chat. 'open' first: its reply says how to work in it. Then 'tools' (names; by group or names for details), 'call' one, 'look' at what a job made, 'state', 'close'.",
+      {
+        action: z.enum(["open", "state", "tools", "call", "look", "close"]),
+        path: z.string().optional().describe("open: a page in Calliope"),
+        group: z.string().optional().describe("tools"),
+        names: z.array(z.string()).optional().describe("tools"),
+        tool: z.string().optional().describe("call"),
+        args: z.record(z.string(), z.unknown()).optional().describe("call"),
+        project_id: z.number().int().optional().describe("call: default is the open one"),
+        session_id: z.number().int().optional().describe("call: default is the open one"),
+        job_id: z.number().int().optional().describe("look"),
+      },
+      async (args: A, ctx) => {
+        try {
+          if (args.action === "call" && !args.tool) return fail("action 'call' needs a tool name; list them with action 'tools'.");
+          if (args.action === "look" && args.job_id == null) return fail("action 'look' needs a job_id; get one from list_jobs.");
+          const cmd = { cmd: "calliope", ...args };
+          const redirect = desktopCanvasRedirect(ctx, "panel_calliope");
+          if (redirect?.error) return fail(redirect.error);
+          if (redirect?.tabId) {
+            return pictureResult(
+              await dispatchToTab(ctx, redirect.tabId, cmd, 30000, () => reResolveDesktopTab(ctx, "panel_calliope")),
+            );
+          }
+          return pictureResult(await ctx.call(cmd, 30000));
+        } catch (err) {
+          return fail(err);
+        }
+      },
     ),
     def(
       "panel_training_open",
