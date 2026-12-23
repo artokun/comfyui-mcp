@@ -18,7 +18,7 @@ All notable changes to this project are documented here. This project adheres to
 - The LTX-2.3 image-to-video pack shows your picture to the prompt rewriter, as ComfyUI's own template does.
 - The LTX-2.3 text-to-video pack saves its clips as `LTX_2.3_t2v`, not `LTX_2.3_i2v`.
 - The bridge restarts into a new version when another comfyui-mcp process has already updated the files. Before, it kept running the old version until you restarted it.
-- A restart into a new version also waits for a render that is queued and has not started yet.
+- A restart into a new version also waits for a render that is queued and has not started yet. (#3175)
 - The agent's advice on tiled video decoding names the settings to use. `VAEDecodeTiled`'s defaults split a clip in time and left a double exposure at frame 56 of an LTX-2.3 test clip. Decoding the clip in one block avoids it.
 - When the old panel on a remote ComfyUI is a modified copy, the chat says it was left alone for that reason, and how to update or replace it without ending up with two panels.
 - While an update of the old panel on a remote ComfyUI waits for ComfyUI-Manager, the chat says so.
