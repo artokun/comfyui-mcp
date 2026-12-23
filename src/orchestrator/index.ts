@@ -332,6 +332,7 @@ import {
   type RunCompletionWatchdog,
 } from "./run-completion-watchdog.js";
 import { AskAnswers, preview as previewQuestion } from "./ask-answer-journal.js";
+import { readPodIdleStop } from "../services/runpod-idle.js";
 import { initRunpodWatcher, getRunpodWatcher, type RunpodStatusFrame, type RunpodAlertFrame } from "../services/runpod-watch.js";
 import { getPod } from "../services/runpod-client.js";
 import { listTargetChangeRequests, consumeTargetChange, ackTargetChange, setProgressDir, CONTROL_PREFIX, newestAttemptEpochs, isSupersededAttempt, downloadAttemptKey, markSupersededByLive, migrateInFlightJobs } from "../services/download-progress.js";
@@ -7351,6 +7352,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       }
       resetClient();
     },
+    podIdleStop: readPodIdleStop,
     idleStopMinutes: runpodIdleStopMinutes,
   });
 

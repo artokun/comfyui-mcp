@@ -432,6 +432,13 @@ async function main() {
     return;
   }
 
+  // `pods`: the desktop app's RunPod key, and starting and stopping pods.
+  if (process.argv[2] === "pods") {
+    const { podsCommand } = await import("./services/pods-command.js");
+    await podsCommand(process.stdin, (line) => void process.stdout.write(line));
+    return;
+  }
+
   if (process.argv[2] === "civitai") {
     const { civitaiCommand } = await import("./services/civitai-download-oauth.js");
     try {

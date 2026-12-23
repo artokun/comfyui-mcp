@@ -10,6 +10,7 @@ import {
   stopPod,
   createPod,
   comfyuiPortExposed,
+  comfyuiUrl,
   runpodProxyUrl,
   runpodDeployLink,
   runpodDeployRequirements,
@@ -81,7 +82,7 @@ function summarizePod(pod: RunpodPod): string[] {
     }
   }
   if (comfyuiPortExposed(pod)) {
-    lines.push(`ComfyUI: ${runpodProxyUrl(pod.id)} (connect with runpod action:"connect")`);
+    lines.push(`ComfyUI: ${comfyuiUrl(pod)} (connect with runpod action:"connect")`);
   }
   return lines;
 }
@@ -363,7 +364,7 @@ export function registerRunpodTools(server: McpServer): void {
           // ── START ──────────────────────────────────────────────────────────
           case "start": {
             const podId = requirePodId("start", "the pod to start");
-            const r = await resumePod(podId, args.gpu_count ?? 1);
+            const r = await resumePod(podId, args.gpu_count);
             return { content: [{ type: "text", text: `Started pod \`${r.id}\` → **${r.desiredStatus}**. It needs ~30-90s to boot ComfyUI — check runpod action:"status", then runpod action:"connect" once it's RUNNING.` }] };
           }
 
@@ -435,14 +436,14 @@ export function registerRunpodTools(server: McpServer): void {
               return { content: [{ type: "text", text: `Pod \`${pod.id}\` is **${pod.desiredStatus}**, not RUNNING — start it first (runpod action:"start"), then connect.` }] };
             }
             if (!comfyuiPortExposed(pod)) {
-              return { content: [{ type: "text", text: `Pod \`${pod.id}\` is RUNNING but doesn't expose ComfyUI on port ${RUNPOD_COMFYUI_PORT} — run runpod_watch action:"troubleshoot" for the fix.` }] };
+              return { content: [{ type: "text", text: `Pod \`${pod.id}\` is RUNNING but has no HTTP port open for ComfyUI (${RUNPOD_COMFYUI_PORT} or 8188) — run runpod_watch action:"troubleshoot" for the fix.` }] };
             }
             // The generation guard needs the PRE-retarget view (the target I
             // believe the orchestrator is on NOW) — capturing it after
             // setComfyuiTarget would stamp the NEW url and the orchestrator would
             // reject its own legitimate request every time (codex finding).
             const preRetargetUrl = getComfyUIBaseUrl();
-            const url = runpodProxyUrl(pod.id);
+            const url = comfyuiUrl(pod);
             const probeRes = await probe(`${url}/system_stats`);
             if (!probeRes.ok) {
               return { content: [{ type: "text", text: `Pod \`${pod.id}\` exposes ComfyUI but it isn't answering yet at ${url} (${probeRes.error ?? probeRes.status}). It may still be booting — wait ~30s, or run runpod_watch action:"troubleshoot".` }] };
@@ -615,15 +616,15 @@ export function registerRunpodTools(server: McpServer): void {
               return { content: [{ type: "text", text: lines.join("\n") }] };
             }
             if (!comfyuiPortExposed(pod)) {
-              lines.push(`❌ Port ${RUNPOD_COMFYUI_PORT} is not exposed as an HTTP port on this pod, so ComfyUI can't be reached through RunPod's proxy. → Add ${RUNPOD_COMFYUI_PORT} to the pod/template's HTTP ports in the console, then restart the pod.`);
+              lines.push(`❌ Neither port ${RUNPOD_COMFYUI_PORT} nor 8188 is exposed as an HTTP port on this pod, so ComfyUI can't be reached through RunPod's proxy. → Add the one ComfyUI listens on (${RUNPOD_COMFYUI_PORT} for our template) to the pod/template's HTTP ports in the console, then restart the pod.`);
               return { content: [{ type: "text", text: lines.join("\n") }] };
             }
-            const url = runpodProxyUrl(pod.id);
+            const url = comfyuiUrl(pod);
             const p = await probe(`${url}/system_stats`);
             if (p.ok) {
               lines.push(`✅ ComfyUI is answering at ${url}. The pod is healthy — connect with runpod action:"connect".`);
             } else {
-              lines.push(`❌ Port ${RUNPOD_COMFYUI_PORT} is exposed but ComfyUI did not answer at ${url}/system_stats (${p.error ?? p.status}). Likely still starting, or ComfyUI crashed on boot. → Wait ~30s and re-check; if it persists, view the pod's logs in the console (a missing model/custom node can abort ComfyUI on startup).`);
+              lines.push(`❌ ComfyUI's port is exposed, but ComfyUI did not answer at ${url}/system_stats (${p.error ?? p.status}). Likely still starting, or ComfyUI crashed on boot. → Wait ~30s and re-check; if it persists, view the pod's logs in the console (a missing model/custom node can abort ComfyUI on startup).`);
             }
             return { content: [{ type: "text", text: lines.join("\n") }] };
           }
