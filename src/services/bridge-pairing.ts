@@ -129,6 +129,12 @@ export function announcePairingOnce(comfyuiUrl: string, key: string): void {
   const link = pairingLink(comfyuiUrl, key);
   if (!origin || !link || announced.has(origin)) return;
   announced.add(origin);
+  // The desktop app opens the link itself, and what this process prints goes into a
+  // log that people share.
+  if (process.env.COMFYUI_MCP_QUIET_PAIRING === "1") {
+    process.stderr.write(`[secure-bridge] open ${origin} from the ComfyUI MCP app to pair its panel\n`);
+    return;
+  }
   process.stderr.write(
     [
       "",

@@ -175,7 +175,6 @@
     "blind_off": "Mode aveugle DÉSACTIVÉ — les outils d'image de l'agent renvoient de nouveau les pixels (effectif après le tour en cours).",
     "blind_on": "Mode aveugle ACTIVÉ — les outils d'image de l'agent ne renvoient plus les pixels (effectif après le tour en cours ; la session reprend automatiquement).",
     "custom_no_base_url": "Aucun point de terminaison configuré — indiquez l'URL de base dans Paramètres → Point de terminaison personnalisé (avec le /v1, par exemple http://192.168.1.20:8000/v1 pour vLLM, ou l'URL compatible OpenAI d'un fournisseur hébergé), plus « Définir la clé API… » si le serveur en exige une. Les deux s'appliquent immédiatement — reconnectez-vous ensuite.",
-    "dsh_file_references": "DSH utilisera des références de fichiers pour les pièces jointes sans aperçu ({count}).",
     "degraded": {
       "antigravity": "L'agent d'arrière-plan ne répond pas — le CLI Antigravity n'a pas pu répondre à `agy models`. Installez-le depuis https://antigravity.google, lancez `agy` une fois et terminez la connexion Google, puis Déconnecter → Connecter pour réessayer.",
       "atlascloud": "L'agent d'arrière-plan ne répond pas — Atlas Cloud n'a pas pu démarrer. Définissez ATLASCLOUD_API_KEY, puis Déconnecter → Connecter pour réessayer.",
@@ -195,9 +194,11 @@
       "minimax": "L'agent d'arrière-plan ne répond pas — MiniMax n'a pas pu démarrer. Définissez MINIMAX_API_KEY depuis platform.minimax.io, puis Déconnecter → Connecter pour réessayer.",
       "moonshot": "L'agent d'arrière-plan ne répond pas — Moonshot (Kimi K3) n'a pas pu démarrer. Définissez MOONSHOT_API_KEY depuis platform.kimi.ai, puis Déconnecter → Connecter pour réessayer.",
       "ollama": "L'agent d'arrière-plan ne répond pas — Ollama est injoignable. Lancez-le avec `ollama serve` et récupérez notre modèle affiné (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 entraîné sur la suite d'outils comfyui-mcp, le meilleur modèle local de l'arène ; `:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
+      "ollama_no_model": "Ollama est lancé, mais n'a encore aucun modèle. Exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal (`:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
       "pi": "L'agent d'arrière-plan ne répond pas — le CLI pi n'a pas pu exécuter `pi --list-models`. Installez-le depuis https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configurez un fournisseur (définissez une clé API de fournisseur ou lancez `pi` une fois puis `/login`), puis Déconnecter → Connecter pour réessayer.",
       "qwen": "L'agent d'arrière-plan ne répond pas — le CLI Qwen Code n'a pas pu démarrer. Assurez-vous que Qwen Code est installé (npm i -g @qwen-code/qwen-code) et connecté (lancez `qwen` une fois et terminez /auth, ou définissez DASHSCOPE_API_KEY), puis Déconnecter → Connecter pour réessayer."
     },
+    "dsh_file_references": "DSH utilisera des références de fichiers pour les pièces jointes sans aperçu ({count}).",
     "llamacpp_no_jinja": "Votre llama-server tourne SANS `--jinja`, donc l'appel d'outils est désactivé — toute action de l'agent échouerait. Relancez-le avec la prise en charge des outils : `llama-server -m <model>.gguf --jinja -c 16384` (les builds récents activent jinja par défaut, les plus anciens ont besoin de l'option), puis Déconnecter → Connecter.",
     "llamacpp_small_context": "Le contexte de votre llama-server est de {tokens} jetons (option de lancement -c). La charge utile des outils de l'agent en demande au moins 16384 — en dessous, les tours longs sont tronqués silencieusement. Envisagez de relancer avec `-c 16384` ou plus.",
     "local_agent_resumed": "Rendu terminé — l'agent local est de retour. Je réponds maintenant à votre message en attente.",
@@ -207,6 +208,9 @@
     "oauth_signin_failed": "Échec de la connexion à {provider} : {message}",
     "openrouter_no_key": "OpenRouter n'a aucune clé API — la connexion échouerait dès votre premier message. Définissez-la dans Paramètres → OpenRouter → « Définir la clé API… » (masquée, stockée par l'orchestrateur — effet immédiat, aucune reconnexion nécessaire), ou définissez la variable d'environnement OPENROUTER_API_KEY et redémarrez l'orchestrateur. Clés : https://openrouter.ai/keys",
     "options_change_failed": "Impossible de changer le modèle ou l'effort : {message}",
+    "panel_heal": {
+      "failed": "⚠️ Ce panneau est trop ancien pour se connecter de façon sécurisée et n'a pas pu être mis à jour automatiquement. Dans ComfyUI-Manager, réinstallez « {pack} » en version {version} ou plus récente, puis redémarrez ComfyUI. Rechargez ensuite cette page avec Ctrl+Maj+R (Cmd+Maj+R sur Mac)."
+    },
     "pi_no_credential": "pi n'a aucun identifiant de fournisseur utilisable — la connexion afficherait « prêt » puis échouerait à votre premier message. Configurez un fournisseur : définissez une clé API de fournisseur (par exemple OPENAI_API_KEY / CEREBRAS_API_KEY) et redémarrez l'orchestrateur, ou lancez `pi` une fois puis `/login` (enregistré dans ~/.pi/agent/auth.json), puis Déconnecter → Connecter. Si vous avez déjà fait l'un des deux, vérifiez que l'entrée est complète — un enregistrement ~/.pi/agent/auth.json sans `key`, un fournisseur models.json sans `apiKey`, ou GOOGLE_APPLICATION_CREDENTIALS pointant vers un fichier absent ne peuvent pas authentifier. https://pi.dev",
     "restart_lost": {
       "answers": "{count} réponse(s) données sur une carte de question ne sont jamais parvenues à l'agent : {answers}. Une réponse n'est pas un rendu — il n'existe AUCUN historique où la retrouver, et l'agent n'a aucun moyen de la récupérer une fois ce redémarrage terminé. Redonnez-lui votre choix (ou collez le texte ci-dessus) à son retour.",

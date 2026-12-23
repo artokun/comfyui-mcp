@@ -86,6 +86,19 @@ describe("the pod gets a ticket, and a ticket alone opens nothing", () => {
     expect(JSON.parse(await got)).toMatchObject({ cmd: "soft_reload", scope: "frontend" });
   });
 
+  it("can put a line in a waiting page's chat without letting it in", async () => {
+    const s = await dial(TICKET);
+    const got = new Promise<string>((r) => s.once("message", (m) => r(String(m))));
+    hello(s, { locale: "fr" });
+    await expect.poll(() => waiting.length).toBe(1);
+    expect(waiting[0]?.locale).toBe("fr");
+    expect(waiting[0]?.say("update it")).toBe(true);
+    expect(JSON.parse(await got)).toEqual({ type: "say", text: "update it" });
+    expect(tabs()).toEqual([]);
+    s.close();
+    await expect.poll(() => waiting[0]?.say("again")).toBe(false);
+  });
+
   it("admits the browser that holds the pairing key", async () => {
     noteAdvertisedTo(POD, pairingKeyFor(POD)!);
     const s = await dial(TICKET);

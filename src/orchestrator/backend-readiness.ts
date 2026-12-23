@@ -343,6 +343,24 @@ export async function discoverBackendAvailability(
   });
 }
 
+/** False while the provider picked in the desktop app cannot be used yet, such as one
+ *  without its key. Panels replace an unusable provider with the only usable one as soon
+ *  as discovery is called complete, and a person's pick must not change by itself. */
+export function mayCallDiscoveryComplete(backends: BackendReadiness[], picked: string | undefined): boolean {
+  const entry = picked === undefined ? undefined : backends.find((b) => b.backend === picked);
+  return !entry || entry.ready || entry.available === true;
+}
+
+/** True only when Ollama answers and lists no models at all. */
+export async function ollamaHasNoModels(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const url = `${baseUrl.replace(/\/+$/, "").replace(/\/v1$/i, "")}/api/tags`;
+  return probeJsonShape(
+    url,
+    (v) => Array.isArray((v as { models?: unknown })?.models) && (v as { models: unknown[] }).models.length === 0,
+    { fetchImpl, timeoutMs: 1500 },
+  );
+}
+
 /** The panel's in-panel-OAuth status records — injectable for tests (so a test
  *  never has to touch the real ~/.comfyui-mcp/panel-secrets.json), defaulting
  *  to the real store. Never throws — a corrupt/missing store just means "no

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPanelConsoleHttpServer } from "../../orchestrator/panel-console-http.js";
@@ -44,11 +45,13 @@ describe("panel-console-http", () => {
       port: 0,
       bridgePort: DEFAULT_PANEL_BRIDGE_PORT,
       comfyuiUrl: "http://127.0.0.1:9500",
+      currentComfyuiUrl: () => "http://192.168.1.20:8188",
     });
     try {
       const statusRes = await fetch(`${srv.url}/api/status`);
       expect(statusRes.ok).toBe(true);
-      const body = (await statusRes.json()) as { ok: boolean; bridge_port: number; backends: unknown[] };
+      const body = (await statusRes.json()) as { ok: boolean; comfyui_url: string; bridge_port: number; backends: unknown[] };
+      expect(body.comfyui_url).toBe("http://192.168.1.20:8188");
       expect(body.ok).toBe(true);
       expect(body.bridge_port).toBe(DEFAULT_PANEL_BRIDGE_PORT);
       expect(Array.isArray(body.backends)).toBe(true);
@@ -60,6 +63,68 @@ describe("panel-console-http", () => {
     } finally {
       await srv.stop();
     }
+  });
+
+  describe("who /api/status tells what", () => {
+    let current = "";
+    const ask = async (headers: Record<string, string> = {}) => {
+      const srv = await startPanelConsoleHttpServer({
+        port: 0,
+        bridgePort: DEFAULT_PANEL_BRIDGE_PORT,
+        comfyuiUrl: "http://127.0.0.1:9500",
+        currentComfyuiUrl: () => current,
+        token: "console-token",
+      });
+      try {
+        // node:http, because fetch does not let a caller set Host.
+        return await new Promise<{ status?: number; cors?: string; text: string }>((resolve, reject) => {
+          request(`${srv.url}/api/status`, { headers }, (res) => {
+            let text = "";
+            res.on("data", (c) => (text += c));
+            res.on("end", () =>
+              resolve({ status: res.statusCode, cors: res.headers["access-control-allow-origin"], text }));
+          }).on("error", reject).end();
+        });
+      } finally {
+        await srv.stop();
+      }
+    };
+    beforeEach(() => { current = "https://pod-3000.proxy.runpod.net"; });
+
+    it("follows the bridge for a program on this computer", async () => {
+      expect(JSON.parse((await ask()).text).comfyui_url).toBe("https://pod-3000.proxy.runpod.net");
+      current = "http://192.168.1.20:8188";
+      const res = await ask({ Host: "localhost:9196" });
+      expect(JSON.parse(res.text).comfyui_url).toBe("http://192.168.1.20:8188");
+      expect(res.text).not.toContain("console-token");
+    });
+
+    it("does not tell a web page where the bridge went", async () => {
+      for (const [origin, cors] of [
+        ["http://127.0.0.1:9500", "http://127.0.0.1:9500"], // the ComfyUI it was started with
+        ["https://evil.example", undefined],
+        ["null", undefined],
+      ] as const) {
+        const res = await ask({ Origin: origin });
+        expect(res.cors).toBe(cors);
+        expect(JSON.parse(res.text).comfyui_url).toBe("http://127.0.0.1:9500");
+      }
+    });
+
+    it("refuses a website that points its own domain at this computer", async () => {
+      for (const host of ["evil.example:9196", "127.0.0.1.evil.example", "192.168.1.5:9196"]) {
+        const res = await ask({ Host: host });
+        expect(res.status, host).toBe(403);
+        expect(res.text).not.toContain("runpod");
+      }
+    });
+
+    it("leaves out a login or token in the address", async () => {
+      current = "https://me:pa55@pod.example/comfy/?token=t0ken#frag";
+      const { text } = await ask();
+      expect(JSON.parse(text).comfyui_url).toBe("https://pod.example/comfy");
+      expect(text).not.toMatch(/pa55|t0ken|frag/);
+    });
   });
 
   it("reads and changes the agent only with the token", async () => {

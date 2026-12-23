@@ -97,6 +97,10 @@ export interface WaitingPage {
   hold: () => void;
   /** Asks the page to reload. False when it stayed: gone already, or unsaved work. */
   reload: () => Promise<boolean>;
+  /** The panel's language, when it named one we have. */
+  locale?: Locale;
+  /** Puts a line in the panel's chat. Strangers read it too, so give no reasons in it. */
+  say: (text: string) => boolean;
 }
 
 /** Strangers can reach the waiting room, so it is small, quick to empty and takes little. */
@@ -3300,6 +3304,8 @@ export class UiBridge {
         here: () => waiting && sock.readyState === 1 && turn === hellos,
         canProve: hello.bridge_proof_v === 1,
         origin: serverOrigin,
+        locale: typeof hello.locale === "string" ? (resolveLocale(hello.locale) ?? undefined) : undefined,
+        say: (text) => send({ type: "say", text }),
         hold: () => void send({ type: "ack", kind: "degraded" }),
         // A page that reloads drops its socket; one with unsaved work keeps it.
         reload: () =>

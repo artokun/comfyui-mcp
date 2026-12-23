@@ -5476,6 +5476,11 @@ export interface UpdateOptions {
   useCmCli?: boolean;
   /** Refuse if this is no longer the ComfyUI in use once the update gets its turn. */
   onlyOn?: string;
+  /** Move a registry install to exactly this version. Manager reads no version from an
+   *  update task, and fails every update until it has loaded its catalogue, minutes after
+   *  ComfyUI starts. An install task for a version needs no catalogue. A git checkout
+   *  has no registry version to move to, so it is updated as usual. */
+  version?: string;
 }
 
 /** Does this update target refer to ComfyUI-Manager itself (any spelling)? */
@@ -5714,11 +5719,14 @@ async function updateCustomNodeImpl(
     // an update that names the folder.
     const tracked = await resolveTrackedForOp(id, "update", base, presenceCtx);
     // Single-pack update → unified task; UpdatePackParams uses node_name/node_ver.
-    const queued = await queueManagerTaskTracked(
-      "update",
-      { node_name: tracked.cnrId || tracked.module },
-      base,
-    );
+    const queued =
+      opts.version && tracked.cnrId && /^\d+\.\d+/.test(tracked.version ?? "")
+        ? await queueManagerTaskTracked(
+            "install",
+            { id: tracked.cnrId, version: opts.version, selected_version: opts.version, channel, mode },
+            base,
+          )
+        : await queueManagerTaskTracked("update", { node_name: tracked.cnrId || tracked.module }, base);
     status = queued.status;
     taskUiId = queued.uiId;
     // VERIFY (#730): the drain passes trivially for an id Manager never

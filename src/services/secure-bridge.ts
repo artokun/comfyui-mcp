@@ -110,6 +110,34 @@ function maskToken(url: string): string {
  *  pod route that has not answered in ten seconds is not about to. */
 const ADVERTISE_TIMEOUT_MS = 10_000;
 
+/** The last failure logged per advertise endpoint. The remote heartbeat repeats every
+ *  5 s, so an outage is logged when it starts or changes, not on every attempt. */
+const loggedAdvertiseFailure = new Map<string, string>();
+
+function warnAdvertiseFailure(endpoint: string, reason: string, message: string): void {
+  if (loggedAdvertiseFailure.get(endpoint) === reason) return;
+  loggedAdvertiseFailure.set(endpoint, reason);
+  logger.warn(message);
+}
+
+/** Logs the outcome of a repeated advertise only when it differs from the last one. */
+function advertiseOutcomeLog(): (target: string, url: string, ok: boolean) => void {
+  let last = "";
+  return (target, url, ok) => {
+    const outcome = `${ok} ${target} ${url}`;
+    if (outcome === last) return;
+    last = outcome;
+    if (ok) {
+      logger.info(`[secure-bridge] advertised the secure bridge URL to the pod panel`);
+    } else {
+      logger.warn(
+        `[secure-bridge] could not reach the pod panel to advertise the bridge URL — ` +
+          `it is sent again by itself once the pod's ComfyUI answers`,
+      );
+    }
+  };
+}
+
 /**
  * POST the bridge URL to the pod's panel pack so its browser panel can fetch it.
  * Retries a few times — the orchestrator may advertise before the pod route is
@@ -162,11 +190,23 @@ export async function advertiseBridge(
         // retry the loop was written to perform.
         signal: AbortSignal.timeout(ADVERTISE_TIMEOUT_MS),
       });
-      if (res.ok) return true;
-      logger.warn(`[secure-bridge] advertise got HTTP ${res.status} from the pod panel`);
+      if (res.ok) {
+        loggedAdvertiseFailure.delete(endpoint);
+        return true;
+      }
+      warnAdvertiseFailure(
+        endpoint,
+        `HTTP ${res.status}`,
+        `[secure-bridge] advertise got HTTP ${res.status} from the pod panel`,
+      );
+      // The panel read it and said no. Asking again a moment later gets the same answer.
+      if (res.status === 400 || res.status === 403) return false;
     } catch (err) {
-      logger.warn(
-        `[secure-bridge] advertise attempt ${attempt + 1}/3 failed: ${(err as Error).message}`,
+      const reason = (err as Error).message;
+      warnAdvertiseFailure(
+        endpoint,
+        reason,
+        `[secure-bridge] advertise attempt ${attempt + 1}/3 failed: ${reason}`,
       );
     }
     await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
@@ -573,16 +613,10 @@ async function setupRelayBridge(opts: SetupSecureBridgeOpts): Promise<SecureBrid
   const wssUrl = advertisedUrl(`${relayUrl.replace(/\/+$/, "")}/s/${sessionId}`, ticket, opts.localUrl);
   logger.info(`[secure-bridge] bridge exposed via relay at ${maskToken(wssUrl)}`);
 
+  const logOutcome = advertiseOutcomeLog();
   const advertise = async (target: string): Promise<boolean> => {
     const ok = await advertiseBridge(target, wssUrl, opts.shouldAdvertise, opts.localUrl);
-    if (ok) {
-      logger.info(`[secure-bridge] advertised the secure bridge URL to the pod panel`);
-    } else {
-      logger.warn(
-        `[secure-bridge] could not reach the pod panel to advertise the bridge URL — ` +
-          `open the pod's ComfyUI and it will retry on Connect`,
-      );
-    }
+    logOutcome(target, wssUrl, ok);
     return ok;
   };
 
@@ -696,6 +730,7 @@ async function setupCloudflaredBridge(opts: SetupSecureBridgeOpts): Promise<Secu
   // shutdown that also calls stop()). Idempotent. Does not fire on SIGKILL.
   process.once("exit", stopLive);
 
+  const logOutcome = advertiseOutcomeLog();
   const advertise = async (target: string): Promise<boolean> => {
     lastTarget = target;
     // Advertised whether or not the hostname is published yet: the panel keeps
@@ -703,14 +738,7 @@ async function setupCloudflaredBridge(opts: SetupSecureBridgeOpts): Promise<Secu
     const url = liveUrl;
     if (isStopped() || !url) return false;
     const ok = await advertiseBridge(target, advertisedUrl(url, ticket, opts.localUrl), opts.shouldAdvertise, opts.localUrl);
-    if (ok) {
-      logger.info(`[secure-bridge] advertised the secure bridge URL to the pod panel`);
-    } else {
-      logger.warn(
-        `[secure-bridge] could not reach the pod panel to advertise the bridge URL — ` +
-          `open the pod's ComfyUI and it will retry on Connect`,
-      );
-    }
+    logOutcome(target, url, ok);
     return ok;
   };
   const advertiseNow = (): void => {

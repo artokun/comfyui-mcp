@@ -6,6 +6,25 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.2.2] - 2026-12-23
+
+### MCP
+
+#### Changed
+- One-tap RunPod deploys ask for a host with CUDA 13.0 or newer, which the next image needs. The current image, 1.14, runs on those hosts too. A custom template still gets no CUDA filter.
+
+#### Fixed
+- The panel finds its bridge again after a ComfyUI on this computer restarts, also when the bridge is not on port 9199. Before, the page could connect to another bridge on 9199 and point that one at the wrong ComfyUI. (#3172)
+- When ComfyUI on another computer has just started, comfyui-mcp now updates an old Agent Panel there. Before, it could give up and leave the old panel in place.
+- When that update fails or leaves an unfinished panel, the old panel's chat says so and names the steps to fix it. Before, the page kept connecting without a word.
+- Before that update restarts ComfyUI, comfyui-mcp checks the queue once more. A job queued at the last moment is no longer cut off.
+- With `COMFYUI_MCP_PANEL_AUTO_UPDATE=1`, a panel on this computer is still updated when `COMFYUI_MCP_AUTO_UPDATE_DISABLE` turns off comfyui-mcp's own updates. ComfyUI is not restarted; the panel asks you to do it.
+- A provider picked in the desktop app stays picked when it has no key yet. The panel asks for the key. Before, it could switch to Ollama.
+- When Ollama is running without a model, the panel says so and names the command that downloads one. Before, it said Ollama could not be reached.
+- While a remote ComfyUI is connected, the log no longer repeats the same line every five seconds.
+- The console's `/api/status` reports the ComfyUI in use now, not the one from startup. It answers only on this computer's own address and leaves out any login or token in the ComfyUI address.
+- With `COMFYUI_MCP_QUIET_PAIRING=1`, which the desktop app sets, the pairing link and code stay out of the log. In a terminal nothing changes.
+
 ## [1.2.1] - 2026-12-23
 
 ### MCP

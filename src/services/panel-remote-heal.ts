@@ -1,7 +1,7 @@
 // Updates the panel on a remote ComfyUI when a page there is too old to prove it is
 // paired (see UiBridge.useTicket), then reloads that page. The user sees the panel
 // reload and connect. Nothing here loosens what the bridge accepts: a page that
-// cannot be updated stays in the waiting room, and one message says what to do.
+// cannot be updated stays in the waiting room, and one message there says what to do.
 //
 // ComfyUI-Manager applies a registry update when ComfyUI restarts, so this restarts
 // it too. A stranger with the pod's URL can also set this off, so it acts only on the
@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { comfyuiFetch } from "../comfyui/fetch.js";
 import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
+import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin } from "./bridge-pairing.js";
 import { fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, updateCustomNode } from "./node-management.js";
@@ -30,6 +31,9 @@ const IDLE_LIMIT_MS = 60 * 60_000;
 /** Looks at the queue in a row that must all find it empty. */
 const IDLE_LOOKS = 3;
 const RESTART_LIMIT_MS = 5 * 60_000;
+/** Manager turns updates down until its catalogue is in, minutes after ComfyUI starts. */
+const UPDATE_LIMIT_MS = 15 * 60_000;
+const UPDATE_RETRY_MS = 20_000;
 const MAX_RELOADS_PER_TAB = 2;
 const MAX_PAGES = 32;
 
@@ -49,12 +53,13 @@ export interface PanelHealDeps {
   installedVersion: (base: string) => Promise<string | null | undefined>;
   /** The newest version the registry would install. */
   availableVersion: () => Promise<string | undefined>;
-  /** Queue the update. False when Manager says it did not take. */
-  update: (target: HealTarget) => Promise<boolean>;
+  /** Queue the update, to exactly `version` when given. False when Manager says it did not take. */
+  update: (target: HealTarget, version?: string) => Promise<boolean>;
   /** True when nothing is running, queued, downloading or installing on the pod. */
   idle: (base: string) => Promise<boolean>;
-  /** Why the restart was refused, or undefined when it went ahead. */
-  restart: (target: HealTarget) => Promise<string | undefined>;
+  /** Why the restart was refused, or undefined when it went ahead. It asks `ready` right
+   *  before it sends the reboot, and sends nothing when that says no. */
+  restart: (target: HealTarget, ready: () => Promise<boolean>) => Promise<string | undefined>;
   /** The panel version this ComfyUI was last restarted for, kept across restarts of this process. */
   restartedFor: (base: string) => string | undefined;
   noteRestart: (base: string, version: string) => void;
@@ -110,8 +115,8 @@ const defaultDeps: PanelHealDeps = {
       return undefined;
     }
   },
-  update: async ({ base }) => {
-    const done = await updateCustomNode({ id: PANEL_REGISTRY_ID, onlyOn: base });
+  update: async ({ base }, version) => {
+    const done = await updateCustomNode({ id: PANEL_REGISTRY_ID, onlyOn: base, version });
     const entry = done.taskUiId
       ? await fetchManagerTaskHistoryEntry(done.taskUiId, done.managerBase)
       : undefined;
@@ -126,8 +131,8 @@ const defaultDeps: PanelHealDeps = {
     const manager = await fetchManagerQueueCounts(base);
     return !!manager && (!manager.processing && manager.pending === 0 && manager.inProgress === 0);
   },
-  restart: async ({ fence }) => {
-    const r = await restartComfyUI({ targetFence: fence });
+  restart: async ({ fence }, ready) => {
+    const r = await restartComfyUI({ targetFence: fence, stillWanted: ready });
     return r.stopped || r.started ? undefined : r.message;
   },
   restartedFor: (base) => readRestarts()[base],
@@ -143,8 +148,11 @@ const defaultDeps: PanelHealDeps = {
 
 const NO_ANSWER = "no answer";
 
+/** "unknown" when nothing was learned: no answer, or another ComfyUI is in use now. */
+type Outcome = "current" | "failed" | "unknown";
+
 interface Job {
-  done: Promise<boolean>;
+  done: Promise<Outcome>;
   /** Set once an update is under way, which takes longer than an old panel waits. */
   working: boolean;
   /** The newest page of each tab. A tab that reconnects replaces its old one. */
@@ -158,14 +166,29 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const running = new Map<string, Job>();
   const failedAt = new Map<string, number>();
   const reloads = new Map<string, number>();
+  const told = new Set<string>();
 
-  async function waitFor(check: () => Promise<boolean>, limitMs: number, inARow = 1): Promise<boolean> {
+  /** One line per tab in the panel's own chat. The reason stays in the log. */
+  function tellPage(page: WaitingPage): void {
+    if (told.has(page.tabId)) return;
+    const line = trFor(
+      page.locale ?? "en",
+      "say.panel_heal.failed",
+      "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+      { pack: PANEL_REGISTRY_ID, version: PROOF_PANEL_VERSION },
+    );
+    if (!page.say(line)) return;
+    if (told.size > 500) told.clear();
+    told.add(page.tabId);
+  }
+
+  async function waitFor(check: () => Promise<boolean>, limitMs: number, inARow = 1, everyMs = POLL_MS): Promise<boolean> {
     const deadline = deps.now() + limitMs;
     for (let seen = 0; ; ) {
       seen = (await check()) ? seen + 1 : 0;
       if (seen >= inARow) return true;
       if (deps.now() >= deadline) return false;
-      await deps.sleep(POLL_MS);
+      await deps.sleep(everyMs);
     }
   }
 
@@ -177,6 +200,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     const answered = await waitFor(async () => (installed = await deps.installedVersion(base)) !== undefined, ANSWER_LIMIT_MS);
     if (!answered) return NO_ANSWER;
     if (current(installed)) return undefined;
+    if (new URL(base).protocol !== "https:") return "a ComfyUI at an http address is not restarted without asking";
     if (deps.disabled()) return "automatic panel updates are turned off (COMFYUI_MCP_PANEL_AUTOINSTALL)";
     const version = await deps.availableVersion();
     if (!version || !current(version)) return `the Comfy Registry does not offer panel ${PROOF_PANEL_VERSION} yet`;
@@ -185,12 +209,28 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (!target.holds()) return moved;
     started();
     logger.info(`[panel-heal] updating the panel on ${base}`);
-    if (!(await deps.update(target))) return "ComfyUI-Manager did not accept the update";
-    if (!(await waitFor(() => deps.idle(base), IDLE_LIMIT_MS, IDLE_LOOKS))) return "ComfyUI stayed busy, so it was not restarted";
-    if (!target.holds()) return moved;
-    // Written first: if this cannot be remembered, there is no restart.
-    deps.noteRestart(base, version);
-    const refused = await deps.restart(target);
+    // By turns: the exact version needs no catalogue, but an older Manager on an open
+    // address may refuse to install one and still allow a plain update.
+    let exact = false;
+    const attempt = (): Promise<boolean> => deps.update(target, (exact = !exact) ? version : undefined);
+    if (!(await waitFor(attempt, UPDATE_LIMIT_MS, 1, UPDATE_RETRY_MS))) return "ComfyUI-Manager did not accept the update";
+    const before = deps.restartedFor(base) ?? "";
+    const busyUntil = deps.now() + IDLE_LIMIT_MS;
+    let refused: string | undefined;
+    for (;;) {
+      const left = busyUntil - deps.now();
+      if (left <= 0 || !(await waitFor(() => deps.idle(base), left, IDLE_LOOKS))) {
+        return "ComfyUI stayed busy, so it was not restarted";
+      }
+      if (!target.holds()) return moved;
+      // Written first: if this cannot be remembered, there is no restart.
+      deps.noteRestart(base, version);
+      // Preparing the restart takes a moment, and a job may be queued in it.
+      let jobCame = false;
+      refused = await deps.restart(target, async () => !(jobCame = !(await deps.idle(base))));
+      if (!jobCame) break;
+      deps.noteRestart(base, before);
+    }
     // A refusal can be an unreadable answer from a pod that did restart, so it counts too.
     if (refused) return `ComfyUI was not restarted: ${refused}`;
     if (!(await waitFor(async () => current(await deps.installedVersion(base)), RESTART_LIMIT_MS))) {
@@ -200,27 +240,26 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     return undefined;
   }
 
-  async function run(target: HealTarget, started: () => void): Promise<boolean> {
+  async function run(target: HealTarget, started: () => void): Promise<Outcome> {
     let why: string | undefined;
     try {
       why = await bringUpToDate(target, started);
     } catch (err) {
       why = err instanceof Error ? err.message : String(err);
     }
-    if (why === undefined) return true;
+    if (why === undefined) return "current";
     if (why === NO_ANSWER) {
       logger.info(`[panel-heal] ${target.base} did not answer; its panel is checked again when a page next connects`);
-      return false;
+      return "unknown";
     }
-    if (target.holds()) {
-      failedAt.set(target.base, deps.now());
-      deps.tell(
-        `[panel-heal] The panel on ${target.base} is too old to connect securely and could not be updated ` +
-          `automatically: ${why}. Update "${PANEL_REGISTRY_ID}" to ${PROOF_PANEL_VERSION} or newer in ` +
-          `ComfyUI-Manager there, then restart ComfyUI.`,
-      );
-    }
-    return false;
+    if (!target.holds()) return "unknown";
+    failedAt.set(target.base, deps.now());
+    deps.tell(
+      `[panel-heal] The panel on ${target.base} is too old to connect securely and could not be updated ` +
+        `automatically: ${why}. Update "${PANEL_REGISTRY_ID}" to ${PROOF_PANEL_VERSION} or newer in ` +
+        `ComfyUI-Manager there, then restart ComfyUI.`,
+    );
+    return "failed";
   }
 
   return async (page) => {
@@ -231,10 +270,10 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     // Only the ComfyUI this page is on, and never the one on this computer.
     if (!page.origin || podOrigin(page.origin) !== podOrigin(base) || isLoopbackHost(new URL(base).hostname)) return;
     const failed = failedAt.get(base);
-    if (failed !== undefined && deps.now() - failed < RETRY_AFTER_MS) return;
+    if (failed !== undefined && deps.now() - failed < RETRY_AFTER_MS) return tellPage(page);
     let job = running.get(base);
     if (!job) {
-      const fresh: Job = { working: false, pages: new Map(), done: Promise.resolve(false) };
+      const fresh: Job = { working: false, pages: new Map(), done: Promise.resolve("unknown") };
       running.set(base, fresh);
       fresh.done = run(target, () => {
         fresh.working = true;
@@ -246,9 +285,18 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (job.pages.size >= MAX_PAGES && !job.pages.has(page.tabId)) return;
     job.pages.set(page.tabId, page);
     if (job.working) page.hold();
-    if (!(await job.done) || job.pages.get(page.tabId) !== page) return;
+    const outcome = await job.done;
+    if (outcome === "unknown" || job.pages.get(page.tabId) !== page) return;
+    if (outcome === "failed") return tellPage(page);
     const count = reloads.get(page.tabId) ?? 0;
-    if (count >= MAX_RELOADS_PER_TAB) return;
+    if (count >= MAX_RELOADS_PER_TAB) {
+      // The version is read from one file, which can be new while the panel's code is not:
+      // an update that broke off while unpacking, or an old copy in the browser's cache.
+      if (!told.has(page.tabId)) {
+        deps.tell(`[panel-heal] The panel on ${base} reports a current version, but its page is still an old one after ${count} reloads.`);
+      }
+      return tellPage(page);
+    }
     if (await page.reload()) {
       if (reloads.size > 500) reloads.clear();
       reloads.set(page.tabId, count + 1);
