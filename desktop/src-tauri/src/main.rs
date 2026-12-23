@@ -321,6 +321,15 @@ fn home(i: &Inner) -> Card {
             Step::Bad => {
                 // Without a key the app can't know that the pod is stopped.
                 let link = here(i).and_then(pods::pod_id).filter(|_| i.pods.key.as_deref() == Some("none")).and_then(|_| act("tab:places", "Start and stop this pod from here"));
+                if !i.comfy_found && here(i).and_then(pods::pod_id).is_some() {
+                    let place = act("tab:places", "Use another one");
+                    match pod_here(i) {
+                        // It may also be gone for good. The address alone doesn't tell.
+                        None => return Card { link, ..card("Your pod isn't answering", "It may be stopped. Start it on Runpod's website, and the app connects by itself. If you deleted it, use another one.", act("open_runpod", "Open Runpod"), place) },
+                        Some(p) if p.up() => return card("Your pod isn't answering", "It's running, but ComfyUI on it doesn't answer. The app connects by itself when it does.", act("retry", "Check again"), place),
+                        _ => {}
+                    }
+                }
                 return Card { link, ..card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, act("retry", "Check again"), act("tab:places", "Use another one")) };
             }
             Step::Ok => {
@@ -1821,6 +1830,27 @@ mod tests {
         assert!(still_unconnected(true, false, Some(false)) && !still_unconnected(true, false, Some(true)));
         // A bridge that doesn't say it must not look stuck.
         assert!(!still_unconnected(true, true, None));
+    }
+
+    #[test]
+    fn a_pod_that_does_not_answer_may_have_to_be_started() {
+        let mut i = running("https://abc123-3000.proxy.runpod.net");
+        i.comfy = Row::new(Step::Bad, format!("No answer. {NO_ANSWER}"));
+        i.pods.key = Some("none".into());
+        let c = home(&i);
+        assert_eq!((status(&i).0, c.title.as_str(), c.action), ("action", "Your pod isn't answering", act("open_runpod", "Open Runpod")));
+        assert!(c.lead.contains("Start it on Runpod's website") && c.link.is_some());
+        // Runpod says it runs, so starting it is no advice.
+        i.pods.list = vec![Pod { id: "abc123".into(), state: "running".into(), ..Default::default() }];
+        let c = home(&i);
+        assert_eq!((c.title.as_str(), c.action), ("Your pod isn't answering", act("retry", "Check again")));
+        assert!(!c.lead.contains("Start it"));
+        // Any other ComfyUI, and a pod whose ComfyUI only lacks the panel, read as before.
+        i.comfy_found = true;
+        assert_eq!(home(&i).title, "The panel wasn't added");
+        i.comfy_found = false;
+        i.settings.url = Some("http://192.168.1.20:8188".into());
+        assert_eq!(home(&i).title, "Can't find ComfyUI");
     }
 
     #[test]
