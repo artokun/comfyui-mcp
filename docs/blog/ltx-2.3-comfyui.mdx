@@ -61,9 +61,13 @@ it, and the one import bug everyone hits.
 >   "ffmpeg could not be found" without it.
 >
 > The model files now go in `models/checkpoints/` (the full 46 GB
-> `ltx-2.3-22b-dev` or the ~23 GB fp8 build), **not** `models/unet/`. The
+> `ltx-2.3-22b-dev` or the ~29 GB fp8 build), **not** `models/unet/`. The
 > render-proven specifics live in the
 > [`ltxv2-video` skill](https://github.com/artokun/comfyui-mcp/tree/main/plugin/skills/ltxv2-video).
+
+> **Update (December 23, 2026).** From comfyui-mcp 1.2.4, both packs install the
+> smaller **fp8 checkpoint** (`ltx-2.3-22b-dev-fp8.safetensors`, ~29 GB) instead of
+> the full 46 GB file. The whole download drops from about 64 GB to about 47 GB.
 
 ## What is LTX-2.3?
 
@@ -178,16 +182,20 @@ each model into the right folder:
 
 | File | Folder |
 |------|--------|
-| `ltx-2.3-22b-dev.safetensors` (22B dev transformer + audio VAE, ~46 GB) | `models/checkpoints/` |
+| `ltx-2.3-22b-dev-fp8.safetensors` (22B dev transformer + audio VAE, ~29 GB) | `models/checkpoints/` |
 | `gemma_3_12B_it_fp8_scaled.safetensors` (text encoder) | `models/text_encoders/` |
 | `ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors` (fast path) | `models/loras/` |
 | `gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors` | `models/loras/` |
 | `ltx-2.3-spatial-upscaler-x2-1.1.safetensors` | `models/latent_upscale_models/` |
 
 <Note>
-  Tight on VRAM? The 22B checkpoint has an **fp8 build at roughly half the size**
-  (~23 GB) at [Lightricks/LTX-2.3-fp8](https://huggingface.co/Lightricks/LTX-2.3-fp8) —
-  swap it in at the same path.
+  The fp8 file comes from
+  [Lightricks/LTX-2.3-fp8](https://huggingface.co/Lightricks/LTX-2.3-fp8). The full
+  `ltx-2.3-22b-dev.safetensors` (~46 GB, from
+  [Lightricks/LTX-2.3](https://huggingface.co/Lightricks/LTX-2.3)) still works: download
+  it to `models/checkpoints/` and pick it in the workflow. The fp8 file is still too big
+  to fit whole on a 24 GB card, so with 24 GB or less, use a
+  [GGUF from the table above](#vram-and-gguf-tiers) instead.
 </Note>
 
 (Official weights live in the **Lightricks** HF org; the pack's installer pulls

@@ -15,7 +15,18 @@
 import { describeBrokenInstall, isModuleResolutionFailure } from "./utils/broken-install.js";
 
 try {
-  await import("./boot.js");
+  // `--version` and `--help` are answered here: loading ./boot.js looks for a running
+  // ComfyUI and reports on stderr whether it found one.
+  const { parseCliArgs, renderCliHelp } = await import("./transport/cli.js");
+  const cli = parseCliArgs(process.argv);
+  if (cli.help) {
+    process.stdout.write(renderCliHelp());
+  } else if (cli.version) {
+    const { readPackageVersion } = await import("./utils/package-version.js");
+    process.stdout.write(`${readPackageVersion()}\n`);
+  } else {
+    await import("./boot.js");
+  }
 } catch (err) {
   // A REAL error from real code must reach the user unchanged. Only the specific
   // "the file is not on disk" failure is translated; anything else rethrown.
