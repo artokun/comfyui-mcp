@@ -212,6 +212,9 @@ fn ai_label(i: &Inner, id: &str) -> String {
     i.agents.iter().find(|a| a.id == id).map_or_else(|| if id == "claude" { "Claude".into() } else { id.to_owned() }, |a| a.label.clone())
 }
 
+/// Panels before 1.3.0 don't open themselves. This names the place and not a click,
+/// because a click closes a panel that is open.
+const WHERE: &str = "Talk to it in ComfyUI's Agent panel: the speech bubbles in the sidebar.";
 const RELOAD: &str = " If ComfyUI is already open in your browser, reload that page.";
 const NO_ANSWER: &str = "This connects when ComfyUI starts.";
 const NO_ROUTE: &str = "Check that its computer is on and on the same network as this one. If it is, macOS may be blocking this app: in System Settings, Privacy & Security, Local Network, turn on ComfyUI MCP.";
@@ -247,12 +250,12 @@ fn home(i: &Inner) -> Card {
                 if needs_pairing(i) {
                     return card("Pair your browser", "Open ComfyUI from here the first time. Its Agent panel then connects to this computer, and to no one else's.", Some(("open_comfy", "Open ComfyUI")), None);
                 }
-                let lead = if i.agent.text == OUTSIDE { "It was started outside this app, which leaves it running. Open the Agent panel in ComfyUI to talk to it." }
+                let more = if i.agent.text == OUTSIDE { "The agent was started outside this app, which leaves it running." }
                     // The app can't see whether pairing worked, or that a browser forgot it.
-                    else if here(i).and_then(agent::pairing_origin).is_some() { "Open the Agent panel in ComfyUI to talk to it. If it isn't connected, or you changed browser, open ComfyUI from here again: that pairs the browser." }
-                    else { "Open the Agent panel in ComfyUI to talk to it. If it says Connect, press it." };
+                    else if here(i).and_then(agent::pairing_origin).is_some() { "If it isn't connected, or you changed browser, open ComfyUI from here again: that pairs the browser." }
+                    else { "If it says Connect, press it." };
                 let reload = if i.panel_added.is_some() && i.panel_added.as_deref() == here(i) { RELOAD } else { "" };
-                return card(&format!("{NAME} is ready"), &format!("{lead}{reload}"), Some(("open_comfy", "Open ComfyUI")), None);
+                return card(&format!("{NAME} is ready"), &format!("{WHERE} {more}{reload}"), Some(("open_comfy", "Open ComfyUI")), None);
             }
             _ => {}
         }
@@ -814,8 +817,8 @@ fn open_keys(app: AppHandle) {
     open(&app, &agent::keys_page(&app.state::<Shared>().token));
 }
 
-/// Opens ComfyUI in the browser. A remote one over https opens through its pairing link,
-/// which does nothing more in a browser that is paired already.
+/// Opens ComfyUI in the browser, with its Agent panel. A remote one over https opens
+/// through its pairing link, which does nothing more in a browser that is paired already.
 #[tauri::command]
 fn open_comfy(app: AppHandle) {
     std::thread::spawn(move || {
@@ -823,7 +826,8 @@ fn open_comfy(app: AppHandle) {
         let Some(url) = here(&shared.lock()).map(str::to_owned) else { return };
         // This page has the panel. The one that pairs a browser is followed by the ready card.
         if !needs_pairing(&shared.lock()) { change(&app, |i| i.panel_added = None); }
-        let Some(origin) = agent::pairing_origin(&url) else { return open(&app, &url) };
+        let open = |address: &str| open(&app, &agent::opening_panel(address));
+        let Some(origin) = agent::pairing_origin(&url) else { return open(&url) };
         // The bridge makes the key when it first reaches that ComfyUI.
         let started = Instant::now();
         let mut link = agent::pairing_link(&url);
@@ -831,8 +835,8 @@ fn open_comfy(app: AppHandle) {
             std::thread::sleep(Duration::from_millis(400));
             link = agent::pairing_link(&url);
         }
-        let Some(link) = link else { return open(&app, &url) };
-        open(&app, &link);
+        let Some(link) = link else { return open(&url) };
+        open(&link);
         change(&app, |i| if !i.settings.paired.contains(&origin) { i.settings.paired.push(origin); });
         shared.save();
     });
@@ -1207,7 +1211,7 @@ mod tests {
         assert_eq!(status(&i).0, "ok");
         // The browser may have forgotten it since.
         let again = home(&i);
-        assert!(again.lead.contains("pairs the browser") && again.action == Some(("open_comfy", "Open ComfyUI")));
+        assert!(again.lead.starts_with(WHERE) && again.lead.contains("pairs the browser") && again.action == Some(("open_comfy", "Open ComfyUI")));
         i.settings.url = Some("https://other.example.com".into());
         assert_eq!(status(&i).0, "action");
     }

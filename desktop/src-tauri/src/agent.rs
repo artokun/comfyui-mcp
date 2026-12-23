@@ -427,6 +427,14 @@ pub fn pairing_link(url: &str) -> Option<String> {
     Some(format!("{origin}/#{PAIRING}{key}"))
 }
 
+/// The address with the word that makes the Agent panel open itself. Older panels
+/// ignore it. ComfyUI uses the part after # itself, and a pairing code is in it.
+pub fn opening_panel(address: &str) -> String {
+    let Ok(mut u) = url::Url::parse(address) else { return address.to_owned() };
+    u.query_pairs_mut().append_pair("cmcp-open", "1");
+    u.into()
+}
+
 fn http() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(3)).timeout(Duration::from_secs(6)).build()
 }
@@ -700,6 +708,17 @@ mod tests {
     }
 
     #[test]
+    fn an_opened_address_asks_for_the_panel_before_the_hash() {
+        for (address, opened) in [
+            ("http://127.0.0.1:8188", "http://127.0.0.1:8188/?cmcp-open=1"),
+            ("http://192.168.1.20:8188/comfy", "http://192.168.1.20:8188/comfy?cmcp-open=1"),
+            ("http://192.168.1.20:8188/comfy/?a=b%20c&d", "http://192.168.1.20:8188/comfy/?a=b%20c&d&cmcp-open=1"),
+            ("https://pod.example.com/#cmcp-pair=a-b_c", "https://pod.example.com/?cmcp-open=1#cmcp-pair=a-b_c"),
+            ("https://pod.example.com/?a=b#cmcp-pair=a-b_c", "https://pod.example.com/?a=b&cmcp-open=1#cmcp-pair=a-b_c"),
+        ] { assert_eq!(opening_panel(address), opened); }
+    }
+
+    #[test]
     fn managers_answers() {
         assert_eq!(install_result("success"), Ok(()));
         assert_eq!(install_result("failed"), Err(Refusal::Security));
@@ -712,6 +731,7 @@ mod tests {
         assert_eq!(error_in("[t] [ERROR] port in use\n[t] [INFO] keyed providers: none\n").as_deref(), Some("port in use"));
         assert_eq!(error_in("[t] [INFO] keyed providers: none\n"), None);
         assert_eq!(error_in("Error: open https://pod.example/#cmcp-pair=abc\n"), None);
+        assert_eq!(error_in("Error: open https://pod.example/?cmcp-open=1#cmcp-pair=abc\n"), None);
     }
 
     #[test]
