@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 
 const APP = "comfyui-mcp-desktop.exe";
 const UNINSTALLER = "uninstall.exe";
+// Tauri only warns when it can't find one of these to sign.
+const PLUGINS = ["NSISdl.dll", "StartMenu.dll", "System.dll", "nsDialogs.dll", "nsis_tauri_utils.dll"];
 
 /** The name a file gets in the folder, or nothing for the installer. */
 function nameFor(file) {
@@ -46,5 +48,5 @@ if (file) {
     "-c", JSON.stringify({ bundle: { createUpdaterArtifacts: false, windows: { signCommand } } }),
   ], { cwd: root, stdio: "inherit" });
   // NSIS doesn't always stop when the command fails for the uninstaller.
-  for (const name of [APP, UNINSTALLER]) if (!existsSync(join(dir, name))) throw new Error(`Tauri never asked to sign ${name}`);
+  for (const name of [APP, UNINSTALLER, ...PLUGINS]) if (!existsSync(join(dir, name))) throw new Error(`Tauri never asked to sign ${name}`);
 }

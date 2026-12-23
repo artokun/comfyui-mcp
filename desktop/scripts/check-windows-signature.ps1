@@ -55,4 +55,4 @@ if ($problems.Count) {
   $problems | ForEach-Object { Write-Host "::error::$_" }
   exit 1
 }
-Write-Host 'Every signature is right'
+Write-Host 'The installer and every installed exe and dll are signed'

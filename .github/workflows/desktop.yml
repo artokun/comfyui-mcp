@@ -11,10 +11,12 @@ name: Desktop app
 #   windows-sign-files       signs those
 #   windows-installer        builds the installer around the signed files
 #   windows-sign-installer   signs the installer
-#   windows-release          checks every signature, then makes the update signature
+#   windows-release          checks the installed files and the installer, then makes the update signature
 # Each job checks the checksums the one before it gave. A tag never builds Windows
 # unsigned: without the signatures it fails. desktop/scripts/windows-signing-azure.sh
 # shows how the Azure side is set up.
+# One gap: the uninstaller is signed, but the NSIS plugin DLLs packed inside it are not,
+# because it is built before they are signed. Closing it takes another round of signing.
 on:
   pull_request:
     branches: [main]
