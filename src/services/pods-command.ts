@@ -30,6 +30,7 @@ import {
   type RunpodPod,
 } from "./runpod-client.js";
 import { readPodIdleStop, type PodIdleStop } from "./runpod-idle.js";
+import { keepAddressShort } from "../utils/short-address.js";
 import { cleanLogText, followPodLog, type PodLogEvent } from "./pod-log.js";
 
 const SLOT = "runpod";
@@ -225,6 +226,7 @@ export class PodLogs {
 async function comfyuiLog(url: string): Promise<string[]> {
   const { protocol, origin } = new URL(url);
   if (protocol !== "https:" && protocol !== "http:") throw new PodsError("bad_request");
+  keepAddressShort(url);
   const res = await fetch(`${origin}/internal/logs`, { redirect: "error", signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new PodsError("unreachable");
   const log: unknown = await res.json();

@@ -37,6 +37,9 @@ describe("what a starting pod is doing", () => {
       "problem: this pod cannot stop itself, stop it by hand",
     ].map((l) => ["container", `[comfyui-mcp/pod] ${l}`, null] as const),
     ["container", "echo [comfyui-mcp/pod] problem: not at the start", null],
+    // Two programs write to one log, so a progress bar can run into such a line.
+    ["container", "  1%| | 9/900 [00:01]\r  2%| | 18/900 [00:02<01:38,  9.00it/s][comfyui-mcp/pod] problem: anything", "problem"],
+    ["container", "  2%| | 18/900 [00:02]\r[comfyui-mcp/pod] launching: ComfyUI is starting\r  3%| | 27/900", "comfyui"],
     ["container", "something nobody has seen before", null],
     ["container", "create container x", null],
   ] as const)("%s: %s", (source, line, phase) => expect(phaseOf({ ts: null, source, line })).toBe(phase));
@@ -83,6 +86,10 @@ describe("log text", () => {
     expect(out).toMatch(/redacted/i);
   });
 
+  it("shortens the addresses at which the pod can be reached", () => {
+    expect(cleanLogText("connect https://abcd1234efgh56-3000.proxy.runpod.net now")).toBe("connect https://abcd…-3000.proxy.runpod.net now");
+    expect(cleanLogText("secure bridge advertised: wss://made-up-words-here.trycloudflare.com/")).toBe("secure bridge advertised: wss://made….trycloudflare.com/");
+  });
   it("stays readable otherwise", () => {
     const where = "[comfyui-mcp/pod] passwords: JupyterLab, VS Code and File Browser need a password. To see it, run pod-passwords in this pod's terminal";
     expect(cleanLogText(where)).toBe(where);

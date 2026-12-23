@@ -4,6 +4,7 @@
 // command's pipe to the app's window and nowhere else, never into our own log, and
 // known secret shapes are taken out first. It is text to show, not instructions.
 import { scrubLogLines } from "../comfyui/json-guard.js";
+import { keepAddressShort, shortenAddresses } from "../utils/short-address.js";
 import { openPodLog, RunpodAuthError } from "./runpod-client.js";
 
 /** What a starting pod is doing. Only from lines we know; never a guess. */
@@ -15,8 +16,9 @@ export interface PodLogLine {
   line: string;
 }
 
-/** What image 1.16 and later says for the pod's owner. The stage is fixed, the text is only for showing. */
-const OWNER = /^\[comfyui-mcp\/pod\] (\w+): (.*)/;
+/** What image 1.16 and later says for the pod's owner. The stage is fixed, the text is only for showing.
+ *  A progress bar that is being redrawn can stand before it on the same line. */
+const OWNER = /(?:^|\r[^\r\n]*)\[comfyui-mcp\/pod\] (\w+): (.*)/;
 const STAGES: Record<string, PodPhase> = { starting: "setup", launching: "comfyui", problem: "problem" };
 
 /** Problems with stopping by itself. ComfyUI starts all the same, so they aren't what
@@ -51,7 +53,8 @@ export function nextPhase(before: PodPhase | null, line: PodLogLine): PodPhase |
 
 const MAX_LINE = 2000;
 
-/** Plain text without terminal codes or anything that looks like a secret. */
+/** Plain text without terminal codes, whole addresses of the pod, or anything that looks
+ *  like a secret. */
 export function cleanLogText(raw: string): string {
   const plain = raw
     // Colours, cursor moves and window titles.
@@ -64,7 +67,8 @@ export function cleanLogText(raw: string): string {
     .replace(/\b((?:rpa_|hf_|gh[opusr]_|github_pat_|sk-|xai-|AIza|AKIA|ya29\.)[A-Za-z0-9._-]{8,})/g, "«redacted»")
     // The image's own line about where the passwords are holds none.
     .replace(/\b(?!passwords: JupyterLab, VS Code and )(\w*(?:password|passwd|secret|token|api_?key|credential)\w*\s*[=:]\s*)(?!«)("[^"]*"|'[^']*'|\S+)/gi, "$1«redacted»");
-  return scrubLogLines([plain.slice(0, MAX_LINE)])[0];
+  const short = shortenAddresses(plain).replace(/\b([a-z0-9-]{1,4})[a-z0-9-]*(?=\.trycloudflare\.com\b)/gi, "$1…");
+  return scrubLogLines([short.slice(0, MAX_LINE)])[0];
 }
 
 export type PodLogEvent =
@@ -86,6 +90,7 @@ export async function followPodLog(
   signal: AbortSignal,
   retryMs = 3000,
 ): Promise<void> {
+  keepAddressShort(`https://${pod}-3000.proxy.runpod.net`);
   let last: string | null = null;
   let phase: PodPhase | null = null;
   let wait = retryMs;
