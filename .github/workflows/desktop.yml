@@ -42,8 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac (Apple silicon), os: macos-latest, target: aarch64-apple-darwin, bundles: "app,dmg" }
-          - { name: Mac (Intel), os: macos-latest, target: x86_64-apple-darwin, bundles: "app,dmg" }
+          - { name: Mac (Apple silicon), os: macos-latest, target: aarch64-apple-darwin, bundles: "app" }
+          - { name: Mac (Intel), os: macos-latest, target: x86_64-apple-darwin, bundles: "app" }
           # The oldest supported Ubuntu, so the app also runs on newer ones.
           - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "deb,appimage" }
     env:
@@ -98,6 +98,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -c '{"bundle":{"createUpdaterArtifacts":false}}'
 
+      - name: Disk image (unsigned)
+        if: github.event_name == 'pull_request' && runner.os == 'macOS'
+        run: |
+          bundle="src-tauri/target/$TARGET/release/bundle"
+          dmg="$bundle/dmg/ComfyUI MCP_$(node -p 'require("./src-tauri/tauri.conf.json").version').dmg"
+          dmg/make.sh "$bundle/macos/ComfyUI MCP.app" "$dmg"
+          node dmg/check.mjs "$dmg"
+
       - name: Build (signed)
         if: github.event_name == 'push' && runner.os == 'macOS'
         env:
@@ -113,13 +121,18 @@ jobs:
           trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
           (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
           npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-          # Tauri notarizes the app but not the disk image, which Mac then refuses to open.
           bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
-          dmg="$(ls "$bundle"/dmg/*.dmg)"
+          app="$bundle/macos/ComfyUI MCP.app"
+          xcrun stapler validate "$app"
+          spctl -a -vv "$app"
+          # Not Tauri's own .dmg: on GitHub it leaves out the window's layout.
+          dmg="$bundle/dmg/ComfyUI MCP_$(node -p 'require("./src-tauri/tauri.conf.json").version').dmg"
+          dmg/make.sh "$app" "$dmg"
+          dmg/sign.sh "$dmg"
           xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
           xcrun stapler staple "$dmg"
-          spctl -a -vv "$bundle"/macos/*.app
           spctl -a -t open --context context:primary-signature -vv "$dmg"
+          node dmg/check.mjs "$dmg"
 
       - name: Build (signed updates)
         if: github.event_name == 'push' && runner.os == 'Linux'
