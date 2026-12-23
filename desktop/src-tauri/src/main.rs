@@ -84,6 +84,8 @@ struct Inner {
     /// ComfyUI is there, without the panel. Holds its address.
     need_panel: Option<String>,
     adding_panel: bool,
+    /// The ComfyUI that just got the panel. Pages that were open before don't show it.
+    panel_added: Option<String>,
     port_taken: bool,
     /// macOS says there is no way to ComfyUI: it blocks the app, or the computer is off.
     no_route: bool,
@@ -210,6 +212,7 @@ fn ai_label(i: &Inner, id: &str) -> String {
     i.agents.iter().find(|a| a.id == id).map_or_else(|| if id == "claude" { "Claude".into() } else { id.to_owned() }, |a| a.label.clone())
 }
 
+const RELOAD: &str = " If ComfyUI is already open in your browser, reload that page.";
 const NO_ANSWER: &str = "This connects when ComfyUI starts.";
 const NO_ROUTE: &str = "Check that its computer is on and on the same network as this one. If it is, macOS may be blocking this app: in System Settings, Privacy & Security, Local Network, turn on ComfyUI MCP.";
 const OUTSIDE: &str = "Already running, started outside this app";
@@ -249,7 +252,8 @@ fn home(i: &Inner) -> Card {
                     // The app can't see whether pairing worked, or that a browser forgot it.
                     else if here(i).and_then(agent::pairing_origin).is_some() { "Open the Agent panel in ComfyUI to talk to it. If it isn't connected, or you changed browser, open ComfyUI from here again: that pairs the browser." }
                     else { "Open the Agent panel in ComfyUI to talk to it. If it says Connect, press it." };
-                return card(&format!("{NAME} is ready"), lead, Some(("open_comfy", "Open ComfyUI")), None);
+                let reload = if i.panel_added.is_some() && i.panel_added.as_deref() == here(i) { RELOAD } else { "" };
+                return card(&format!("{NAME} is ready"), &format!("{lead}{reload}"), Some(("open_comfy", "Open ComfyUI")), None);
             }
             _ => {}
         }
@@ -711,6 +715,7 @@ fn add_panel(app: AppHandle) {
         let Some(url) = i.need_panel.take() else { return };
         i.settings.url = Some(url.clone());
         i.adding_panel = true;
+        i.panel_added = Some(url.clone());
         i.comfy = Row::new(Step::Busy, ADDING);
         (url, i.generation)
     };
@@ -824,6 +829,8 @@ fn open_comfy(app: AppHandle) {
     std::thread::spawn(move || {
         let shared = app.state::<Shared>().inner().clone();
         let Some(url) = here(&shared.lock()).map(str::to_owned) else { return };
+        // This page has the panel. The one that pairs a browser is followed by the ready card.
+        if !needs_pairing(&shared.lock()) { change(&app, |i| i.panel_added = None); }
         let Some(origin) = agent::pairing_origin(&url) else { return open(&app, &url) };
         // The bridge makes the key when it first reaches that ComfyUI.
         let started = Instant::now();
@@ -1237,6 +1244,19 @@ mod tests {
         assert_eq!(home(&i).title, "Adding the Agent panel");
         i.comfy.text = "Restarting ComfyUI.".into();
         assert_eq!(home(&i).lead, "Restarting ComfyUI.");
+    }
+
+    #[test]
+    fn only_a_panel_just_added_asks_to_reload_open_pages() {
+        for url in ["http://127.0.0.1:8188", "https://pod.example.com"] {
+            let mut i = running(url);
+            i.settings.paired.push("https://pod.example.com".into());
+            assert!(!home(&i).lead.contains("reload"));
+            i.panel_added = Some(url.into());
+            assert!(home(&i).lead.ends_with(RELOAD));
+            i.settings.url = Some("http://192.168.1.20:8188".into());
+            assert!(!home(&i).lead.contains("reload"));
+        }
     }
 
     #[test]
