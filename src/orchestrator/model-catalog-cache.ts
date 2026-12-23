@@ -2,6 +2,8 @@
 // Refresh only while selected. Other providers keep their existing explicit
 // invalidation paths (settings changes, key rotation, etc.).
 export const MODEL_REFRESH_MS = 5 * 60_000;
+/** A refresh that takes longer than this counts as failed. */
+export const MODEL_REFRESH_TIMEOUT_MS = 60_000;
 
 export function isChatGptBackend(backend: string): boolean {
   return backend === "codex" || backend === "chatgpt";
@@ -37,29 +39,40 @@ export class ModelCatalogCache<T> {
     for (const backend of this.entries.keys()) this.delete(backend);
   }
 
-  private load(backend: string, previous?: T[]): Promise<T[]> {
+  private load(backend: string): Promise<T[]> {
     const entry: Entry<T> = {
-      result: this.probe(backend, !!previous).catch(() => previous).then((models) => {
+      result: this.probe(backend, false).catch((): T[] => []).then((rows) => {
         // A sign-in or settings change can invalidate an in-flight probe.
         const current = this.entries.get(backend);
         if (current !== entry) return current?.result ?? [];
-        const rows = models?.length ? models : previous ?? [];
-        if (!rows.length) this.delete(backend);
-        else if (backend === "claude" || isChatGptBackend(backend)) {
-          entry.timer = setTimeout(() => {
-            if (!this.connected(backend).length) this.delete(backend);
-            else void this.load(backend, rows);
-          }, MODEL_REFRESH_MS);
-          entry.timer.unref();
-          // An unchanged frame would cause the panel to resend saved options.
-          if (previous && JSON.stringify(previous) !== JSON.stringify(rows)) {
-            for (const tab of this.connected(backend)) this.push(tab);
-          }
-        }
+        if (rows.length) this.scheduleRefresh(backend, entry, rows);
+        else this.delete(backend);
         return rows;
       }),
     };
     this.entries.set(backend, entry);
     return entry.result;
+  }
+
+  private scheduleRefresh(backend: string, entry: Entry<T>, rows: T[]): void {
+    if (backend !== "claude" && !isChatGptBackend(backend)) return;
+    entry.timer = setTimeout(() => {
+      if (this.connected(backend).length) void this.refresh(backend, entry, rows);
+      else this.delete(backend);
+    }, MODEL_REFRESH_MS);
+    entry.timer.unref();
+  }
+
+  // `entry.result` keeps the last good list until the probe answers, so a slow
+  // refresh never delays a reconnect or a model switch.
+  private async refresh(backend: string, entry: Entry<T>, previous: T[]): Promise<void> {
+    const found = await this.probe(backend, true).catch((): T[] => []);
+    if (this.entries.get(backend) !== entry) return;
+    const rows = found.length ? found : previous;
+    entry.result = Promise.resolve(rows);
+    this.scheduleRefresh(backend, entry, rows);
+    // An unchanged frame would cause the panel to resend saved options.
+    if (JSON.stringify(previous) === JSON.stringify(rows)) return;
+    for (const tab of this.connected(backend)) this.push(tab);
   }
 }

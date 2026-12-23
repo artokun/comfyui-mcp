@@ -65,6 +65,24 @@ describe("panel model discovery", () => {
     expect(push).toHaveBeenCalledOnce();
   });
 
+  it("serves the last good catalog while a refresh is still running", async () => {
+    let finish!: (models: string[]) => void;
+    const probe = vi.fn<() => Promise<string[]>>()
+      .mockResolvedValueOnce(["available"])
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const push = vi.fn();
+    const cache = new ModelCatalogCache(probe, () => ["tab"], push);
+    await cache.get("codex");
+    await vi.advanceTimersByTimeAsync(MODEL_REFRESH_MS);
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(await cache.get("codex")).toEqual(["available"]);
+    finish(["available", "new"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await cache.get("codex")).toEqual(["available", "new"]);
+    expect(push).toHaveBeenCalledOnce();
+    cache.clear();
+  });
+
   it("keeps a live DSH update when the initial discovery finishes late", async () => {
     let finish!: (models: string[]) => void;
     const pending = new Promise<string[]>((resolve) => { finish = resolve; });

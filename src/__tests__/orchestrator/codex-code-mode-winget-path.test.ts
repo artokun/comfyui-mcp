@@ -11,6 +11,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import {
   codeModeHostPathFromError,
   ensureStableCodexVendor,
+  globalNpmModules,
   isVolatileCodexPackagePath,
   newerGlobalCodex,
   resolveCodexCodeModeHostPath,
@@ -171,6 +172,17 @@ function cliFixture(version = "0.180.0", layout: "nested" | "sibling" | "ancesto
   const probe = () => newerGlobalCodex(bundled, modules);
   return { manifest, js, host, exe, native, probe };
 }
+
+describe.skipIf(process.platform === "win32")("globalNpmModules", () => {
+  it.each([
+    ["/opt/homebrew/Cellar/node/25.2.1/bin/node", "/opt/homebrew/lib/node_modules"],
+    ["/usr/local/Cellar/node@22/22.22.0/bin/node", "/usr/local/lib/node_modules"],
+    ["/Users/x/.nvm/versions/node/v24.14.0/bin/node", "/Users/x/.nvm/versions/node/v24.14.0/lib/node_modules"],
+    ["/usr/bin/node", "/usr/lib/node_modules"],
+  ])("finds the npm directory for %s", (node, modules) => {
+    expect(globalNpmModules(node)).toBe(modules);
+  });
+});
 
 describe("newerGlobalCodex", () => {
   it.each(["nested", "sibling"] as const)("uses a newer complete npm CLI with a %s native package", (layout) => {

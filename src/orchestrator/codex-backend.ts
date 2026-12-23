@@ -1169,6 +1169,14 @@ export function planCodexSpawn(
   };
 }
 
+/** npm's default global package directory for this Node. Homebrew runs Node from
+ * a versioned Cellar folder but installs global packages under its own prefix. */
+export function globalNpmModules(execPath = process.execPath): string {
+  const bin = path.dirname(execPath);
+  const homebrew = /^(.+)\/Cellar\/[^/]+\/[^/]+\/bin$/.exec(bin);
+  return homebrew ? path.join(homebrew[1], "lib/node_modules") : path.resolve(bin, "../lib/node_modules");
+}
+
 /** The account catalog is version-gated. A linked checkout can keep an old
  * node_modules even after the user updates both the repo and their Codex CLI.
  * Compare npm manifests without executing a PATH entry to learn its version.
@@ -1177,7 +1185,7 @@ export function newerGlobalCodex(
   bundledManifest: string,
   globalModules = process.platform === "win32"
     ? path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "npm", "node_modules")
-    : path.resolve(path.dirname(process.execPath), "../lib/node_modules"),
+    : globalNpmModules(),
 ): { js: string; host: string; version: string } | undefined {
   try {
     const root = path.join(globalModules, "@openai", "codex");

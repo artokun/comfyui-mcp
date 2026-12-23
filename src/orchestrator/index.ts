@@ -263,7 +263,7 @@ import {
 } from "./ollama-backend.js";
 import { ChatGptOAuthBackend, CHATGPT_DEFAULT_MODEL, resolveChatGptDefaultModel } from "./chatgpt-oauth-backend.js";
 import { pickTopClaudeModel } from "./model-defaults.js";
-import { isChatGptBackend, ModelCatalogCache } from "./model-catalog-cache.js";
+import { isChatGptBackend, MODEL_REFRESH_TIMEOUT_MS, ModelCatalogCache } from "./model-catalog-cache.js";
 import { KimiBackend } from "./kimi-backend.js";
 import {
   OPENAI_KEY_PROVIDER_IDS,
@@ -4057,6 +4057,13 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
 
   async function probeModels(backend: string, refreshing: boolean): Promise<ModelRow[]> {
     const pb = getProbeBackend(backend);
+    // Codex startup has no deadline of its own. Closing a hung refresh fails it,
+    // so the next one can run.
+    const deadline = refreshing && pb
+      ? setTimeout(() => {
+          if (probeBackends.get(backend) === pb) disposeModelProbe(backend);
+        }, MODEL_REFRESH_TIMEOUT_MS)
+      : undefined;
     try {
       let list: ModelRow[];
       if (!pb) {
@@ -4147,6 +4154,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       logger.warn(`[panel-orchestrator] ${backend} model probe failed: ${detail}`);
       return [];
     } finally {
+      clearTimeout(deadline);
       // Release the discovery process so the next probe picks up CLI updates.
       if (pb && isChatGptBackend(backend) && probeBackends.get(backend) === pb) disposeModelProbe(backend);
     }
