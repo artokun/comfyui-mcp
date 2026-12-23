@@ -93,6 +93,8 @@ struct Inner {
     no_route: bool,
     /// The ComfyUI the agent works in, when a page moved it to another than the one picked.
     works_in: Option<String>,
+    /// The Agent panel hasn't connected yet since the agent began to work in this ComfyUI.
+    unconnected: bool,
     /// Why "Start when I log in" didn't turn on.
     login_note: Option<&'static str>,
     update: Option<String>,
@@ -195,7 +197,7 @@ fn status(i: &Inner) -> (&'static str, &'static str) {
     if i.leaving.is_some() { return ("action", "Needs you"); }
     if i.agent.step == Step::Ok && i.comfy.step == Step::Bad && pod_here(i).is_some_and(|p| p.state == "stopped") { return ("off", "Pod stopped"); }
     if i.agent.step == Step::Ok && i.comfy.step != Step::Ok && pod_at_home(i).is_some_and(|p| on_its_way(i, p)) { return ("busy", "Starting"); }
-    if is_ready(i) { return if needs_key(i) || needs_pairing(i) || needs_model(i) { ("action", "Needs you") } else { ("ok", "Running") }; }
+    if is_ready(i) { return if needs_key(i) || needs_pairing(i) || needs_model(i) { ("action", "Needs you") } else if i.unconnected { ("busy", "Waiting") } else { ("ok", "Running") }; }
     if i.comfy.step == Step::Ask || i.ai.step == Step::Bad || i.comfy.step == Step::Bad { return ("action", "Needs you"); }
     ("busy", "Setting up")
 }
@@ -331,11 +333,15 @@ fn home(i: &Inner) -> Card {
                 if needs_model(i) {
                     return card(&format!("{} needs a model", ai_label(i, ai(i))), "Open ComfyUI. The Agent panel says which one to get.", act("open_comfy", "Open ComfyUI"), other);
                 }
+                let reload = if i.panel_added.is_some() && i.panel_added.as_deref() == here(i) { RELOAD } else { "" };
+                if i.unconnected {
+                    let how = if here(i).and_then(agent::pairing_origin).is_some() { "Open it from here: that also pairs the browser." } else { "Open it in your browser. If its Agent panel says Connect, press it." };
+                    return card("Waiting for ComfyUI to connect", &format!("{how}{reload}"), act("open_comfy", "Open ComfyUI"), None);
+                }
                 let more = if i.agent.text == OUTSIDE { "The agent was started outside this app, which leaves it running." }
-                    // The app can't see whether pairing worked, or that a browser forgot it.
+                    // Another browser may not be paired, and older bridges don't say whether one is connected.
                     else if here(i).and_then(agent::pairing_origin).is_some() { "If it isn't connected, or you changed browser, open ComfyUI from here again: that pairs the browser." }
                     else { "If it says Connect, press it." };
-                let reload = if i.panel_added.is_some() && i.panel_added.as_deref() == here(i) { RELOAD } else { "" };
                 return card(&format!("{NAME} is ready"), &format!("{WHERE} {more}{reload}"), act("open_comfy", "Open ComfyUI"), None);
             }
             _ => {}
@@ -612,7 +618,9 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             go(step(app, g, |i| { i.port_taken = false; i.agent = Row::new(Step::Ok, "Installed"); }))?;
         }
         if matches!(port, agent::Port::Bridge) {
+            let unconnected = panel_missing();
             go(step(app, g, |i| {
+                i.unconnected = unconnected;
                 i.comfy = Row::new(Step::Ok, url.clone());
                 i.agent = Row::new(Step::Ok, OUTSIDE);
             }))?;
@@ -656,7 +664,9 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             if trial && up && started.elapsed() > TRIAL { p.accept(); trial = false; }
             if !up && agent::agent_listening() {
                 up = true;
+                let unconnected = panel_missing();
                 go(step(app, g, |i| {
+                    i.unconnected = unconnected;
                     i.comfy = Row::new(Step::Ok, url.clone());
                     i.agent = Row::new(Step::Ok, "Running on this computer");
                     i.settings.set_up = true;
@@ -715,8 +725,17 @@ struct ComfyWatch { missed: u8 }
 
 impl ComfyWatch {
     fn look(&mut self, app: &AppHandle, shared: &Shared, g: u64, url: &str) -> bool {
-        let works_in = agent::bridge_comfy().filter(|u| u != url && !agent::same_local(u, url));
-        if works_in != shared.lock().works_in && !step(app, g, |i| i.works_in = works_in.clone()) { return false; }
+        let (before, unconnected) = { let i = shared.lock(); (i.works_in.clone(), i.unconnected) };
+        // No answer this time says nothing new.
+        let (works_in, now) = match agent::bridge_status() {
+            Some((comfy, panel)) => {
+                let works_in = Some(comfy).filter(|u| u != url && !agent::same_local(u, url));
+                let now = still_unconnected(unconnected, before != works_in, panel);
+                (works_in, now)
+            }
+            None => (before.clone(), unconnected),
+        };
+        if (before != works_in || now != unconnected) && !step(app, g, |i| { i.works_in = works_in.clone(); i.unconnected = now; }) { return false; }
         let url = works_in.as_deref().unwrap_or(url);
         let was_missing = self.missed >= 2;
         // A busy ComfyUI can miss one answer.
@@ -734,6 +753,13 @@ impl ComfyWatch {
             };
         })
     }
+}
+
+fn panel_missing() -> bool { agent::bridge_status().is_some_and(|(_, panel)| panel == Some(false)) }
+
+/// Once the panel has connected, closing its page doesn't take that back.
+fn still_unconnected(before: bool, moved: bool, panel: Option<bool>) -> bool {
+    match panel { Some(true) | None => false, Some(false) => before || moved }
 }
 
 fn needs_text(a: &AgentInfo) -> String {
@@ -1776,6 +1802,25 @@ mod tests {
         assert!(again.lead.starts_with(WHERE) && again.lead.contains("pairs the browser") && again.action == act("open_comfy", "Open ComfyUI"));
         i.settings.url = Some("https://other.example.com".into());
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn ready_only_once_the_panel_has_connected() {
+        for (url, word) in [("http://127.0.0.1:8188", "Connect"), ("https://pod.example.com", "pairs")] {
+            let mut i = running(url);
+            i.settings.paired.push("https://pod.example.com".into());
+            i.unconnected = true;
+            let c = home(&i);
+            assert_eq!((status(&i), c.title.as_str(), c.action), (("busy", "Waiting"), "Waiting for ComfyUI to connect", act("open_comfy", "Open ComfyUI")));
+            assert!(c.lead.contains(word));
+            i.unconnected = false;
+            assert_eq!((status(&i).0, home(&i).title), ("ok", format!("{NAME} is ready")));
+        }
+        // Closing the page keeps it ready, moving to another ComfyUI doesn't.
+        assert!(!still_unconnected(false, false, Some(false)) && still_unconnected(false, true, Some(false)));
+        assert!(still_unconnected(true, false, Some(false)) && !still_unconnected(true, false, Some(true)));
+        // A bridge that doesn't say it must not look stuck.
+        assert!(!still_unconnected(true, true, None));
     }
 
     #[test]

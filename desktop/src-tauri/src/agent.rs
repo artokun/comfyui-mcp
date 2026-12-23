@@ -402,7 +402,7 @@ pub enum Port { Free, Bridge, Other }
 pub fn bridge_port_owner() -> Port {
     if !agent_listening() { return Port::Free; }
     // The console says so; bridges without one still only speak WebSocket.
-    if bridge_comfy().is_some() { return Port::Bridge; }
+    if bridge_status().is_some() { return Port::Bridge; }
     match http().get(&format!("http://127.0.0.1:{}/", bridge_port())).call() {
         Err(ureq::Error::Status(426, _)) => Port::Bridge,
         _ if !agent_listening() => Port::Free,
@@ -410,11 +410,12 @@ pub fn bridge_port_owner() -> Port {
     }
 }
 
-/// The ComfyUI the running bridge works in. A page that connects can change it.
-pub fn bridge_comfy() -> Option<String> {
+/// The ComfyUI the running bridge works in, which a page that connects can change, and
+/// whether its Agent panel is connected. Bridges before 1.3.0 don't say the second.
+pub fn bridge_status() -> Option<(String, Option<bool>)> {
     let v = get_json(&console(), "/api/status")?;
     if v["bridge_port"].as_u64() != Some(bridge_port().into()) { return None; }
-    clean_url(v["comfyui_url"].as_str()?)
+    Some((clean_url(v["comfyui_url"].as_str()?)?, v["panel_connected"].as_bool()))
 }
 
 const PAIRING: &str = "cmcp-pair=";
