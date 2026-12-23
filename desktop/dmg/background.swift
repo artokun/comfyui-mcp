@@ -24,23 +24,20 @@ func draw(_ c: CGContext) {
     c.fillPath()
   }
 
-  // The link, curved the way ComfyUI curves its own.
+  // The link, curved the way ComfyUI curves its own, and level where the arrowhead sits.
   let from = CGPoint(x: 255, y: 204), to = CGPoint(x: 405, y: 156)
   let link = CGMutablePath()
   link.move(to: from)
-  link.addCurve(to: to, control1: CGPoint(x: from.x + 85, y: from.y), control2: CGPoint(x: to.x - 85, y: to.y))
+  let level = CGPoint(x: to.x - 38, y: to.y)
+  link.addCurve(to: level, control1: CGPoint(x: from.x + 64, y: from.y), control2: CGPoint(x: level.x - 64, y: level.y))
+  link.addLine(to: to)
   c.setLineCap(.round)
   c.addPath(link); c.setStrokeColor(blue); c.setLineWidth(6); c.strokePath()
 
-  // Its arrowhead, halfway, along the curve.
-  let middle = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-  c.saveGState()
-  c.translateBy(x: middle.x, y: middle.y)
-  c.rotate(by: atan2(to.y - from.y, to.x - from.x - 85))
-  c.move(to: CGPoint(x: 17, y: 0)); c.addLine(to: CGPoint(x: -12, y: -15)); c.addLine(to: CGPoint(x: -12, y: 15)); c.closePath()
-  c.setLineJoin(.round); c.setLineWidth(4); c.setFillColor(blue)
+  // Its arrowhead, pointing straight at the folder.
+  c.move(to: CGPoint(x: level.x + 20, y: to.y)); c.addLine(to: CGPoint(x: level.x, y: to.y - 10)); c.addLine(to: CGPoint(x: level.x, y: to.y + 10)); c.closePath()
+  c.setLineJoin(.round); c.setLineWidth(3); c.setFillColor(blue)
   c.drawPath(using: .fillStroke)
-  c.restoreGState()
 
   // The output and the input.
   for p in [from, to] {
