@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ComfyUI MCP</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header>
+  <img src="logo.svg" alt="" width="24" height="24" />
+  <b>ComfyUI-MCP Agent</b><small id="version"></small>
+  <span id="status" role="status"><i></i><em></em></span>
+  <button id="hide" class="quiet" title="Hide. It keeps running." aria-label="Hide window"><svg viewBox="0 0 16 16"><path d="M4 9.500l4-4 4 4"/></svg></button>
+</header>
+<div id="body">
+  <main>
+    <section id="home" role="tabpanel" aria-labelledby="tab-home">
+      <h1></h1>
+      <p></p>
+      <progress max="100" hidden></progress>
+      <ol id="steps">
+        <li id="agent"><i></i><div><b>ComfyUI-MCP Agent</b><span></span></div></li>
+        <li id="ai"><i></i><div><b>Agent</b><span></span></div></li>
+        <li id="comfy"><i></i><div><b>ComfyUI</b><span></span></div></li>
+      </ol>
+      <div class="actions"><button id="act" class="main"></button><button id="alt" class="quiet"></button></div>
+    </section>
+    <section id="places" role="tabpanel" aria-labelledby="tab-places" hidden>
+      <h1>ComfyUI</h1>
+      <p>The one ComfyUI-MCP Agent works in.</p>
+      <ul></ul>
+      <form>
+        <label for="url">Add another</label>
+        <div><input id="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8188" /><button>Add</button></div>
+      </form>
+    </section>
+    <section id="agents" role="tabpanel" aria-labelledby="tab-agents" hidden>
+      <h1>Agents</h1>
+      <p></p>
+      <ul></ul>
+      <div id="unready"><h2 role="status"></h2><div></div></div>
+    </section>
+    <section id="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <h1>Settings</h1>
+      <label class="line"><span>Start when I log in</span><input type="checkbox" id="login" /></label>
+      <div class="line"><span>Updates<small id="versions"></small></span><button id="update"></button></div>
+      <div class="line"><span>Problems</span><button id="log">Show log</button><button id="restart">Restart</button></div>
+      <div class="line"><span>Quit<small>Your agent stops too</small></span><button id="quit">Quit</button></div>
+    </section>
+  </main>
+  <nav role="tablist" aria-orientation="vertical">
+    <button role="tab" id="tab-home" aria-controls="home"><svg viewBox="0 0 20 20"><path d="M3.500 9L10 3.500 16.500 9v7.500h-4.500v-4.500H8v4.500H3.500z"/></svg>Home</button>
+    <button role="tab" id="tab-places" aria-controls="places"><svg viewBox="0 0 20 20"><circle cx="5.500" cy="6" r="2.500"/><circle cx="14.500" cy="14" r="2.500"/><path d="M8 6h2.500a2 2 0 0 1 2 2v3.800"/></svg>ComfyUI</button>
+    <button role="tab" id="tab-agents" aria-controls="agents"><svg viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9.500L6 17v-3H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg>Agents</button>
+    <button role="tab" id="tab-settings" aria-controls="settings"><svg viewBox="0 0 20 20"><path d="M3 6h6M13 6h4M3 14h4M11 14h6"/><circle cx="11" cy="6" r="2"/><circle cx="9" cy="14" r="2"/></svg>Settings</button>
+  </nav>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

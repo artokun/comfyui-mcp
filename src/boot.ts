@@ -437,6 +437,13 @@ async function main() {
     return;
   }
 
+  // `agents`: what the desktop app lists before anything is running.
+  if (process.argv[2] === "agents") {
+    const { listAgents } = await import("./orchestrator/list-agents.js");
+    process.stdout.write(JSON.stringify(await listAgents()) + "\n");
+    return;
+  }
+
   if (process.argv[2] === "civitai") {
     const { civitaiCommand } = await import("./services/civitai-download-oauth.js");
     try {

@@ -9,7 +9,7 @@
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
-import { allBackendReadiness } from "./backend-readiness.js";
+import { allBackendReadiness, KNOWN_BACKENDS } from "./backend-readiness.js";
 import { getLoraCatalog, loraPreviewsDir } from "../services/lora-catalog.js";
 import {
   setPanelSecret,
@@ -33,24 +33,8 @@ import {
   panelPromptsPath,
   setPromptOverride,
 } from "../services/prompt-overrides.js";
-import { OPENAI_KEY_PROVIDER_IDS } from "../services/openai-provider-registry.js";
 import { processLocale, resolveLocale, trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
-
-// The simple api-key providers (glm/kimi/moonshot) are spliced in from the
-// openai-provider-registry so a new one appears here by adding a registry entry.
-const KNOWN_BACKENDS: string[] = [
-  "claude",
-  "codex",
-  "chatgpt",
-  "gemini",
-  "antigravity",
-  "dsh",
-  "grok",
-  ...OPENAI_KEY_PROVIDER_IDS,
-  "ollama",
-  "copilot", // EXPERIMENTAL — see orchestrator/index.ts's copilotModel comment
-];
 
 export interface PanelConsoleHttpServer {
   readonly port: number;
@@ -791,6 +775,8 @@ export function startPanelConsoleHttpServer(opts: {
   bridgePort: number;
   comfyuiUrl: string;
   token?: string;
+  /** Which provider is in use, and how to pick another. */
+  agent?: { current(): string; choose(backend: string): number | null };
 }): Promise<PanelConsoleHttpServer> {
   const host = opts.host ?? "127.0.0.1";
 
@@ -1113,6 +1099,22 @@ export function startPanelConsoleHttpServer(opts: {
         // override, so what the caller sent is not always what the row now is.
         const prompt = listPrompts().find((entry) => entry.id === id);
         sendJson(res, 200, { ok: true, prompt });
+        return;
+      }
+      sendJson(res, 405, { ok: false, error: "method not allowed" });
+      return;
+    }
+    if (path === "/api/agent") {
+      if (!tokenOk(req, opts.token)) { sendJson(res, 401, { ok: false, error: "unauthorized" }); return; }
+      if (!opts.agent) { sendJson(res, 404, { ok: false, error: "not available" }); return; }
+      if (req.method === "GET") { sendJson(res, 200, { ok: true, current: opts.agent.current() }); return; }
+      if (req.method === "POST") {
+        let body: any;
+        try { body = await readJsonBody(req); } catch { sendJson(res, 400, { ok: false, error: "bad json" }); return; }
+        const backend = String(body?.backend ?? "").toLowerCase();
+        const chosen_at = opts.agent.choose(backend);
+        if (chosen_at === null) { sendJson(res, 400, { ok: false, error: `unknown agent "${backend}"` }); return; }
+        sendJson(res, 200, { ok: true, chosen_at });
         return;
       }
       sendJson(res, 405, { ok: false, error: "method not allowed" });

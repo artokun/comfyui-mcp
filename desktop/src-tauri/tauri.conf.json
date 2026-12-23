@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ComfyUI MCP",
+  "version": "0.1.0",
+  "identifier": "io.artokun.comfyui-mcp",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": { "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "deb", "appimage", "nsis"],
+    "category": "DeveloperTool",
+    "copyright": "MIT licensed",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/comfyui-mcp-node"],
+    "resources": { "resources/npm/": "npm/" },
+    "createUpdaterArtifacts": true,
+    "macOS": { "minimumSystemVersion": "13.5", "entitlements": "Entitlements.plist" },
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["comfyui-mcp"] } },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGNkIzMjIxQzM1RkYwODgKUldTSThGL0RJVEpyZjY5UHBRbEtON0tjVGJCQTcyZmk4V3FQQzNRKzlHY21WVjZScjVtUjJxRzMK",
+      "endpoints": ["https://github.com/artokun/comfyui-mcp/releases/download/desktop-latest/latest.json"]
+    }
+  }
+}
