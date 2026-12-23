@@ -14,7 +14,7 @@ All notable changes to this project are documented here. This project adheres to
 - `comfyui-mcp --version` (or `-v`) prints the version and exits.
 
 #### Changed
-- One-tap RunPod deploys ask for a 50 GB container disk instead of 30, because the next image takes 29.6 GB unpacked. A custom template still gets 20 GB, and `containerDiskInGb` still overrides both.
+- One-tap RunPod deploys ask for a 50 GB container disk instead of 30, because the next image takes 29.6 GB unpacked. A custom template still gets 20 GB, and `containerDiskInGb` still overrides both. (#3173, #3174)
 - They also ask for a 100 GB volume for `/workspace` instead of 60, the same as the RunPod template will. RunPod bills it by size: about $10 a month while the pod runs and $20 while it is stopped. `volumeInGb` still overrides it, and a custom template still gets 60 GB.
 - Packs now download the Qwen-Image VAE from Comfy-Org's Apache 2.0 repository. It is the same file as before.
 - The LTX-2.3 image-to-video and text-to-video packs state their total download, about 64 GB.
