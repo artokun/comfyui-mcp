@@ -10,7 +10,7 @@
       "name": "comfy",
       "source": "./plugin",
       "description": "Claude Code plugin for ComfyUI — generate images, visualize workflows, manage models, and explore custom nodes",
-      "version": "1.2.3"
+      "version": "1.2.5"
     }
   ]
 }

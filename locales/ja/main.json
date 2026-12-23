@@ -203,6 +203,13 @@
     "llamacpp_no_jinja": "あなたの llama-server は `--jinja` なしで動いているため、ツール呼び出しが無効です — エージェントの操作はすべて失敗します。ツール対応を有効にして起動し直してください: `llama-server -m <model>.gguf --jinja -c 16384` （最近のビルドは既定で jinja が有効ですが、古いビルドはこのフラグが必要です）。そのあと切断 → 接続してください。",
     "llamacpp_small_context": "あなたの llama-server のコンテキストは {tokens} トークンです（起動フラグ -c）。エージェントのツールのペイロードには 16384 以上が必要で、それより小さいと長いターンが黙って切り詰められます。`-c 16384` 以上で起動し直すことを検討してください。",
     "local_agent_resumed": "レンダーが終わり、ローカルのエージェントが戻ってきました。キューに入れたメッセージにこれから答えます。",
+    "local_model": {
+      "cloud_only": "Ollama にはクラウドモデルしかありません: {models}。チャットが Ollama のサーバーに送信されるため、自動では選択しません。モデルメニューで選ぶか、ローカルモデルを使うにはターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行し、切断 → 接続してください。",
+      "default_missing": "{model} が Ollama にインストールされていないため、{used} を使います。モデルメニューで別のモデルを選べます。",
+      "lmstudio_none": "LM Studio は起動していますが、チャットモデルがありません。LM Studio で artokun/gemma4-comfyui-mcp を検索し、ダウンロードして読み込んでから、切断 → 接続してください。",
+      "missing": "選択したモデル {model} は {server} で利用できません。モデルメニューで別のモデルを選んでください: {models}。{model} を使い続けるには {server} にインストールし、切断 → 接続してください。",
+      "no_tools": "Ollama にインストールされているモデルはどれもツールを使えないため、エージェントは動作できません: {models}。ターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行し、切断 → 接続してください。"
+    },
     "message_queued_during_render": "レンダー中なので、GPU を空けておくためにメッセージをキューに入れました。終わり次第すぐにお答えします。",
     "message_queued_opt_out": "レンダー中もチャットしたい場合は、~/.comfyui-mcp/.env に COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 を設定して再起動してください。ローカルモデルと ComfyUI が GPU を共有するようになるため、レンダーが遅くなったり VRAM が足りなくなったりすることがあります。",
     "new_chat_durable_clear_failed": "新しいチャットを開始しましたが、前の会話の保存済みセッションをディスクから削除できませんでした（書き込みに失敗 — ディスクがいっぱいか、ロックされている可能性があります）。この会話の最初のやり取りが終わる前にオーケストレーターが再起動すると、古い会話が復元されることがあります。そのときはもう一度新しいチャットを開始してください。",
@@ -210,7 +217,9 @@
     "openrouter_no_key": "OpenRouter の API キーがありません — このまま接続しても最初のメッセージで失敗します。設定 → OpenRouter →「API キーを設定…」で指定するか（マスクされ、オーケストレーターが保存します。すぐに反映され、接続し直す必要はありません）、OPENROUTER_API_KEY 環境変数を設定してオーケストレーターを再起動してください。キーの取得: https://openrouter.ai/keys",
     "options_change_failed": "モデル / 推論の強さを変更できませんでした: {message}",
     "panel_heal": {
-      "failed": "⚠️ このパネルは古いため安全に接続できず、自動更新もできませんでした。ComfyUI-Manager で「{pack}」のバージョン {version} 以降を再インストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。"
+      "failed": "⚠️ このパネルは古いため安全に接続できず、自動更新もできませんでした。ComfyUI-Manager で「{pack}」のバージョン {version} 以降を再インストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "forked": "⚠️ このパネルは古いため安全に接続できません。改変されたコピーのため、変更せずそのままにしてあります。お使いのコピーをパネルのバージョン {version} 以降に更新し、ComfyUI を再起動してください。元のパネルを使う場合は、パネルが 2 つにならないよう、先に custom_nodes フォルダーからそのコピーを削除してから、ComfyUI-Manager で「{pack}」をインストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "waiting": "Agent パネルを更新しています。ComfyUI Manager の準備を待っています。3 分ほどかかることがあります。"
     },
     "pi_no_credential": "pi に使えるプロバイダーの資格情報がありません — 接続は準備完了と挨拶しますが、最初のメッセージで失敗します。プロバイダーを設定してください: プロバイダーの API キーを設定して（例: OPENAI_API_KEY / CEREBRAS_API_KEY ）オーケストレーターを再起動するか、`pi` を一度実行して `/login` してください（~/.pi/agent/auth.json に保存されます）。そのあと切断 → 接続してください。すでに行っている場合は、項目が完全か確認してください — `key` のない ~/.pi/agent/auth.json のレコード、`apiKey` のない models.json のプロバイダー、存在しないファイルを指す GOOGLE_APPLICATION_CREDENTIALS では認証できません。https://pi.dev",
     "restart_lost": {

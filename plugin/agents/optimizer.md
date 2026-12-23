@@ -91,6 +91,7 @@ Look for these common redundancies:
 4. **Tiled VAE**: For resolutions above the native resolution, suggest `VAEDecodeTiled`:
    - Prevents OOM during VAE decode of high-res latents
    - Slight quality reduction at tile borders but prevents crashes
+   - For video, set `temporal_size` to 4096 (the default split in time can leave a double exposure) and save memory with a smaller `tile_size` instead
 5. **Batch size**: If batch_size > 1 and VRAM is tight, suggest batch_size = 1 with multiple runs
 
 ### Step 6: Check for Missing Cache Opportunities

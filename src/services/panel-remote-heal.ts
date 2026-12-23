@@ -15,7 +15,7 @@ import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
 import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin } from "./bridge-pairing.js";
-import { fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, PackNotResolvedError, updateCustomNode } from "./node-management.js";
+import { fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isPanelFork, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
 import { isNewer } from "./self-update.js";
@@ -55,6 +55,8 @@ export interface PanelHealDeps {
   availableVersion: () => Promise<string | undefined>;
   /** Queue the update, to exactly `version` when given. False when Manager says it did not take. */
   update: (target: HealTarget, version?: string) => Promise<boolean>;
+  /** True when the panel there is someone's modified copy. */
+  forked: (base: string) => Promise<boolean>;
   /** True when nothing is running, queued, downloading or installing on the pod. */
   idle: (base: string) => Promise<boolean>;
   /** Why the restart was refused, or undefined when it went ahead. It asks `ready` right
@@ -124,6 +126,7 @@ const defaultDeps: PanelHealDeps = {
     // Older Managers keep no result. The restart then decides, and there is only one.
     return typeof result !== "string" || result === "success";
   },
+  forked: isPanelFork,
   idle: async (base) => {
     const manager = await fetchManagerQueueCounts(base);
     if (!manager || manager.processing || manager.pending > 0 || manager.inProgress > 0) return false;
@@ -158,6 +161,8 @@ interface Job {
   done: Promise<Outcome>;
   /** Set once an update is under way, which takes longer than an old panel waits. */
   working: boolean;
+  /** Set once Manager turned the update down for now, which it does until it is ready. */
+  slow: boolean;
   /** The newest page of each tab. A tab that reconnects replaces its old one. */
   pages: Map<string, WaitingPage>;
 }
@@ -170,19 +175,47 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const failedAt = new Map<string, number>();
   const reloads = new Map<string, number>();
   const told = new Set<string>();
+  const toldSlow = new Set<string>();
+  // unknown-ok: without Manager's list there is nothing to call a modified copy, so the page
+  // gets the general texts.
+  const isFork = (base: string): Promise<boolean> => deps.forked(base).catch(() => false);
+  /** Where the last failure was on a modified copy of the panel. */
+  const forks = new Set<string>();
 
   /** One line per tab in the panel's own chat. The reason stays in the log. */
-  function tellPage(page: WaitingPage): void {
+  function tellPage(page: WaitingPage, base: string): void {
     if (told.has(page.tabId)) return;
-    const line = trFor(
-      page.locale ?? "en",
-      "say.panel_heal.failed",
-      "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-      { pack: PANEL_REGISTRY_ID, version: PROOF_PANEL_VERSION },
-    );
+    const vars = { pack: PANEL_REGISTRY_ID, version: PROOF_PANEL_VERSION };
+    const locale = page.locale ?? "en";
+    const line = forks.has(base)
+      ? trFor(
+          locale,
+          "say.panel_heal.forked",
+          "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel, remove your copy from the custom_nodes folder first, so that there are never two, then install \"{pack}\" in ComfyUI-Manager and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+          vars,
+        )
+      : trFor(
+          locale,
+          "say.panel_heal.failed",
+          "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+          vars,
+        );
     if (!page.say(line)) return;
     if (told.size > 500) told.clear();
     told.add(page.tabId);
+  }
+
+  /** Until then the page only shows that it is connecting, for minutes. */
+  function tellSlow(page: WaitingPage): void {
+    if (toldSlow.has(page.tabId)) return;
+    const line = trFor(
+      page.locale ?? "en",
+      "say.panel_heal.waiting",
+      "Updating the Agent panel. Waiting for ComfyUI Manager, this can take about 3 minutes.",
+    );
+    if (!page.say(line)) return;
+    if (toldSlow.size > 500) toldSlow.clear();
+    toldSlow.add(page.tabId);
   }
 
   async function waitFor(check: () => Promise<boolean>, limitMs: number, inARow = 1, everyMs = POLL_MS): Promise<boolean> {
@@ -196,7 +229,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   }
 
   /** Resolves to what went wrong, or undefined when the panel's files are current. */
-  async function bringUpToDate(target: HealTarget, started: () => void): Promise<string | undefined> {
+  async function bringUpToDate(target: HealTarget, started: () => void, slow: () => void): Promise<string | undefined> {
     const { base } = target;
     // No answer says nothing about the version, so it is not a failure to wait out either.
     let installed: string | null | undefined;
@@ -218,14 +251,17 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     let unresolved = "";
     const attempt = async (): Promise<boolean> => {
       unresolved = "";
+      let done = false;
       try {
-        return await deps.update(target, (exact = !exact) ? version : undefined);
+        done = await deps.update(target, (exact = !exact) ? version : undefined);
       } catch (err) {
         // Manager knows a git checkout for the panel only once its catalogue is in.
         if (!(err instanceof PackNotResolvedError && err.notYet)) throw err;
         unresolved = `: ${err.message}`;
-        return false;
       }
+      // A modified copy is left alone, so nothing there is being updated.
+      if (!done && !(await isFork(base))) slow();
+      return done;
     };
     if (!(await waitFor(attempt, UPDATE_LIMIT_MS, 1, UPDATE_RETRY_MS))) {
       return `ComfyUI-Manager did not accept the update${unresolved}`;
@@ -256,10 +292,11 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     return undefined;
   }
 
-  async function run(target: HealTarget, started: () => void): Promise<Outcome> {
+  async function run(target: HealTarget, started: () => void, slow: () => void): Promise<Outcome> {
     let why: string | undefined;
+    forks.delete(target.base);
     try {
-      why = await bringUpToDate(target, started);
+      why = await bringUpToDate(target, started, slow);
     } catch (err) {
       why = err instanceof Error ? err.message : String(err);
     }
@@ -270,10 +307,16 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     }
     if (!target.holds()) return "unknown";
     failedAt.set(target.base, deps.now());
+    const forked = await isFork(target.base);
+    if (forked) forks.add(target.base);
     deps.tell(
-      `[panel-heal] The panel on ${target.base} is too old to connect securely and could not be updated ` +
-        `automatically: ${why}. Update "${PANEL_REGISTRY_ID}" to ${PROOF_PANEL_VERSION} or newer in ` +
-        `ComfyUI-Manager there, then restart ComfyUI.`,
+      forked
+        ? `[panel-heal] The panel on ${target.base} is too old to connect securely. It is a modified copy, ` +
+            `so it was left alone. Bring that copy up to panel ${PROOF_PANEL_VERSION} or newer, or remove it ` +
+            `from custom_nodes before installing "${PANEL_REGISTRY_ID}" in ComfyUI-Manager. Then restart ComfyUI.`
+        : `[panel-heal] The panel on ${target.base} is too old to connect securely and could not be updated ` +
+            `automatically: ${why}. Update "${PANEL_REGISTRY_ID}" to ${PROOF_PANEL_VERSION} or newer in ` +
+            `ComfyUI-Manager there, then restart ComfyUI.`,
     );
     return "failed";
   }
@@ -286,14 +329,17 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     // Only the ComfyUI this page is on, and never the one on this computer.
     if (!page.origin || podOrigin(page.origin) !== podOrigin(base) || isLoopbackHost(new URL(base).hostname)) return;
     const failed = failedAt.get(base);
-    if (failed !== undefined && deps.now() - failed < RETRY_AFTER_MS) return tellPage(page);
+    if (failed !== undefined && deps.now() - failed < RETRY_AFTER_MS) return tellPage(page, base);
     let job = running.get(base);
     if (!job) {
-      const fresh: Job = { working: false, pages: new Map(), done: Promise.resolve("unknown") };
+      const fresh: Job = { working: false, slow: false, pages: new Map(), done: Promise.resolve("unknown") };
       running.set(base, fresh);
       fresh.done = run(target, () => {
         fresh.working = true;
         for (const p of fresh.pages.values()) p.hold();
+      }, () => {
+        fresh.slow = true;
+        for (const p of fresh.pages.values()) if (p.here()) tellSlow(p);
       }).finally(() => running.delete(base));
       job = fresh;
     }
@@ -301,9 +347,10 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (job.pages.size >= MAX_PAGES && !job.pages.has(page.tabId)) return;
     job.pages.set(page.tabId, page);
     if (job.working) page.hold();
+    if (job.slow) tellSlow(page);
     const outcome = await job.done;
     if (outcome === "unknown" || job.pages.get(page.tabId) !== page) return;
-    if (outcome === "failed") return tellPage(page);
+    if (outcome === "failed") return tellPage(page, base);
     const count = reloads.get(page.tabId) ?? 0;
     if (count >= MAX_RELOADS_PER_TAB) {
       // The version is read from one file, which can be new while the panel's code is not:
@@ -311,7 +358,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       if (!told.has(page.tabId)) {
         deps.tell(`[panel-heal] The panel on ${base} reports a current version, but its page is still an old one after ${count} reloads.`);
       }
-      return tellPage(page);
+      return tellPage(page, base);
     }
     if (await page.reload()) {
       if (reloads.size > 500) reloads.clear();

@@ -73,6 +73,7 @@ import {
   __processControlTestHooks,
   restartComfyUI,
 } from "../../services/process-control.js";
+import { __portOwnerTestHooks } from "../../services/port-owner.js";
 
 /** exec following node's (cmd, opts, cb) convention so promisify resolves. */
 function commandSucceeds(): void {
@@ -94,6 +95,12 @@ beforeEach(() => {
   mockConfig.comfyuiRestartCommand = "docker restart comfyui";
   mockAcquireWitness.mockResolvedValue(mockWitness);
   mockWitness.closedAt.mockReturnValue(undefined);
+  // Nothing listens, whatever runs on this computer: on Linux the restart would
+  // otherwise find a developer's real ComfyUI in the kernel's table, and stop it.
+  __portOwnerTestHooks.setProcNetReader((table) => {
+    if (table === "/proc/net/tcp") return "  sl  local_address rem_address   st\n";
+    throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+  });
   __processControlTestHooks.reset();
   // The configured-command path reuses the remote-reboot readiness timing —
   // pin it fast so the not-ready case doesn't wait the real ~120s budget.
@@ -105,6 +112,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __portOwnerTestHooks.reset();
   __processControlTestHooks.reset();
 });
 

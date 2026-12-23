@@ -203,6 +203,13 @@
     "llamacpp_no_jinja": "Your llama-server is running WITHOUT `--jinja`, so tool calling is disabled — every agent action would fail. Restart it with tool support: `llama-server -m <model>.gguf --jinja -c 16384` (current builds enable jinja by default; older ones need the flag), then Disconnect → Connect.",
     "llamacpp_small_context": "Your llama-server context is {tokens} tokens (launch flag -c). The agent's tool payload wants ≥16384 — below that, long turns silently truncate. Consider restarting with `-c 16384` or higher.",
     "local_agent_resumed": "Render finished — the local agent is back. Answering your queued message now.",
+    "local_model": {
+      "cloud_only": "Ollama only has cloud models: {models}. They send your chat to Ollama's servers, so none is picked for you. Choose one in the model menu, or run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal for a local one, then Disconnect → Connect.",
+      "default_missing": "{model} isn't installed in Ollama, so I'm using {used}. You can pick another one in the model menu.",
+      "lmstudio_none": "LM Studio is running, but it offers no chat model. Search for artokun/gemma4-comfyui-mcp in LM Studio, download and load it, then Disconnect → Connect.",
+      "missing": "The model you chose, {model}, isn't available in {server}. Pick another one in the model menu: {models}. To keep {model}, install it in {server}, then Disconnect → Connect.",
+      "no_tools": "None of the models installed in Ollama can use tools, so the agent can't work with them: {models}. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal, then Disconnect → Connect."
+    },
     "message_queued_during_render": "A render is running, so I've queued your message to keep the GPU free for it. I'll answer the moment it finishes.",
     "message_queued_opt_out": "To chat during renders instead, set COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 in ~/.comfyui-mcp/.env and restart — the local model and ComfyUI will then share the GPU, which can slow a render down or run it out of VRAM.",
     "new_chat_durable_clear_failed": "New chat started, but the previous conversation's stored session could not be removed from disk (the write failed — a full or locked filesystem?). If the orchestrator restarts before this conversation's first exchange completes, the OLD conversation may resume; start a New chat again if that happens.",
@@ -210,7 +217,9 @@
     "openrouter_no_key": "OpenRouter has no API key — the connection would fail on your first message. Set it in Settings → OpenRouter → “Set API key…” (masked, stored by the orchestrator — takes effect immediately, no reconnect needed), or set the OPENROUTER_API_KEY environment variable and restart the orchestrator. Keys: https://openrouter.ai/keys",
     "options_change_failed": "Could not change model/effort: {message}",
     "panel_heal": {
-      "failed": "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac)."
+      "failed": "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+      "forked": "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel, remove your copy from the custom_nodes folder first, so that there are never two, then install \"{pack}\" in ComfyUI-Manager and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+      "waiting": "Updating the Agent panel. Waiting for ComfyUI Manager, this can take about 3 minutes."
     },
     "pi_no_credential": "pi has no usable provider credential — the connection would greet ready and then fail on your first message. Configure a provider: set a provider API key (e.g. OPENAI_API_KEY / CEREBRAS_API_KEY) and restart the orchestrator, or run `pi` once and `/login` (stored in ~/.pi/agent/auth.json), then Disconnect → Connect. If you already did one of those, check the entry is complete — an ~/.pi/agent/auth.json record with no `key`, a models.json provider with no `apiKey`, or GOOGLE_APPLICATION_CREDENTIALS pointing at a missing file cannot authenticate. https://pi.dev",
     "restart_lost": {
