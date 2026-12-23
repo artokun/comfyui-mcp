@@ -487,16 +487,17 @@ fn network_address(url: &str) -> Option<SocketAddr> {
     url::Url::parse(url).ok()?.socket_addrs(|| None).ok()?.into_iter().next()
 }
 
-/// Whether macOS keeps this app from reaching an address. It then says there is no way
-/// to the computer; for one that is off, nothing answers or it says the computer is down.
+/// Whether macOS says there is no way to an address. It always does while it blocks this
+/// app from the network, but it can also say so for a computer that is off, or when this
+/// one has no network. The answer doesn't tell which.
 #[cfg(target_os = "macos")]
-pub fn network_blocked(url: &str) -> bool {
+pub fn no_route(url: &str) -> bool {
     on_network(url) && network_address(url).is_some_and(|a| {
         TcpStream::connect_timeout(&a, Duration::from_secs(2)).is_err_and(|e| e.raw_os_error() == Some(libc::EHOSTUNREACH))
     })
 }
 #[cfg(not(target_os = "macos"))]
-pub fn network_blocked(_: &str) -> bool { false }
+pub fn no_route(_: &str) -> bool { false }
 
 /// ComfyUI is moving its routes under /api. Older ones only have the plain path.
 fn get_comfy(url: &str, path: &str) -> Option<Value> {

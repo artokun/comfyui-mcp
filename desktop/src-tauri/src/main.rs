@@ -85,8 +85,8 @@ struct Inner {
     need_panel: Option<String>,
     adding_panel: bool,
     port_taken: bool,
-    /// macOS doesn't let the app use the network ComfyUI is on.
-    network_blocked: bool,
+    /// macOS says there is no way to ComfyUI: it blocks the app, or the computer is off.
+    no_route: bool,
     /// The ComfyUI the agent works in, when a page moved it to another than the one picked.
     works_in: Option<String>,
     /// Why "Start when I log in" didn't turn on.
@@ -211,7 +211,7 @@ fn ai_label(i: &Inner, id: &str) -> String {
 }
 
 const NO_ANSWER: &str = "This connects when ComfyUI starts.";
-const NETWORK_BLOCKED: &str = "Under Privacy & Security, Local Network, turn on ComfyUI MCP. This connects once that's done.";
+const NO_ROUTE: &str = "Check that its computer is on and on the same network as this one. If it is, macOS may be blocking this app: in System Settings, Privacy & Security, Local Network, turn on ComfyUI MCP.";
 const OUTSIDE: &str = "Already running, started outside this app";
 
 /// Before the first connection Home is a checklist. After that it says the one
@@ -236,7 +236,7 @@ fn home(i: &Inner) -> Card {
         }
         match i.comfy.step {
             Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("add_panel", "Add and restart")), None),
-            Step::Bad if i.network_blocked => return card("macOS is blocking the connection", &i.comfy.text, Some(("open_network_settings", "Open System Settings")), Some(("tab:places", "Use another one"))),
+            Step::Bad if i.no_route => return card("Can't reach ComfyUI on your network", &i.comfy.text, Some(("open_network_settings", "Open System Settings")), Some(("tab:places", "Use another one"))),
             Step::Bad => return card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, Some(("retry", "Check again")), Some(("tab:places", "Use another one"))),
             Step::Ok => {
                 if needs_key(i) {
@@ -403,7 +403,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     // 3. ComfyUI
     go(step(app, g, |i| {
         i.comfy = Row::new(Step::Busy, "Looking for ComfyUI…");
-        (i.comfy_found, i.need_panel, i.adding_panel, i.network_blocked) = (false, None, false, false);
+        (i.comfy_found, i.need_panel, i.adding_panel, i.no_route) = (false, None, false, false);
     }))?;
     let (saved, local) = { let i = shared.lock(); (i.settings.url.clone(), i.settings.local.clone()) };
     // The first try makes macOS ask, and the app can't go on until that's answered.
@@ -416,6 +416,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     };
     // It may well start after this app does, so keep looking until it's there.
     let mut shown = None;
+    let mut no_route = false;
     let url = loop {
         let found = places.iter().map(|u| (u, agent::check_comfy(u))).find(|(_, s)| !matches!(s, Comfy::Missing));
         if let Some((u, Comfy::Ready)) = found {
@@ -423,19 +424,21 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             if !shared.lock().adding_panel { break u.clone(); }
         }
         let without_panel = found.map(|(u, _)| u.clone());
-        let blocked = without_panel.is_none() && saved.as_deref().is_some_and(agent::network_blocked);
-        let now = (without_panel.clone(), blocked);
+        // For a computer that is off, macOS gives this answer only now and then. Keep
+        // the text that covers both causes rather than switch back and forth.
+        no_route = without_panel.is_none() && (no_route || saved.as_deref().is_some_and(agent::no_route));
+        let now = (without_panel.clone(), no_route);
         if !shared.lock().adding_panel && shown.as_ref() != Some(&now) {
             go(step(app, g, |i| {
                 i.comfy_found = without_panel.is_some();
                 i.comfy = match (&without_panel, &saved) {
                     (Some(_), _) => Row::new(Step::Ask, ""),
-                    (None, Some(_)) if blocked => Row::new(Step::Bad, NETWORK_BLOCKED),
+                    (None, Some(_)) if no_route => Row::new(Step::Bad, NO_ROUTE),
                     (None, Some(u)) => Row::new(Step::Bad, format!("No answer from {u}. {NO_ANSWER}")),
                     (None, None) => Row::new(Step::Bad, "Not found on this computer. Start it, or enter its address."),
                 };
                 i.need_panel = without_panel.clone();
-                i.network_blocked = blocked;
+                i.no_route = no_route;
             }))?;
             shown = Some(now);
         }
@@ -576,12 +579,12 @@ impl ComfyWatch {
         self.missed = if agent::comfy_answers(url) { 0 } else { (self.missed + 1).min(2) };
         let missing = self.missed >= 2;
         if missing == was_missing { return shared.lock().generation == g; }
-        let blocked = missing && agent::network_blocked(url);
+        let no_route = missing && agent::no_route(url);
         step(app, g, |i| {
             i.comfy_found = !missing;
-            i.network_blocked = blocked;
+            i.no_route = no_route;
             i.comfy = match missing {
-                true if blocked => Row::new(Step::Bad, NETWORK_BLOCKED),
+                true if no_route => Row::new(Step::Bad, NO_ROUTE),
                 true => Row::new(Step::Bad, format!("No answer from {url}. {NO_ANSWER}")),
                 false => Row::new(Step::Ok, url),
             };
@@ -1218,10 +1221,10 @@ mod tests {
     }
 
     #[test]
-    fn a_blocked_network_is_not_blamed_on_comfyui() {
+    fn no_route_offers_the_network_settings() {
         let mut i = running("http://192.168.1.20:8188");
-        i.comfy = Row::new(Step::Bad, NETWORK_BLOCKED);
-        i.network_blocked = true;
+        i.comfy = Row::new(Step::Bad, NO_ROUTE);
+        i.no_route = true;
         assert_eq!(home(&i).action.unwrap().0, "open_network_settings");
     }
 
