@@ -5474,6 +5474,8 @@ export interface UpdateOptions {
   mode?: ManagerMode;
   channel?: string;
   useCmCli?: boolean;
+  /** Refuse if this is no longer the ComfyUI in use once the update gets its turn. */
+  onlyOn?: string;
 }
 
 /** Does this update target refer to ComfyUI-Manager itself (any spelling)? */
@@ -5690,6 +5692,9 @@ async function updateCustomNodeImpl(
   // across two servers. The base travels back on the result so callers (the
   // #724 panel fallback's dialect probe) verify against the SAME Manager.
   const base = managerBaseUrl();
+  if (opts.onlyOn !== undefined && opts.onlyOn !== base) {
+    throw new Error(`The ComfyUI in use changed from ${opts.onlyOn} to ${base} before the update started.`);
+  }
   // Captured with the target, before any await: the pre-resolve AND the
   // post-drain gate must read the SAME disk context (codex gate round 11).
   const presenceCtx = capturePackPresenceContext();
@@ -5701,16 +5706,17 @@ async function updateCustomNodeImpl(
     const { used } = await enqueueUpdateAll(mode, base);
     status = await runManagerQueue(used, base);
   } else {
-    // Resolve the target BEFORE queueing (codex gate round 8): the update body
-    // must name the pack's MANAGER module name — a caller's registry id can
-    // differ from it, a legacy route resolves by module, and a no-op update
-    // would still pass a post-check that matches by cnr_id. A target that
-    // resolves nowhere is refused with NOTHING queued.
+    // Resolve the target BEFORE queueing (codex gate round 8), so a target that
+    // resolves nowhere is refused with NOTHING queued. Manager files a pack it
+    // knows from the registry under its registry id and any other pack under its
+    // folder name. The two differ for a git checkout such as the panel's
+    // (comfyui-agent-panel in custom_nodes/comfyui-mcp-panel), and Manager fails
+    // an update that names the folder.
     const tracked = await resolveTrackedForOp(id, "update", base, presenceCtx);
     // Single-pack update → unified task; UpdatePackParams uses node_name/node_ver.
     const queued = await queueManagerTaskTracked(
       "update",
-      { node_name: tracked.module },
+      { node_name: tracked.cnrId || tracked.module },
       base,
     );
     status = queued.status;

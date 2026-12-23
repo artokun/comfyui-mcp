@@ -100,6 +100,7 @@ describe("RelayClient + UiBridge.attachRelayConnection (via a fake relay)", () =
 
     // No .start() — attachRelayConnection doesn't touch the loopback server at all.
     const bridge = new UiBridge();
+    bridge.useTicket({ value: "tok", proves: (proof) => proof === "paired" });
 
     const client = new RelayClient({
       relayUrl: `ws://127.0.0.1:${port}`,
@@ -125,7 +126,7 @@ describe("RelayClient + UiBridge.attachRelayConnection (via a fake relay)", () =
       }
     });
 
-    panelSock.send(JSON.stringify({ type: "hello", tab_id: "relay-tab-1", title: "relay-workflow" }));
+    panelSock.send(JSON.stringify({ type: "hello", bridge_proof: "paired", tab_id: "relay-tab-1", title: "relay-workflow" }));
     await waitFor(() => expect(bridge.connected()).toBe(true));
     expect(bridge.tabs()).toHaveLength(1);
     expect(bridge.tabs()[0].title).toBe("relay-workflow");
@@ -140,6 +141,8 @@ describe("RelayClient + UiBridge.attachRelayConnection (via a fake relay)", () =
     cleanup.push(() => fakeRelay.close());
 
     const bridge = new UiBridge();
+
+    bridge.useTicket({ value: "tok", proves: (proof) => proof === "paired" });
     const client = new RelayClient({
       relayUrl: `ws://127.0.0.1:${port}`,
       sessionId: "multi-tab-session",
@@ -155,7 +158,7 @@ describe("RelayClient + UiBridge.attachRelayConnection (via a fake relay)", () =
         const s = new WebSocket(`ws://127.0.0.1:${port}/s/multi-tab-session?token=tok2`);
         cleanup.push(() => s.close());
         s.on("open", () => {
-          s.send(JSON.stringify({ type: "hello", tab_id: tabId, title }));
+          s.send(JSON.stringify({ type: "hello", bridge_proof: "paired", tab_id: tabId, title }));
           resolve(s);
         });
         s.on("error", reject);
@@ -175,6 +178,8 @@ describe("RelayClient + UiBridge.attachRelayConnection (via a fake relay)", () =
     cleanup.push(() => fakeRelay.close());
 
     const bridge = new UiBridge();
+
+    bridge.useTicket({ value: "tok", proves: (proof) => proof === "paired" });
     const client = new RelayClient({
       relayUrl: `ws://127.0.0.1:${port}`,
       sessionId: "drop-session",
@@ -188,7 +193,7 @@ describe("RelayClient + UiBridge.attachRelayConnection (via a fake relay)", () =
     const panelSock = new WebSocket(`ws://127.0.0.1:${port}/s/drop-session?token=tok3`);
     cleanup.push(() => panelSock.close());
     await new Promise<void>((resolve) => panelSock.on("open", () => resolve()));
-    panelSock.send(JSON.stringify({ type: "hello", tab_id: "drop-tab", title: "wf" }));
+    panelSock.send(JSON.stringify({ type: "hello", bridge_proof: "paired", tab_id: "drop-tab", title: "wf" }));
     await waitFor(() => expect(bridge.connected()).toBe(true));
 
     // Kill the fake relay out from under the client — its control connection drops.

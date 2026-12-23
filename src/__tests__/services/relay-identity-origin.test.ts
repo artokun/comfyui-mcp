@@ -102,12 +102,13 @@ describe("attachRelayConnection carries the origin to the fence (#1077)", () => 
 
   function attach(origin?: string) {
     const bridge = new UiBridge(0);
+    bridge.useTicket({ value: "tok", proves: (proof) => proof === "paired" });
     const sock = fakeSocket();
     bridge.attachRelayConnection(sock as never, origin);
     // The panel announces itself exactly as it does over loopback.
     sock.emit(
       "message",
-      JSON.stringify({ type: "hello", tab_id: "tab-1", title: "wf" }),
+      JSON.stringify({ type: "hello", bridge_proof: "paired", tab_id: "tab-1", title: "wf" }),
     );
     return { bridge, sock };
   }
@@ -154,18 +155,19 @@ describe("a relay tab keeps its derived origin across a re-registration (#2757)"
 
   it("still reports the origin under the NEW workflow tab id", () => {
     const bridge = new UiBridge(0);
+    bridge.useTicket({ value: "tok", proves: (proof) => proof === "paired" });
     const sock = fakeSocket();
     bridge.attachRelayConnection(sock as never, ORIGIN);
     sock.emit(
       "message",
-      JSON.stringify({ type: "hello", tab_id: "wf:route-1:old", title: "wf" }),
+      JSON.stringify({ type: "hello", bridge_proof: "paired", tab_id: "wf:route-1:old", title: "wf" }),
     );
     expect(bridge.tabServerOrigin("wf:route-1:old")).toBe(ORIGIN);
 
     // Save-as / open / switch: the SAME socket re-hellos under a new workflow id.
     sock.emit(
       "message",
-      JSON.stringify({ type: "hello", tab_id: "wf:route-1:new", title: "wf (2)" }),
+      JSON.stringify({ type: "hello", bridge_proof: "paired", tab_id: "wf:route-1:new", title: "wf (2)" }),
     );
     expect(bridge.tabServerOrigin("wf:route-1:new")).toBe(ORIGIN);
   });

@@ -23,7 +23,7 @@
 //     have K). The panel recomputes it and refuses an advertised bridge whose sig
 //     is missing or wrong, before connecting and before any secret is sent.
 
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -153,7 +153,41 @@ export function announcePairingOnce(comfyuiUrl: string, key: string): void {
   );
 }
 
-/** Test seam: forget which origins were announced. */
+/** Test seam: forget which origins were announced and advertised to. */
 export function resetPairingAnnouncementsForTests(): void {
   announced.clear();
+  advertisedOrigins.clear();
+}
+
+/** Domain-separation prefix for the browser's proof. Must match the panel. */
+export const BRIDGE_PROOF_PREFIX = "cmcp-bridge-proof-v1\n";
+
+/**
+ * What a paired browser sends in its hello: HMAC-SHA256(K, prefix + ticket).
+ *
+ * The pod serves the advertised URL to anyone who can reach it, so what that URL
+ * carries is only a ticket. K never passes through the pod, so the proof shows the
+ * connection comes from the browser the user paired.
+ */
+export function bridgeProof(key: string, ticket: string): string {
+  return createHmac("sha256", key).update(BRIDGE_PROOF_PREFIX + ticket).digest("hex");
+}
+
+/** Pod origins this process has advertised to, with the pairing keys that may open the
+ *  bridge. Kept here so that a stranger's bad proof costs no file read. */
+const advertisedOrigins = new Map<string, string>();
+
+export function noteAdvertisedTo(comfyuiUrl: string, key: string): void {
+  const origin = podOrigin(comfyuiUrl);
+  if (origin) advertisedOrigins.set(origin, key);
+}
+
+/** Is `proof` the one a browser paired with a pod we advertised to would send? */
+export function bridgeProofOk(ticket: string, proof: unknown): boolean {
+  if (typeof proof !== "string" || !/^[0-9a-f]{64}$/.test(proof)) return false;
+  const given = Buffer.from(proof);
+  for (const key of advertisedOrigins.values()) {
+    if (timingSafeEqual(given, Buffer.from(bridgeProof(key, ticket)))) return true;
+  }
+  return false;
 }

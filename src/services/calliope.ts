@@ -20,7 +20,7 @@ import { downloadFetch } from "./download-proxy.js";
 
 export const CALLIOPE_VERSION = "1.8.0";
 /** A commit on artokun/Calliope's panel-dist branch, made by its release-panel.sh. */
-const CALLIOPE_COMMIT = "71502bb8b16e67f456475ca6729c04018b1f8a91";
+const CALLIOPE_COMMIT = "743ade021ec0a82ac193ba4664f1d05886d6ecc9";
 const PORT = 8247;
 
 const UV_VERSION = "0.14.0";

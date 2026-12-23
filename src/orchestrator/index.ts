@@ -48,6 +48,8 @@ import {
   publishFrontendVirtualTypes,
   type FrontendVirtualTypesEntry,
 } from "../services/frontend-virtual-types.js";
+import { bridgeProofOk } from "../services/bridge-pairing.js";
+import { createPanelHealer } from "../services/panel-remote-heal.js";
 import { setupSecureBridge, resolveComfyuiPathForTarget, advertiseBridge, type SecureBridge } from "../services/secure-bridge.js";
 import {
   localBridgeUrl,
@@ -1629,12 +1631,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       ].join("\n") + "\n",
     );
   };
+  // What pods are given instead of the token; see UiBridge.useTicket.
+  const bridgeTicket = randomBytes(24).toString("hex");
+  const healPanel = createPanelHealer();
+  bridge.useTicket({
+    value: bridgeTicket,
+    proves: (proof) => bridgeProofOk(bridgeTicket, proof),
+    onWaiting: (page) => void healPanel(page),
+  });
   if (wantSecureBridge && bridgeToken) {
     try {
       secureBridge = await setupSecureBridge({
         bridgePort,
         comfyuiUrl,
         token: bridgeToken,
+        ticket: bridgeTicket,
         bridge,
         localUrl: localBridgeUrl(lockPort),
         // The banner is printed by the bridge itself, and only once its URL is
@@ -1644,8 +1655,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       });
     } catch (err) {
       logger.error(
-        `[panel-orchestrator] secure bridge (cloudflared) failed: ${err instanceof Error ? err.message : String(err)}. ` +
-          `Install cloudflared (npm i -g cloudflared), or re-run with --insecure-bridge and open the pod through an ` +
+        `[panel-orchestrator] secure bridge failed: ${err instanceof Error ? err.message : String(err)}. ` +
+          `Unless you use a relay, install cloudflared (npm i -g cloudflared), or re-run with --insecure-bridge and open the pod through an ` +
           `SSH tunnel (ssh -L 3000:localhost:3000 …) at http://localhost:3000.`,
       );
     }
@@ -7452,7 +7463,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // Bound ONCE: a retried setup must reuse it, not EADDRINUSE (codex).
             tunnelToken ??= randomBytes(24).toString("hex");
             if (!tunnelListenerStarted) {
-              await bridge.addListener("0.0.0.0", tunnelPort, tunnelToken);
+              await bridge.addListener("0.0.0.0", tunnelPort, tunnelToken, true);
               tunnelListenerStarted = true;
             }
             port = tunnelPort;
@@ -7466,6 +7477,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             bridgePort: port,
             comfyuiUrl: url,
             token,
+            ticket: bridgeTicket,
             bridge,
             localUrl: localBridgeUrl(lockPort),
             // The setup itself advertises on completion — guard it too: a slow

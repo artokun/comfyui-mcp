@@ -6,10 +6,21 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.2.1] - 2026-12-23
+
 ### MCP
 
+#### Security
+- When ComfyUI runs on another computer, only the browser you paired can use the connection to this one. Before, anyone who could open that ComfyUI could connect. Requires Agent Panel 1.2.2. comfyui-mcp updates an older panel itself when nothing is running or queued: it restarts that ComfyUI once and the page reconnects. (#3170)
+- Each session on a relay now belongs to the comfyui-mcp that opened it. If you host your own relay, deploy the current comfyui-mcp-relay.
+
+#### Changed
+- Calliope's About and Videos pages show Benji's AI Playground.
+
 #### Fixed
-- Refresh Claude and ChatGPT model choices while the panel is connected. The picker follows account and CLI updates and keeps the last successful list if a refresh fails.
+- The Claude and ChatGPT model choices refresh while the panel is connected. The picker follows account and CLI updates and keeps the last successful list if a refresh fails. (#3164)
+- Updating a node pack that was installed with git works when its folder is not named after its registry id.
+- The launcher test no longer fails while its temporary folder is being removed. (#3169)
 
 ## [1.2.0] - 2026-12-23
 
