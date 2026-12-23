@@ -872,7 +872,8 @@ describe("the shipped launcher rescues a real cold start (#1447)", () => {
         /* already gone */
       }
     }
-    if (stubDir) rmSync(stubDir, { recursive: true, force: true });
+    // The killed launchers can still be writing their profiles for a moment (ENOTEMPTY).
+    if (stubDir) rmSync(stubDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   function launch(env: Record<string, string>, launcherPath = fileURLToPath(LAUNCHER_URL)): {
