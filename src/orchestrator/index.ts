@@ -111,6 +111,7 @@ import {
 import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
+import { CivitaiReturnListener } from "../services/civitai-return.js";
 import {
   setConnectedPanelFallbackOrigins,
   setConnectedPanelOrigins,
@@ -160,6 +161,9 @@ import { buildPanelToolDefs } from "./panel-tools.js";
  *  It also bounds itself: a process sees one or two panel builds, so the set holds one
  *  or two entries where the per-tab map grew with every id ever minted. */
 const loggedVocabularySkew = new Set<string>();
+
+/** One per process: a user signs in to CivitAI in one window at a time. */
+const civitaiReturn = new CivitaiReturnListener();
 // One per process: a panel-sync outcome is said in the chat once, then again only
 // when it changes (panel-sync-announce.ts).
 const panelSyncAnnouncer = createPanelSyncAnnouncer();
@@ -6305,6 +6309,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           );
         }
       });
+      return;
+    }
+
+    // CivitAI sign-in for a ComfyUI on another computer: its 127.0.0.1 return
+    // arrives on THIS machine. The return address carries a code, so never log it.
+    if (event.type === "civitai_return" && event.tab_id) {
+      const tabId = event.tab_id;
+      void civitaiReturn.open((event as { cid?: unknown }).cid, (frame) => {
+        bridge.push(frame as { type: string }, tabId);
+      });
+      return;
+    }
+    if (event.type === "civitai_return_stop") {
+      const { cid } = event as { cid?: unknown };
+      if (typeof cid === "string") civitaiReturn.close(cid);
       return;
     }
 

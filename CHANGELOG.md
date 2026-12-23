@@ -11,6 +11,11 @@ All notable changes to this project are documented here. This project adheres to
 #### Added
 - `comfyui-mcp agents` lists the agent providers on this computer and what each still needs. The desktop app uses it, and can switch the panel's agent while it runs.
 
+### Panel
+
+#### Added
+- Signing in to CivitAI from the panel no longer needs a copied address when ComfyUI is on another computer. comfyui-mcp receives CivitAI's return on this computer and passes it to ComfyUI. Requires the matching panel update.
+
 ## [1.1.0] - 2026-12-21
 
 ### MCP
