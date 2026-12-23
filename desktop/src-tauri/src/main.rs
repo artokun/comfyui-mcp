@@ -75,8 +75,6 @@ struct Inner {
     /// What a pick in the Agents tab still needs.
     note: Option<String>,
     progress: Option<u64>,
-    sign_in: Option<u32>,
-    sign_in_url: Option<String>,
     /// ComfyUI answered, so a problem after that is about the panel.
     comfy_found: bool,
     /// An address from a link, waiting for the person to accept it.
@@ -142,9 +140,9 @@ struct Steps { agent: RowView, ai: RowView, comfy: RowView }
 #[derive(Serialize, Clone)]
 struct AiView { id: String, label: String, ready: bool, current: bool }
 
-/// A heading, a line under it, and up to two buttons.
+/// A heading, a line under it, up to two buttons, and a page that helps.
 #[derive(Serialize, Clone, Default)]
-struct Card { title: String, lead: String, action: Option<Action>, second: Option<Action> }
+struct Card { title: String, lead: String, action: Option<Action>, second: Option<Action>, link: Option<Action> }
 
 #[derive(Serialize, Clone)]
 struct View {
@@ -168,8 +166,7 @@ fn status(i: &Inner) -> (&'static str, &'static str) {
     if i.updating { return ("busy", "Updating"); }
     if i.agent.step == Step::Bad { return ("stopped", "Stopped"); }
     if is_ready(i) { return if needs_key(i) || needs_pairing(i) { ("action", "Needs you") } else { ("ok", "Running") }; }
-    let waiting = i.comfy.step == Step::Ask || (i.agent.step == Step::Ok && i.ai.step == Step::Wait);
-    if waiting || i.ai.step == Step::Bad || i.comfy.step == Step::Bad { return ("action", "Needs you"); }
+    if i.comfy.step == Step::Ask || i.ai.step == Step::Bad || i.comfy.step == Step::Bad { return ("action", "Needs you"); }
     ("busy", "Setting up")
 }
 
@@ -191,6 +188,9 @@ fn update_button(i: &Inner) -> Option<&'static str> {
 }
 
 fn is_ready(i: &Inner) -> bool { [&i.agent, &i.ai, &i.comfy].iter().all(|r| r.step == Step::Ok) }
+
+/// Setup waits for a Claude login, made outside this app.
+fn needs_claude(i: &Inner) -> bool { i.ai.step == Step::Bad && i.ai.text == NO_CLAUDE }
 
 fn needs_key(i: &Inner) -> bool { i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some("key")) }
 
@@ -215,27 +215,26 @@ fn ai_label(i: &Inner, id: &str) -> String {
 const RELOAD: &str = " If ComfyUI is already open in your browser, reload that page.";
 const NO_ANSWER: &str = "This connects when ComfyUI starts.";
 const NO_ROUTE: &str = "Check that its computer is on and on the same network as this one. If it is, macOS may be blocking this app: in System Settings, Privacy & Security, Local Network, turn on ComfyUI MCP.";
+const NO_CLAUDE: &str = "Sign in to Claude Code on this computer. This app then finds it by itself.";
 const OUTSIDE: &str = "Already running, started outside this app";
 
 /// Before the first connection Home is a checklist. After that it says the one
 /// thing that matters now.
 fn home(i: &Inner) -> Card {
     let first = !i.settings.set_up;
-    let card = |title: &str, lead: &str, action, second| Card { title: title.into(), lead: lead.into(), action, second };
+    let card = |title: &str, lead: &str, action, second| Card { title: title.into(), lead: lead.into(), action, second, link: None };
     let other = Some(("tab:agents", "Use another agent"));
     if i.agent.step == Step::Bad {
         return card(&format!("{NAME} {}", if i.port_taken { "can't start" } else if first { "didn't install" } else { "stopped" }), &i.agent.text, Some(("retry", "Try again")), None);
     }
-    if i.sign_in.is_some() {
-        return card("Finish in your browser", "Sign in to Claude there, then come back.", Some(("open_sign_in", "Open the page again")).filter(|_| i.sign_in_url.is_some()), Some(("cancel_sign_in", "Cancel")));
-    }
     if i.agent.step == Step::Ok {
-        let claude = ai(i) == "claude";
-        match i.ai.step {
-            Step::Wait => return card("Sign in to Claude", "It runs on your own Claude plan.", Some(("sign_in", "Sign in")), other),
-            Step::Bad if claude => return card("Claude isn't signed in", &i.ai.text, Some(("sign_in", "Try again")), other),
-            Step::Bad => return card(&format!("{} isn't ready", ai_label(i, ai(i))), &i.ai.text, Some(("retry", "Check again")), other),
-            _ => {}
+        if i.ai.step == Step::Bad {
+            let check = Some(("retry", "Check again"));
+            if needs_claude(i) {
+                let link = Some(("open_claude_setup", "How to set up Claude Code"));
+                return Card { link, ..card("Claude Code isn't signed in", NO_CLAUDE, check, other) };
+            }
+            return card(&format!("{} isn't ready", ai_label(i, ai(i))), &i.ai.text, check, other);
         }
         match i.comfy.step {
             Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("add_panel", "Add and restart")), None),
@@ -276,7 +275,6 @@ fn view(app: &AppHandle) -> View {
     let name = ai_label(&i, ai(&i));
     ai_row.text = match i.ai.step {
         _ if i.agent.step != Step::Ok => "Next".into(),
-        Step::Wait => format!("{name}, not signed in"),
         Step::Bad => format!("{name}, not ready"),
         _ => name,
     };
@@ -391,7 +389,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     let ai = match picked {
         None => match p.signed_in() {
             Ok(true) => Row::new(Step::Ok, ""),
-            Ok(false) => Row::new(Step::Wait, ""),
+            Ok(false) => Row::new(Step::Bad, NO_CLAUDE),
             Err(e) => Row::new(Step::Bad, e),
         },
         Some(id) => match shared.lock().agents.iter().find(|a| a.id == id) {
@@ -597,7 +595,7 @@ impl ComfyWatch {
 }
 
 fn needs_text(a: &AgentInfo) -> String {
-    let name = &a.label;
+    let name = if a.id == "claude" { "Claude Code" } else { &a.label };
     match a.needs.as_deref() {
         Some("start") => format!("{name} isn't running. Start it, then come back."),
         Some("address") => "Add its address in the Agent panel's settings in ComfyUI.".into(),
@@ -608,9 +606,32 @@ fn needs_text(a: &AgentInfo) -> String {
 
 fn refresh_agents(app: &AppHandle, shared: &Shared) {
     let Some(mut agents) = shared.paths.list_agents() else { return };
-    // Claude can be signed in where the bridge doesn't look; ask Claude too.
-    if let Some(c) = agents.iter_mut().find(|a| a.id == "claude" && !a.ready) { c.ready = shared.paths.signed_in() == Ok(true); }
-    change(app, |i| i.agents = agents);
+    // The bridge only looks for a Claude login in the usual places; Claude knows.
+    if let Some(c) = agents.iter_mut().find(|a| a.id == "claude") {
+        if let Ok(yes) = shared.paths.signed_in() { (c.ready, c.needs) = (yes, (!yes).then(|| "login".into())); }
+    }
+    change(app, |i| {
+        if note_is_done(i, &agents) { i.note = None; }
+        i.agents = agents;
+    });
+}
+
+/// What a pick still needed has been done since.
+fn note_is_done(i: &Inner, now: &[AgentInfo]) -> bool {
+    i.agents.iter().any(|a| !a.ready && i.note == Some(needs_text(a)) && now.iter().any(|n| n.id == a.id && n.ready))
+}
+
+/// People sign in to Claude Code elsewhere and come back, so look again while visible.
+fn wait_for_claude(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(3));
+        let shared = app.state::<Shared>().inner().clone();
+        let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+        let waiting = || { let i = shared.lock(); needs_claude(&i).then_some(i.generation) };
+        let Some(before) = waiting().filter(|_| visible) else { continue };
+        // Someone may have picked another agent while Claude answered.
+        if shared.paths.signed_in() == Ok(true) && waiting() == Some(before) { begin(&app); }
+    });
 }
 
 /// The agent can also be changed in the panel, so keep up with it while visible.
@@ -751,7 +772,6 @@ fn choose_agent(app: AppHandle, id: String) {
         change(&app, |i| i.note = None);
         if !info.ready {
             match info.needs.as_deref() {
-                _ if id == "claude" => return sign_in(app),
                 Some("key") if running => return open_keys(app),
                 Some("key") => {}
                 _ => return change(&app, |i| i.note = Some(needs_text(&info))),
@@ -785,41 +805,13 @@ fn open_network_settings(app: AppHandle) {
 }
 
 #[tauri::command]
+fn open_claude_setup(app: AppHandle) {
+    open(&app, "https://code.claude.com/docs/en/quickstart");
+}
+
+#[tauri::command]
 fn open_keys(app: AppHandle) {
     open(&app, &agent::keys_page(&app.state::<Shared>().token));
-}
-
-#[tauri::command]
-fn sign_in(app: AppHandle) {
-    let shared = app.state::<Shared>().inner().clone();
-    if shared.lock().sign_in.is_some() { return; }
-    let (before, running) = { let i = shared.lock(); (i.ai.clone(), is_ready(&i)) };
-    change(&app, |i| { i.sign_in = Some(0); i.sign_in_url = None; });
-    std::thread::spawn(move || {
-        let result = shared.paths.sign_in(
-            |pid| shared.lock().sign_in = Some(pid),
-            |url| change(&app, |i| i.sign_in_url = Some(url)),
-        );
-        let cancelled = shared.lock().sign_in.take().is_none();
-        match result {
-            Ok(()) => { refresh_agents(&app, &shared); use_agent(&app, &shared, "claude", running); show(&app); }
-            // Another agent may be working already: leave that alone.
-            Err(_) if cancelled || running => change(&app, |i| i.ai = before),
-            Err(e) => change(&app, |i| i.ai = Row::new(Step::Bad, e)),
-        }
-    });
-}
-
-#[tauri::command]
-fn cancel_sign_in(app: AppHandle) {
-    let pid = app.state::<Shared>().lock().sign_in.take();
-    if let Some(pid) = pid.filter(|p| *p > 0) { agent::kill_tree(pid); }
-}
-
-#[tauri::command]
-fn open_sign_in(app: AppHandle) {
-    let url = app.state::<Shared>().lock().sign_in_url.clone();
-    if let Some(u) = url { open(&app, &u); }
 }
 
 /// Opens ComfyUI in the browser. A remote one over https opens through its pairing link,
@@ -995,14 +987,13 @@ fn stop_for_update(app: &AppHandle) {
 }
 
 fn shut_down(app: &AppHandle) {
-    let (child, login) = {
+    let child = {
         let shared = app.state::<Shared>();
         let mut i = shared.lock();
         i.quitting = true;
         i.generation += 1;
-        (i.child.take(), i.sign_in.take())
+        i.child.take()
     };
-    if let Some(pid) = login.filter(|p| *p > 0) { agent::kill_tree(pid); }
     if let Some(c) = child { agent::stop(c); }
 }
 
@@ -1039,7 +1030,7 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![get_state, retry, connect, use_local, forget, add_panel, sign_in, cancel_sign_in, open_sign_in,
+        .invoke_handler(tauri::generate_handler![get_state, retry, connect, use_local, forget, add_panel, open_claude_setup,
             look_for_agents, choose_agent, open_keys, open_network_settings, open_comfy, set_autostart, install_update, show_log, hide, quit])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -1158,6 +1149,7 @@ fn main() {
                 std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(60)); app.state::<Shared>().paths.forget_app_copy(); });
             }
             follow_panel(app.handle().clone());
+            wait_for_claude(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -1225,6 +1217,34 @@ mod tests {
         let mut i = running("http://127.0.0.1:8188");
         i.agents = vec![AgentInfo { id: "claude".into(), label: "Claude".into(), ready: false, needs: Some("key".into()) }];
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn without_a_claude_login_the_app_points_elsewhere_and_starts_no_sign_in() {
+        let mut i = running("http://127.0.0.1:8188");
+        (i.ai, i.comfy) = (Row::new(Step::Bad, NO_CLAUDE), Row::default());
+        let c = home(&i);
+        assert_eq!((status(&i).0, c.title.as_str()), ("action", "Claude Code isn't signed in"));
+        assert_eq!([c.action, c.second, c.link].map(|a| a.unwrap().0), ["retry", "tab:agents", "open_claude_setup"]);
+        // Another problem with Claude isn't about signing in, so don't wait for that.
+        i.ai.text = "Claude wasn't included in the install.".into();
+        let c = home(&i);
+        assert!(!needs_claude(&i) && c.link.is_none() && c.title == "Claude isn't ready" && c.lead == i.ai.text);
+    }
+
+    #[test]
+    fn claude_without_a_login_reads_like_any_other_agent() {
+        let a = |id: &str, label: &str| AgentInfo { id: id.into(), label: label.into(), ready: false, needs: Some("login".into()) };
+        assert_eq!(needs_text(&a("claude", "Claude")), "Claude Code isn't signed in on this computer. Sign in to it, then come back.");
+        assert_eq!(needs_text(&a("codex", "Codex")), "Codex isn't signed in on this computer. Sign in to it, then come back.");
+    }
+
+    #[test]
+    fn the_agents_tab_stops_asking_for_a_sign_in_that_was_done() {
+        let a = |id: &str, ready| AgentInfo { id: id.into(), label: id.into(), ready, needs: (!ready).then(|| "login".into()) };
+        let i = Inner { note: Some(needs_text(&a("claude", false))), agents: vec![a("claude", false), a("codex", false)], ..Default::default() };
+        assert!(!note_is_done(&i, &[a("claude", false), a("codex", true)]));
+        assert!(note_is_done(&i, &[a("claude", true), a("codex", false)]));
     }
 
     #[test]

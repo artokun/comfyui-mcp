@@ -1,6 +1,6 @@
-:root { color-scheme: light dark; --bg:#fff; --card:#f3f3f3; --line:#dcdcdc; --text:#171717; --dim:#5f5f5f; --blue:#0b78c9; --bad:#b3261e;
+:root { color-scheme: light dark; --bg:#fff; --card:#f3f3f3; --line:#dcdcdc; --text:#171717; --dim:#5f5f5f; --blue:#0b78c9; --link:#0b6cb5; --bad:#b3261e;
   font: 14px/1.45 Inter, system-ui, "Segoe UI", sans-serif; }
-@media (prefers-color-scheme: dark) { :root { --bg:#171717; --card:#222; --line:#353535; --text:#fff; --dim:#a8a8a8; --bad:#ff8a80; } }
+@media (prefers-color-scheme: dark) { :root { --bg:#171717; --card:#222; --line:#353535; --text:#fff; --dim:#a8a8a8; --link:#5cb0ff; --bad:#ff8a80; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); cursor: default; user-select: none; }
@@ -38,6 +38,8 @@ button.main { background: var(--blue); border-color: var(--blue); color: #fff; }
 button.main:hover { filter: brightness(1.1); }
 button.quiet { border-color: transparent; color: var(--dim); }
 button.quiet:hover { color: var(--text); }
+button.link { align-self: flex-start; margin: -10px 0 16px; padding: 0; border: 0; font-size: 12px; font-weight: 400; color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+button.link:hover { background: none; color: var(--text); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 ol, ul { list-style: none; margin: 0 0 16px; padding: 0; }

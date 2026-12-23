@@ -86,6 +86,7 @@ function render(s) {
   text($("#home p"), s.home.lead);
   button($("#act"), s.home.action);
   button($("#alt"), s.home.second);
+  button($("#more"), s.home.link);
   $("#steps").classList.toggle("facts", !s.setup);
   for (const [id, row] of Object.entries(s.steps)) {
     $(`#${id}`).dataset.state = row.state;

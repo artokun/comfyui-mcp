@@ -1,8 +1,8 @@
-//! Everything the app does outside its window: installing the agent, signing in
-//! to Claude, finding ComfyUI, and running the agent process.
+//! Everything the app does outside its window: installing the agent, finding
+//! ComfyUI, and running the agent process.
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -177,27 +177,13 @@ impl Paths {
         found.into_iter().next()
     }
 
+    /// Whether Claude Code has a login or key on this computer. Only Claude knows
+    /// every place one can be, so ask it. The app never sees the login itself.
     pub fn signed_in(&self) -> Result<bool, String> {
         let claude = self.claude().ok_or("Claude wasn't included in the install.")?;
         let out = self.command(&claude).args(["auth", "status"]).output().map_err(|e| e.to_string())?;
         let json: Value = serde_json::from_slice(&out.stdout).map_err(|_| "Claude didn't report whether you're signed in.")?;
         Ok(json["loggedIn"].as_bool().unwrap_or(false))
-    }
-
-    /// Runs Claude's own sign-in, which opens the browser. The app never sees
-    /// the account's credentials. `link` gets the page address Claude prints.
-    pub fn sign_in(&self, started: impl FnOnce(u32), link: impl Fn(String)) -> Result<(), String> {
-        let claude = self.claude().ok_or("Claude wasn't included in the install.")?;
-        let mut child = self.command(&claude).args(["auth", "login", "--claudeai"])
-            .stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
-        started(child.id());
-        if let Some(out) = child.stdout.take() {
-            for line in BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(url) = line.split_whitespace().find(|w| w.starts_with("https://")) { link(url.to_owned()); }
-            }
-        }
-        let ok = child.wait().map_err(|e| e.to_string())?.success();
-        if ok { Ok(()) } else { Err("Sign-in didn't finish.".into()) }
     }
 
     /// The AI agents on this computer, as the bridge itself sees them.
@@ -676,6 +662,28 @@ mod tests {
         assert!(same_local("http://localhost:8188", "http://127.0.0.1:8188"));
         assert!(!same_local("http://localhost:8188", "http://127.0.0.1:8000"));
         assert!(!same_local("http://192.168.1.20:8188", "http://192.168.1.20:8188"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn every_login_claude_code_accepts_counts_and_asking_starts_none() {
+        use std::os::unix::fs::PermissionsExt;
+        let data = std::env::temp_dir().join(format!("cmcp-login-{}", std::process::id()));
+        let p = Paths { node: PathBuf::new(), npm: PathBuf::new(), data: data.clone() };
+        let dir = p.agent().join("node_modules/@anthropic-ai/claude-agent-sdk-test");
+        fs::create_dir_all(&dir).unwrap();
+        assert!(p.signed_in().is_err());
+        // Like the real one, it exits with 1 when there is no login.
+        fs::write(dir.join("claude"), "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho \"$*\" >> asked\ncat answer\ngrep -q true answer\n").unwrap();
+        fs::set_permissions(dir.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
+        let says = |answer: String| { fs::write(dir.join("answer"), answer).unwrap(); p.signed_in() };
+        assert_eq!(says(r#"{"loggedIn":false,"authMethod":"none"}"#.into()), Ok(false));
+        for how in ["claude.ai", "oauth_token", "api_key", "api_key_helper", "third_party"] {
+            assert_eq!(says(format!(r#"{{"loggedIn":true,"authMethod":"{how}"}}"#)), Ok(true), "{how}");
+        }
+        assert!(says("not JSON".into()).is_err());
+        assert!(fs::read_to_string(dir.join("asked")).unwrap().lines().all(|l| l == "auth status"));
+        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
