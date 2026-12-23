@@ -27090,20 +27090,19 @@ export function buildPanelToolDefs(): PanelToolDef[] {
     ),
     def(
       "panel_calliope",
-      "Work in CALLIOPE, a story-to-video studio that opens beside the chat: story beats, cast, script scenes, shots, a 3D scene mock-up and film cuts, rendered through ComfyUI. YOU are its agent: it has no agent of its own here, so write the story, script and shots yourself and store them with its tools. Actions: 'open' shows it (optionally at a path) and returns where the user is; 'state' returns that again; 'tools' lists its tools (narrow with group, or pass names for full parameters); 'call' runs one tool; 'look' returns the picture an image job made, so check it before you call it good; 'close' returns to ComfyUI. Start with open, then tools, then call. project_id and session_id default to what the user has open. A new film: call create_project, then open /project/<id>. Paths: /projects, /project/<id>?stage=story|assets|script|video, /canvas, /build-scene, /library, /settings. Render tools (enqueue_asset_jobs, enqueue_video_jobs, run_canvas_node) only SHOW the user the prompts in Calliope; the user queues them there, so never say a render has started until list_jobs shows it. Calliope renders on its own ComfyUI, which may not be the one you are connected to, so don't judge its renders by the models here. If Calliope isn't running, the error says so and the user sees how to get it.",
+      // One line on purpose: every chat carries this, and most never use Calliope. The
+      // guide comes from Calliope itself, with the first reply after it opens.
+      "Open or work in CALLIOPE, a story-to-video studio beside the chat. 'open' first: its reply says how to work in it. Then 'tools' (names; by group or names for details), 'call' one, 'look' at what a job made, 'state', 'close'.",
       {
         action: z.enum(["open", "state", "tools", "call", "look", "close"]),
-        path: z.string().optional().describe("open: the page to show, e.g. '/project/3?stage=script'."),
-        group: z
-          .enum(["story", "script", "assets", "render", "canvas", "shot"])
-          .optional()
-          .describe("tools: only this group. 'shot' is the 3D scene mock-up at /build-scene."),
-        names: z.array(z.string()).optional().describe("tools: return these tools with their full parameters."),
-        tool: z.string().optional().describe("call: the Calliope tool to run."),
-        args: z.record(z.string(), z.unknown()).optional().describe("call: that tool's arguments."),
-        project_id: z.number().int().optional().describe("call: defaults to the project the user has open."),
-        session_id: z.number().int().optional().describe("call: defaults to the canvas or scene the user has open."),
-        job_id: z.number().int().optional().describe("look: a finished image job, from list_jobs."),
+        path: z.string().optional().describe("open: a page in Calliope"),
+        group: z.string().optional().describe("tools"),
+        names: z.array(z.string()).optional().describe("tools"),
+        tool: z.string().optional().describe("call"),
+        args: z.record(z.string(), z.unknown()).optional().describe("call"),
+        project_id: z.number().int().optional().describe("call: default is the open one"),
+        session_id: z.number().int().optional().describe("call: default is the open one"),
+        job_id: z.number().int().optional().describe("look"),
       },
       async (args: A, ctx) => {
         try {

@@ -110,6 +110,7 @@ import {
 } from "./turn-origins.js";
 import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
+import { calliopeStatus, openCalliope } from "../services/calliope.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
 import { CivitaiReturnListener } from "../services/civitai-return.js";
 import {
@@ -5625,6 +5626,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       const tool = typeof ev.tool === "string" ? ev.tool : "";
       const toolArgs =
         ev.args && typeof ev.args === "object" ? (ev.args as Record<string, unknown>) : {};
+      // Not one of the agent's tools: the panel's own Install and Start buttons.
+      if (tool === "calliope_app") {
+        const action = toolArgs.action;
+        void (action === "status" ? calliopeStatus() : openCalliope({ install: action === "install" }))
+          .then((status) => bridge.push({ type: "tool_result", cid, tool, ok: true, result: status }, tabId))
+          .catch((err: unknown) =>
+            bridge.push({ type: "tool_result", cid, tool, ok: false, error: err instanceof Error ? err.message : String(err) }, tabId),
+          );
+        return;
+      }
       void trackWork(async () => {
         // Name-level whitelist plus, for consolidated tools, action-level scope
         // (see call-tool-admission.ts). The name-refusal string is unchanged.
