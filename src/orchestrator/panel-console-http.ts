@@ -211,6 +211,27 @@ function tokenOk(req: IncomingMessage, expected?: string): boolean {
   } catch { return false; }
 }
 
+/** Was this asked for by a loopback name? A website can point its own domain at
+ *  127.0.0.1 (DNS rebinding) and read the answer, but its Host is still that domain. */
+function loopbackHostHeader(req: IncomingMessage): boolean {
+  try {
+    const { hostname } = new URL(`http://${req.headers.host ?? ""}`);
+    return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+/** The address without a login, query or fragment: any of them can hold a secret. */
+function addressOnly(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.origin + u.pathname.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
 function readJsonBody(req: IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
     let data = "";
@@ -774,6 +795,8 @@ export function startPanelConsoleHttpServer(opts: {
   host?: string;
   bridgePort: number;
   comfyuiUrl: string;
+  /** The ComfyUI in use now: a panel that connects can move the bridge to another. */
+  currentComfyuiUrl?: () => string;
   token?: string;
   /** Which provider is in use, and how to pick another. */
   agent?: { current(): string; choose(backend: string): number | null };
@@ -1121,6 +1144,8 @@ export function startPanelConsoleHttpServer(opts: {
       return;
     }
     if (req.method === "GET" && path === "/api/status") {
+      // No token here: the desktop app also asks bridges it did not start.
+      if (!loopbackHostHeader(req)) { sendJson(res, 403, { ok: false, error: "forbidden" }); return; }
       const { backends, any_ready } = allBackendReadiness(KNOWN_BACKENDS);
       const bound = server.address();
       const boundPort =
@@ -1131,7 +1156,9 @@ export function startPanelConsoleHttpServer(opts: {
         console_url: liveUrl,
         bridge_port: opts.bridgePort,
         bridge_url: `ws://${host}:${opts.bridgePort}`,
-        comfyui_url: opts.comfyuiUrl,
+        // The page of the ComfyUI we started with may read this too (CORS above). It must
+        // not learn where the bridge went next: a pod's address can be all it takes to use it.
+        comfyui_url: addressOnly(origin ? opts.comfyuiUrl : (opts.currentComfyuiUrl?.() ?? opts.comfyuiUrl)),
         backends,
         any_ready,
       });

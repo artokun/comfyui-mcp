@@ -5409,6 +5409,11 @@ async function assertPackPresentAfterOp(
   }
 }
 
+/** The pack could not be found for an update or reinstall, and nothing was queued. So it is
+ *  safe to ask again: until Manager has loaded its catalogue, minutes after ComfyUI starts,
+ *  it lists a git checkout without its registry id. */
+export class PackNotResolvedError extends NodeManagementError {}
+
 /**
  * Pre-op resolution for update/reinstall (#730's gate moved BEFORE the queue,
  * codex gate round 8): the queued task must name the pack's MANAGER module
@@ -5431,7 +5436,7 @@ async function resolveTrackedForOp(
     case "manager-listed":
       return presence.node as InstalledNode;
     case "on-disk":
-      throw new NodeManagementError(
+      throw new PackNotResolvedError(
         presence.managerListReadable
           ? `"${id}" is present on disk at ${presence.dir} but ComfyUI-Manager does not ` +
             `track it (a Comfy Registry zip install or a manual copy), so Manager cannot ` +
@@ -5444,7 +5449,7 @@ async function resolveTrackedForOp(
             `that ComfyUI-Manager is reachable, then retry.`,
       );
     case "absent":
-      throw new NodeManagementError(
+      throw new PackNotResolvedError(
         presence.evidence === "manager+disk"
           ? `"${id}" is not installed — it is in neither ComfyUI-Manager's installed-pack ` +
             `list NOR on disk under ${presence.scanned} — so there is nothing to ${op} ` +
@@ -5456,7 +5461,7 @@ async function resolveTrackedForOp(
             `install_custom_node (action:"list").`,
       );
     case "unverifiable":
-      throw new NodeManagementError(
+      throw new PackNotResolvedError(
         `Whether "${id}" is installed could not be determined (${presence.reason}), so ` +
           `the ${op} was NOT queued — a ${op} queued blind would drain silently whether ` +
           `or not it did anything. Check that ComfyUI-Manager is reachable, then retry.`,
@@ -5476,6 +5481,11 @@ export interface UpdateOptions {
   useCmCli?: boolean;
   /** Refuse if this is no longer the ComfyUI in use once the update gets its turn. */
   onlyOn?: string;
+  /** Move a registry install to exactly this version. Manager reads no version from an
+   *  update task, and fails every update until it has loaded its catalogue, minutes after
+   *  ComfyUI starts. An install task for a version needs no catalogue. A git checkout
+   *  has no registry version to move to, so it is updated as usual. */
+  version?: string;
 }
 
 /** Does this update target refer to ComfyUI-Manager itself (any spelling)? */
@@ -5714,11 +5724,14 @@ async function updateCustomNodeImpl(
     // an update that names the folder.
     const tracked = await resolveTrackedForOp(id, "update", base, presenceCtx);
     // Single-pack update → unified task; UpdatePackParams uses node_name/node_ver.
-    const queued = await queueManagerTaskTracked(
-      "update",
-      { node_name: tracked.cnrId || tracked.module },
-      base,
-    );
+    const queued =
+      opts.version && tracked.cnrId && /^\d+\.\d+/.test(tracked.version ?? "")
+        ? await queueManagerTaskTracked(
+            "install",
+            { id: tracked.cnrId, version: opts.version, selected_version: opts.version, channel, mode },
+            base,
+          )
+        : await queueManagerTaskTracked("update", { node_name: tracked.cnrId || tracked.module }, base);
     status = queued.status;
     taskUiId = queued.uiId;
     // VERIFY (#730): the drain passes trivially for an id Manager never

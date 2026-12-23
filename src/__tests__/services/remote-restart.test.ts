@@ -136,6 +136,24 @@ describe("restartComfyUI — remote (Manager reboot)", () => {
     expect(findCall((p) => p === "/manager/reboot")).toBeUndefined();
   });
 
+  it("asks right before the reboot, and sends none when a job has come", async () => {
+    __processControlTestHooks.setRemoteRebootTimingForTests({ settleMs: 0, budgetMs: 100, intervalMs: 5 });
+    hoisted.fetchMock.mockImplementation(async () => new Response("{}", { status: 200 }));
+    let argvReadBefore = 0;
+    const res = await restartComfyUI({
+      stillWanted: async () => {
+        argvReadBefore = hoisted.getSystemStats.mock.calls.length;
+        return false;
+      },
+    });
+    expect(argvReadBefore).toBeGreaterThan(0); // everything slow is already done
+    expect(res).toMatchObject({ stopped: false, started: false, startup: "not-attempted" });
+    expect(findCall((p) => p.includes("reboot"))).toBeUndefined();
+
+    expect((await restartComfyUI({ stillWanted: async () => true })).stopped).toBe(true);
+    expect(findCall((p) => p.includes("reboot"))).toBeDefined();
+  });
+
   it("gated Manager (3.45 / 4.6): the reboot POST declares JSON, so the gate lets it fire", async () => {
     // Manager's CSRF gate refuses any POST without a JSON Content-Type before the
     // handler runs. The reboot POST is body-less and used to carry no header, so

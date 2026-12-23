@@ -93,6 +93,29 @@ describe("pairing banner", () => {
       expect(line.length, line).toBeLessThanOrEqual(68);
     }
   });
+
+  it("keeps the code out of the desktop app's log", async () => {
+    vi.stubEnv("COMFYUI_MCP_QUIET_PAIRING", "1");
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { announcePairingOnce } = await import("../../services/bridge-pairing.js");
+    announcePairingOnce("https://quiet-3000.proxy.runpod.net", "SECRET_KEY");
+    const printed = stderr.mock.calls.map(([s]) => String(s)).join("");
+    expect(printed).toContain("https://quiet-3000.proxy.runpod.net");
+    expect(printed).not.toContain("SECRET_KEY");
+    expect(printed).not.toContain("cmcp-pair");
+    vi.unstubAllEnvs();
+  });
+
+  it.each([undefined, "", "0"])("still prints the link and the code in a terminal (setting: %o)", async (value) => {
+    vi.stubEnv("COMFYUI_MCP_QUIET_PAIRING", value);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { announcePairingOnce } = await import("../../services/bridge-pairing.js");
+    announcePairingOnce("https://loud-3000.proxy.runpod.net", "SECRET_KEY");
+    const lines = stderr.mock.calls.map(([s]) => String(s)).join("").split("\n");
+    expect(lines).toContain("   https://loud-3000.proxy.runpod.net/#cmcp-pair=SECRET_KEY");
+    expect(lines).toContain("   SECRET_KEY");
+    vi.unstubAllEnvs();
+  });
 });
 
 describe("advertiseBridge pairing proof", () => {
