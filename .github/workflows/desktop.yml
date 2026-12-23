@@ -2,7 +2,8 @@ name: Desktop app
 
 # A pull request builds the app everywhere, unsigned, with no access to secrets.
 # A desktop-v* tag builds it signed and publishes it. The tag must match the
-# version in desktop/src-tauri/tauri.conf.json.
+# version in desktop/src-tauri/tauri.conf.json. A tag that ends in -rc1, -rc2 and
+# so on builds the same signed app and publishes nothing.
 on:
   pull_request:
     branches: [main]
@@ -49,7 +50,8 @@ jobs:
         if: github.event_name == 'push'
         run: |
           version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
-          if [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+          tag="$(printf '%s' "$GITHUB_REF_NAME" | sed -E 's/-rc[0-9]+$//')"
+          if [ "$tag" != "desktop-v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
             exit 1
           fi
@@ -115,7 +117,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && !contains(github.ref_name, '-rc')
     needs: build
     runs-on: ubuntu-latest
     permissions:
