@@ -45,6 +45,7 @@
     "help_full": "ثبت کامل ابزارهای مستقیم",
     "help_full_reference": "مرجع کامل: {url}",
     "help_help": "نمایش این راهنما و خروج",
+    "help_version": "نمایش نسخه و خروج",
     "help_host": "میزبان اتصال HTTP",
     "help_http": "انتقال streamable-HTTP",
     "help_insecure_bridge": "اجازهٔ پل پنل بدون احراز هویت",

@@ -45,7 +45,7 @@ import {
   resolveComfyCliExecutable,
   runComfyCliSync,
 } from "./comfy-cli.js";
-import { withPanelMutationLock, withPanelPinGuard } from "./panel-pin-guard.js";
+import { withPanelMutationLock, withPanelPinGuard, targetsPanelPackExactly } from "./panel-pin-guard.js";
 import {
   ambiguousBareNameRefusal,
   ambiguousBareNameWarning,
@@ -3278,6 +3278,9 @@ function enablePackViaComfyCliFromDisk(
   };
 }
 
+/** How Manager names the panel's own repository. A fork never gets the panel's registry id. */
+const PANEL_REPO = "artokun/comfyui-mcp-panel";
+
 export type PackPresence =
   | { state: "manager-listed"; node?: InstalledNode }
   /**
@@ -3288,7 +3291,7 @@ export type PackPresence =
    */
   | { state: "on-disk"; dir: string; managerListReadable: boolean; listError?: string }
   /** Every source that could be consulted agrees the pack is not there. */
-  | { state: "absent"; evidence: "manager-only" | "manager+disk"; scanned?: string }
+  | { state: "absent"; evidence: "manager-only" | "manager+disk"; scanned?: string; unmatched?: boolean }
   /** No consulted source could answer — never reported as absence. */
   | { state: "unverifiable"; reason: string };
 
@@ -3386,8 +3389,12 @@ export async function resolvePackPresence(
         `ComfyUI-Manager's installed-pack list could not be read (${listError}).` + diskNote,
     };
   }
+  // Until Manager has loaded its catalogue, minutes after ComfyUI starts, it lists a git
+  // checkout of the panel by its repository alone.
+  const unmatched =
+    targetsPanelPackExactly(id) && installed.some((n) => !n.cnrId && n.auxId?.toLowerCase() === PANEL_REPO);
   if (disk?.state === "not-found") {
-    return { state: "absent", evidence: "manager+disk", scanned: disk.scanned };
+    return { state: "absent", evidence: "manager+disk", scanned: disk.scanned, unmatched };
   }
   if (disk?.state === "unreadable") {
     return {
@@ -3398,7 +3405,7 @@ export async function resolvePackPresence(
     };
   }
   // Remote session: only the Manager list could be consulted at all.
-  return { state: "absent", evidence: "manager-only" };
+  return { state: "absent", evidence: "manager-only", unmatched };
 }
 
 /**
@@ -5409,10 +5416,16 @@ async function assertPackPresentAfterOp(
   }
 }
 
-/** The pack could not be found for an update or reinstall, and nothing was queued. So it is
- *  safe to ask again: until Manager has loaded its catalogue, minutes after ComfyUI starts,
- *  it lists a git checkout without its registry id. */
-export class PackNotResolvedError extends NodeManagementError {}
+/** The pack could not be found for an update or reinstall, and nothing was queued. */
+export class PackNotResolvedError extends NodeManagementError {
+  constructor(
+    message: string,
+    /** Manager may still find it: its list could not be read, or shows the pack unmatched. */
+    readonly notYet: boolean,
+  ) {
+    super(message);
+  }
+}
 
 /**
  * Pre-op resolution for update/reinstall (#730's gate moved BEFORE the queue,
@@ -5447,6 +5460,7 @@ async function resolveTrackedForOp(
             `installed-pack list could not be read (${presence.listError}), so whether ` +
             `Manager can ${op} it could NOT be determined and NOTHING was queued. Check ` +
             `that ComfyUI-Manager is reachable, then retry.`,
+        !presence.managerListReadable,
       );
     case "absent":
       throw new PackNotResolvedError(
@@ -5459,12 +5473,14 @@ async function resolveTrackedForOp(
             `to ${op} and NOTHING was queued. NOTE: this check reads the Manager list only ` +
             `(remote session — no disk check possible). Check the pack id with ` +
             `install_custom_node (action:"list").`,
+        !!presence.unmatched,
       );
     case "unverifiable":
       throw new PackNotResolvedError(
         `Whether "${id}" is installed could not be determined (${presence.reason}), so ` +
           `the ${op} was NOT queued — a ${op} queued blind would drain silently whether ` +
           `or not it did anything. Check that ComfyUI-Manager is reachable, then retry.`,
+        true,
       );
   }
 }

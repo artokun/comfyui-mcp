@@ -8,7 +8,7 @@ description: >-
   (separate video and audio VAEs), with a Gemma-3-12B text encoder and a
   text-projection module, an x2 spatial latent upscaler, and distilled speed /
   IC-detailer LoRAs. Drive it from the LTX Director timeline editor in ComfyUI.
-vram: "8GB+ (Q4_K_S <12GB, Q5_K_S 12-16GB, Q8_0 24GB+)"
+vram: "under 12GB (installs Q4_K_S; Q5_K_S for 12-16GB, Q8_0 for 24GB+)"
 workflow: null
 skill: ltxv2-video
 launch_args: ["--reserve-vram", "10", "--cache-none"]
@@ -19,8 +19,9 @@ sources:
 notes:
   - Run the generated installer from your ComfyUI root (the folder containing
     custom_nodes/ and models/).
-  - The UNet is a GGUF quant of ltx-2.3-22b-dev — keep only the quant matching
-    your VRAM (Q4_K_S <12GB, Q5_K_S 12-16GB, Q8_0 24GB+); requires ComfyUI-GGUF.
+  - The UNet is a GGUF quant of ltx-2.3-22b-dev — the pack installs
+    Q4_K_S. For 12-16GB of VRAM take Q5_K_S, for 24GB+ Q8_0 (manifest.yaml has the
+    links); requires ComfyUI-GGUF.
   - OOM mitigation — the documented launch args are
     "--reserve-vram 10 --cache-none". On low-VRAM cards also try a smaller quant.
   - The RunPod installer pins ComfyUI-LTXVideo to commit

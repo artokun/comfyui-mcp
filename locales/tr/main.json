@@ -45,6 +45,7 @@
     "help_full": "doğrudan araçların tamamını kaydet",
     "help_full_reference": "Tam başvuru: {url}",
     "help_help": "bunu göster ve çık",
+    "help_version": "sürümü göster ve çık",
     "help_host": "HTTP bağlanma adresi",
     "help_http": "streamable-HTTP taşıması",
     "help_insecure_bridge": "kimlik doğrulamasız panel köprüsüne izin ver",

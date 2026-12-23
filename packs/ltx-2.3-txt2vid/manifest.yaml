@@ -18,7 +18,7 @@ custom_nodes: []
 
 models:
   # --- Main checkpoint: 22B dev transformer + audio VAE (~46 GB) ---
-  # fp8 (~23 GB) at Lightricks/LTX-2.3-fp8 is the VRAM-friendly alternative.
+  # fp8 (~29 GB) at Lightricks/LTX-2.3-fp8 is the VRAM-friendly alternative.
   - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/main/ltx-2.3-22b-dev.safetensors
     local_path: checkpoints/ltx-2.3-22b-dev.safetensors
 

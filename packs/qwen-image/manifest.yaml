@@ -30,7 +30,7 @@ models:
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- VAE ---
-  - url: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
   # WAN 2.1 VAE — used by the WAN 2.2 combo refine stage
   - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors

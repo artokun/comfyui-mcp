@@ -45,6 +45,7 @@
     "help_full": "전체 직접 도구 표면 등록",
     "help_full_reference": "전체 참조 문서: {url}",
     "help_help": "이 도움말을 표시하고 종료",
+    "help_version": "버전을 표시하고 종료",
     "help_host": "HTTP 바인드 호스트",
     "help_http": "streamable-HTTP 전송",
     "help_insecure_bridge": "인증 없는 패널 브리지 허용",

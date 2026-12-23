@@ -371,13 +371,19 @@ export const RUNPOD_DEFAULT_GPU_TYPES: string[] = (
 // legitimately want a smaller disk or a different CUDA floor, and we cannot
 // verify what their image needs.
 
-/** Container disk (GB) a STOCK-template deploy gets. docker/runpod/README.md's
- *  "Deploy on RunPod" table requires **>= 30 GB** ("the baked ComfyUI + venv +
- *  cu130 torch + any runtime-installed nodes/caches, which are ephemeral").
- *  We used to send 20 — matching the RunPod template's own setting, which is
- *  ALSO below the documented floor — and the pod was created, billed, and never
- *  came up: desiredStatus RUNNING, `runtime` null, no ports, unreachable. */
-export const RUNPOD_STOCK_CONTAINER_DISK_GB = 30;
+/** Container disk (GB) a STOCK-template deploy gets. Image 1.15 is 29.6 GB
+ *  unpacked, and RunPod doesn't document whether the image counts against this
+ *  disk, so it has room for the image plus updates, caches and node installs.
+ *  Too small can mean a pod that is created and billed but never comes up:
+ *  desiredStatus RUNNING, `runtime` null, no ports (#2014, reported at 20 GB). */
+export const RUNPOD_STOCK_CONTAINER_DISK_GB = 50;
+
+/** /workspace (GB) for a STOCK-template deploy: the same as the template's own
+ *  default, so a pod is the same size however it was made. RunPod lets people
+ *  enlarge a volume disk later, but never shrink it. */
+export const RUNPOD_STOCK_VOLUME_GB = 100;
+/** A custom template keeps the size it always got. */
+export const RUNPOD_DEFAULT_VOLUME_GB = 60;
 
 /** Container disk (GB) sent for a NON-stock template. Unchanged from the value
  *  every deploy used before #2014 — raising it for images we did not build
@@ -433,8 +439,8 @@ export const RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS: string[] = cudaVersionsAtLeast(
  *
  *  createPod sends both floors on the API path, but the console path does not
  *  go through createPod: the user fills RunPod's own deploy form, seeded by the
- *  template — and the template is registered at containerDiskInGb 20, with a
- *  CUDA list this repo does not control, so following the link with its
+ *  template — whose disk size and CUDA list live on the RunPod account, not in
+ *  this repo — so following the link with its
  *  defaults can reproduce either defect on a pod the user pays for. RunPod documents no
  *  query parameters that would let the link carry overrides, and the template
  *  lives on the RunPod account rather than in this repo, so the only thing that
@@ -449,8 +455,7 @@ export function runpodDeployRequirements(): string {
   return (
     `Check two settings on that page. They are NOT optional for this image: a pod that misses either ` +
     `can boot into an unusable state you still pay for.\n` +
-    `  • Container disk: at least ${RUNPOD_STOCK_CONTAINER_DISK_GB} GB (the template still defaults to ` +
-    `${RUNPOD_DEFAULT_CONTAINER_DISK_GB} GB).\n` +
+    `  • Container disk: at least ${RUNPOD_STOCK_CONTAINER_DISK_GB} GB. Raise it if the page shows less.\n` +
     `  • CUDA version: ${RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS[0]} or newer — filter by "CUDA Version" on the ` +
     `deploy screen. Images after 1.14 are CUDA 13.0 builds and do not start on an older host.`
   );
@@ -474,10 +479,9 @@ export interface RunpodCreateOptions {
   cloudType?: "COMMUNITY" | "SECURE";
   name?: string; // default "comfyui-mcp"
   templateId?: string; // default RUNPOD_TEMPLATE_ID (our image)
-  /** default RUNPOD_STOCK_CONTAINER_DISK_GB (30) on the stock template — the
-   *  floor docker/runpod/README.md documents — and 20 on a custom template. */
+  /** default RUNPOD_STOCK_CONTAINER_DISK_GB (50) on the stock template and 20 on a custom template. */
   containerDiskInGb?: number;
-  volumeInGb?: number; // default 60 (/workspace; README states no minimum — "size for your models")
+  volumeInGb?: number; // /workspace; default 100 on the stock template, 60 on a custom one
   /** Host CUDA versions RunPod may schedule this pod onto. Defaults to
    *  RUNPOD_STOCK_ALLOWED_CUDA_VERSIONS on the stock template (whose image
    *  needs CUDA >= 13.0) and to NO filter on a custom template. Pass `[]` to
@@ -545,7 +549,7 @@ async function deployOnce(
         templateId,
         name: podName,
         containerDiskInGb,
-        volumeInGb: opts.volumeInGb ?? 60,
+        volumeInGb: opts.volumeInGb ?? (templateId === DEFAULT_TEMPLATE_ID ? RUNPOD_STOCK_VOLUME_GB : RUNPOD_DEFAULT_VOLUME_GB),
         volumeMountPath: "/workspace",
         // Keep RunPod off hosts the image cannot run on (#2016). Omitted
         // entirely when empty — sending `allowedCudaVersions: []` would match

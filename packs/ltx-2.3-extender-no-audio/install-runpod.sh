@@ -69,6 +69,5 @@ grab "models/unet/ltx-2.3-22b-dev-Q5_K_S.gguf" "https://huggingface.co/UmeAiRT/C
 grab "models/unet/ltx-2.3-22b-dev-Q8_0.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf" 83886080
 grab "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" 262144
 grab "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" 524288
-grab "models/loras/ltx-2-19b-ic-lora-detailer.safetensors" "https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/resolve/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors" 524288
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

@@ -3013,9 +3013,9 @@
               "models": [
                 {
                   "directory_invalid": true,
-                  "name": "ltx-2-spatial-upscaler-x2-1.0.safetensors",
+                  "name": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
                   "directory": "latent_upscale_models",
-                  "url": "https://huggingface.co/Lightricks/LTX-2/resolve/main/ltx-2-spatial-upscaler-x2-1.0.safetensors"
+                  "url": "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
                 }
               ],
               "secondTabText": "Send Back",
@@ -3026,7 +3026,7 @@
               "tabXOffset": 10
             },
             "widgets_values": [
-              "ltx-2.3-spatial-upscaler-x2-1.0.safetensors"
+              "ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
             ],
             "color": "#223",
             "bgcolor": "#335",

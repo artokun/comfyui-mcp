@@ -166,3 +166,63 @@ describe("#1767 the fix must not become a silencer", () => {
     expect(r.code).toBe(0);
   });
 });
+
+/** A one-node subgraph whose `lora_name` widget is shown on the outside: inside, it
+ *  always has a link from the subgraph's own input (-10). `outside` is the link that
+ *  feeds that input from the graph around it, null for none. */
+function packWithSubgraph(file: string, outside: number | null, mode = 0, provided: string[] = []) {
+  const p = pack([], provided);
+  writeFileSync(
+    join(p, "workflow.json"),
+    JSON.stringify({
+      nodes: [
+        {
+          id: 1,
+          type: "sub-1",
+          mode,
+          widgets_values: [],
+          inputs: [{ name: "lora", type: "COMBO", widget: { name: "lora" }, link: outside }],
+        },
+      ],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sub-1",
+            inputs: [{ name: "lora", type: "COMBO", linkIds: [9] }],
+            links: [{ id: 9, origin_id: -10, origin_slot: 0, target_id: 7, target_slot: 2 }],
+            nodes: [loraLoader(7, file, 9)],
+          },
+        ],
+      },
+    }),
+  );
+  return p;
+}
+
+describe("loaders inside a subgraph", () => {
+  // Three LTX packs shipped a loader for an upscaler name they never download.
+  it("fails on a file the pack doesn't provide", () => {
+    const r = run(packWithSubgraph("ltx-2.3-spatial-upscaler-x2-1.0.safetensors", null));
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("ltx-2.3-spatial-upscaler-x2-1.0.safetensors");
+    expect(r.out).toContain("LoraLoader#7");
+  });
+
+  it("is clean, and not a dead download, when the pack provides the file", () => {
+    const r = run(packWithSubgraph("a.safetensors", null, 0, ["a.safetensors"]));
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("0 error(s), 0 warning(s)");
+  });
+
+  it("ignores the stored value when a link outside supplies another", () => {
+    const r = run(packWithSubgraph("stale.safetensors", 5));
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("stale.safetensors");
+  });
+
+  it("only warns when the whole subgraph is bypassed", () => {
+    const r = run(packWithSubgraph("unused.safetensors", null, 4));
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("0 error(s), 1 warning(s)");
+  });
+});

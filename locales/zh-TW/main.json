@@ -45,6 +45,7 @@
     "help_full": "註冊完整的直接工具集",
     "help_full_reference": "完整參考：{url}",
     "help_help": "顯示本說明並結束",
+    "help_version": "顯示版本並結束",
     "help_host": "HTTP 繫結主機",
     "help_http": "streamable-HTTP 傳輸",
     "help_insecure_bridge": "允許未經驗證的面板橋接",

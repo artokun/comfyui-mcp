@@ -65,6 +65,7 @@
     "help_usage_launcher": "manage the panel autostart companion",
     "help_usage_server": "start the MCP server",
     "help_usage_setup": "write the comfyui entry into that harness's config, then exit",
+    "help_version": "show the version and exit",
     "launcher_failed": "ComfyUI MCP launcher {action} failed: {error}",
     "launcher_installed": "✓ ComfyUI MCP panel launcher installed for this user.",
     "launcher_installed_note": "MCP itself still starts only when the Agent panel asks for it.",

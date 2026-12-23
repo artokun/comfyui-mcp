@@ -45,6 +45,7 @@
     "help_full": "تسجيل مجموعة الأدوات المباشرة كاملةً",
     "help_full_reference": "المرجع الكامل: {url}",
     "help_help": "عرض هذه المساعدة ثم الخروج",
+    "help_version": "عرض الإصدار ثم الخروج",
     "help_host": "مضيف ربط HTTP",
     "help_http": "نقل streamable-HTTP",
     "help_insecure_bridge": "السماح بجسر لوحة بدون مصادقة",
