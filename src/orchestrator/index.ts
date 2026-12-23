@@ -50,7 +50,8 @@ import {
 } from "../services/frontend-virtual-types.js";
 import { bridgeProofOk } from "../services/bridge-pairing.js";
 import { createPanelHealer } from "../services/panel-remote-heal.js";
-import { setupSecureBridge, resolveComfyuiPathForTarget, advertiseBridge, type SecureBridge } from "../services/secure-bridge.js";
+import { setupSecureBridge, resolveComfyuiPathForTarget, type SecureBridge } from "../services/secure-bridge.js";
+import { createLocalAdvertiser } from "../services/local-advertise.js";
 import {
   localBridgeUrl,
   panelPortBlock,
@@ -282,6 +283,8 @@ import { DSH_PROMPT_ID, DSH_PANEL_PERSONA, buildDshSystemAppend, assertDshAppend
 import {
   allBackendReadiness,
   discoverBackendAvailability,
+  mayCallDiscoveryComplete,
+  ollamaHasNoModels,
   KNOWN_BACKENDS,
   piCredentialPresent,
 } from "./backend-readiness.js";
@@ -1662,13 +1665,20 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
   }
 
-  // Local sessions: tell the pack the loopback URL we actually bound, so a
-  // panel that still guesses 9180 can follow 9199 (and a migrated 9180 session
-  // stays discoverable). Same advertise_bridge POST the tunnel path uses.
-  if (isLoopbackUrl(comfyuiUrl)) {
-    const local = localBridgeUrl(lockPort);
-    void advertiseBridge(comfyuiUrl, local, undefined, local);
-  }
+  // Tell the pack the loopback URL we actually bound, so its page follows this bridge
+  // instead of guessing 9199. The pack forgets it when ComfyUI restarts, so it is
+  // checked again each time ComfyUI comes up (onServerUp).
+  // Only for a ComfyUI addressed on loopback. The pack serves one address to every
+  // browser, so on a ComfyUI that two computers share, one bridge's port would send the
+  // other computer's page to a port where nothing listens. A remote https ComfyUI gets
+  // its signed address from syncReadvertise.
+  const localAdvertiser = createLocalAdvertiser({
+    localUrl: localBridgeUrl(lockPort),
+    homeUrl: process.env.COMFYUI_URL?.trim() || undefined,
+    currentTarget: () => comfyuiUrl,
+    wanted: isLoopbackUrl,
+  });
+  void localAdvertiser.ensure(comfyuiUrl);
 
   // Cross-process download-progress + control channel: each tab's comfyui MCP
   // subprocess writes per-download JSON (and runpod_* target requests) here;
@@ -2437,6 +2447,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // can warn the agent about a stalled render or a queue backlog it can't see
   // (panel_run queues through the browser). Best-effort — if the socket never
   // opens, the watchdog stays inactive and nothing else changes.
+  QueueMonitor.onServerUp((url) => void localAdvertiser.ensure(url));
   QueueMonitor.start(comfyuiUrl);
   if (envCaps) {
     logger.info(
@@ -2529,6 +2540,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       port: consolePort,
       bridgePort,
       comfyuiUrl,
+      currentComfyuiUrl: () => comfyuiUrl,
       token: consoleToken,
       agent: {
         // The newest tab that has a canvas is the one being looked at.
@@ -4332,7 +4344,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               type: "backends",
               backends: discovered,
               any_ready: discovered.some((entry) => entry.ready),
-              discovery_complete: true,
+              discovery_complete: mayCallDiscoveryComplete(discovered, chosenAgent?.backend),
               ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
               console_url: consoleUrl,
               console_token: consoleToken,
@@ -4350,7 +4362,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               type: "backends",
               backends,
               any_ready,
-              discovery_complete: true,
+              discovery_complete: mayCallDiscoveryComplete(backends, chosenAgent?.backend),
               ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
               console_url: consoleUrl,
               console_token: consoleToken,
@@ -4609,6 +4621,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           );
         }
         applyComfyuiUrl(helloUrl);
+        // After the retarget, so the address goes to the ComfyUI this tab is on and
+        // never to the one the bridge has just left.
+        void localAdvertiser.ensure(comfyuiUrl);
       });
       // Re-advertise the secure bridge on EVERY hello, not just when the URL
       // changes: advertiseBridge's own retries are short (~3s) and can race a
@@ -4620,10 +4635,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // every connect self-heals a missed advertise with no extra risk — the
       // POST is cheap and idempotent (see advertiseBridge's own docstring).
       if (secureBridge && isRemoteHttpsUrl(comfyuiUrl)) void secureBridge.advertise(comfyuiUrl);
-      else if (isLoopbackUrl(comfyuiUrl)) {
-        const local = localBridgeUrl(lockPort);
-        void advertiseBridge(comfyuiUrl, local, undefined, local);
-      }
       // Per-tab backend selection (single-port multi-provider). The panel names
       // its chosen provider on connect (and on a switch it re-sends hello / a
       // set_backend); absent or unknown → the default. The SAME shared
@@ -4997,7 +5008,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         ? startLmstudioServer(LMSTUDIO_BASE_URL).then(() => ensureModels(backend))
         : ensureModels(backend)
       )
-        .then((models) => {
+        .then(async (models) => {
           if (!currentProbe()) return;
           if (models.length) {
             const agentLabel = backend === "dsh"
@@ -5095,6 +5106,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             const dLocale = bridge.tabLocale(panelTab);
             const dtr = (key: string, en: string, vars?: Record<string, string | number>): string =>
               `⚠️ ${trFor(dLocale, `say.degraded.${key}`, en, vars)}`;
+            const noModels = isOl && ollamaApi === "ollama" && (await ollamaHasNoModels(ollamaBaseUrl ?? "http://127.0.0.1:11434"));
+            if (!currentProbe()) return;
             const degradedText = reg
               ? // The key-provider registry (glm / kimi / moonshot / minimax) keeps its sentence
                 // in a data table. Keyed by BACKEND with the table's English as the fallback,
@@ -5121,6 +5134,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                   ? dtr("grok", "The background agent isn't responding — the Grok CLI couldn't start. Make sure Grok is installed and signed in (run `grok` once and complete the xAI sign-in), then Disconnect → Connect to retry.")
                 : isQw
                   ? dtr("qwen", "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry.")
+                : noModels
+                  ? dtr("ollama_no_model", "Ollama is running, but it has no model yet. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal (`:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
                 : isOl
                   ? dtr("ollama", "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
                   : isLs
@@ -7511,13 +7526,19 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // OLD pod now would let its panel hello steal the newer target (codex).
         if (secureBridge && comfyuiUrl === url && isRemoteHttpsUrl(url)) void secureBridge.advertise(url);
       })();
+      let advertisingTo: string | null = null; // a slow pod must not collect overlapping advertises
       readvertiseTimer = setInterval(() => {
+        const target = comfyuiUrl;
+        if (advertisingTo === target) return;
+        advertisingTo = target;
         void (async () => {
           if (isRemoteHttpsUrl(comfyuiUrl)) {
             await ensureSecureBridge(comfyuiUrl);
-            if (secureBridge) void secureBridge.advertise(comfyuiUrl);
+            await secureBridge?.advertise(comfyuiUrl);
           }
-        })();
+        })().finally(() => {
+          if (advertisingTo === target) advertisingTo = null;
+        });
       }, 5000);
       readvertiseTimer.unref?.();
     } else if (!wanted && readvertiseTimer) {
@@ -7682,8 +7703,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   });
   if (stopAdmission) {
     // A detached self-replacement would no longer own the controller's pipes.
-    // The external application owns updates and subsequent launches.
-    selfRestarter.stop();
+    // The external application owns updates and subsequent launches. The panel's files
+    // are not its business, so it can leave their check to this process.
+    const restarter = selfRestarter;
+    restarter.stop();
+    restarter.startPanelCheck();
     serveStopControl({
       admission: stopAdmission,
       blockers: () => {
@@ -7691,6 +7715,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         if (shuttingDown || teardownOnce) reasons.push("already_stopping");
         const busy = workBlocker();
         if (busy) reasons.push(busy);
+        if (restarter.panelChecking) reasons.push("panel_updating");
         if (bridge.hasPendingWorkForStop()) reasons.push("panel_work_pending");
         if (machineRetargetInFlight || secureBridgeSetup) reasons.push("target_changing");
         return reasons;

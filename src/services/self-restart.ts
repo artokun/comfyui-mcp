@@ -63,6 +63,9 @@ const DEV_WATCH_MS = 10_000;
 const DEV_SETTLE_POLLS = 2;
 /** How often to re-test the idle gate while a restart is pending. */
 const IDLE_POLL_MS = 5_000;
+/** A panel check that takes longer than this no longer holds up a stop. That is safe: Manager
+ *  works in ComfyUI's process, and our own folder moves are journaled for the next start. */
+const PANEL_CHECK_LIMIT_MS = 30 * 60_000;
 /** Defense-in-depth against restart churn: never restart a process younger
  *  than this (change-driven triggers make a true loop impossible anyway). */
 const MIN_UPTIME_MS = 2 * 60 * 1000;
@@ -343,6 +346,13 @@ export class SelfRestarter {
   /** apply_updates_now: one tick (and its armed restart) may ignore the gate. */
   private forceApply = false;
   stopped = false;
+  /** Uptime when the running panel-only check began. Cleared only when it ends, so there is never a second one. */
+  private panelCheckSince: number | undefined;
+
+  /** A panel-only check is running and may be changing the panel's files. */
+  get panelChecking(): boolean {
+    return this.panelCheckSince !== undefined && this.deps.uptimeMs() - this.panelCheckSince < PANEL_CHECK_LIMIT_MS;
+  }
 
   constructor(deps: Partial<SelfRestartDeps> = {}) {
     this.deps = { ...defaultSelfRestartDeps, ...deps };
@@ -358,6 +368,7 @@ export class SelfRestarter {
     const env = this.deps.env();
     if (isAutoUpdateDisabled(env)) {
       logger.info("[self-restart] disabled via COMFYUI_MCP_AUTO_UPDATE_DISABLE/COMFYUI_MCP_AUTOUPDATE");
+      this.startPanelCheck();
       return;
     }
     const gen = Number(env.COMFYUI_MCP_RESTART_GEN ?? "0");
@@ -405,6 +416,20 @@ export class SelfRestarter {
     this.timers.push(idleTimer);
   }
 
+  /**
+   * With COMFYUI_MCP_PANEL_AUTO_UPDATE=1, check only the panel. For the desktop app, which
+   * updates and restarts this package itself, so it works after stop() too. A later stop() ends it.
+   */
+  startPanelCheck(): void {
+    const env = this.deps.env();
+    if (env.COMFYUI_MCP_PANEL_AUTO_UPDATE !== "1") return;
+    if (this.info.isDevLink || this.info.mode === "linked" || this.info.mode === "unknown") return;
+    const t = setInterval(() => void this.panelOnlyTick(), Number(env.COMFYUI_MCP_UPDATE_CHECK_MS) || DEFAULT_UPDATE_CHECK_MS);
+    t.unref?.();
+    this.timers.push(t);
+    logger.info("[self-restart] the panel is still checked for updates (COMFYUI_MCP_PANEL_AUTO_UPDATE)");
+  }
+
   stop(): void {
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
@@ -445,14 +470,7 @@ export class SelfRestarter {
     if (opts.forceApply) this.forceApply = true;
     const apply = this.forceApply || this.deps.applyAllowed();
     try {
-      if (!opts.startup && this.deps.panelTick) {
-        const panelRes = await this.deps.panelTick({ apply });
-        if (panelRes?.action === "deferred" && panelRes.from && panelRes.to) {
-          this.noteDeferred("panel", panelRes.from, panelRes.to);
-        } else if (panelRes?.action === "updated" && panelRes.note) {
-          this.deps.announce(`⬆️ ${panelRes.note}`);
-        }
-      }
+      if (!opts.startup) await this.checkPanel(apply);
       if (!apply) {
         // CHECK-ONLY. Must not call checkAndSelfUpdate — that mutates on disk.
         const latest = await this.deps.latestVersion();
@@ -489,6 +507,29 @@ export class SelfRestarter {
     } catch (err) {
       if (!this.pending) this.forceApply = false;
       logger.debug(`[self-restart] update check failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Updates the panel's files and says to restart ComfyUI. It restarts nothing. */
+  private async checkPanel(apply: boolean): Promise<void> {
+    const panelRes = await this.deps.panelTick?.({ apply });
+    if (panelRes?.action === "deferred" && panelRes.from && panelRes.to) {
+      this.noteDeferred("panel", panelRes.from, panelRes.to);
+    } else if (panelRes?.action === "updated" && panelRes.note) {
+      this.deps.announce(`⬆️ ${panelRes.note}`);
+    }
+  }
+
+  /** The panel half of updateTick, for when this package is updated by someone else. */
+  async panelOnlyTick(): Promise<void> {
+    if (this.panelCheckSince !== undefined) return;
+    this.panelCheckSince = this.deps.uptimeMs();
+    try {
+      await this.checkPanel(this.deps.applyAllowed());
+    } catch (err) {
+      logger.debug(`[self-restart] panel check failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.panelCheckSince = undefined;
     }
   }
 

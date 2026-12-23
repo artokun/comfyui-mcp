@@ -198,6 +198,7 @@ import {
   resetManagerApiCacheForTests,
   probeManagerQueueAvailability,
   NodeManagementError,
+  PackNotResolvedError,
 } from "../../services/node-management.js";
 import { ProcessControlError, ValidationError } from "../../utils/errors.js";
 import { withPanelMutationLock } from "../../services/panel-pin-guard.js";
@@ -2578,6 +2579,15 @@ describe("node-management service", () => {
       expect(params).toMatchObject({ node_name: "my-pack" });
     });
 
+    it.each([
+      ["a registry install", "1.2.1", "install", { id: "my-pack", version: "1.2.2", selected_version: "1.2.2" }],
+      ["a git checkout", "0471ecd867e66b8efb0caaac2dd12af08211baca", "update", { node_name: "my-pack" }],
+    ] as const)("given a version, moves %s with the right task", async (_name, ver, kind, params) => {
+      const { calls } = stubFetch({ installedBody: { "my-pack": { ver, cnr_id: "my-pack", enabled: true } } });
+      await updateCustomNode({ id: "my-pack", version: "1.2.2" });
+      expect(taskOf(calls, kind).params).toMatchObject(params);
+    });
+
     it("fails truthfully for an id that resolves NOWHERE — before anything is queued (#730: queue-drain is not proof)", async () => {
       // Live evidence: the Manager drains "done" with total_count 0 for an
       // unknown id, and update used to report "Queued + updated" anyway. The
@@ -2610,6 +2620,15 @@ describe("node-management service", () => {
         .map((c) => c.body as { kind?: string; params?: { node_name?: string } } | undefined)
         .filter((b) => b?.kind === "update");
       expect(sent.map((b) => b?.params?.node_name)).toEqual([cnrId, cnrId]);
+    });
+
+    it("names the refusal of a git checkout Manager has not matched to the registry yet", async () => {
+      // As Manager 4.6 and 4.7 list it until their catalogue is in.
+      fsCtl.readdirSync = () => [];
+      const cold = { "comfyui-mcp-panel": { ver: "0471ecd8", cnr_id: "", aux_id: "artokun/comfyui-mcp-panel", enabled: true } };
+      const { calls } = stubFetch({ installedBody: cold });
+      await expect(updateCustomNode({ id: "comfyui-agent-panel" })).rejects.toBeInstanceOf(PackNotResolvedError);
+      expect(calls.some((c) => (c.body as { kind?: string } | undefined)?.kind)).toBe(false);
     });
 
     it("still succeeds for an installed-but-not-in-registry (git-cloned) pack", async () => {

@@ -512,3 +512,91 @@ describe("SelfRestarter — releases panel-op.lock this process owns (#1953)", (
     }
   });
 });
+
+describe("COMFYUI_MCP_PANEL_AUTO_UPDATE, for the desktop app", () => {
+  const app = { COMFYUI_MCP_AUTO_UPDATE_DISABLE: "1", COMFYUI_MCP_PANEL_AUTO_UPDATE: "1" };
+  const ran = async (over: Parameters<typeof makeHarness>[0], ms: number) => {
+    vi.useFakeTimers();
+    try {
+      const panelTick = vi.fn(async () => ({ action: "updated", note: "Restart ComfyUI to load it." }));
+      const h = makeHarness({ mode: "local", latest: "9.9.9", panelTick: panelTick as never, ...over });
+      h.restarter.start();
+      await vi.advanceTimersByTimeAsync(ms);
+      h.restarter.stop();
+      await vi.advanceTimersByTimeAsync(ms);
+      return { ...h, panelTick };
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const HOUR = 60 * 60_000;
+
+  it("updates the panel on the usual timer, says to restart, and restarts nothing", async () => {
+    const early = await ran({ env: app }, HOUR - 1);
+    expect(early.panelTick).not.toHaveBeenCalled();
+    const h = await ran({ env: app }, HOUR);
+    expect(h.panelTick).toHaveBeenCalledExactlyOnceWith({ apply: true });
+    expect(h.announces).toEqual(["⬆️ Restart ComfyUI to load it."]);
+    expect(h.calls).toEqual([]); // no self-update, teardown or new process
+  });
+
+  it("only checks while a phone is paired", async () => {
+    const h = await ran({ env: app, applyAllowed: () => false }, HOUR);
+    expect(h.panelTick).toHaveBeenCalledExactlyOnceWith({ apply: false });
+  });
+
+  it.each([
+    ["without it, the switch still turns off both", { env: { COMFYUI_MCP_AUTO_UPDATE_DISABLE: "1" } }],
+    ["a development copy never touches the panel", { env: app, mode: "linked" as const }],
+  ])("%s", async (_name, over) => {
+    const h = await ran(over, 3 * HOUR);
+    expect(h.panelTick).not.toHaveBeenCalled();
+    expect(h.calls).toEqual([]);
+  });
+
+  it("also runs when the app owns the process, and reports that it is at work", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const panelTick = vi.fn(() => new Promise<never>((r) => (finish = r as () => void)));
+      // Self-update is not switched off here: owning the process must be enough.
+      const h = makeHarness({ mode: "local", latest: "9.9.9", panelTick, env: { COMFYUI_MCP_PANEL_AUTO_UPDATE: "1" } });
+      h.restarter.stop();
+      h.restarter.startPanelCheck();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(h.restarter.panelChecking).toBe(true);
+      await vi.advanceTimersByTimeAsync(HOUR); // never two at once
+      expect(panelTick).toHaveBeenCalledOnce();
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.restarter.panelChecking).toBe(false);
+      h.restarter.stop();
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      expect(panelTick).toHaveBeenCalledOnce();
+      expect(h.calls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops holding up the app when a panel check hangs, and never starts a second one", async () => {
+    vi.useFakeTimers();
+    try {
+      let uptime = 0;
+      const panelTick = vi.fn(() => new Promise<never>(() => {}));
+      const h = makeHarness({ mode: "local", panelTick, env: { COMFYUI_MCP_PANEL_AUTO_UPDATE: "1" } });
+      (h.restarter as unknown as { deps: { uptimeMs: () => number } }).deps.uptimeMs = () => uptime;
+      h.restarter.startPanelCheck();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      uptime = 30 * 60_000 - 1;
+      expect(h.restarter.panelChecking).toBe(true);
+      uptime = 30 * 60_000;
+      expect(h.restarter.panelChecking).toBe(false);
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      expect(panelTick).toHaveBeenCalledOnce();
+      h.restarter.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

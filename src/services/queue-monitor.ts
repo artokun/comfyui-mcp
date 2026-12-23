@@ -239,6 +239,9 @@ class QueueMonitorImpl {
   // handler must never break the monitor). `busy` is our own edge-tracking flag,
   // distinct from runningPromptId (which flips null between backlogged prompts).
   private busy = false;
+  private serverUpHandler: ((url: string) => void) | null = null;
+  /** The last /queue poll got no answer. */
+  private pollFailed = false;
   private onRunStart: (() => void) | null = null;
   private onRunEnd: (() => void) | null = null;
   private state: MonitorState = {
@@ -334,7 +337,25 @@ class QueueMonitorImpl {
     // stall clock doesn't inherit a stale "alive" (or a stale "dark") reading.
     this.state.lastFrameTs = null;
     this.state.lastServerAliveTs = null;
+    this.pollFailed = false;
     this.connect();
+  }
+
+  /** Called with the monitored URL when that ComfyUI starts answering: the first
+   *  socket, a socket that reopened, or a poll that works after one that did not.
+   *  A restart always shows up here, and so does a dropped connection, so the
+   *  handler must be cheap when nothing changed. */
+  onServerUp(handler: ((url: string) => void) | null): void {
+    this.serverUpHandler = handler;
+  }
+
+  private emitServerUp(): void {
+    if (!this.url) return;
+    try {
+      this.serverUpHandler?.(this.url);
+    } catch (err) {
+      logger.debug(`[queue-monitor] onServerUp threw: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /** Register generation-transition handlers (idempotent overwrite). Called by
@@ -547,6 +568,7 @@ class QueueMonitorImpl {
       if (this.ws !== ws) return;
       this.state.connected = true;
       logger.debug("[queue-monitor] watchdog WS connected");
+      this.emitServerUp();
     });
     ws.on("message", (raw: RawData, isBinary: boolean) => {
       if (this.ws !== ws) return;
@@ -786,6 +808,10 @@ class QueueMonitorImpl {
       // responses belong to the OLD target; writing them would corrupt the
       // fresh state (and re-seed the old server's completions).
       if (gen !== this.pollGeneration || this.stopped) return;
+      // The socket retries every 5 s; this poll sees a restarted server within one.
+      const recovered = this.pollFailed && q !== null;
+      this.pollFailed = q === null;
+      if (recovered) this.emitServerUp();
       this.applyQueue(q, fetchStart);
       this.applyHistory(h);
     } catch (err) {
