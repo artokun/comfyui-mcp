@@ -226,7 +226,7 @@ impl Paths {
             command.env("PANEL_AGENT_BACKEND", id).env("COMFYUI_MCP_AGENT_CHOSEN_AT", at.to_string());
         }
         command
-            .arg(Self::entry(&self.agent())).args(["connect", url])
+            .arg(Self::entry(&self.agent())).args(["connect", url, "--control-stdio"])
             .env("COMFYUI_MCP_CONSOLE_TOKEN", token)
             .current_dir(&self.data)
             // The app installs updates itself, and must keep owning the process.
@@ -234,7 +234,7 @@ impl Paths {
             .env("COMFYUI_MCP_AUTORESTART", "0")
             // Home opens the pairing link, so the bridge needn't write it into the log.
             .env("COMFYUI_MCP_QUIET_PAIRING", "1")
-            .stdout(log).stderr(err)
+            .stdin(Stdio::piped()).stdout(log).stderr(err)
             .spawn().map_err(|e| e.to_string())
             .inspect(|c| { let _ = fs::write(self.data.join("agent.pid"), c.id().to_string()); })
     }
@@ -355,6 +355,12 @@ fn size(dir: &Path) -> u64 {
     }).sum()
 }
 
+/// Asks the agent to stop, which it only does when nothing is in progress: no reply
+/// being written, no render queued. Its answer goes into the log.
+pub fn stop_when_idle(child: &mut Child) {
+    if let Some(pipe) = child.stdin.as_mut() { let _ = pipe.write_all(b"{\"action\":\"stop\",\"id\":\"update\"}\n"); }
+}
+
 pub fn stop(mut child: Child) {
     #[cfg(unix)]
     unsafe { libc::kill(child.id() as i32, libc::SIGTERM); }
@@ -464,6 +470,31 @@ pub fn check_comfy(url: &str) -> Comfy {
 }
 
 pub fn comfy_answers(url: &str) -> bool { get_comfy(url, "/system_stats").is_some_and(|v| v["system"].is_object()) }
+
+/// Whether an address is on this network, which macOS only lets an app use once the
+/// person allows it.
+pub fn on_network(url: &str) -> bool {
+    use std::net::IpAddr;
+    network_address(url).is_some_and(|a| match a.ip() {
+        IpAddr::V4(ip) => ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local(),
+    })
+}
+
+fn network_address(url: &str) -> Option<SocketAddr> {
+    url::Url::parse(url).ok()?.socket_addrs(|| None).ok()?.into_iter().next()
+}
+
+/// Whether macOS keeps this app from reaching an address. It then says there is no way
+/// to the computer; for one that is off, nothing answers or it says the computer is down.
+#[cfg(target_os = "macos")]
+pub fn network_blocked(url: &str) -> bool {
+    on_network(url) && network_address(url).is_some_and(|a| {
+        TcpStream::connect_timeout(&a, Duration::from_secs(2)).is_err_and(|e| e.raw_os_error() == Some(libc::EHOSTUNREACH))
+    })
+}
+#[cfg(not(target_os = "macos"))]
+pub fn network_blocked(_: &str) -> bool { false }
 
 /// ComfyUI is moving its routes under /api. Older ones only have the plain path.
 fn get_comfy(url: &str, path: &str) -> Option<Value> {
@@ -664,6 +695,12 @@ mod tests {
         assert_eq!(error_in("[t] [ERROR] port in use\n[t] [INFO] keyed providers: none\n").as_deref(), Some("port in use"));
         assert_eq!(error_in("[t] [INFO] keyed providers: none\n"), None);
         assert_eq!(error_in("Error: open https://pod.example/#cmcp-pair=abc\n"), None);
+    }
+
+    #[test]
+    fn addresses_on_this_network() {
+        for u in ["http://192.168.1.20:8188", "http://10.0.0.5", "http://[fd00::1]:8188"] { assert!(on_network(u), "{u}"); }
+        for u in ["http://127.0.0.1:8188", "http://8.8.8.8", "https://100.64.0.1", "nonsense"] { assert!(!on_network(u), "{u}"); }
     }
 
     #[test]

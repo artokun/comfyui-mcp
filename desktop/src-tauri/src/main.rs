@@ -25,6 +25,8 @@ const HEIGHT: f64 = 420.0;
 const NAME: &str = "ComfyUI-MCP Agent";
 /// How often to look for ComfyUI, and for the other things this app doesn't run itself.
 const LOOK: Duration = Duration::from_secs(4);
+/// How often to ask a busy agent whether a downloaded update can go in now.
+const ASK: Duration = Duration::from_secs(60);
 /// After this long the agent works, and an earlier crash says nothing about the next.
 const STEADY: Duration = Duration::from_secs(10 * 60);
 
@@ -83,6 +85,8 @@ struct Inner {
     need_panel: Option<String>,
     adding_panel: bool,
     port_taken: bool,
+    /// macOS doesn't let the app use the network ComfyUI is on.
+    network_blocked: bool,
     /// The ComfyUI the agent works in, when a page moved it to another than the one picked.
     works_in: Option<String>,
     /// Why "Start when I log in" didn't turn on.
@@ -206,6 +210,8 @@ fn ai_label(i: &Inner, id: &str) -> String {
     i.agents.iter().find(|a| a.id == id).map_or_else(|| if id == "claude" { "Claude".into() } else { id.to_owned() }, |a| a.label.clone())
 }
 
+const NO_ANSWER: &str = "This connects when ComfyUI starts.";
+const NETWORK_BLOCKED: &str = "Under Privacy & Security, Local Network, turn on ComfyUI MCP. This connects once that's done.";
 const OUTSIDE: &str = "Already running, started outside this app";
 
 /// Before the first connection Home is a checklist. After that it says the one
@@ -230,6 +236,7 @@ fn home(i: &Inner) -> Card {
         }
         match i.comfy.step {
             Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("add_panel", "Add and restart")), None),
+            Step::Bad if i.network_blocked => return card("macOS is blocking the connection", &i.comfy.text, Some(("open_network_settings", "Open System Settings")), Some(("tab:places", "Use another one"))),
             Step::Bad => return card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, Some(("retry", "Check again")), Some(("tab:places", "Use another one"))),
             Step::Ok => {
                 if needs_key(i) {
@@ -396,9 +403,13 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     // 3. ComfyUI
     go(step(app, g, |i| {
         i.comfy = Row::new(Step::Busy, "Looking for ComfyUI…");
-        (i.comfy_found, i.need_panel, i.adding_panel) = (false, None, false);
+        (i.comfy_found, i.need_panel, i.adding_panel, i.network_blocked) = (false, None, false, false);
     }))?;
     let (saved, local) = { let i = shared.lock(); (i.settings.url.clone(), i.settings.local.clone()) };
+    // The first try makes macOS ask, and the app can't go on until that's answered.
+    if cfg!(target_os = "macos") && saved.as_deref().is_some_and(agent::on_network) {
+        go(step(app, g, |i| i.comfy.text = "Looking for ComfyUI. If macOS asks about devices on your network, choose Allow.".into()))?;
+    }
     let places = match &saved {
         Some(u) => vec![u.clone()],
         None => local.into_iter().chain(["http://127.0.0.1:8188".into(), "http://127.0.0.1:8000".into()]).collect(),
@@ -412,17 +423,21 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             if !shared.lock().adding_panel { break u.clone(); }
         }
         let without_panel = found.map(|(u, _)| u.clone());
-        if !shared.lock().adding_panel && shown.as_ref() != Some(&without_panel) {
+        let blocked = without_panel.is_none() && saved.as_deref().is_some_and(agent::network_blocked);
+        let now = (without_panel.clone(), blocked);
+        if !shared.lock().adding_panel && shown.as_ref() != Some(&now) {
             go(step(app, g, |i| {
                 i.comfy_found = without_panel.is_some();
                 i.comfy = match (&without_panel, &saved) {
                     (Some(_), _) => Row::new(Step::Ask, ""),
-                    (None, Some(u)) => Row::new(Step::Bad, format!("No answer from {u}. This connects when ComfyUI starts.")),
+                    (None, Some(_)) if blocked => Row::new(Step::Bad, NETWORK_BLOCKED),
+                    (None, Some(u)) => Row::new(Step::Bad, format!("No answer from {u}. {NO_ANSWER}")),
                     (None, None) => Row::new(Step::Bad, "Not found on this computer. Start it, or enter its address."),
                 };
                 i.need_panel = without_panel.clone();
+                i.network_blocked = blocked;
             }))?;
-            shown = Some(without_panel);
+            shown = Some(now);
         }
         go(wait(shared, g, LOOK))?;
     };
@@ -476,6 +491,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
         let mut trial = p.on_trial();
         let mut watch = ComfyWatch::default();
         let mut looked = Instant::now();
+        let mut asked = None::<Instant>;
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let ended = {
@@ -500,12 +516,19 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
                 }))?;
                 shared.save();
             }
+            // A new version goes in by itself, at a moment when that interrupts nothing.
+            // The panel reconnects within seconds.
+            if up && !trial && asked.unwrap_or(started).elapsed() > ASK && p.waiting().is_some() {
+                if let Some(c) = shared.lock().child.as_mut() { agent::stop_when_idle(c); }
+                asked = Some(Instant::now());
+            }
             if up && looked.elapsed() > LOOK {
                 go(watch.look(app, shared, g, &url))?;
                 looked = Instant::now();
             }
         }
         shared.lock().child = None;
+        if asked.is_some() && p.waiting().is_some() { begin(app); return None; }
         if trial && p.roll_back().is_ok() {
             shared.lock().settings.refused = Some(std::mem::take(&mut version));
             shared.save();
@@ -553,9 +576,15 @@ impl ComfyWatch {
         self.missed = if agent::comfy_answers(url) { 0 } else { (self.missed + 1).min(2) };
         let missing = self.missed >= 2;
         if missing == was_missing { return shared.lock().generation == g; }
+        let blocked = missing && agent::network_blocked(url);
         step(app, g, |i| {
             i.comfy_found = !missing;
-            i.comfy = if missing { Row::new(Step::Bad, format!("No answer from {url}. This connects when ComfyUI starts.")) } else { Row::new(Step::Ok, url) };
+            i.network_blocked = blocked;
+            i.comfy = match missing {
+                true if blocked => Row::new(Step::Bad, NETWORK_BLOCKED),
+                true => Row::new(Step::Bad, format!("No answer from {url}. {NO_ANSWER}")),
+                false => Row::new(Step::Ok, url),
+            };
         })
     }
 }
@@ -590,8 +619,8 @@ fn follow_panel(app: AppHandle) {
 }
 
 /// Looks for a new agent and a new app for as long as the app runs. The agent is
-/// only downloaded here: swapping it in restarts it, so that waits for a click
-/// or the next start.
+/// only downloaded here: swapping it in restarts it, so that waits until it is idle,
+/// a click or the next start.
 fn watch_for_updates(app: AppHandle) {
     std::thread::spawn(move || loop {
         let shared = app.state::<Shared>().inner().clone();
@@ -740,6 +769,11 @@ fn open(app: &AppHandle, target: &str) {
     #[cfg(target_os = "linux")]
     if linux::open(target) { return; }
     let _ = if target.contains("://") { app.opener().open_url(target, None::<&str>) } else { app.opener().open_path(target, None::<&str>) };
+}
+
+#[tauri::command]
+fn open_network_settings(app: AppHandle) {
+    open(&app, "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork");
 }
 
 #[tauri::command]
@@ -996,7 +1030,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![get_state, retry, connect, use_local, forget, add_panel, sign_in, cancel_sign_in, open_sign_in,
-            look_for_agents, choose_agent, open_keys, open_comfy, set_autostart, install_update, show_log, hide, quit])
+            look_for_agents, choose_agent, open_keys, open_network_settings, open_comfy, set_autostart, install_update, show_log, hide, quit])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -1181,6 +1215,14 @@ mod tests {
         let mut i = running("http://127.0.0.1:8188");
         i.agents = vec![AgentInfo { id: "claude".into(), label: "Claude".into(), ready: false, needs: Some("key".into()) }];
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn a_blocked_network_is_not_blamed_on_comfyui() {
+        let mut i = running("http://192.168.1.20:8188");
+        i.comfy = Row::new(Step::Bad, NETWORK_BLOCKED);
+        i.network_blocked = true;
+        assert_eq!(home(&i).action.unwrap().0, "open_network_settings");
     }
 
     #[test]
