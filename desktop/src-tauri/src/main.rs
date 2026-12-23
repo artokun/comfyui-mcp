@@ -237,6 +237,8 @@ fn home(i: &Inner) -> Card {
                     return card("Pair your browser", "Open ComfyUI from here the first time. Its Agent panel then connects to this computer, and to no one else's.", Some(("open_comfy", "Open ComfyUI")), None);
                 }
                 let lead = if i.agent.text == OUTSIDE { "It was started outside this app, which leaves it running. Open the Agent panel in ComfyUI to talk to it." }
+                    // The app can't see whether pairing worked, or that a browser forgot it.
+                    else if here(i).and_then(agent::pairing_origin).is_some() { "Open the Agent panel in ComfyUI to talk to it. If it isn't connected, or you changed browser, open ComfyUI from here again: that pairs the browser." }
                     else { "Open the Agent panel in ComfyUI to talk to it. If it says Connect, press it." };
                 return card(&format!("{NAME} is ready"), lead, Some(("open_comfy", "Open ComfyUI")), None);
             }
@@ -1140,6 +1142,9 @@ mod tests {
         assert_eq!((status(&i).0, home(&i).title.as_str()), ("action", "Pair your browser"));
         i.settings.paired.push("https://pod.example.com".into());
         assert_eq!(status(&i).0, "ok");
+        // The browser may have forgotten it since.
+        let again = home(&i);
+        assert!(again.lead.contains("pairs the browser") && again.action == Some(("open_comfy", "Open ComfyUI")));
         i.settings.url = Some("https://other.example.com".into());
         assert_eq!(status(&i).0, "action");
     }
