@@ -30,6 +30,9 @@ import type {
   NeutralTurn,
 } from "./agent-backend.js";
 import type { ImageRef } from "./panel-agent.js";
+import { ollamaAddress } from "../services/ollama-address.js";
+import { noteOllamaModelUsed } from "../services/ollama-vram.js";
+import { DEFAULT_OLLAMA_MODEL } from "../services/local-model-choice.js";
 import { type ToolModeDecision, resolveToolModeForModel } from "../services/tool-mode-policy.js";
 import type { ToolMode } from "../transport/cli.js";
 import {
@@ -81,7 +84,7 @@ export interface OllamaBackendDeps {
   cwd?: string;
   /** Default model tag for new sessions (e.g. qwen3:4b, gemma4:e4b). */
   model?: string;
-  /** Ollama HTTP endpoint (default http://127.0.0.1:11434 / OLLAMA_HOST). */
+  /** Ollama HTTP endpoint (default: ollamaAddress()). */
   host?: string;
   /** Wire dialect: "ollama" (native /api/chat NDJSON, default) or "openai"
    *  (any OpenAI-compatible /v1/chat/completions SSE — OpenRouter, DeepSeek,
@@ -344,7 +347,7 @@ function toOllamaMessages(messages: ChatMessage[]): Array<Record<string, unknown
 // so it knows this exact tool suite natively. Supersedes stock gemma4:e4b (the
 // previous arena best, 9/10). Ladder: :e2b ~2 GB VRAM at q4 / :e4b ~3.5 GB
 // (default) / :12b ~8 GB — `ollama pull artokun/gemma4-comfyui-mcp:<size>`.
-const DEFAULT_MODEL = "artokun/gemma4-comfyui-mcp:e4b";
+const DEFAULT_MODEL = DEFAULT_OLLAMA_MODEL;
 
 /**
  * The user's context-window choice for the Ollama backend.
@@ -997,7 +1000,7 @@ export class OllamaBackend implements AgentBackend {
     this.id = deps.backendId ?? "ollama";
     this.api = deps.api ?? "ollama";
     this.apiKey = deps.apiKey;
-    this.host = (deps.host ?? process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434").replace(/\/$/, "");
+    this.host = (deps.host ?? ollamaAddress()).replace(/\/$/, "");
     this.model = deps.model ?? DEFAULT_MODEL;
   }
 
@@ -1598,6 +1601,7 @@ export class OllamaBackend implements AgentBackend {
       // request to whatever the user switched to during the wait — while the notice they
       // already saw names the old one. One turn, two models, no way to tell from the log.
       const model = this.model;
+      if (this.api === "ollama") noteOllamaModelUsed(this.host, model);
       // A 429 that names a bounded wait is waited out here rather than ending the
       // turn: this endpoint serves every OpenAI-compatible provider (moonshot,
       // glm, minimax, openrouter, …), several of which limit by requests-per-
