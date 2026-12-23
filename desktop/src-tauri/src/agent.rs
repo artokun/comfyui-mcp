@@ -230,6 +230,8 @@ impl Paths {
             // The app installs updates itself, and must keep owning the process.
             .env("COMFYUI_MCP_AUTO_UPDATE_DISABLE", "1")
             .env("COMFYUI_MCP_AUTORESTART", "0")
+            // Home opens the pairing link, so the bridge needn't write it into the log.
+            .env("COMFYUI_MCP_QUIET_PAIRING", "1")
             .stdout(log).stderr(err)
             .spawn().map_err(|e| e.to_string())
             .inspect(|c| { let _ = fs::write(self.data.join("agent.pid"), c.id().to_string()); })
@@ -256,20 +258,87 @@ impl Paths {
         }
     }
 
+    fn app_update(&self) -> PathBuf { self.data.join("app-update") }
+    #[cfg(any(windows, test))]
+    pub fn installer(&self) -> PathBuf { self.data.join("ComfyUI-MCP-update.exe") }
+
+    /// Remembers the version being installed until a start shows how that went.
+    pub fn app_update_started(&self, version: &str) { let _ = fs::write(self.app_update(), version); }
+    pub fn app_update_settled(&self) { let _ = fs::remove_file(self.app_update()); }
+
+    /// The version an earlier update was installing, if this still isn't it.
+    pub fn app_update_unfinished(&self, running: &str) -> Option<String> {
+        let version = fs::read_to_string(self.app_update()).ok();
+        self.app_update_settled();
+        #[cfg(any(windows, test))]
+        let _ = fs::remove_file(self.installer());
+        version.filter(|v| is_newer(v, running))
+    }
+
+    #[cfg(windows)]
+    fn app_copy(&self) -> PathBuf { self.data.join("app-copy") }
+
+    /// Copies the installed app aside. Its folder is the one the bundled Node is in.
+    #[cfg(windows)]
+    pub fn copy_app(&self) -> std::io::Result<()> {
+        self.forget_app_copy();
+        copy_dir(self.node.parent().unwrap_or(Path::new("")), &self.app_copy())
+    }
+
+    #[cfg(windows)]
+    pub fn forget_app_copy(&self) {
+        // An installer that is still running may still need it.
+        if !self.app_update().exists() { let _ = fs::remove_dir_all(self.app_copy()); }
+    }
+
+    #[cfg(windows)]
+    fn installer_pid(&self) -> PathBuf { self.data.join("app-update.pid") }
+    #[cfg(windows)]
+    pub fn installer_started(&self, pid: u32) { let _ = fs::write(self.installer_pid(), pid.to_string()); }
+
+    /// Leaves a process behind that puts the copy back if the installer doesn't finish.
+    #[cfg(windows)]
+    pub fn watch_installer(&self, version: &str, product: &str) -> std::io::Result<()> {
+        let (copy, exe) = (self.app_copy(), std::env::current_exe()?);
+        let missing = || std::io::Error::from(std::io::ErrorKind::NotFound);
+        let script = self.data.join("after-installer.js");
+        let _ = fs::remove_file(self.installer_pid());
+        fs::write(&script, include_str!("after-installer.js"))?;
+        self.command(&copy.join(self.node.file_name().ok_or_else(missing)?)).arg(script)
+            .arg(self.installer_pid()).args([version, product]).arg(exe.parent().ok_or_else(missing)?).arg(&copy)
+            .arg(exe.file_name().ok_or_else(missing)?).arg(self.app_update())
+            .current_dir(&self.data).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(drop)
+    }
+
     /// Adds the app's own line to the agent's log, which is the one people can open.
     pub fn note(&self, line: &str) {
         if let Ok(mut f) = File::options().create(true).append(true).open(self.log()) { let _ = writeln!(f, "{NOTE}{line}"); }
     }
 
-    pub fn last_log_line(&self) -> String {
-        let mut text = String::new();
-        if let Ok(f) = File::open(self.log()) { let _ = f.take(200_000).read_to_string(&mut text); }
-        text.lines().rfind(|l| !l.trim().is_empty() && !l.starts_with(NOTE)).unwrap_or("").trim().chars().take(200).collect()
-    }
+    /// Why the agent stopped, when its log ends with an error that says so.
+    pub fn last_error(&self) -> Option<String> { error_in(&String::from_utf8_lossy(&fs::read(self.log()).ok()?)) }
+}
+
+fn error_in(log: &str) -> Option<String> {
+    let line = log.lines().rev().take(60).filter(|l| !l.starts_with(NOTE) && !l.contains(PAIRING))
+        .find(|l| l.contains("[ERROR]") || l.contains("Error:"))?;
+    let text = line.split_once("[ERROR]").map_or(line, |(_, t)| t);
+    Some(text.trim().chars().take(200).collect())
 }
 
 fn is_newer(a: &str, b: &str) -> bool {
     matches!((semver::Version::parse(a), semver::Version::parse(b)), (Ok(a), Ok(b)) if a > b)
+}
+
+#[cfg(any(windows, test))]
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let target = to.join(e.file_name());
+        if e.file_type()?.is_dir() { copy_dir(&e.path(), &target)?; } else { fs::copy(e.path(), target)?; }
+    }
+    Ok(())
 }
 
 fn size(dir: &Path) -> u64 {
@@ -311,6 +380,47 @@ pub fn agent_listening() -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], bridge_port())), Duration::from_millis(400)).is_ok()
 }
 
+pub enum Port { Free, Bridge, Other }
+
+/// Who has the bridge's port. Something else can be listening there.
+pub fn bridge_port_owner() -> Port {
+    if !agent_listening() { return Port::Free; }
+    // The console says so; bridges without one still only speak WebSocket.
+    if bridge_comfy().is_some() { return Port::Bridge; }
+    match http().get(&format!("http://127.0.0.1:{}/", bridge_port())).call() {
+        Err(ureq::Error::Status(426, _)) => Port::Bridge,
+        _ if !agent_listening() => Port::Free,
+        _ => Port::Other,
+    }
+}
+
+/// The ComfyUI the running bridge works in. A page that connects can change it.
+pub fn bridge_comfy() -> Option<String> {
+    let v = get_json(&console(), "/api/status")?;
+    if v["bridge_port"].as_u64() != Some(bridge_port().into()) { return None; }
+    clean_url(v["comfyui_url"].as_str()?)
+}
+
+const PAIRING: &str = "cmcp-pair=";
+
+/// A ComfyUI elsewhere, over https, only talks to a browser that was paired with this
+/// computer. Names the server the pairing is for.
+pub fn pairing_origin(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    (u.scheme() == "https" && !is_local(url)).then(|| u.origin().ascii_serialization())
+}
+
+/// The link that pairs the browser it is opened in. It holds a secret the bridge made
+/// for this one server, so it goes to the browser and nowhere else.
+pub fn pairing_link(url: &str) -> Option<String> {
+    let origin = pairing_origin(url)?;
+    let file = std::env::var_os("COMFYUI_MCP_BRIDGE_PAIRING_FILE").filter(|f| !f.is_empty()).map(PathBuf::from)
+        .or_else(|| Some(std::env::home_dir()?.join(".comfyui-mcp/bridge-pairing.json")))?;
+    let keys: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    let key = keys["keys"][&origin].as_str().filter(|k| k.len() >= 32)?;
+    Some(format!("{origin}/#{PAIRING}{key}"))
+}
+
 fn http() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(3)).timeout(Duration::from_secs(6)).build()
 }
@@ -340,15 +450,22 @@ pub fn same_local(a: &str, b: &str) -> bool {
 pub enum Comfy { Missing, NoPanel, Ready }
 
 pub fn check_comfy(url: &str) -> Comfy {
-    let get = |path: &str| get_json(url, path);
-    match get("/system_stats") {
-        Some(v) if v["system"].is_object() => {}
-        _ => return Comfy::Missing,
-    }
-    let has_panel = get("/extensions").and_then(|v| v.as_array().cloned()).is_some_and(|files| {
+    if !comfy_answers(url) { return Comfy::Missing; }
+    let has_panel = get_comfy(url, "/extensions").and_then(|v| v.as_array().cloned()).is_some_and(|files| {
         files.iter().filter_map(Value::as_str).any(|f| f.ends_with("/comfyui-mcp-panel.js"))
     });
     if has_panel { Comfy::Ready } else { Comfy::NoPanel }
+}
+
+pub fn comfy_answers(url: &str) -> bool { get_comfy(url, "/system_stats").is_some_and(|v| v["system"].is_object()) }
+
+/// ComfyUI is moving its routes under /api. Older ones only have the plain path.
+fn get_comfy(url: &str, path: &str) -> Option<Value> {
+    match http().get(&format!("{url}/api{path}")).call() {
+        Ok(r) => r.into_json().ok().or_else(|| get_json(url, path)),
+        Err(ureq::Error::Status(..)) => get_json(url, path),
+        Err(_) => None,
+    }
 }
 
 fn get_json(url: &str, path: &str) -> Option<Value> {
@@ -356,19 +473,45 @@ fn get_json(url: &str, path: &str) -> Option<Value> {
 }
 
 const PANEL: &str = "comfyui-agent-panel";
+/// Older panels can't connect to the agent this app installs.
+const OLDEST_PANEL: &str = "1.2.2";
+
+/// The registry's newest panel. Manager's own "latest" can be an older one, which it
+/// may also refuse to install, so Manager is asked for this exact version.
+fn newest_panel() -> Option<String> {
+    let v = get_json("https://api.comfy.org", &format!("/nodes/{PANEL}/install"))?;
+    let offered = matches!(v["status"].as_str(), Some("NodeVersionStatusActive" | "NodeVersionStatusPending"));
+    v["version"].as_str().filter(|v| offered && !is_newer(OLDEST_PANEL, v)).map(Into::into)
+}
+
+#[derive(Debug, PartialEq)]
+enum Refusal { Stopped, Security, Failed(String) }
+
+/// What Manager's history says about one install.
+fn install_result(result: &str) -> Result<(), Refusal> {
+    match result {
+        "success" | "skip" => Ok(()),
+        "failed" => Err(Refusal::Security),
+        r if r.contains("not allowed") => Err(Refusal::Security),
+        r => Err(Refusal::Failed(r.to_owned())),
+    }
+}
 
 /// Adds the panel through ComfyUI Manager, then restarts ComfyUI so it loads.
 /// `say` reports each stage and returns false to stop. Three Manager
 /// generations are in use, and each takes a different request.
 pub fn add_panel(url: &str, say: impl Fn(&str) -> bool) -> Result<(), String> {
-    let by_hand = |why: &str| format!(
-        "{why} You can add “ComfyUI MCP | Agent Panel” from ComfyUI's Manager instead.");
+    const ADDING: &str = "Adding the Agent panel…";
+    const RESTARTING: &str = "Restarting ComfyUI. This can take a few minutes.";
+    let by_hand = |why: &str| format!("{why} To add it yourself, run this in ComfyUI's custom_nodes folder, then \
+        restart ComfyUI: git clone https://github.com/artokun/comfyui-mcp-panel");
     let stopped = || "Stopped".to_owned();
     let status = |prefix: &str| get_json(url, &format!("{prefix}/manager/queue/status"))
         .filter(|v| v["is_processing"].is_boolean());
+    if !say(ADDING) { return Err(stopped()); }
     let v2 = status("/v2").is_some();
     if !v2 && status("").is_none() {
-        return Err(by_hand("ComfyUI Manager isn't answering."));
+        return Err("ComfyUI Manager is off or not installed. Start ComfyUI with --enable-manager, then check again.".into());
     }
     let prefix = if v2 { "/v2" } else { "" };
     // While it loads its catalogue, Manager can take most of a minute to answer.
@@ -378,12 +521,9 @@ pub fn add_panel(url: &str, say: impl Fn(&str) -> bool) -> Result<(), String> {
         Err(ureq::Error::Status(code, _)) => Err(code),
         Err(_) => Err(0),
     };
-
-    if !say("Adding the Agent panel…") { return Err(stopped()); }
-    let id = format!("comfyui-mcp-desktop-{}", std::process::id());
-    let pack = serde_json::json!({ "ui_id": id, "id": PANEL, "version": "latest", "selected_version": "latest",
-        "channel": "default", "mode": "remote" });
-    let send = || {
+    let send = |id: &str, version: &str| {
+        let pack = serde_json::json!({ "ui_id": id, "id": PANEL, "version": version, "selected_version": version,
+            "channel": "default", "mode": "remote" });
         let sent = if v2 {
             let task = serde_json::json!({ "ui_id": id, "client_id": id, "kind": "install", "params": pack });
             match post("/manager/queue/task", task) {
@@ -391,58 +531,86 @@ pub fn add_panel(url: &str, say: impl Fn(&str) -> bool) -> Result<(), String> {
                 Err(404 | 405) => post("/manager/queue/batch", serde_json::json!({ "install": [pack] })),
                 other => other,
             }
-        } else { post("/manager/queue/install", pack.clone()) };
+        } else { post("/manager/queue/install", pack) };
         if sent.is_ok() && post("/manager/queue/start", serde_json::json!({})) == Err(405) {
             let _ = http().get(&format!("{url}{prefix}/manager/queue/start")).call();
         }
         sent
     };
-    let listed = || get_json(url, &format!("{prefix}/customnode/installed")).is_some_and(|v| v.to_string().contains(PANEL));
-    let busy = || status(prefix).is_none_or(|v| v["is_processing"] == true);
-    const LIMIT: Duration = Duration::from_secs(8 * 60);
-    let gave_up = || "Manager couldn't load its list of add-ons. Restart ComfyUI, then try again.".to_owned();
-    let started = Instant::now();
-    loop {
-        match send() {
-            // 0 is no answer in time: still loading, so ask again below.
+    let history = |id: &str| get_json(url, &format!("/v2/manager/queue/history?ui_id={id}")).filter(|v| v.get("history").is_some());
+    // Manager answers a request before acting on it, so this waits for what came of it.
+    let install = |version: &str, attempt: u32, text: &str| -> Result<(), Refusal> {
+        let id = format!("comfyui-mcp-desktop-{}-{version}-{attempt}", std::process::id());
+        let keeps_history = v2 && history(&id).is_some();
+        match send(&id, version) {
             Ok(()) | Err(0) => {}
-            Err(403) => return Err(by_hand("Manager's security setting blocks this.")),
-            Err(code) => return Err(by_hand(&format!("Manager refused the install (error {code})."))),
+            Err(403) => return Err(Refusal::Security),
+            Err(code) => return Err(Refusal::Failed(format!("error {code}"))),
         }
-        let sent = Instant::now();
-        while sent.elapsed() < Duration::from_secs(15) || busy() {
-            if listed() && !busy() { break; }
-            if started.elapsed() > LIMIT { return Err(gave_up()); }
-            std::thread::sleep(Duration::from_secs(2));
-            let loading = started.elapsed() > Duration::from_secs(20);
-            let text = if loading { "Waiting for ComfyUI's add-on list. This can take a few minutes." } else { "Adding the Agent panel…" };
-            if !say(text) { return Err(stopped()); }
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(if keeps_history { 180 } else { 60 }) {
+            if !say(text) { return Err(Refusal::Stopped); }
+            if keeps_history {
+                if let Some(r) = history(&id).and_then(|v| v["history"]["result"].as_str().map(str::to_owned)) { return install_result(&r); }
+            } else {
+                let listed = get_json(url, &format!("{prefix}/customnode/installed")).is_some_and(|v| v.to_string().contains(PANEL));
+                if listed && status(prefix).is_some_and(|v| v["is_processing"] == false) { return Ok(()); }
+            }
+            std::thread::sleep(Duration::from_secs(1));
         }
-        if listed() { break; }
-        // A Manager that has just started rejects every install until it has
-        // loaded its catalogue, and only says so in ComfyUI's log. Ask again.
-        if started.elapsed() > LIMIT { return Err(gave_up()); }
+        Err(Refusal::Failed("no answer".into()))
+    };
+
+    let mut added = match newest_panel() {
+        Some(v) => install(&v, 0, ADDING),
+        None => Err(Refusal::Failed("the Comfy Registry didn't answer".into())),
+    };
+    if matches!(added, Err(Refusal::Failed(_))) {
+        // The panel's newest code instead. Manager finds it in its catalogue, which it
+        // loads for the first minutes after ComfyUI starts.
+        let started = Instant::now();
+        for attempt in 0.. {
+            let text = if attempt == 0 { ADDING } else { "Waiting for ComfyUI's add-on list. This can take a few minutes." };
+            added = install("nightly", attempt, text);
+            if !matches!(added, Err(Refusal::Failed(_))) || started.elapsed() > Duration::from_secs(4 * 60) { break; }
+            for _ in 0..10 {
+                if !say(text) { return Err(stopped()); }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    }
+    match added {
+        Ok(()) => {}
+        Err(Refusal::Stopped) => return Err(stopped()),
+        Err(Refusal::Security) => return Err(by_hand("ComfyUI Manager's security setting doesn't allow this.")),
+        Err(Refusal::Failed(why)) => return Err(by_hand(&format!("ComfyUI Manager couldn't add the panel ({}).", why.trim_end_matches('.')))),
     }
 
     // A restart would throw away whatever ComfyUI is making.
-    while get_json(url, "/queue").is_some_and(|q| ["queue_running", "queue_pending"].iter()
+    while get_comfy(url, "/queue").is_some_and(|q| ["queue_running", "queue_pending"].iter()
         .any(|k| q[*k].as_array().is_some_and(|a| !a.is_empty()))) {
         if !say("Panel added. ComfyUI restarts when its queue is finished.") { return Err(stopped()); }
         std::thread::sleep(Duration::from_secs(3));
     }
-    if !say("Restarting ComfyUI…") { return Err(stopped()); }
+    if !say(RESTARTING) { return Err(stopped()); }
     match post("/manager/reboot", serde_json::json!({})) {
         Err(404 | 405) => { let _ = http().get(&format!("{url}{prefix}/manager/reboot")).call(); }
         Err(403) => return Err("The panel is added. Restart ComfyUI to load it.".into()),
         // ComfyUI often goes down before it can answer.
         _ => {}
     }
-    for _ in 0..90 {
+    for _ in 0..150 {
         std::thread::sleep(Duration::from_secs(2));
-        if matches!(check_comfy(url), Comfy::Ready) { return Ok(()); }
-        if !say("Restarting ComfyUI…") { return Err(stopped()); }
+        if matches!(check_comfy(url), Comfy::Ready) {
+            let version = get_comfy(url, "/comfyui_mcp_panel/version").and_then(|v| v["version"].as_str().map(str::to_owned));
+            return match version {
+                Some(v) if !is_newer(OLDEST_PANEL, &v) => Ok(()),
+                old => Err(by_hand(&format!("ComfyUI Manager added panel {}, which is too old. Remove it there first.", old.as_deref().unwrap_or("1.0")))),
+            };
+        }
+        if !say(RESTARTING) { return Err(stopped()); }
     }
-    Err("The panel is added, but ComfyUI hasn't come back. Start it again, then press Check again.".into())
+    Err("The panel is added, but ComfyUI hasn't come back. Start it again.".into())
 }
 
 #[cfg(test)]
@@ -468,6 +636,28 @@ mod tests {
         assert!(same_local("http://localhost:8188", "http://127.0.0.1:8188"));
         assert!(!same_local("http://localhost:8188", "http://127.0.0.1:8000"));
         assert!(!same_local("http://192.168.1.20:8188", "http://192.168.1.20:8188"));
+    }
+
+    #[test]
+    fn only_a_remote_https_comfyui_needs_pairing() {
+        assert_eq!(pairing_origin("https://ABC-8188.proxy.runpod.net/x").as_deref(), Some("https://abc-8188.proxy.runpod.net"));
+        assert_eq!(pairing_origin("https://pod.example.com:8443").as_deref(), Some("https://pod.example.com:8443"));
+        for u in ["http://192.168.1.20:8188", "https://localhost:8188", "http://127.0.0.1:8188"] { assert_eq!(pairing_origin(u), None, "{u}"); }
+    }
+
+    #[test]
+    fn managers_answers() {
+        assert_eq!(install_result("success"), Ok(()));
+        assert_eq!(install_result("failed"), Err(Refusal::Security));
+        assert_eq!(install_result("This action is not allowed by the current security configuration."), Err(Refusal::Security));
+        assert_eq!(install_result("Cannot resolve install target: 'x@nightly'"), Err(Refusal::Failed("Cannot resolve install target: 'x@nightly'".into())));
+    }
+
+    #[test]
+    fn the_reason_for_a_stop_is_an_error_and_never_a_secret() {
+        assert_eq!(error_in("[t] [ERROR] port in use\n[t] [INFO] keyed providers: none\n").as_deref(), Some("port in use"));
+        assert_eq!(error_in("[t] [INFO] keyed providers: none\n"), None);
+        assert_eq!(error_in("Error: open https://pod.example/#cmcp-pair=abc\n"), None);
     }
 
     #[test]
@@ -499,6 +689,34 @@ mod tests {
         p.accept();
         assert_eq!(current(), "3");
         assert!(!p.on_trial());
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_folder_is_copied_whole() {
+        let root = std::env::temp_dir().join(format!("cmcp-copy-{}", std::process::id()));
+        fs::create_dir_all(root.join("a/npm/bin")).unwrap();
+        fs::write(root.join("a/app.exe"), "app").unwrap();
+        fs::write(root.join("a/npm/bin/npm.js"), "npm").unwrap();
+        copy_dir(&root.join("a"), &root.join("b")).unwrap();
+        assert_eq!(fs::read_to_string(root.join("b/app.exe")).unwrap(), "app");
+        assert_eq!(fs::read_to_string(root.join("b/npm/bin/npm.js")).unwrap(), "npm");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_unfinished_app_update_is_noticed_once() {
+        let data = std::env::temp_dir().join(format!("cmcp-app-update-{}", std::process::id()));
+        fs::create_dir_all(&data).unwrap();
+        let p = Paths { node: PathBuf::new(), npm: PathBuf::new(), data: data.clone() };
+        assert_eq!(p.app_update_unfinished("0.1.0"), None);
+        p.app_update_started("0.2.0");
+        fs::write(p.installer(), "x").unwrap();
+        assert_eq!(p.app_update_unfinished("0.1.0").as_deref(), Some("0.2.0"));
+        assert!(!p.installer().exists());
+        assert_eq!(p.app_update_unfinished("0.1.0"), None);
+        p.app_update_started("0.2.0");
+        assert_eq!(p.app_update_unfinished("0.2.0"), None); // it installed
         fs::remove_dir_all(data).unwrap();
     }
 

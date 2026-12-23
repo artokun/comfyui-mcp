@@ -21,6 +21,10 @@ const TRIAL: Duration = Duration::from_secs(90);
 const WIDTH: f64 = 440.0;
 const HEIGHT: f64 = 420.0;
 const NAME: &str = "ComfyUI-MCP Agent";
+/// How often to look for ComfyUI, and for the other things this app doesn't run itself.
+const LOOK: Duration = Duration::from_secs(4);
+/// After this long the agent works, and an earlier crash says nothing about the next.
+const STEADY: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Copy, PartialEq, Default)]
 enum Step { #[default] Wait, Busy, Ok, Bad, /* a normal step that needs a click */ Ask }
@@ -50,6 +54,9 @@ struct Settings {
     /// An agent version that didn't run here, so it isn't offered again.
     #[serde(default)]
     refused: Option<String>,
+    /// Remote ComfyUIs whose pairing link was opened from here.
+    #[serde(default)]
+    paired: Vec<String>,
 }
 
 #[derive(Default)]
@@ -72,6 +79,12 @@ struct Inner {
     offered: Option<String>,
     /// ComfyUI is there, without the panel. Holds its address.
     need_panel: Option<String>,
+    adding_panel: bool,
+    port_taken: bool,
+    /// The ComfyUI the agent works in, when a page moved it to another than the one picked.
+    works_in: Option<String>,
+    /// Why "Start when I log in" didn't turn on.
+    login_note: Option<&'static str>,
     update: Option<String>,
     updating: bool,
     /// Why the last try didn't install. The button then offers another.
@@ -129,7 +142,7 @@ struct Card { title: String, lead: String, action: Option<Action>, second: Optio
 struct View {
     status: &'static str, status_label: &'static str, version: Option<String>, app_version: String,
     home: Card, setup: bool, steps: Steps, ais: Vec<AiView>, note: Option<String>, progress: Option<u64>,
-    offered: Option<String>, places: Vec<Place>, autostart: bool, update: Option<&'static str>, update_error: Option<&'static str>,
+    offered: Option<String>, places: Vec<Place>, autostart: bool, login_note: Option<&'static str>, update: Option<&'static str>, update_error: Option<&'static str>,
 }
 
 fn row(r: &Row) -> RowView {
@@ -146,7 +159,7 @@ fn place_name(url: &str) -> String {
 fn status(i: &Inner) -> (&'static str, &'static str) {
     if i.updating { return ("busy", "Updating"); }
     if i.agent.step == Step::Bad { return ("stopped", "Stopped"); }
-    if is_ready(i) { return ("ok", "Running"); }
+    if is_ready(i) { return if needs_key(i) || needs_pairing(i) { ("action", "Needs you") } else { ("ok", "Running") }; }
     let waiting = i.comfy.step == Step::Ask || (i.agent.step == Step::Ok && i.ai.step == Step::Wait);
     if waiting || i.ai.step == Step::Bad || i.comfy.step == Step::Bad { return ("action", "Needs you"); }
     ("busy", "Setting up")
@@ -171,6 +184,16 @@ fn update_button(i: &Inner) -> Option<&'static str> {
 
 fn is_ready(i: &Inner) -> bool { [&i.agent, &i.ai, &i.comfy].iter().all(|r| r.step == Step::Ok) }
 
+fn needs_key(i: &Inner) -> bool { i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some("key")) }
+
+/// The ComfyUI in use, which a page can change.
+fn here(i: &Inner) -> Option<&str> { i.works_in.as_deref().or(i.settings.url.as_deref()) }
+
+/// The browser hasn't been to this remote ComfyUI through the pairing link yet.
+fn needs_pairing(i: &Inner) -> bool {
+    here(i).and_then(agent::pairing_origin).is_some_and(|o| !i.settings.paired.contains(&o))
+}
+
 /// The agent in use: the panel's word, then the pick made here, then Claude.
 fn ai(i: &Inner) -> &str {
     let picked = i.settings.ai.as_ref().map(|(id, _)| id.as_str());
@@ -181,6 +204,8 @@ fn ai_label(i: &Inner, id: &str) -> String {
     i.agents.iter().find(|a| a.id == id).map_or_else(|| if id == "claude" { "Claude".into() } else { id.to_owned() }, |a| a.label.clone())
 }
 
+const OUTSIDE: &str = "Already running, started outside this app";
+
 /// Before the first connection Home is a checklist. After that it says the one
 /// thing that matters now.
 fn home(i: &Inner) -> Card {
@@ -188,7 +213,7 @@ fn home(i: &Inner) -> Card {
     let card = |title: &str, lead: &str, action, second| Card { title: title.into(), lead: lead.into(), action, second };
     let other = Some(("tab:agents", "Use another agent"));
     if i.agent.step == Step::Bad {
-        return card(&format!("{NAME} {}", if first { "didn't install" } else { "stopped" }), &i.agent.text, Some(("retry", "Try again")), None);
+        return card(&format!("{NAME} {}", if i.port_taken { "can't start" } else if first { "didn't install" } else { "stopped" }), &i.agent.text, Some(("retry", "Try again")), None);
     }
     if i.sign_in.is_some() {
         return card("Finish in your browser", "Sign in to Claude there, then come back.", Some(("open_sign_in", "Open the page again")).filter(|_| i.sign_in_url.is_some()), Some(("cancel_sign_in", "Cancel")));
@@ -205,10 +230,15 @@ fn home(i: &Inner) -> Card {
             Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("add_panel", "Add and restart")), None),
             Step::Bad => return card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, Some(("retry", "Check again")), Some(("tab:places", "Use another one"))),
             Step::Ok => {
-                if i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some("key")) {
+                if needs_key(i) {
                     return card(&format!("{} needs a key", ai_label(i, ai(i))), "Paste it on the page that opens. It stays on this computer.", Some(("open_keys", "Add the key")), other);
                 }
-                return card(&format!("{NAME} is ready"), "Open the Agent panel in ComfyUI to talk to it. If it says Connect, press it.", Some(("open_comfy", "Open ComfyUI")), None);
+                if needs_pairing(i) {
+                    return card("Pair your browser", "Open ComfyUI from here the first time. Its Agent panel then connects to this computer, and to no one else's.", Some(("open_comfy", "Open ComfyUI")), None);
+                }
+                let lead = if i.agent.text == OUTSIDE { "It was started outside this app, which leaves it running. Open the Agent panel in ComfyUI to talk to it." }
+                    else { "Open the Agent panel in ComfyUI to talk to it. If it says Connect, press it." };
+                return card(&format!("{NAME} is ready"), lead, Some(("open_comfy", "Open ComfyUI")), None);
             }
             _ => {}
         }
@@ -231,7 +261,7 @@ fn view(app: &AppHandle) -> View {
         Step::Bad => format!("{name}, not ready"),
         _ => name,
     };
-    let here = i.settings.url.as_deref();
+    let here = here(&i);
     let mut comfy = row(&i.comfy);
     // Afterwards the heading says what's wrong; this row says which ComfyUI.
     if i.settings.set_up || i.comfy.step == Step::Ok { comfy.text = here.map_or("This computer".into(), place_name); }
@@ -248,9 +278,10 @@ fn view(app: &AppHandle) -> View {
         progress: i.progress,
         offered: i.offered.clone(),
         places: std::iter::once(Place { url: None, name: "This computer".into(), current: here.is_none_or(agent::is_local) })
-            .chain(i.settings.places.iter().map(|p| Place { url: Some(p.clone()), name: place_name(p), current: here == Some(p) }))
+            .chain(i.settings.places.iter().map(|p| Place { url: Some(p.clone()), name: place_name(p), current: here == Some(p.as_str()) }))
             .collect(),
         autostart,
+        login_note: i.login_note,
         update: update_button(&i),
         update_error: i.update_error,
     }
@@ -335,7 +366,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     go(step(app, g, |i| i.agent = Row::new(Step::Ok, "Installed")))?;
 
     // 2. The AI that does the work
-    go(step(app, g, |i| { i.ai = Row::new(Step::Busy, "Checking…"); i.in_use = None; }))?;
+    go(step(app, g, |i| { i.ai = Row::new(Step::Busy, "Checking…"); i.in_use = None; i.works_in = None; i.port_taken = false; }))?;
     refresh_agents(app, shared);
     let picked = shared.lock().settings.ai.clone().map(|(id, _)| id).filter(|id| id != "claude");
     let ai = match picked {
@@ -355,30 +386,38 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     if stop { return None; }
 
     // 3. ComfyUI
-    go(step(app, g, |i| { i.comfy = Row::new(Step::Busy, "Looking for ComfyUI…"); i.comfy_found = false; i.need_panel = None; }))?;
-    let saved = shared.lock().settings.url.clone();
+    go(step(app, g, |i| {
+        i.comfy = Row::new(Step::Busy, "Looking for ComfyUI…");
+        (i.comfy_found, i.need_panel, i.adding_panel) = (false, None, false);
+    }))?;
+    let (saved, local) = { let i = shared.lock(); (i.settings.url.clone(), i.settings.local.clone()) };
     let places = match &saved {
         Some(u) => vec![u.clone()],
-        None => shared.lock().settings.local.clone().into_iter()
-            .chain(["http://127.0.0.1:8188".into(), "http://127.0.0.1:8000".into()]).collect(),
+        None => local.into_iter().chain(["http://127.0.0.1:8188".into(), "http://127.0.0.1:8000".into()]).collect(),
     };
-    let Some((url, state)) = places.into_iter().map(|u| { let s = agent::check_comfy(&u); (u, s) })
-        .find(|(_, s)| !matches!(s, Comfy::Missing)) else {
-        let text = match saved {
-            Some(u) => format!("No answer from {u}. Is ComfyUI running?"),
-            None => "Not found on this computer. Start it, or enter its address.".into(),
-        };
-        step(app, g, |i| { i.comfy = Row::new(Step::Bad, text); });
-        return None;
+    // It may well start after this app does, so keep looking until it's there.
+    let mut shown = None;
+    let url = loop {
+        let found = places.iter().map(|u| (u, agent::check_comfy(u))).find(|(_, s)| !matches!(s, Comfy::Missing));
+        if let Some((u, Comfy::Ready)) = found {
+            // Whoever is adding the panel still has to check which version came.
+            if !shared.lock().adding_panel { break u.clone(); }
+        }
+        let without_panel = found.map(|(u, _)| u.clone());
+        if !shared.lock().adding_panel && shown.as_ref() != Some(&without_panel) {
+            go(step(app, g, |i| {
+                i.comfy_found = without_panel.is_some();
+                i.comfy = match (&without_panel, &saved) {
+                    (Some(_), _) => Row::new(Step::Ask, ""),
+                    (None, Some(u)) => Row::new(Step::Bad, format!("No answer from {u}. This connects when ComfyUI starts.")),
+                    (None, None) => Row::new(Step::Bad, "Not found on this computer. Start it, or enter its address."),
+                };
+                i.need_panel = without_panel.clone();
+            }))?;
+            shown = Some(without_panel);
+        }
+        go(wait(shared, g, LOOK))?;
     };
-    if matches!(state, Comfy::NoPanel) {
-        step(app, g, |i| {
-            i.comfy = Row::new(Step::Ask, "");
-            i.need_panel = Some(url);
-            i.comfy_found = true;
-        });
-        return None;
-    }
     go(step(app, g, |i| {
         i.settings.url = Some(url.clone());
         if agent::is_local(&url) { i.settings.local = Some(url.clone()); }
@@ -389,14 +428,28 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     // 4. Run it, and restart it a few times if it crashes
     let mut crashes = 0;
     loop {
-        if agent::agent_listening() {
+        let mut port = agent::bridge_port_owner();
+        if matches!(port, agent::Port::Other) {
+            let n = agent::bridge_port();
+            go(step(app, g, |i| {
+                i.port_taken = true;
+                i.agent = Row::new(Step::Bad, format!("Another program is using port {n}. Quit that program and this starts by itself."));
+            }))?;
+            while matches!(port, agent::Port::Other) {
+                go(wait(shared, g, LOOK))?;
+                port = agent::bridge_port_owner();
+            }
+            go(step(app, g, |i| { i.port_taken = false; i.agent = Row::new(Step::Ok, "Installed"); }))?;
+        }
+        if matches!(port, agent::Port::Bridge) {
             go(step(app, g, |i| {
                 i.comfy = Row::new(Step::Ok, url.clone());
-                i.agent = Row::new(Step::Ok, "Already running, started outside this app");
+                i.agent = Row::new(Step::Ok, OUTSIDE);
             }))?;
+            let mut watch = ComfyWatch::default();
             while agent::agent_listening() {
-                std::thread::sleep(Duration::from_secs(3));
-                if shared.lock().generation != g { return None; }
+                go(watch.look(app, shared, g, &url))?;
+                go(wait(shared, g, LOOK))?;
             }
         }
         go(step(app, g, |i| i.comfy = Row::new(Step::Busy, "Connecting…")))?;
@@ -413,6 +466,8 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
         let mut up = false;
         let started = Instant::now();
         let mut trial = p.on_trial();
+        let mut watch = ComfyWatch::default();
+        let mut looked = Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let ended = {
@@ -437,17 +492,24 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
                 }))?;
                 shared.save();
             }
+            if up && looked.elapsed() > LOOK {
+                go(watch.look(app, shared, g, &url))?;
+                looked = Instant::now();
+            }
         }
         shared.lock().child = None;
         if trial && p.roll_back().is_ok() {
             shared.lock().settings.refused = Some(std::mem::take(&mut version));
             shared.save();
             version = p.version().unwrap_or_default();
+            // The one that didn't run couldn't say which agents there are.
+            refresh_agents(app, shared);
             continue;
         }
+        if started.elapsed() > STEADY { crashes = 0; }
         crashes += 1;
         if crashes >= 3 {
-            let why = p.last_log_line();
+            let why = p.last_error().unwrap_or_else(|| "Show log, in Settings, may say why.".into());
             step(app, g, |i| {
                 i.comfy = Row::new(Step::Wait, url.clone());
                 i.agent = Row::new(Step::Bad, format!("It keeps stopping. {why}"));
@@ -455,6 +517,38 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             return None;
         }
         std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// Waits, unless the flow is replaced meanwhile. False when it was.
+fn wait(shared: &Shared, g: u64, time: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        { let i = shared.lock(); if i.generation != g || i.quitting { return false; } }
+        if started.elapsed() >= time { return true; }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Notices ComfyUI stopping and coming back while the agent runs. The agent itself
+/// stays up and reconnects.
+#[derive(Default)]
+struct ComfyWatch { missed: u8 }
+
+impl ComfyWatch {
+    fn look(&mut self, app: &AppHandle, shared: &Shared, g: u64, url: &str) -> bool {
+        let works_in = agent::bridge_comfy().filter(|u| u != url && !agent::same_local(u, url));
+        if works_in != shared.lock().works_in && !step(app, g, |i| i.works_in = works_in.clone()) { return false; }
+        let url = works_in.as_deref().unwrap_or(url);
+        let was_missing = self.missed >= 2;
+        // A busy ComfyUI can miss one answer.
+        self.missed = if agent::comfy_answers(url) { 0 } else { (self.missed + 1).min(2) };
+        let missing = self.missed >= 2;
+        if missing == was_missing { return shared.lock().generation == g; }
+        step(app, g, |i| {
+            i.comfy_found = !missing;
+            i.comfy = if missing { Row::new(Step::Bad, format!("No answer from {url}. This connects when ComfyUI starts.")) } else { Row::new(Step::Ok, url) };
+        })
     }
 }
 
@@ -576,12 +670,18 @@ fn add_panel(app: AppHandle) {
         let mut i = shared.lock();
         let Some(url) = i.need_panel.take() else { return };
         i.settings.url = Some(url.clone());
+        i.adding_panel = true;
+        i.comfy = Row::new(Step::Busy, "Adding the Agent panel…");
         (url, i.generation)
     };
     std::thread::spawn(move || {
         match agent::add_panel(&url, |text| step(&app, g, |i| i.comfy = Row::new(Step::Busy, text))) {
             Ok(()) => { if shared.lock().generation == g { begin(&app); } }
-            Err(e) => { step(&app, g, |i| i.comfy = Row::new(Step::Bad, e)); }
+            Err(e) => {
+                // It loaded, but not a panel that works: stay here until "Check again".
+                let wrong = matches!(agent::check_comfy(&url), Comfy::Ready);
+                step(&app, g, |i| { i.comfy = Row::new(Step::Bad, e); i.adding_panel = wrong; });
+            }
         }
     });
 }
@@ -627,9 +727,14 @@ fn use_agent(app: &AppHandle, shared: &Shared, id: &str, running: bool) {
     if live.is_none() { begin(app); }
 }
 
+/// Opens a page or file with whatever the person uses for it.
+fn open(app: &AppHandle, target: &str) {
+    let _ = if target.contains("://") { app.opener().open_url(target, None::<&str>) } else { app.opener().open_path(target, None::<&str>) };
+}
+
 #[tauri::command]
 fn open_keys(app: AppHandle) {
-    let _ = app.opener().open_url(agent::keys_page(&app.state::<Shared>().token), None::<&str>);
+    open(&app, &agent::keys_page(&app.state::<Shared>().token));
 }
 
 #[tauri::command]
@@ -662,23 +767,42 @@ fn cancel_sign_in(app: AppHandle) {
 #[tauri::command]
 fn open_sign_in(app: AppHandle) {
     let url = app.state::<Shared>().lock().sign_in_url.clone();
-    if let Some(u) = url { let _ = app.opener().open_url(u, None::<&str>); }
+    if let Some(u) = url { open(&app, &u); }
 }
 
+/// Opens ComfyUI in the browser. A remote one over https opens through its pairing link,
+/// which does nothing more in a browser that is paired already.
 #[tauri::command]
 fn open_comfy(app: AppHandle) {
-    let shared = app.state::<Shared>();
-    let url = shared.lock().settings.url.clone();
-    if let Some(u) = url { let _ = app.opener().open_url(u, None::<&str>); }
+    std::thread::spawn(move || {
+        let shared = app.state::<Shared>().inner().clone();
+        let Some(url) = here(&shared.lock()).map(str::to_owned) else { return };
+        let Some(origin) = agent::pairing_origin(&url) else { return open(&app, &url) };
+        // The bridge makes the key when it first reaches that ComfyUI.
+        let started = Instant::now();
+        let mut link = agent::pairing_link(&url);
+        while link.is_none() && started.elapsed() < Duration::from_secs(8) && is_ready(&shared.lock()) {
+            std::thread::sleep(Duration::from_millis(400));
+            link = agent::pairing_link(&url);
+        }
+        let Some(link) = link else { return open(&app, &url) };
+        open(&app, &link);
+        change(&app, |i| if !i.settings.paired.contains(&origin) { i.settings.paired.push(origin); });
+        shared.save();
+    });
 }
 
 #[tauri::command]
 fn set_autostart(app: AppHandle, on: bool) {
     let a = app.autolaunch();
-    let _ = if on { a.enable() } else { a.disable() };
+    // macOS runs an app that was never moved out of Downloads from a place that is
+    // gone after a restart.
+    let moved = cfg!(target_os = "macos") && std::env::current_exe().is_ok_and(|p| p.to_string_lossy().contains("/AppTranslocation/"));
+    let note = (on && moved).then_some("Quit, move the app to Applications, and open it there.");
+    if note.is_none() { let _ = if on { a.enable() } else { a.disable() }; }
     // Show what actually happened, in the menu as well as the window.
     let _ = app.state::<LoginItem>().0.set_checked(a.is_enabled().unwrap_or(false));
-    push(&app);
+    change(&app, |i| i.login_note = note);
 }
 
 /// Folds the window away. The agent keeps running, and the icon shows how it is.
@@ -688,7 +812,7 @@ fn hide(app: AppHandle) { if let Some(w) = app.get_webview_window("main") { let 
 #[tauri::command]
 fn show_log(app: AppHandle) {
     let log = app.state::<Shared>().paths.log();
-    let _ = app.opener().open_path(log.to_string_lossy(), None::<&str>);
+    open(&app, &log.to_string_lossy());
 }
 
 #[tauri::command]
@@ -712,7 +836,9 @@ async fn install_update(app: AppHandle) {
         Ok(true) => { stop_for_update(&app); app.restart(); }
         Ok(false) => None,
         Err(e) => {
-            app.state::<Shared>().paths.note(&format!("The app update didn't install: {e}"));
+            let p = &app.state::<Shared>().paths;
+            p.app_update_settled();
+            p.note(&format!("The app update didn't install: {e}"));
             Some(update_error(&e))
         }
     };
@@ -723,7 +849,15 @@ async fn install_update(app: AppHandle) {
     if start { begin(&app); }
 }
 
+/// How long a Windows installer has to prove it wasn't stopped, before the app closes.
+/// It asks a running app to close itself, so waiting costs nothing when all is well.
+#[cfg(windows)]
+const INSTALLER_WATCH: Duration = Duration::from_secs(5);
+const BLOCKED: &str = "Windows or your antivirus may have blocked the update.";
+
 fn update_error(e: &tauri_plugin_updater::Error) -> &'static str {
+    // Only the Windows installer's own start and early end are reported this way.
+    if matches!(e, tauri_plugin_updater::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionAborted) { return BLOCKED; }
     // A Mac app opened from the disk image or from Downloads runs from a read-only
     // place, where no number of tries will replace it.
     let read_only = matches!(e, tauri_plugin_updater::Error::Io(e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem);
@@ -749,17 +883,44 @@ fn updater(app: &AppHandle) -> tauri_plugin_updater::UpdaterBuilder {
 
 /// Downloads the new app and puts it in place. False when there is none after all.
 async fn replace_app(app: &AppHandle) -> tauri_plugin_updater::Result<bool> {
-    let handle = app.clone();
-    // On Windows this runs right before the installer starts, and then the process
-    // ends at once, without the usual exit. The installer can still be refused, by
-    // antivirus for one, so nothing here may be impossible to undo.
-    let updater = updater(app).on_before_exit(move || {
-        stop_for_update(&handle);
-        if let Some(tray) = handle.tray_by_id("main") { let _ = tray.set_visible(false); }
-    }).build()?;
-    let Some(u) = updater.check().await? else { return Ok(false) };
-    u.download_and_install(|_, _| {}, || {}).await?;
+    let Some(u) = updater(app).build()?.check().await? else { return Ok(false) };
+    let bytes = u.download(|_, _| {}, || {}).await?; // checks the signature
+    app.state::<Shared>().paths.app_update_started(&u.version);
+    #[cfg(windows)]
+    run_installer(app, &bytes, &u.version)?;
+    #[cfg(not(windows))]
+    u.install(&bytes)?;
     Ok(true)
+}
+
+/// Starts the installer and ends this process, or returns why it couldn't. The updater
+/// plugin ends the process as soon as the installer starts, so an antivirus that stops
+/// it a moment later would leave the person with no app and no word about it.
+#[cfg(windows)]
+fn run_installer(app: &AppHandle, bytes: &[u8], version: &str) -> std::io::Result<()> {
+    let refused = |why: String| std::io::Error::new(std::io::ErrorKind::ConnectionAborted, why);
+    let shared = app.state::<Shared>().inner().clone();
+    let file = shared.paths.installer();
+    std::fs::write(&file, bytes)?;
+    // A way back, in case the installer is stopped after this process is gone. The
+    // installer closes the app within moments, so this has to be ready before it starts.
+    let product = app.config().product_name.clone().unwrap_or_default();
+    if let Err(e) = shared.paths.copy_app().and_then(|_| shared.paths.watch_installer(version, &product)) {
+        shared.paths.note(&format!("No way back if this app update is stopped: {e}"));
+    }
+    // The installer replaces files the agent is running, so it stops first.
+    stop_for_update(app);
+    if let Some(tray) = app.tray_by_id("main") { let _ = tray.set_visible(false); }
+    // Passive, over the installed version, then open the app again.
+    let mut installer = std::process::Command::new(&file).args(["/P", "/UPDATE", "/R"]).spawn()
+        .map_err(|e| refused(format!("the installer didn't start: {e}")))?;
+    shared.paths.installer_started(installer.id());
+    let started = Instant::now();
+    while started.elapsed() < INSTALLER_WATCH {
+        if let Some(status) = installer.try_wait()? { return Err(refused(format!("the installer stopped early ({status})"))); }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::process::exit(0);
 }
 
 /// Also waits for a download of the agent to give up: it runs on the bundled Node,
@@ -830,14 +991,20 @@ fn main() {
             let mut random = [0u8; 24];
             getrandom::fill(&mut random).map_err(|e| e.to_string())?;
             let token = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            let paths = Paths { node, npm, data };
+            // An installer that was stopped after the app closed is only noticed here.
+            let unfinished = paths.app_update_unfinished(&app.package_info().version.to_string());
+            if let Some(v) = &unfinished { paths.note(&format!("The app update to {v} didn't finish")); }
             let inner = Inner {
+                update_error: unfinished.is_some().then_some(if cfg!(windows) { BLOCKED } else { "The update didn't install." }),
+                update: unfinished,
                 settings,
                 agent: Row::new(Step::Busy, "Checking…"),
                 ai: Row::new(Step::Wait, "Next"),
                 comfy: Row::new(Step::Wait, "Next"),
                 ..Default::default()
             };
-            app.manage::<Shared>(Arc::new(App { inner: Mutex::new(inner), token, download: Mutex::new(()), paths: Paths { node, npm, data } }));
+            app.manage::<Shared>(Arc::new(App { inner: Mutex::new(inner), token, download: Mutex::new(()), paths }));
 
             // Linux trays don't report clicks or a position, so it gets a normal window there.
             let popover = !cfg!(target_os = "linux");
@@ -848,7 +1015,14 @@ fn main() {
             window.clone().on_window_event(move |e| match e {
                 WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); let _ = window.hide(); }
                 // Once set up it behaves like a menu; during setup it stays put.
-                WindowEvent::Focused(false) if popover && is_ready(&handle.state::<Shared>().lock()) => { let _ = window.hide(); }
+                WindowEvent::Focused(false) if popover && is_ready(&handle.state::<Shared>().lock()) => {
+                    // Moving between the window and the page in it also reports this.
+                    let window = window.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(150));
+                        if !window.is_focused().unwrap_or(false) { let _ = window.hide(); }
+                    });
+                }
                 _ => {}
             });
 
@@ -871,6 +1045,7 @@ fn main() {
                     "login" => {
                         let on = app.autolaunch().is_enabled().unwrap_or(false);
                         set_autostart(app.clone(), !on);
+                        if app.state::<Shared>().lock().login_note.is_some() { show(app); let _ = app.emit("open", "settings"); }
                     }
                     "restart" => begin(app),
                     "log" => show_log(app.clone()),
@@ -903,12 +1078,24 @@ fn main() {
             if let Ok(Some(links)) = app.deep_link().get_current() { open_link(app.handle(), &links); }
             begin(app.handle());
             watch_for_updates(app.handle().clone());
+            #[cfg(windows)]
+            {
+                let app = app.handle().clone();
+                // Whatever watched the last installer runs from that copy for a few seconds more.
+                std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(60)); app.state::<Shared>().paths.forget_app_copy(); });
+            }
             follow_panel(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("could not start ComfyUI MCP");
-    app.run(|app, e| if let tauri::RunEvent::Exit = e { shut_down(app); });
+    app.run(|app, e| match e {
+        tauri::RunEvent::Exit => shut_down(app),
+        // Opening an app that already runs starts nothing new on a Mac.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => show(app),
+        _ => {}
+    });
 }
 
 #[cfg(test)]
@@ -938,6 +1125,42 @@ mod tests {
     fn a_failed_app_update_lets_the_agent_update() {
         let mut i = Inner { update: Some("2.0.0".into()), agent_update: Some("1.3.0".into()), updating: true, ..Default::default() };
         assert!(update_ended(&mut i, Some("no")));
+    }
+
+    fn running(url: &str) -> Inner {
+        let ok = || Row::new(Step::Ok, "");
+        let settings = Settings { url: Some(url.into()), set_up: true, ..Default::default() };
+        Inner { agent: ok(), ai: ok(), comfy: ok(), settings, ..Default::default() }
+    }
+
+    #[test]
+    fn a_remote_https_comfyui_asks_for_pairing_until_it_was_opened_from_here() {
+        assert_eq!(status(&running("http://192.168.1.20:8188")).0, "ok");
+        let mut i = running("https://pod.example.com/");
+        assert_eq!((status(&i).0, home(&i).title.as_str()), ("action", "Pair your browser"));
+        i.settings.paired.push("https://pod.example.com".into());
+        assert_eq!(status(&i).0, "ok");
+        i.settings.url = Some("https://other.example.com".into());
+        assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn a_missing_key_is_not_green() {
+        let mut i = running("http://127.0.0.1:8188");
+        i.agents = vec![AgentInfo { id: "claude".into(), label: "Claude".into(), ready: false, needs: Some("key".into()) }];
+        assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn the_comfyui_a_page_moved_to_is_the_one_shown() {
+        let mut i = running("http://192.168.1.20:8188");
+        i.works_in = Some("http://127.0.0.1:8188".into());
+        assert_eq!(here(&i), Some("http://127.0.0.1:8188"));
+    }
+
+    #[test]
+    fn a_stopped_installer_names_the_likely_cause() {
+        assert_eq!(update_error(&tauri_plugin_updater::Error::Io(std::io::ErrorKind::ConnectionAborted.into())), BLOCKED);
     }
 
     #[cfg(target_os = "macos")]

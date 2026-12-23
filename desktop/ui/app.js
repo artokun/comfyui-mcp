@@ -111,6 +111,7 @@ function render(s) {
   text($("#unready h2"), s.note ?? "Not set up here");
 
   $("#login").checked = s.autostart;
+  text($("#login-note"), s.login_note ?? "");
   text($("#versions"), s.update_error ?? `MCP ${s.version ?? "not installed"}, app ${s.app_version}`);
   const update = s.update === "Update" || s.update === "Try again";
   $("#update").disabled = !update;
@@ -118,7 +119,13 @@ function render(s) {
   $("#tab-settings").toggleAttribute("data-note", update);
 }
 
-$("#places form").onsubmit = (e) => { e.preventDefault(); invoke("connect", { url: $("#url").value }).then((ok) => { if (ok) { $("#url").value = ""; open("home"); } }); };
+$("#places form").onsubmit = async (e) => {
+  e.preventDefault();
+  const ok = await invoke("connect", { url: $("#url").value });
+  $("#url-error").hidden = ok;
+  if (ok) { $("#url").value = ""; open("home"); }
+};
+$("#url").oninput = () => { $("#url-error").hidden = true; };
 $("#update").onclick = () => invoke("install_update");
 $("#restart").onclick = () => { invoke("retry"); open("home"); };
 $("#log").onclick = () => invoke("show_log");
@@ -127,6 +134,7 @@ $("#hide").onclick = () => invoke("hide");
 addEventListener("keydown", (e) => { if (e.key === "Escape") invoke("hide"); });
 $("#login").onchange = (e) => invoke("set_autostart", { on: e.target.checked });
 listen("state", (e) => render(e.payload));
+listen("open", (e) => open(e.payload));
 open("home");
 invoke("get_state").then(render);
 addEventListener("focus", () => { if (!$("#agents").hidden) invoke("look_for_agents"); });

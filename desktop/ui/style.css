@@ -82,3 +82,4 @@ h2 { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: var(--dim); }
 #unready div { display: flex; flex-wrap: wrap; gap: 6px; }
 #unready button { padding: 2px 8px; font-size: 12px; font-weight: 400; color: var(--dim); }
 #unready button:hover { color: var(--text); }
+#url-error { display: block; margin-top: 6px; color: var(--bad); }
