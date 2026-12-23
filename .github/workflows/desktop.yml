@@ -149,6 +149,8 @@ jobs:
 
           On a Mac, drag the app to Applications before you open it. The first start downloads about 1 GB.
 
+          **AppImage:** if you move the file, open it once from its new place, so the panel's Connect button can find it again.
+
           **Windows:** the Windows version isn't signed yet, so Windows or your antivirus may warn about it or block it. If Windows says it doesn't recognize the app, choose **More info**, then **Run anyway**. Download it only from this page.
           EOF
       # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
