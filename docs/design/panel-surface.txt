@@ -4,6 +4,7 @@ panel_add_subgraph
 panel_ask
 panel_audit_prompt_director
 panel_auto_layout
+panel_calliope
 panel_canvas
 panel_civitai_clear_highlight
 panel_civitai_highlight

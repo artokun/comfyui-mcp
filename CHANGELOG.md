@@ -45,6 +45,12 @@ All notable changes to this project are documented here. This project adheres to
 - Stop automatic panel_run retries when the panel refuses a changed graph (#3136)
 - Make the panel image deadline test independent of disk latency (#3135)
 
+### Panel
+
+#### Added
+- Signing in to CivitAI from the panel no longer needs a copied address when ComfyUI is on another computer. comfyui-mcp receives CivitAI's return on this computer and passes it to ComfyUI. Requires the matching panel update.
+- `panel_calliope` lets the agent work in Calliope, a story-to-video app that opens over the canvas. It writes the story, script and shots with Calliope's tools. The user queues every render, and the agent can look at the finished picture. Needs a matching Agent Panel.
+
 ## [1.1.0] - 2026-12-21
 
 ### MCP

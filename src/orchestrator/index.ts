@@ -110,7 +110,9 @@ import {
 } from "./turn-origins.js";
 import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
+import { calliopeStatus, openCalliope } from "../services/calliope.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
+import { CivitaiReturnListener } from "../services/civitai-return.js";
 import {
   setConnectedPanelFallbackOrigins,
   setConnectedPanelOrigins,
@@ -160,6 +162,9 @@ import { buildPanelToolDefs } from "./panel-tools.js";
  *  It also bounds itself: a process sees one or two panel builds, so the set holds one
  *  or two entries where the per-tab map grew with every id ever minted. */
 const loggedVocabularySkew = new Set<string>();
+
+/** One per process: a user signs in to CivitAI in one window at a time. */
+const civitaiReturn = new CivitaiReturnListener();
 // One per process: a panel-sync outcome is said in the chat once, then again only
 // when it changes (panel-sync-announce.ts).
 const panelSyncAnnouncer = createPanelSyncAnnouncer();
@@ -5621,6 +5626,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       const tool = typeof ev.tool === "string" ? ev.tool : "";
       const toolArgs =
         ev.args && typeof ev.args === "object" ? (ev.args as Record<string, unknown>) : {};
+      // Not one of the agent's tools: the panel's own Install and Start buttons.
+      if (tool === "calliope_app") {
+        const action = toolArgs.action;
+        void (action === "status" ? calliopeStatus() : openCalliope({ install: action === "install" }))
+          .then((status) => bridge.push({ type: "tool_result", cid, tool, ok: true, result: status }, tabId))
+          .catch((err: unknown) =>
+            bridge.push({ type: "tool_result", cid, tool, ok: false, error: err instanceof Error ? err.message : String(err) }, tabId),
+          );
+        return;
+      }
       void trackWork(async () => {
         // Name-level whitelist plus, for consolidated tools, action-level scope
         // (see call-tool-admission.ts). The name-refusal string is unchanged.
@@ -6305,6 +6320,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           );
         }
       });
+      return;
+    }
+
+    // CivitAI sign-in for a ComfyUI on another computer: its 127.0.0.1 return
+    // arrives on THIS machine. The return address carries a code, so never log it.
+    if (event.type === "civitai_return" && event.tab_id) {
+      const tabId = event.tab_id;
+      void civitaiReturn.open((event as { cid?: unknown }).cid, (frame) => {
+        bridge.push(frame as { type: string }, tabId);
+      });
+      return;
+    }
+    if (event.type === "civitai_return_stop") {
+      const { cid } = event as { cid?: unknown };
+      if (typeof cid === "string") civitaiReturn.close(cid);
       return;
     }
 
