@@ -74,6 +74,8 @@ struct Inner {
     need_panel: Option<String>,
     update: Option<String>,
     updating: bool,
+    /// Why the last try didn't install. The button then offers another.
+    update_error: Option<&'static str>,
     /// A newer agent, downloaded and ready to swap in.
     agent_update: Option<String>,
     settings: Settings,
@@ -127,7 +129,7 @@ struct Card { title: String, lead: String, action: Option<Action>, second: Optio
 struct View {
     status: &'static str, status_label: &'static str, version: Option<String>, app_version: String,
     home: Card, setup: bool, steps: Steps, ais: Vec<AiView>, note: Option<String>, progress: Option<u64>,
-    offered: Option<String>, places: Vec<Place>, autostart: bool, update: Option<&'static str>,
+    offered: Option<String>, places: Vec<Place>, autostart: bool, update: Option<&'static str>, update_error: Option<&'static str>,
 }
 
 fn row(r: &Row) -> RowView {
@@ -159,6 +161,12 @@ fn tray_icon(status: &str) -> tauri::Result<tauri::image::Image<'static>> {
         _ => include_bytes!("../icons/tray-stopped.png"),
     };
     tauri::image::Image::from_bytes(bytes)
+}
+
+fn update_button(i: &Inner) -> Option<&'static str> {
+    if i.updating { return Some("Updating…"); }
+    if i.update_error.is_some() { return Some("Try again"); }
+    (i.update.is_some() || i.agent_update.is_some()).then_some("Update")
 }
 
 fn is_ready(i: &Inner) -> bool { [&i.agent, &i.ai, &i.comfy].iter().all(|r| r.step == Step::Ok) }
@@ -243,7 +251,8 @@ fn view(app: &AppHandle) -> View {
             .chain(i.settings.places.iter().map(|p| Place { url: Some(p.clone()), name: place_name(p), current: here == Some(p) }))
             .collect(),
         autostart,
-        update: if i.updating { Some("Updating…") } else if i.update.is_some() || i.agent_update.is_some() { Some("Update") } else { None },
+        update: update_button(&i),
+        update_error: i.update_error,
     }
 }
 
@@ -495,7 +504,7 @@ fn watch_for_updates(app: AppHandle) {
             if let Some(v) = p.waiting() { change(&app, |i| i.agent_update = Some(v)); }
         }
         if !cfg!(debug_assertions) {
-            if let Ok(updater) = app.updater() {
+            if let Ok(updater) = updater(&app).build() {
                 if let Ok(Some(u)) = tauri::async_runtime::block_on(updater.check()) {
                     change(&app, |i| i.update = Some(u.version.clone()));
                 }
@@ -505,13 +514,19 @@ fn watch_for_updates(app: AppHandle) {
     });
 }
 
-/// `comfyui-mcp://connect?url=…`, from the panel's "Open the app". Any web page
-/// can send one, so it only fills in the address; the person presses Connect.
+/// `comfyui-mcp://start?url=…`, from the panel's Connect button. Any web page can
+/// send one, so it only fills in an address that's new here; the person accepts it.
 fn open_link(app: &AppHandle, links: &[url::Url]) {
     let offered = links.iter().filter(|l| l.scheme() == "comfyui-mcp")
         .find_map(|l| l.query_pairs().find(|(k, _)| k == "url").and_then(|(_, v)| agent::clean_url(&v)));
-    change(app, |i| if offered.is_some() && offered != i.settings.url { i.offered = offered; });
+    change(app, |i| {
+        let Some(url) = offered else { return };
+        let here = i.settings.url.as_deref().or(i.settings.local.as_deref()).unwrap_or("http://127.0.0.1:8188");
+        i.offered = (url != here && !agent::same_local(&url, here)).then_some(url);
+    });
     show(app);
+    let stopped = app.state::<Shared>().lock().agent.step == Step::Bad;
+    if stopped { begin(app); }
 }
 
 #[tauri::command]
@@ -687,17 +702,71 @@ async fn install_update(app: AppHandle) {
         let shared = app.state::<Shared>();
         let mut i = shared.lock();
         if i.updating { return; }
+        i.update_error = None;
         i.updating = i.update.is_some();
         i.updating
     };
     if !new_app { begin(&app); return; }
     push(&app);
-    if let Ok(updater) = app.updater() {
-        if let Ok(Some(u)) = updater.check().await {
-            if u.download_and_install(|_, _| {}, || {}).await.is_ok() { shut_down(&app); app.restart(); }
+    let error = match replace_app(&app).await {
+        Ok(true) => { stop_for_update(&app); app.restart(); }
+        Ok(false) => None,
+        Err(e) => {
+            app.state::<Shared>().paths.note(&format!("The app update didn't install: {e}"));
+            Some(update_error(&e))
         }
-    }
-    change(&app, |i| i.updating = false);
+    };
+    let start = update_ended(&mut app.state::<Shared>().lock(), error);
+    #[cfg(windows)]
+    if let Some(tray) = app.tray_by_id("main") { let _ = tray.set_visible(true); }
+    push(&app);
+    if start { begin(&app); }
+}
+
+fn update_error(e: &tauri_plugin_updater::Error) -> &'static str {
+    // A Mac app opened from the disk image or from Downloads runs from a read-only
+    // place, where no number of tries will replace it.
+    let read_only = matches!(e, tauri_plugin_updater::Error::Io(e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem);
+    if read_only && cfg!(target_os = "macos") { "Quit, move the app to Applications, and open it there." } else { "The update didn't install." }
+}
+
+/// The app stays as it is: there was no update after all, or it didn't install.
+/// True when the agent has to start again.
+fn update_ended(i: &mut Inner, error: Option<&'static str>) -> bool {
+    i.updating = false;
+    if error.is_none() { i.update = None; }
+    i.update_error = error;
+    // On Windows the agent may already have stopped to let the installer in.
+    let stopped = std::mem::take(&mut i.quitting);
+    // An app that can't be replaced doesn't hold back the agent's own update.
+    stopped || i.agent_update.is_some()
+}
+
+/// A connection that goes quiet has to fail, or "Updating…" would never end.
+fn updater(app: &AppHandle) -> tauri_plugin_updater::UpdaterBuilder {
+    app.updater_builder().configure_client(|c| c.connect_timeout(Duration::from_secs(20)).read_timeout(Duration::from_secs(60)))
+}
+
+/// Downloads the new app and puts it in place. False when there is none after all.
+async fn replace_app(app: &AppHandle) -> tauri_plugin_updater::Result<bool> {
+    let handle = app.clone();
+    // On Windows this runs right before the installer starts, and then the process
+    // ends at once, without the usual exit. The installer can still be refused, by
+    // antivirus for one, so nothing here may be impossible to undo.
+    let updater = updater(app).on_before_exit(move || {
+        stop_for_update(&handle);
+        if let Some(tray) = handle.tray_by_id("main") { let _ = tray.set_visible(false); }
+    }).build()?;
+    let Some(u) = updater.check().await? else { return Ok(false) };
+    u.download_and_install(|_, _| {}, || {}).await?;
+    Ok(true)
+}
+
+/// Also waits for a download of the agent to give up: it runs on the bundled Node,
+/// which the Windows installer can't replace while it's in use.
+fn stop_for_update(app: &AppHandle) {
+    shut_down(app);
+    drop(app.state::<Shared>().download.lock());
 }
 
 fn shut_down(app: &AppHandle) {
@@ -840,4 +909,42 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("could not start ComfyUI MCP");
     app.run(|app, e| if let tauri::RunEvent::Exit = e { shut_down(app); });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_update_can_be_tried_again() {
+        let mut i = Inner { update: Some("2.0.0".into()), updating: true, ..Default::default() };
+        assert_eq!(update_button(&i), Some("Updating…"));
+        assert!(!update_ended(&mut i, Some("no"))); // the agent never stopped
+        assert_eq!(update_button(&i), Some("Try again"));
+        i.update_error = None;
+        i.updating = true;
+        assert!(!update_ended(&mut i, None)); // the release was taken back
+        assert_eq!(update_button(&i), None);
+    }
+
+    #[test]
+    fn a_refused_installer_brings_the_agent_back() {
+        let mut i = Inner { update: Some("2.0.0".into()), updating: true, quitting: true, ..Default::default() };
+        assert!(update_ended(&mut i, Some("no")));
+        assert!(!i.quitting);
+    }
+
+    #[test]
+    fn a_failed_app_update_lets_the_agent_update() {
+        let mut i = Inner { update: Some("2.0.0".into()), agent_update: Some("1.3.0".into()), updating: true, ..Default::default() };
+        assert!(update_ended(&mut i, Some("no")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_read_only_app_says_what_to_do() {
+        let text = |kind: std::io::ErrorKind| update_error(&tauri_plugin_updater::Error::Io(kind.into()));
+        assert!(text(std::io::ErrorKind::ReadOnlyFilesystem).contains("Applications"));
+        assert!(!text(std::io::ErrorKind::PermissionDenied).contains("Applications"));
+    }
 }

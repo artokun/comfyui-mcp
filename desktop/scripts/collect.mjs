@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const { version } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+const { version, plugins } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
 // [bundle folder, file ending, name to publish, updater platform]
 const FILES = {
   "aarch64-apple-darwin": [["dmg", ".dmg", "mac-apple-silicon.dmg"], ["macos", ".app.tar.gz", "mac-apple-silicon.app.tar.gz", "darwin-aarch64"]],
@@ -41,8 +41,13 @@ if (command === "collect") {
     const { platform, file, signature } = JSON.parse(readFileSync(join(first, n), "utf8"));
     platforms[platform] = { signature, url: `${second}/${file}` };
   }
-  const missing = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"].filter((p) => !platforms[p]);
+  const missing = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64", "linux-x86_64-deb"].filter((p) => !platforms[p]);
   if (missing.length) throw new Error(`No signed update for ${missing.join(", ")}`);
+  // An app refuses an update signed with any other key, and Tauri only warns about it.
+  // Bytes 2 to 10 name the key, in the public key and in each signature.
+  const key = (text) => Buffer.from(Buffer.from(text, "base64").toString().split("\n")[1] ?? "", "base64").subarray(2, 10).toString("hex");
+  const wrong = Object.keys(platforms).filter((p) => key(platforms[p].signature) !== key(plugins.updater.pubkey));
+  if (wrong.length) throw new Error(`Signed with another key than the app's: ${wrong.join(", ")}`);
   writeFileSync(join(first, "latest.json"), JSON.stringify({ version, pub_date: new Date().toISOString(), platforms }, null, 2));
   const sums = names.filter((f) => f.startsWith("ComfyUI-MCP-"))
     .map((f) => `${createHash("sha256").update(readFileSync(join(first, f))).digest("hex")}  ${f}\n`);

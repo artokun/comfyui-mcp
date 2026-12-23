@@ -159,4 +159,10 @@ jobs:
           else
             gh release create desktop-latest --target "$GITHUB_SHA" --latest=false --title "ComfyUI MCP app $v" --notes-file notes.md
           fi
+          # The panel's Connect button downloads these, so their names never change.
+          mkdir stable
+          for f in mac-apple-silicon.dmg mac-intel.dmg windows-setup.exe ubuntu.deb linux.AppImage; do
+            cp "out/ComfyUI-MCP-$v-$f" "stable/ComfyUI-MCP-$f"
+          done
+          gh release upload desktop-latest stable/* --clobber
           gh release upload desktop-latest out/latest.json --clobber

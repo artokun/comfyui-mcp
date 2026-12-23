@@ -2,7 +2,7 @@
 //! to Claude, finding ComfyUI, and running the agent process.
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -32,6 +32,14 @@ pub struct Paths {
     pub node: PathBuf,
     pub npm: PathBuf,
     pub data: PathBuf,
+}
+
+/// Starts the lines the app writes into the agent's log.
+const NOTE: &str = "[app] ";
+
+fn app_notes(log: &str) -> String {
+    let notes: Vec<_> = log.lines().filter(|l| l.starts_with(NOTE)).collect();
+    notes[notes.len().saturating_sub(20)..].iter().map(|l| format!("{l}\n")).collect()
 }
 
 impl Paths {
@@ -206,7 +214,10 @@ impl Paths {
 
     /// `chosen` is the agent picked in this app and when, so the panel follows it once.
     pub fn start(&self, url: &str, chosen: Option<(&str, u64)>, token: &str) -> Result<Child, String> {
-        let log = File::create(self.log()).map_err(|e| e.to_string())?;
+        // Each start begins a new log, but what the app itself noted stays.
+        let before = fs::read(self.log()).unwrap_or_default();
+        fs::write(self.log(), app_notes(&String::from_utf8_lossy(&before))).map_err(|e| e.to_string())?;
+        let log = File::options().append(true).open(self.log()).map_err(|e| e.to_string())?;
         let err = log.try_clone().map_err(|e| e.to_string())?;
         let mut command = self.command(&self.node);
         if let Some((id, at)) = chosen {
@@ -245,10 +256,15 @@ impl Paths {
         }
     }
 
+    /// Adds the app's own line to the agent's log, which is the one people can open.
+    pub fn note(&self, line: &str) {
+        if let Ok(mut f) = File::options().create(true).append(true).open(self.log()) { let _ = writeln!(f, "{NOTE}{line}"); }
+    }
+
     pub fn last_log_line(&self) -> String {
         let mut text = String::new();
         if let Ok(f) = File::open(self.log()) { let _ = f.take(200_000).read_to_string(&mut text); }
-        text.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("").trim().chars().take(200).collect()
+        text.lines().rfind(|l| !l.trim().is_empty() && !l.starts_with(NOTE)).unwrap_or("").trim().chars().take(200).collect()
     }
 }
 
@@ -313,6 +329,12 @@ pub fn clean_url(input: &str) -> Option<String> {
 
 pub fn is_local(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+}
+
+/// "localhost" and "127.0.0.1" are one ComfyUI when the port is the same too.
+pub fn same_local(a: &str, b: &str) -> bool {
+    let port = |u: &str| url::Url::parse(u).ok().and_then(|u| u.port_or_known_default());
+    is_local(a) && is_local(b) && port(a) == port(b)
 }
 
 pub enum Comfy { Missing, NoPanel, Ready }
@@ -442,6 +464,13 @@ mod tests {
     }
 
     #[test]
+    fn one_local_comfyui_has_several_names() {
+        assert!(same_local("http://localhost:8188", "http://127.0.0.1:8188"));
+        assert!(!same_local("http://localhost:8188", "http://127.0.0.1:8000"));
+        assert!(!same_local("http://192.168.1.20:8188", "http://192.168.1.20:8188"));
+    }
+
+    #[test]
     fn versions() {
         assert!(is_newer("1.10.0", "1.9.3"));
         assert!(!is_newer("1.1.0", "1.1.0"));
@@ -471,5 +500,11 @@ mod tests {
         assert_eq!(current(), "3");
         assert!(!p.on_trial());
         fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_new_log_keeps_only_the_apps_own_notes() {
+        assert_eq!(app_notes("agent up\n[app] The app update didn't install: x\nagent down\n"), "[app] The app update didn't install: x\n");
+        assert_eq!(app_notes(&"[app] n\n".repeat(30)).lines().count(), 20);
     }
 }

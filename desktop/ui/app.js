@@ -111,10 +111,11 @@ function render(s) {
   text($("#unready h2"), s.note ?? "Not set up here");
 
   $("#login").checked = s.autostart;
-  text($("#versions"), `MCP ${s.version ?? "not installed"}, app ${s.app_version}`);
-  $("#update").disabled = s.update !== "Update";
+  text($("#versions"), s.update_error ?? `MCP ${s.version ?? "not installed"}, app ${s.app_version}`);
+  const update = s.update === "Update" || s.update === "Try again";
+  $("#update").disabled = !update;
   text($("#update"), s.update ?? "Up to date");
-  $("#tab-settings").toggleAttribute("data-note", s.update === "Update");
+  $("#tab-settings").toggleAttribute("data-note", update);
 }
 
 $("#places form").onsubmit = (e) => { e.preventDefault(); invoke("connect", { url: $("#url").value }).then((ok) => { if (ok) { $("#url").value = ""; open("home"); } }); };
