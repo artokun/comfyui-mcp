@@ -146,7 +146,8 @@ import {
   boundedDownloadError,
   completionDisagreesWithRecord,
 } from "./download-done-guard.js";
-import { downloadsIdleForRestart, reconcileDownloadDoneBatch } from "./download-done-loop.js";
+import { reconcileDownloadDoneBatch } from "./download-done-loop.js";
+import { workBlocker } from "./work-blocker.js";
 import { assembleVocabularyHash, describeVocabularySkew } from "../tools/vocabulary.js";
 import { buildPanelToolDefs } from "./panel-tools.js";
 
@@ -232,7 +233,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerAllTools } from "../tools/index.js";
 import { tryInstallRetiredNameRedirect } from "../tools/retired-redirect.js";
-import { config, isForceRemoteFlagSet, isLoopbackHost, detectLocalComfyUIPath, setComfyuiTarget, onComfyuiTargetChanged, isTargetingLocal, isTargetingLocalOrLan, isTargetingPod, getComfyUIBaseUrl, getComfyuiTargetGeneration, getLocalComfyuiUrl, rescopeLocalTargetFile } from "../config.js";
+import { config, isForceRemoteFlagSet, isLoopbackHost, isOwnHostAddress, detectLocalComfyUIPath, setComfyuiTarget, onComfyuiTargetChanged, isTargetingLocal, isTargetingLocalOrLan, isTargetingPod, getComfyUIBaseUrl, getComfyuiTargetGeneration, getLocalComfyuiUrl, rescopeLocalTargetFile } from "../config.js";
 import { normalizeInstallPathEnv } from "../utils/install-path-env.js";
 import {
   AGENT_IDENTITY_ENV,
@@ -900,6 +901,20 @@ type ModelRow = Pick<ModelInfo, "value" | "displayName" | "supportsEffort"> & {
   supportedEffortLevels?: string[];
 };
 
+/** What to log when the ComfyUI in use does not answer at startup. */
+export function targetNotAnsweringNote(target: string): string {
+  if (URL.canParse(target) && isOwnHostAddress(new URL(target).hostname)) {
+    return `[panel-orchestrator] waiting for ComfyUI to start at ${target}`;
+  }
+  return (
+    `[panel-orchestrator] the target ComfyUI at ${target} is NOT responding. ` +
+    `If it is a pod that is still starting, this resolves itself — but if the pod was ` +
+    `TERMINATED, this is a stale URL (shell history?) and the panel will never be able to ` +
+    `connect to this session (it shows up as 'missing/invalid token' rejections). ` +
+    `Double-check the pod id in the URL and re-run connect with the current one.`
+  );
+}
+
 export function buildModelsPushFrame(
   models: ModelRow[],
   current: string | undefined,
@@ -1512,13 +1527,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   void (async () => {
     const target = comfyuiUrl;
     if (await probeComfyUi(target, 6000)) return;
-    logger.warn(
-      `[panel-orchestrator] the target ComfyUI at ${target} is NOT responding. ` +
-        `If it is a pod that is still starting, this resolves itself — but if the pod was ` +
-        `TERMINATED, this is a stale URL (shell history?) and the panel will never be able to ` +
-        `connect to this session (it shows up as 'missing/invalid token' rejections). ` +
-        `Double-check the pod id in the URL and re-run connect with the current one.`,
-    );
+    const note = targetNotAnsweringNote(target);
+    if (note.includes("waiting for")) logger.info(note);
+    else logger.warn(note);
   })();
   // ComfyUI install path — when set AND the target is loopback, the spawned agent's
   // MCP runs in LOCAL mode (download_model / apply_manifest / installer-pack /
@@ -7678,21 +7689,15 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // resume from the durable store and the panel reconnects on its own.
   // Default ON; disable with COMFYUI_MCP_AUTO_UPDATE_DISABLE=1 (restart-only
   // opt-out: COMFYUI_MCP_AUTORESTART=0).
-  // Stop and self-restart must both protect the same in-memory work. A
-  // failed-start mailbox (#256), undelivered run (#468) or validated answer
-  // (#486) would disappear even if every provider process looked idle.
-  const workBlocker = (): string | undefined => {
-    if (manager.hasHeldMail()) return "held_messages";
-    if (!manager.allIdle()) return "agent_busy";
-    if ([...heldDuringGen.values()].some(msgs => msgs.length)) return "messages_held_for_generation";
-    if (RunCompletions.hasOutstanding()) return "undelivered_run";
-    if (AskAnswers.hasOutstanding()) return "undelivered_answer";
-    if (QueueMonitor.isBusy()) return "generation_active";
-    if (!downloadsIdleForRestart(downloadingRows.length, downloadDonePending.size)) return "downloads_pending";
-    return undefined;
-  };
+  const currentWorkBlocker = (): string | undefined =>
+    workBlocker({
+      manager,
+      heldDuringGen,
+      activeDownloads: () => downloadingRows.length,
+      unreportedDownloads: () => downloadDonePending.size,
+    });
   selfRestarter = new SelfRestarter({
-    allIdle: () => workBlocker() === undefined,
+    allIdle: () => currentWorkBlocker() === undefined,
     // #1963 — transport gate is applyAllowed, not allIdle. Idle is in-flight
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.
@@ -7713,7 +7718,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       blockers: () => {
         const reasons: string[] = [];
         if (shuttingDown || teardownOnce) reasons.push("already_stopping");
-        const busy = workBlocker();
+        const busy = currentWorkBlocker();
         if (busy) reasons.push(busy);
         if (restarter.panelChecking) reasons.push("panel_updating");
         if (bridge.hasPendingWorkForStop()) reasons.push("panel_work_pending");

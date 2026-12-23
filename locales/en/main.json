@@ -210,7 +210,9 @@
     "openrouter_no_key": "OpenRouter has no API key — the connection would fail on your first message. Set it in Settings → OpenRouter → “Set API key…” (masked, stored by the orchestrator — takes effect immediately, no reconnect needed), or set the OPENROUTER_API_KEY environment variable and restart the orchestrator. Keys: https://openrouter.ai/keys",
     "options_change_failed": "Could not change model/effort: {message}",
     "panel_heal": {
-      "failed": "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac)."
+      "failed": "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+      "forked": "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel, remove your copy from the custom_nodes folder first, so that there are never two, then install \"{pack}\" in ComfyUI-Manager and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+      "waiting": "Updating the Agent panel. Waiting for ComfyUI Manager, this can take about 3 minutes."
     },
     "pi_no_credential": "pi has no usable provider credential — the connection would greet ready and then fail on your first message. Configure a provider: set a provider API key (e.g. OPENAI_API_KEY / CEREBRAS_API_KEY) and restart the orchestrator, or run `pi` once and `/login` (stored in ~/.pi/agent/auth.json), then Disconnect → Connect. If you already did one of those, check the entry is complete — an ~/.pi/agent/auth.json record with no `key`, a models.json provider with no `apiKey`, or GOOGLE_APPLICATION_CREDENTIALS pointing at a missing file cannot authenticate. https://pi.dev",
     "restart_lost": {

@@ -319,7 +319,7 @@ interface LtxVideoParams {
 // ltx-2.3 packs ship — load those packs for maximum fidelity. Node I/O verified
 // against packs/ltx-2.3-img2vid/workflow.json.
 function buildLtxVideo(p: LtxVideoParams): WorkflowJSON {
-  const ckpt = p.checkpoint ?? "ltx-2.3-22b-dev.safetensors";
+  const ckpt = p.checkpoint ?? "ltx-2.3-22b-dev-fp8.safetensors";
   const textEncoder = p.text_encoder ?? "gemma_3_12B_it_fp8_scaled.safetensors";
   const distilledLora =
     p.distilled_lora ??

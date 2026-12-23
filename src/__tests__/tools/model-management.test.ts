@@ -223,8 +223,17 @@ describe("download_model tool", () => {
     // expires before verification concludes. A pending verdict must read as
     // unconfirmed, never as "the connected ComfyUI lists it". A distinct filename
     // keeps this job's (deliberately unresolved) destination chain to itself.
+    // The test ends the window itself, once verification has begun, so the result
+    // does not depend on how fast this machine is.
     const prevGrace = process.env.COMFYUI_MCP_DOWNLOAD_GRACE_MS;
-    process.env.COMFYUI_MCP_DOWNLOAD_GRACE_MS = "20";
+    process.env.COMFYUI_MCP_DOWNLOAD_GRACE_MS = "987654";
+    const realSetTimeout = globalThis.setTimeout;
+    let endGrace: (() => void) | undefined;
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms !== 987654) return realSetTimeout(fn, ms);
+      endGrace = fn;
+      return realSetTimeout(() => {}, 0);
+    }) as typeof setTimeout);
     let releaseVerify: (() => void) | undefined;
     downloadModelMock.mockResolvedValueOnce("/m/checkpoints/pending.safetensors");
     verifyLandedModelMock.mockImplementationOnce(
@@ -237,17 +246,21 @@ describe("download_model tool", () => {
 
     try {
       const { downloadModel } = makeServer();
-      const res = await downloadModel({
+      const pending = downloadModel({
         url: "https://example.com/pending.safetensors",
         target_subfolder: "checkpoints",
         filename: "pending.safetensors",
       });
+      await vi.waitFor(() => expect(releaseVerify && endGrace).toBeDefined(), { timeout: 10_000 });
+      endGrace?.();
+      const res = await pending;
 
       const text = res.content[0].text;
       expect(text).not.toContain("downloaded successfully");
       expect(text).not.toContain("lists it");
       expect(text).toContain("NOT been confirmed yet");
     } finally {
+      timers.mockRestore();
       releaseVerify?.();
       if (prevGrace === undefined) delete process.env.COMFYUI_MCP_DOWNLOAD_GRACE_MS;
       else process.env.COMFYUI_MCP_DOWNLOAD_GRACE_MS = prevGrace;

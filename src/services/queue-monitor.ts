@@ -395,6 +395,11 @@ class QueueMonitorImpl {
     return this.busy;
   }
 
+  /** Is a render running or waiting? isBusy() is false until the first one runs. */
+  hasQueuedWork(): boolean {
+    return this.busy || this.state.queueRemaining > 0;
+  }
+
   /** Record a prompt THIS orchestrator just queued (panel_run), so the backlog
    *  warning can tell the agent's own deliberate batch from a foreign or stuck
    *  job (#559). `promptId` may be null when the panel reply carried none — the

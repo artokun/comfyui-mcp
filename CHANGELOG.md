@@ -4,7 +4,25 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## [1.2.4] - 2026-12-23
+
+### MCP
+
+#### Changed
+- The LTX-2.3 image-to-video and text-to-video packs install the fp8 model, which cuts the download from about 64 GB to 47. They are tested on a 32 GB card. The full model still works: the pack's `manifest.yaml` says how.
+- `generate_image` with `action:"video"` says that its clips have no sound.
+- When the ComfyUI on this computer is not running yet, the log says it is waiting for ComfyUI to start. Before, it warned about a terminated pod.
+
+#### Fixed
+- Installing a node pack by name on a new ComfyUI waits up to four minutes while ComfyUI-Manager loads its pack list. Before, the install failed as if the pack did not exist.
+- The LTX-2.3 image-to-video pack shows your picture to the prompt rewriter, as ComfyUI's own template does.
+- The LTX-2.3 text-to-video pack saves its clips as `LTX_2.3_t2v`, not `LTX_2.3_i2v`.
+- The bridge restarts into a new version when another comfyui-mcp process has already updated the files. Before, it kept running the old version until you restarted it.
+- A restart into a new version also waits for a render that is queued and has not started yet.
+- The agent's advice on tiled video decoding names the settings to use. `VAEDecodeTiled`'s defaults split a clip in time and left a double exposure at frame 56 of an LTX-2.3 test clip. Decoding the clip in one block avoids it.
+- When the old panel on a remote ComfyUI is a modified copy, the chat says it was left alone for that reason, and how to update or replace it without ending up with two panels.
+- While an update of the old panel on a remote ComfyUI waits for ComfyUI-Manager, the chat says so.
+- `comfyui-mcp --version` and `--help` print only their answer. Before, they first looked for a running ComfyUI.
 
 ## [1.2.3] - 2026-12-23
 

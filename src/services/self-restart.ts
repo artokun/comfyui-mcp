@@ -70,6 +70,10 @@ const PANEL_CHECK_LIMIT_MS = 30 * 60_000;
  *  than this (change-driven triggers make a true loop impossible anyway). */
 const MIN_UPTIME_MS = 2 * 60 * 1000;
 
+/** Another process can still be writing the files it installed. npm puts package.json in
+ *  place before it is done, so a version found on disk waits this long before a restart. */
+const FOREIGN_INSTALL_SETTLE_MS = 2 * 60 * 1000;
+
 /** npm's exec runner passes the package spec that selected this process. */
 const NPX_PACKAGE_SPEC_ENV = "npm_config_package";
 const NPX_HANDOFF_ENV = "COMFYUI_MCP_NPX_HANDOFF_VERSION";
@@ -327,6 +331,13 @@ export function canSelfRestart(env: NodeJS.ProcessEnv = process.env): boolean {
   return !isAutoUpdateDisabled(env) && !isRestartDisabled(env);
 }
 
+interface PendingRestart {
+  reason: string;
+  npxVersion?: string;
+  /** Set when another process installed the new version: the uptime to wait for. */
+  settledAt?: number;
+}
+
 export class SelfRestarter {
   private deps: SelfRestartDeps;
   private info: InstallInfo;
@@ -337,7 +348,7 @@ export class SelfRestarter {
   private lastSeenMtime: number | undefined;
   private stablePolls = 0;
   /** Armed restart (reason + optional npx target); only one at a time. */
-  private pending: { reason: string; npxVersion?: string } | null = null;
+  private pending: PendingRestart | null = null;
   private restarting = false;
   /** Versions already announced when restart is disabled — once each. */
   private announced = new Set<string>();
@@ -501,6 +512,13 @@ export class SelfRestarter {
       const res = await this.deps.checkAndSelfUpdate();
       if (res.action === "updated") {
         this.arm({ reason: `updated ${res.from ?? "?"} → ${res.to ?? "?"}` });
+      } else if (this.newerOnDisk(res.from)) {
+        // Someone else updated the shared files first, usually an MCP server started for one
+        // of our agents. The check then calls the files current, but we still run the old ones.
+        this.arm({
+          reason: `updated ${this.info.currentVersion} → ${res.from}`,
+          settledAt: this.deps.uptimeMs() + FOREIGN_INSTALL_SETTLE_MS,
+        });
       } else if (!this.pending) {
         this.forceApply = false;
       }
@@ -508,6 +526,12 @@ export class SelfRestarter {
       if (!this.pending) this.forceApply = false;
       logger.debug(`[self-restart] update check failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  /** Is this installed version newer than the one this process started with? */
+  private newerOnDisk(installed: string | undefined): boolean {
+    const running = this.info.currentVersion;
+    return !!installed && !!running && isNewer(installed, running);
   }
 
   /** Updates the panel's files and says to restart ComfyUI. It restarts nothing. */
@@ -543,7 +567,7 @@ export class SelfRestarter {
   }
 
   /** Record the restart intent. With AUTORESTART off, notify once instead. */
-  private arm(next: { reason: string; npxVersion?: string }): void {
+  private arm(next: PendingRestart): void {
     if (isRestartDisabled(this.deps.env())) {
       const key = next.npxVersion ?? next.reason;
       if (!this.announced.has(key)) {
@@ -562,12 +586,18 @@ export class SelfRestarter {
   /** Fire the armed restart once the process is old enough and ALL idle. */
   tryRestart(): void {
     if (!this.pending || this.restarting || this.stopped) return;
-    if (this.deps.uptimeMs() < MIN_UPTIME_MS) return;
+    if (this.deps.uptimeMs() < Math.max(MIN_UPTIME_MS, this.pending.settledAt ?? 0)) return;
     // #1963 — a restart armed at the desk must still refuse to fire after a
     // phone pairs over a quick-tunnel. Pending stays set; the next policy
     // refresh or disconnect (pairTunnel cleared) lets it through.
     if (!this.forceApply && !this.deps.applyAllowed()) return;
     if (!this.deps.allIdle()) return;
+    // npm puts the old files back when its install fails. Then there is nothing to load.
+    if (this.pending.settledAt !== undefined && !this.newerOnDisk(this.deps.detectInstall().currentVersion)) {
+      this.pending = null;
+      this.forceApply = false;
+      return;
+    }
     this.restarting = true;
     const { reason, npxVersion } = this.pending;
     this.pending = null;

@@ -13,7 +13,13 @@ import {
   type SelfRestartDeps,
 } from "../../services/self-restart.js";
 import { releaseOwnedPanelLock } from "../../services/panel-pin-guard.js";
-import type { InstallInfo, SelfUpdateResult } from "../../services/self-update.js";
+import {
+  checkAndSelfUpdate,
+  detectInstallMode,
+  type InstallInfo,
+  type SelfUpdateDeps,
+  type SelfUpdateResult,
+} from "../../services/self-update.js";
 
 interface Harness {
   restarter: SelfRestarter;
@@ -173,6 +179,58 @@ describe("SelfRestarter — published installs", () => {
     await Promise.resolve();
     expect(h.calls).toEqual(["check", "spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBeUndefined(); // disk already updated — same argv
+  });
+
+  describe("when another process updated the shared files first", () => {
+    // An MCP server the bridge started for an agent updates the package when it loads. The
+    // real check runs here, against files that are already new.
+    function afterForeignUpdate() {
+      let uptime = 10 * 60_000;
+      const disk = { version: "1.2.2" };
+      const calls: string[] = [];
+      const updateDeps: SelfUpdateDeps = {
+        packageDir: () => "/usr/lib/node_modules/comfyui-mcp",
+        env: () => ({}),
+        isSymlink: () => false,
+        realpath: (p) => p,
+        existsSync: () => false,
+        readFile: () => JSON.stringify({ name: "comfyui-mcp", version: disk.version }),
+        getLatestVersion: async () => ({ version: "1.2.3" }),
+        runNpm: async () => (calls.push("npm"), { ok: true }),
+      };
+      const restarter = new SelfRestarter({
+        env: () => ({}),
+        detectInstall: () => detectInstallMode(updateDeps),
+        checkAndSelfUpdate: () => checkAndSelfUpdate({ deps: updateDeps }),
+        allIdle: () => true,
+        teardown: async () => {},
+        spawnReplacement: () => (calls.push("spawn"), true),
+        releasePanelLock: () => {},
+        exit: () => void calls.push("exit"),
+        uptimeMs: () => uptime,
+      });
+      disk.version = "1.2.3";
+      return { restarter, calls, disk, advance: (ms: number) => void (uptime += ms) };
+    }
+
+    it("restarts into them, once they have had time to land", async () => {
+      const { restarter, calls, advance } = afterForeignUpdate();
+      await restarter.updateTick();
+      restarter.tryRestart();
+      expect(calls).toEqual([]);
+      advance(2 * 60_000);
+      restarter.tryRestart();
+      await vi.waitFor(() => expect(calls).toEqual(["spawn", "exit"]));
+    });
+
+    it("stays when that install was rolled back in the meantime", async () => {
+      const { restarter, calls, disk, advance } = afterForeignUpdate();
+      await restarter.updateTick();
+      disk.version = "1.2.2";
+      advance(2 * 60_000);
+      restarter.tryRestart();
+      expect(calls).toEqual([]);
+    });
   });
 
   it("global: up-to-date → no restart", async () => {
