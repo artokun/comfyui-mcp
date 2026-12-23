@@ -45,6 +45,7 @@
     "help_full": "registrar el conjunto completo de herramientas directas",
     "help_full_reference": "Referencia completa: {url}",
     "help_help": "mostrar esta ayuda y salir",
+    "help_version": "mostrar la versión y salir",
     "help_host": "host de escucha HTTP",
     "help_http": "transporte streamable-HTTP",
     "help_insecure_bridge": "permitir un puente de panel sin autenticación",

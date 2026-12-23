@@ -3,9 +3,9 @@
 #   (cross-checked: LTX-2-3-ULTRA-COMFYUI-MANAGER_AUTO_INSTALL-V2.bat, LTX-2-3-AUTO_INSTALL-RUNPOD-V2.sh).
 # Official weights: https://huggingface.co/Lightricks (LTX-Video / LTX-2)
 #
-# UNet ships as a GGUF quant of the 22B dev model. The upstream installer prompts for one of
-# three quants by VRAM; all three are listed here so the pack is self-contained — keep only the
-# one that matches your GPU (Q4_K_S <12GB, Q5_K_S 12-16GB, Q8_0 24GB+) or download all.
+# UNet ships as a GGUF quant of the 22B dev model. This pack installs one size, Q4_K_S.
+# The original author's advice by VRAM: Q4_K_S <12GB, Q5_K_S 12-16GB, Q8_0 24GB+. For
+# another size, swap the comment marks under "UNet" below.
 
 pip: []
 
@@ -37,13 +37,13 @@ models:
   - url: https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors
     local_path: vae/LTX23_video_vae_bf16.safetensors
 
-  # --- UNet (GGUF, 22B dev) — pick the quant for your VRAM ---
+  # --- UNet (GGUF, 22B dev): one size; see the top of this file for the others ---
   - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q4_K_S.gguf
     local_path: unet/ltx-2.3-22b-dev-Q4_K_S.gguf
-  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf
-    local_path: unet/ltx-2.3-22b-dev-Q5_K_S.gguf
-  - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf
-    local_path: unet/ltx-2.3-22b-dev-Q8_0.gguf
+  # - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf
+  #   local_path: unet/ltx-2.3-22b-dev-Q5_K_S.gguf
+  # - url: https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf
+  #   local_path: unet/ltx-2.3-22b-dev-Q8_0.gguf
 
   # --- Spatial upscaler ---
   - url: https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors

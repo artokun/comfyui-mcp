@@ -27,7 +27,7 @@ call :clone "ComfyUI-Anima-LLLite" "https://github.com/kohya-ss/ComfyUI-Anima-LL
 echo -------- models --------
 call :grab "models\diffusion_models\anima-base-v1.0.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors" 104857600 || goto :failed
 call :grab "models\text_encoders\qwen_3_06b_base.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors" 41943040 || goto :failed
-call :grab "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors" 8388608 || goto :failed
+call :grab "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608 || goto :failed
 call :grab "models\controlnet\anima-lllite-inpainting-v1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-inpainting-v1.safetensors" 524288 || goto :failed
 call :grab "models\controlnet\anima-lllite-depth-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-depth-1.safetensors" 524288 || goto :failed
 call :grab "models\controlnet\anima-lllite-lineart-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-lineart-1.safetensors" 524288 || goto :failed

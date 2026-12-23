@@ -430,6 +430,12 @@ async function main() {
     return;
   }
 
+  // `--version` / `-v`: the bare version on stdout, for people and scripts alike.
+  if (cli.version) {
+    process.stdout.write(`${SERVER_VERSION}\n`);
+    return;
+  }
+
   if (cli.controlStdio && (!cli.panelOrchestrator || cli.transport !== "stdio" ||
       cli.launcherAction !== undefined || cli.setupAgent !== undefined || process.argv[2] === "civitai")) {
     process.stderr.write("--control-stdio requires connect or --panel-orchestrator without another transport or command.\n");

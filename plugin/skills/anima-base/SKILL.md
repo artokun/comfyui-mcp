@@ -52,7 +52,7 @@ The [pack manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/anima
 |--------|------|--------|
 | `diffusion_models/` | `anima-base-v1.0.safetensors` | `circlestone-labs/Anima` |
 | `text_encoders/` | `qwen_3_06b_base.safetensors` | `circlestone-labs/Anima` |
-| `vae/` | `qwen_image_vae.safetensors` | `circlestone-labs/Anima` |
+| `vae/` | `qwen_image_vae.safetensors` | `Comfy-Org/Qwen-Image` |
 | `controlnet/` | `anima-lllite-inpainting-v1.safetensors` | `Comfy-Org/Anima-LLLite` |
 | `controlnet/` | `anima-lllite-depth-1.safetensors` | `Comfy-Org/Anima-LLLite` |
 | `controlnet/` | `anima-lllite-lineart-1.safetensors` | `Comfy-Org/Anima-LLLite` |

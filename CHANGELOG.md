@@ -6,6 +6,29 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+## [1.2.3] - 2026-12-23
+
+### MCP
+
+#### Added
+- `comfyui-mcp --version` (or `-v`) prints the version and exits.
+
+#### Changed
+- One-tap RunPod deploys ask for a 50 GB container disk instead of 30, because the next image takes 29.6 GB unpacked. A custom template still gets 20 GB, and `containerDiskInGb` still overrides both.
+- They also ask for a 100 GB volume for `/workspace` instead of 60, the same as the RunPod template will. RunPod bills it by size: about $10 a month while the pod runs and $20 while it is stopped. `volumeInGb` still overrides it, and a custom template still gets 60 GB.
+- Packs now download the Qwen-Image VAE from Comfy-Org's Apache 2.0 repository. It is the same file as before.
+- The LTX-2.3 image-to-video and text-to-video packs state their total download, about 64 GB.
+- The base `ltx-2.3` pack installs one GGUF size, Q4_K_S, instead of three, which cuts the download from about 76 GB to 38. `manifest.yaml` has the links for the other sizes.
+- The two LTX-2.3 extender packs no longer download a 2.6 GB detailer LoRA that their workflows never use.
+
+#### Fixed
+- Updating the panel on a remote ComfyUI stops at once when the installed panel is a fork or another pack, instead of retrying for 15 minutes.
+- Faster handling of large error messages from ComfyUI-Manager.
+- The LTX-2.3 fp8 model is listed at its real size, about 29 GB instead of 23.
+- The LTX-2.3 first/last-frame and extender packs look for the upscaler they install, instead of an older file name.
+- The LTX-2.3 skill names the right licence, the LTX-2 Community License Agreement, instead of Apache 2.0.
+- The Ideogram packs' download hints name the text encoder and VAE the workflow uses.
+
 ## [1.2.2] - 2026-12-23
 
 ### MCP

@@ -221,8 +221,8 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       try {
         return await deps.update(target, (exact = !exact) ? version : undefined);
       } catch (err) {
-        // A git checkout is missing from Manager's list until its catalogue is in.
-        if (!(err instanceof PackNotResolvedError)) throw err;
+        // Manager knows a git checkout for the panel only once its catalogue is in.
+        if (!(err instanceof PackNotResolvedError && err.notYet)) throw err;
         unresolved = `: ${err.message}`;
         return false;
       }

@@ -43,7 +43,9 @@ function redactCredentials(text: string): string {
   return (
     text
       // scheme://user:secret@host — the git-remote case, and the one most likely here.
-      .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+:[^/\s@]+@/gi, "$1***:***@")
+      // The scheme length is capped to keep this linear on large bodies. Nothing
+      // escapes: a match can still start right before the `://`.
+      .replace(/([a-z][a-z0-9+.-]{0,31}:\/\/)[^/\s:@]+:[^/\s@]+@/gi, "$1***:***@")
       // Authorization-style headers echoed into a traceback.
       .replace(/\b(bearer|token|apikey|api_key)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 ***")
       // `Basic` needs its OWN rule, because it is the one scheme name that is also an

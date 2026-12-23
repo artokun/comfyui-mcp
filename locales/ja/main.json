@@ -45,6 +45,7 @@
     "help_full": "直接呼び出せる全ツールを登録",
     "help_full_reference": "詳しいリファレンス: {url}",
     "help_help": "このヘルプを表示して終了",
+    "help_version": "バージョンを表示して終了",
     "help_host": "HTTP のバインドホスト",
     "help_http": "streamable-HTTP トランスポート",
     "help_insecure_bridge": "認証なしのパネルブリッジを許可",
