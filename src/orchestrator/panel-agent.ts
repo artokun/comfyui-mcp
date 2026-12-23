@@ -44,6 +44,7 @@ import type { AgentBackend, AgentEvent, AssistantUsage, NeutralTurn } from "./ag
 import { type AudioRef, dedupeAudioRefs, noAudioPartText } from "./audio-attachment.js";
 import { runErrorNotice } from "./cli-remedy.js";
 import { recoveredRun, recoverySummary, type RecoveredRun, type RecoveryFrame } from "./recovered-run-summary.js";
+import { parseClaudeModel } from "./model-defaults.js";
 import { runCompletionDirective } from "./todo-state.js";
 import { retargetIsWorthNudging, staleTargetNudge } from "./retarget-nudge.js";
 import {
@@ -1393,7 +1394,7 @@ export class PanelAgent {
   }
 
   /** Switch the model live (the SDK applies it to the next turn). */
-  async setModel(model: string): Promise<void> {
+  async setModel(model: string): Promise<void | "restart"> {
     if (model === this.model) return;
     this.model = model;
     // Drop the outgoing model's cached context window (#543). The new model may
@@ -1404,7 +1405,7 @@ export class PanelAgent {
     this.contextWindow = 0;
     try {
       // setModel is live: no session restart, the next turn uses it.
-      await this.backend.setModel?.(model);
+      if (await this.backend.setModel?.(model) === "restart") return "restart";
       logger.info(`[panel-agent ${this.short()}] model → ${model}`);
     } catch (err) {
       logger.debug(`[panel-agent ${this.short()}] setModel: ${msgOf(err)}`);
@@ -2715,9 +2716,9 @@ export class PanelAgentManager {
    *  spawn on the same composite key re-delivers them, so nothing sent into the
    *  spawn → prepare()-reject window is silently dropped. */
   private heldMessages = new Map<string, Array<QueueItem>>();
-  /** Tabs whose effort changed mid-turn — the session restart is deferred to the
+  /** Tabs whose model or effort needs a fresh session — the session restart is deferred to the
    *  next idle moment so we never interrupt (and silently drop) a live reply. */
-  private pendingEffortRestart = new Set<string>();
+  private pendingOptionRestart = new Set<string>();
   /** Tabs awaiting a comfyui-MCP-env respawn (a tool secret was saved). Value is
    *  an optional nudge to enqueue after the resumed agent comes back (e.g. "retry
    *  the download"). Applied at the next idle so the saving turn finishes first. */
@@ -2756,6 +2757,27 @@ export class PanelAgentManager {
     return this.model;
   }
 
+  // Keep picker preferences as aliases. A running Claude Code process can
+  // still resolve "opus" to an earlier version after the CLI updates on disk.
+  // Send the SDK's current wire id to that process without restarting it.
+  private resolveModel = (_key: string, model: string): string => model;
+
+  updateClaudeAliases(
+    models: ReadonlyArray<Pick<ModelInfo, "value" | "resolvedModel">>,
+    isClaude: (key: string) => boolean,
+  ): void {
+    const aliases = new Map<string, string>();
+    for (const { value, resolvedModel } of models) {
+      // Only plain family aliases. Preserve context markers and custom ids.
+      if (resolvedModel && parseClaudeModel(resolvedModel)?.family === value) aliases.set(value, resolvedModel);
+    }
+    this.resolveModel = (key, model) => isClaude(key) ? aliases.get(model) ?? model : model;
+    for (const [key, agent] of this.agents) {
+      const choice = this.modelFor(key);
+      if (isClaude(key) && aliases.has(choice)) void agent.setModel(this.resolveModel(key, choice));
+    }
+  }
+
   /**
    * Move the SHARED default to `model`, e.g. the account's top-ranked Claude once
    * the supportedModels() probe answers.
@@ -2775,7 +2797,7 @@ export class PanelAgentManager {
     const switched: string[] = [];
     for (const [key, agent] of this.agents) {
       if (!isTarget(key) || this.modelByKey.has(key)) continue;
-      await agent.setModel(model);
+      await agent.setModel(this.resolveModel(key, model));
       switched.push(key);
     }
     return switched;
@@ -2821,7 +2843,7 @@ export class PanelAgentManager {
       systemAppend: this.opts.makeSystemAppend?.(tabId) ?? this.opts.systemAppend,
       // DSH selects from its own live provider/model catalog. A Claude
       // default is not a valid ACP route, especially on a resumed session.
-      model: backend?.id === "dsh" ? this.modelOverrideFor(tabId) ?? "" : this.modelFor(tabId),
+      model: backend?.id === "dsh" ? this.modelOverrideFor(tabId) ?? "" : this.resolveModel(tabId, this.modelFor(tabId)),
       effort: this.effortFor(tabId),
       onSay: this.opts.onSay,
       onStream: this.opts.onStream,
@@ -3340,12 +3362,12 @@ export class PanelAgentManager {
   }
 
   private applyPendingRestarts(tabId: string): McpEnvRestartOutcome {
-    const wantEffort = this.pendingEffortRestart.has(tabId);
+    const wantOptions = this.pendingOptionRestart.has(tabId);
     const wantMcp = this.pendingMcpRestart.has(tabId);
-    if (!wantEffort && !wantMcp) return "no-agent";
+    if (!wantOptions && !wantMcp) return "no-agent";
     const agent = this.agents.get(tabId);
     if (!agent || agent.isStopped) {
-      this.pendingEffortRestart.delete(tabId);
+      this.pendingOptionRestart.delete(tabId);
       this.pendingMcpRestart.delete(tabId);
       this.pendingForkOnRestart.delete(tabId);
       this.pendingRetargetFrom.delete(tabId);
@@ -3411,13 +3433,13 @@ export class PanelAgentManager {
     else this.releaseOrphanWatch(tabId);
     const orphanNote = watched ? this.deferredRespawnOrphanNote(heldMs) : null;
     const finalNudge = orphanNote ? [nudge, orphanNote].filter(Boolean).join("\n\n") : nudge;
-    this.pendingEffortRestart.delete(tabId);
+    this.pendingOptionRestart.delete(tabId);
     this.pendingMcpRestart.delete(tabId);
     this.pendingRetargetFrom.delete(tabId);
     const forkSession = this.pendingForkOnRestart.delete(tabId);
     const carried = this.restartAgentResume(tabId, agent, finalNudge, { forkSession });
     const reasons = [
-      wantEffort ? "effort" : null,
+      wantOptions ? "options" : null,
       wantMcp ? (forkSession ? "mcp-config" : "comfyui-mcp-env") : null,
     ]
       .filter(Boolean)
@@ -3783,9 +3805,9 @@ export class PanelAgentManager {
     // has()-based moves throughout (codex review): truthy checks dropped
     // legitimate null/undefined sentinels (e.g. restart-without-nudge, an
     // explicit effort-override clear).
-    if (this.pendingEffortRestart.has(oldKey)) {
-      this.pendingEffortRestart.delete(oldKey);
-      this.pendingEffortRestart.add(newKey);
+    if (this.pendingOptionRestart.has(oldKey)) {
+      this.pendingOptionRestart.delete(oldKey);
+      this.pendingOptionRestart.add(newKey);
     }
     if (this.pendingMcpRestart.has(oldKey)) {
       this.pendingMcpRestart.set(newKey, this.pendingMcpRestart.get(oldKey)!);
@@ -3899,17 +3921,15 @@ export class PanelAgentManager {
 
     const agent = this.agents.get(tabId);
     if (agent) {
-      // Apply a model change live regardless of the effort path (so a deferred
-      // effort restart doesn't hold up the model switch).
-      if (typeof next.model === "string" && next.model) {
-        await agent.setModel(next.model);
-      }
-      if (effortChanged) {
+      // Apply live when possible. If the old CLI cannot use a model offered
+      // by the new picker, resume once at idle, coalescing any effort change.
+      const modelRestart = next.model && await agent.setModel(this.resolveModel(tabId, next.model)) === "restart";
+      if (effortChanged || modelRestart) {
         // Mark the restart pending, then let the COALESCING applier decide: if the
         // agent is idle it restarts now (folding in any pending comfyui-MCP-env
         // respawn + its nudge as a single replacement); if mid-turn it defers to
         // the next turn-done. This guarantees the agent is never restarted twice.
-        this.pendingEffortRestart.add(tabId);
+        this.pendingOptionRestart.add(tabId);
         const busy = agent.isBusy || agent.hasPending;
         this.applyPendingRestarts(tabId);
         if (busy) {
@@ -3922,7 +3942,7 @@ export class PanelAgentManager {
 
     if (changes.length) {
       logger.info(
-        `[panel-orchestrator] tab ${tabId.slice(0, 8)} options: ${changes.join(" ")}${deferred ? " (effort restart deferred to idle)" : ""}`,
+        `[panel-orchestrator] tab ${tabId.slice(0, 8)} options: ${changes.join(" ")}${deferred ? " (options restart deferred to idle)" : ""}`,
       );
     }
     return { model: this.modelFor(tabId), effort: this.effortFor(tabId), restarted, deferred };
@@ -4073,7 +4093,7 @@ export class PanelAgentManager {
     // (resume_session calls reset() then setResume() with the chosen id, so the
     // historical session is re-armed right after and re-persisted on next onSession.)
     const durableCleared = this.opts.sessionStore ? this.opts.sessionStore.clear(agentKey) : true;
-    this.pendingEffortRestart.delete(agentKey); // a reset supersedes any deferred restart
+    this.pendingOptionRestart.delete(agentKey); // a reset supersedes any deferred restart
     this.pendingMcpRestart.delete(agentKey);
     this.pendingForkOnRestart.delete(agentKey);
     this.pendingRetargetFrom.delete(agentKey); // #1429 — nothing queued, nothing to classify
@@ -4146,7 +4166,7 @@ export class PanelAgentManager {
   }
 
   async stopAll(reportFailure = false): Promise<void> {
-    this.pendingEffortRestart.clear();
+    this.pendingOptionRestart.clear();
     this.pendingMcpRestart.clear();
     this.pendingForkOnRestart.clear();
     // #1567 — no restart is owed any more, so nothing may be held for one. The poll timer is

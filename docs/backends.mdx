@@ -35,13 +35,23 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
 
 ## Sign in (once per provider — or not at all)
 
-- **Claude** — `claude` (or `claude setup-token`) — claude.ai OAuth (subscription).
-- **ChatGPT (Codex)** — `codex login` — ChatGPT login (subscription); runs
-  through the Codex app-server.
+- **Claude** — Run `claude` or `claude setup-token` to sign in with your subscription.
+  The picker checks your account's models every five minutes while connected.
+  The picker and new chats use the SDK's bundled Claude Code, or a newer stable
+  native install linked from `~/.local/bin/claude`. When an alias like `opus`
+  changes versions, open chats using that alias follow it on the next turn.
+  Explicit version pins stay in place.
+- **ChatGPT (Codex)** — Run `codex login` to use your subscription. The picker
+  asks the Codex app-server which models your account can use. A CLI update
+  can make new models visible. The panel uses the bundled Codex CLI or a
+  newer stable installation in the standard global npm directory. If the
+  bundled package is absent, it looks for `codex` on your PATH.
 - **ChatGPT (direct OAuth)** — no extra step if you've ever run
   `codex login`: the `chatgpt` backend reuses `~/.codex/auth.json` and talks
   to ChatGPT directly (no Codex process). If the ack says the auth file is
-  missing, run `codex login` once.
+  missing, run `codex login` once. This picker reads the last catalog that
+  Codex saved to `$CODEX_HOME/models_cache.json` (normally `~/.codex/models_cache.json`).
+  Both ChatGPT pickers check for changes every five minutes while connected.
 - **Gemini** — `gemini` — Google sign-in. Note the free individual Google
   login was retired 2026-06-18: the Gemini CLI backend now needs a
   `GEMINI_API_KEY` or an enterprise/Code Assist account. Individual
@@ -166,7 +176,7 @@ the features a provider can't do:
 | Interrupt mid-turn | ✅ | ✅ (`turn/interrupt`) | ✅ (`session/cancel`) | ✅ (request abort) |
 | Conversation rollback (fork at a turn) | ✅ `forkSession` | ⚠️ gated off | ⚠️ gated off | ⚠️ gated off |
 | In-process MCP tools | ✅ | ❌ | ❌ | ❌ (router over MCP clients) |
-| Model enumeration | ✅ | ✅ (`config/read`) | static catalog | ✅ (`/api/tags` or `/models`) |
+| Model enumeration | ✅ | ✅ (`model/list`) | static catalog | ✅ (`/api/tags` or `/models`) |
 | Vision (image input) | ✅ | ✅ | ✅ | ❌ (model-dependent; off for now) |
 | Audio input | ❌ | ❌ | ❌ | ✅ Ollama (checked) · ⚠️ others (unverified) |
 | Provider slash commands | ✅ | ❌ | ❌ | ❌ |

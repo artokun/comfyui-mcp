@@ -82,6 +82,25 @@ function backendWith(models: Entry[], model: string): ChatGptOAuthBackend {
 }
 
 describe("ChatGPT model list follows the Codex server catalog", () => {
+  it("picks up a new top-ranked model on refresh without displacing a pinned choice", async () => {
+    const backend = backendWith(CATALOG, "gpt-6.1-sol");
+    const path = join(process.env.CODEX_HOME!, "models_cache.json");
+    expect((await backend.listModels({ preferDefault: true }))[0].id).toBe("gpt-6.1-sol");
+    writeFileSync(path, "{");
+    expect(await backend.listModels({ refreshing: true })).toEqual([]);
+    const models = [
+      { slug: "gpt-6.3-astra", visibility: "list", priority: 0 },
+      ...CATALOG,
+      ...Array.from({ length: 45 }, (_, i) => ({ slug: `future-${i}`, visibility: "list" })),
+    ];
+    writeFileSync(path, JSON.stringify({ models }));
+    const refreshed = await backend.listModels({ refreshing: true, preferDefault: true });
+    expect(refreshed[0].id).toBe("gpt-6.3-astra");
+    expect(refreshed.at(-1)?.id).toBe("future-44");
+    await backend.setModel("gpt-6.1-sol");
+    expect((await backend.listModels({ refreshing: true }))[0].id).toBe("gpt-6.1-sol");
+  });
+
   it("offers the new generation, in server order, under the server's labels", async () => {
     const list = await backendWith(CATALOG, "gpt-6.1-sol").listModels();
     expect(list.map((m) => m.id)).toEqual([

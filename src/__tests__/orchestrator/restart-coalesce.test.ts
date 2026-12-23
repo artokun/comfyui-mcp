@@ -35,6 +35,7 @@ class RecordingBackend implements AgentBackend {
   readonly id = "claude" as const;
   readonly capabilities = CLAUDE_CAPABILITIES;
   runCount = 0;
+  models: Array<string | undefined> = [];
   resumes: Array<string | undefined> = [];
   efforts: Array<string | undefined> = [];
   turnTexts: string[] = [];
@@ -43,6 +44,7 @@ class RecordingBackend implements AgentBackend {
 
   async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
     this.runCount += 1;
+    this.models.push(opts.model);
     this.resumes.push(opts.resume);
     this.efforts.push(opts.effort);
     yield { type: "session", sessionId: "sess-x" };
@@ -95,6 +97,22 @@ async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 describe("coalesced effort + comfyui-MCP-env restart (P1b)", () => {
+  it("resumes an outdated CLI on the selected model only after the active reply", async () => {
+    const backend = Object.assign(new RecordingBackend(), { setModel: async () => "restart" as const });
+    backend.autoComplete = false;
+    const manager = makeManager(backend);
+    manager.send("tab", "hello");
+    await waitFor(() => backend.turnTexts.length === 1);
+    const change = await manager.setOptions("tab", { model: "gpt-6.3-astra" });
+    expect(change).toMatchObject({ deferred: true, restarted: false });
+    expect(backend.runCount).toBe(1);
+    backend.release();
+    await waitFor(() => backend.runCount === 2);
+    expect(backend.resumes[1]).toBe("sess-x");
+    expect(backend.models[1]).toBe("gpt-6.3-astra");
+    manager.stopAll();
+  });
+
   it("both pending at idle → ONE restart, session preserved, nudge once", async () => {
     const backend = new RecordingBackend();
     backend.autoComplete = false; // first turn hangs → agent stays busy

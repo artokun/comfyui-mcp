@@ -6,6 +6,11 @@ All notable changes to this project are documented here. This project adheres to
 
 ## Unreleased
 
+### MCP
+
+#### Fixed
+- Refresh Claude and ChatGPT model choices while the panel is connected. The picker follows account and CLI updates and keeps the last successful list if a refresh fails.
+
 ## [1.2.0] - 2026-12-23
 
 ### MCP
