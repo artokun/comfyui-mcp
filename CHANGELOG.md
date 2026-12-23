@@ -4,6 +4,24 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### MCP
+
+#### Fixed
+- Ollama on another port or computer is found everywhere. The desktop app's provider list always asked `127.0.0.1:11434`, and the bridge's own check ignored `OLLAMA_HOST`. Both now use the address the chat uses: `COMFYUI_MCP_OLLAMA_BASE_URL`, then the one saved in the panel, then `OLLAMA_HOST`. `OLLAMA_HOST` may leave out `http://` and the port, and `0.0.0.0` works.
+- A render no longer unloads models from an Ollama on another computer, which a remote `OLLAMA_HOST` used to cause. Graphics memory is freed only when Ollama's address is on the same computer as ComfyUI, and only models the panel's chat has used are unloaded. Before, every loaded model was.
+- Chat messages to an Ollama whose address is on another computer than ComfyUI are answered during a render instead of waiting for it.
+- In clips over 512 frames, the `ltx23-distill-3stage` pack no longer leaves a doubled frame and wrong colors where two decoded blocks meet. The blocks now overlap by 32 frames instead of 4.
+- The desktop app's provider list also follows `COMFYUI_MCP_LMSTUDIO_HOST` and `COMFYUI_MCP_LLAMACPP_HOST`.
+- Ollama no longer reports ready with a model that isn't installed, which made the first message fail. If you never chose a model and `artokun/gemma4-comfyui-mcp:e4b` is missing, the panel uses an installed chat model that supports tools and says which one. Cloud models are never picked for you, and a model larger than this computer's memory only when no smaller one fits. A model you chose yourself is never replaced: if it is missing, the panel says so and names the installed ones.
+- With no usable model at all, Ollama and LM Studio say so and name the step that gets one. LM Studio no longer starts with the embedding model that comes with it.
+- A llama.cpp server without tool calling is no longer reported as ready.
+- A model installed while the bridge runs shows up after Disconnect → Connect.
+- The bridge no longer restarts into a new version whose files are incomplete, for example during a manual `npm install` on a slow connection. It first checks that the new version can start. If it can't, the old one keeps running and looks again every 30 seconds.
+- Switching to a ComfyUI that isn't running during a render no longer leaves the bridge believing that the old render still runs. Held chat messages are sent, and a pending restart no longer waits for it.
+- With automatic restarts off, "Update now" counts for that one update only. Before, later updates were also installed while a phone was paired over the tunnel.
+
 ## [1.2.4] - 2026-12-23
 
 ### MCP

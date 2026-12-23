@@ -4,7 +4,7 @@
 // supervised) origin comes back. Everything is exercised through mocked
 // comfyuiFetch + isRemoteMode; no real process/port/network is touched.
 
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { afterEach, describe, expect, it, beforeEach, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
   remoteMode: { value: true },
@@ -59,6 +59,7 @@ import {
   restartComfyUI,
   __processControlTestHooks,
 } from "../../services/process-control.js";
+import { __portOwnerTestHooks } from "../../services/port-owner.js";
 
 type FetchCall = [string, RequestInit | undefined];
 const pathOf = (u: string): string => new URL(u).pathname;
@@ -73,6 +74,14 @@ beforeEach(() => {
   hoisted.getSystemStats.mockClear();
   hoisted.execSync.mockReset();
   hoisted.execSync.mockImplementation(() => "");
+  // Nothing listens, whatever runs on this computer: on Linux the restart would
+  // otherwise find a developer's real ComfyUI in the kernel's table, and stop it.
+  __portOwnerTestHooks.setProcNetReader((table) => {
+    if (table === "/proc/net/tcp") return "  sl  local_address rem_address   st\n";
+    throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+
+afterEach(() => __portOwnerTestHooks.reset());
+  });
   __processControlTestHooks.reset();
 });
 

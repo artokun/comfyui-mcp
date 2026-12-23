@@ -332,6 +332,7 @@ class QueueMonitorImpl {
     if (!respelledSameTarget) {
       this.selfQueuedIds.clear();
       this.lastSelfQueueTs = null;
+      this.forgetQueue();
     }
     // Liveness heartbeats belong to the OLD target — reset so a fresh target's
     // stall clock doesn't inherit a stale "alive" (or a stale "dark") reading.
@@ -339,6 +340,17 @@ class QueueMonitorImpl {
     this.state.lastServerAliveTs = null;
     this.pollFailed = false;
     this.connect();
+  }
+
+  /** The render and the queue belong to the ComfyUI we just left. The new one may not be
+   *  running, and then no poll would ever correct them. */
+  private forgetQueue(): void {
+    this.clearRunning();
+    this.state.pendingPromptIds = [];
+    this.state.queueRemaining = 0;
+    // onRunEnd sends the chat messages held during the render. The caller is still moving
+    // the agents to the new ComfyUI, so let it finish first.
+    if (this.busy) queueMicrotask(() => this.emitEndIfIdle());
   }
 
   /** Called with the monitored URL when that ComfyUI starts answering: the first

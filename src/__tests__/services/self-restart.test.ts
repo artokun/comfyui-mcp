@@ -21,6 +21,11 @@ import {
   type SelfUpdateResult,
 } from "../../services/self-update.js";
 
+/** The new files are checked before a restart, so it takes more than one step. */
+async function settled(): Promise<void> {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
 interface Harness {
   restarter: SelfRestarter;
   calls: string[];
@@ -44,6 +49,7 @@ function makeHarness(opts: {
   releasePanelLock?: () => void;
   applyAllowed?: () => boolean;
   panelTick?: SelfRestartDeps["panelTick"];
+  replacementProblem?: SelfRestartDeps["replacementProblem"];
 }): Harness {
   const calls: string[] = [];
   const spawns: Array<{ npxVersion?: string }> = [];
@@ -75,6 +81,7 @@ function makeHarness(opts: {
     teardown: async () => {
       calls.push("teardown");
     },
+    replacementProblem: opts.replacementProblem ?? (async () => undefined),
     spawnReplacement: (o) => {
       calls.push("spawn");
       spawns.push(o);
@@ -114,7 +121,7 @@ describe("SelfRestarter — dev rebuild watch", () => {
     h.restarter.devTick(); // first sight — settle counter starts
     expect(h.calls).toEqual([]);
     h.restarter.devTick(); // stable → arm + fire (idle)
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBeUndefined(); // same argv respawn
   });
@@ -142,7 +149,7 @@ describe("SelfRestarter — dev rebuild watch", () => {
     expect(h.calls).toEqual([]);
     h.setIdle(true);
     h.restarter.tryRestart();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
   });
 
@@ -162,7 +169,7 @@ describe("SelfRestarter — dev rebuild watch", () => {
     h.setMtime(2000);
     h.restarter.devTick();
     h.restarter.devTick();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn"]); // no release, no teardown, no exit
     expect(h.announces.some((a) => a.includes("Restart failed"))).toBe(true);
   });
@@ -176,7 +183,7 @@ describe("SelfRestarter — published installs", () => {
     });
     h.restarter.start();
     await h.restarter.updateTick();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["check", "spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBeUndefined(); // disk already updated — same argv
   });
@@ -204,6 +211,7 @@ describe("SelfRestarter — published installs", () => {
         checkAndSelfUpdate: () => checkAndSelfUpdate({ deps: updateDeps }),
         allIdle: () => true,
         teardown: async () => {},
+        replacementProblem: async () => undefined,
         spawnReplacement: () => (calls.push("spawn"), true),
         releasePanelLock: () => {},
         exit: () => void calls.push("exit"),
@@ -249,7 +257,7 @@ describe("SelfRestarter — published installs", () => {
     });
     h.restarter.start();
     await h.restarter.updateTick();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBe("1.2.0");
   });
@@ -273,7 +281,7 @@ describe("SelfRestarter — published installs", () => {
       });
       h.restarter.start();
       await h.restarter.updateTick();
-      await Promise.resolve();
+      await settled();
 
       // npm's positional npx child has no package spec in env or argv. The
       // cache manifest is the production provenance that distinguishes this
@@ -294,7 +302,7 @@ describe("SelfRestarter — published installs", () => {
     });
     h.restarter.start();
     await h.restarter.updateTick();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBe("0.52.67");
   });
@@ -390,7 +398,7 @@ describe("SelfRestarter — transport-aware check vs apply (#1963)", () => {
     });
     h.restarter.start();
     await h.restarter.updateTick();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual([]); // latestVersion is a probe, checkAndSelfUpdate is APPLY
     expect(h.announces.some((a) => a.includes("0.52.41") && a.includes("0.52.42"))).toBe(true);
     expect(h.announces.some((a) => /mobile tunnel/i.test(a))).toBe(true);
@@ -405,7 +413,7 @@ describe("SelfRestarter — transport-aware check vs apply (#1963)", () => {
     });
     h.restarter.start();
     await h.restarter.updateTick();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual([]);
     expect(h.announces.some((a) => a.includes("1.0.0") && a.includes("2.0.0"))).toBe(true);
   });
@@ -419,7 +427,7 @@ describe("SelfRestarter — transport-aware check vs apply (#1963)", () => {
     });
     h.restarter.start();
     await h.restarter.updateTick({ forceApply: true });
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
     expect(h.spawns[0]?.npxVersion).toBe("2.0.0");
   });
@@ -439,11 +447,11 @@ describe("SelfRestarter — transport-aware check vs apply (#1963)", () => {
     allowed = false; // phone pairs over the tunnel before idle
     h.setIdle(true);
     h.restarter.tryRestart();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual([]); // still held
     allowed = true;
     h.restarter.requestApplyPolicyRefresh();
-    await Promise.resolve();
+    await settled();
     expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
   });
 
@@ -526,7 +534,7 @@ describe("SelfRestarter — releases panel-op.lock this process owns (#1953)", (
       h.setMtime(2000);
       h.restarter.devTick();
       h.restarter.devTick();
-      await Promise.resolve();
+      await settled();
       expect(h.calls).toEqual(["spawn", "releasePanelLock", "teardown", "exit"]);
       expect(existsSync(lock)).toBe(false);
     } finally {
@@ -560,7 +568,7 @@ describe("SelfRestarter — releases panel-op.lock this process owns (#1953)", (
       h.setMtime(2000);
       h.restarter.devTick();
       h.restarter.devTick();
-      await Promise.resolve();
+      await settled();
       expect(h.calls).toEqual(["spawn"]);
       expect(existsSync(lock)).toBe(true);
     } finally {
@@ -656,5 +664,106 @@ describe("COMFYUI_MCP_PANEL_AUTO_UPDATE, for the desktop app", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("SelfRestarter — the new files must be able to start", () => {
+  const updated: SelfUpdateResult = { action: "updated", mode: "global", from: "1.0.0", to: "1.1.0" };
+
+  function halfInstalled(opts: { applyAllowed?: () => boolean } = {}) {
+    let uptime = 10 * 60_000;
+    const files = { problem: "Cannot find module 'x'" as string | undefined };
+    const replacementProblem = vi.fn(async (_newerThan?: string) => files.problem);
+    const h = makeHarness({ mode: "global", updateResult: updated, replacementProblem, ...opts });
+    (h.restarter as unknown as { deps: SelfRestartDeps }).deps.uptimeMs = () => uptime;
+    /** One look of the 5 second timer. */
+    const look = async (afterMs: number) => {
+      uptime += afterMs;
+      h.restarter.tryRestart();
+      await settled();
+    };
+    return { h, files, replacementProblem, look };
+  }
+
+  it("keeps the old version running, looks again, and restarts once they can", async () => {
+    const { h, files, replacementProblem, look } = halfInstalled();
+    await h.restarter.updateTick();
+    await settled();
+    expect(replacementProblem).toHaveBeenCalledWith("1.0.0");
+    expect(h.calls).toEqual(["check"]);
+    expect(h.announces).toEqual([]);
+
+    await look(5_000);
+    expect(replacementProblem).toHaveBeenCalledTimes(1); // not at every look
+    files.problem = undefined;
+    await look(30_000);
+    expect(h.calls).toEqual(["check", "spawn", "releasePanelLock", "teardown", "exit"]);
+  });
+
+  it("gives up after 20 minutes, says so once, and the next update check starts over", async () => {
+    const { h, files, look } = halfInstalled();
+    for (let round = 0; round < 2; round++) {
+      await h.restarter.updateTick();
+      await settled();
+      for (let i = 0; i < 45; i++) await look(30_000);
+    }
+    expect(h.calls).toEqual(["check", "check"]);
+    expect(h.announces.filter((a) => a.includes("can't start yet"))).toHaveLength(1);
+
+    files.problem = undefined;
+    await h.restarter.updateTick();
+    await settled();
+    expect(h.calls).toEqual(["check", "check", "check", "spawn", "releasePanelLock", "teardown", "exit"]);
+  });
+
+  it("does not restart when work started while the files were checked", async () => {
+    let answer: (problem: undefined) => void = () => {};
+    const h = makeHarness({
+      mode: "global",
+      updateResult: updated,
+      replacementProblem: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await h.restarter.updateTick();
+    h.setIdle(false);
+    answer(undefined);
+    await settled();
+    expect(h.calls).toEqual(["check"]);
+    h.setIdle(true);
+    h.restarter.tryRestart();
+    answer(undefined);
+    await settled();
+    expect(h.calls).toContain("spawn");
+  });
+
+  it("does not ask a rebuilt checkout for a newer version", async () => {
+    const replacementProblem = vi.fn(async (_newerThan?: string) => undefined);
+    const h = makeHarness({ mode: "linked", mtime: 1000, replacementProblem });
+    h.restarter.start();
+    h.setMtime(2000);
+    h.restarter.devTick();
+    h.restarter.devTick();
+    await settled();
+    expect(replacementProblem).toHaveBeenCalledWith(undefined);
+    expect(h.calls).toContain("spawn");
+    h.restarter.stop();
+  });
+});
+
+describe("SelfRestarter — \"update now\" counts once", () => {
+  it.each([
+    ["restarts are off", { mode: "global" as const, env: { COMFYUI_MCP_AUTORESTART: "0" } }],
+    ["npx is pinned", { mode: "npx" as const, env: { npm_config_package: "comfyui-mcp@1.0.0" } }],
+  ])("a later check respects the phone tunnel again when %s", async (_name, opts) => {
+    const h = makeHarness({
+      ...opts,
+      latest: "1.1.0",
+      updateResult: { action: "updated", mode: "global", from: "1.0.0", to: "1.1.0" },
+      applyAllowed: () => false,
+    });
+    await h.restarter.updateTick({ forceApply: true });
+    h.calls.length = 0;
+    await h.restarter.updateTick();
+    expect(h.calls).toEqual([]); // a check only: nothing installed
+    expect(h.announces.some((a) => /mobile tunnel/i.test(a))).toBe(true);
   });
 });

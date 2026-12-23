@@ -203,6 +203,13 @@
     "llamacpp_no_jinja": "あなたの llama-server は `--jinja` なしで動いているため、ツール呼び出しが無効です — エージェントの操作はすべて失敗します。ツール対応を有効にして起動し直してください: `llama-server -m <model>.gguf --jinja -c 16384` （最近のビルドは既定で jinja が有効ですが、古いビルドはこのフラグが必要です）。そのあと切断 → 接続してください。",
     "llamacpp_small_context": "あなたの llama-server のコンテキストは {tokens} トークンです（起動フラグ -c）。エージェントのツールのペイロードには 16384 以上が必要で、それより小さいと長いターンが黙って切り詰められます。`-c 16384` 以上で起動し直すことを検討してください。",
     "local_agent_resumed": "レンダーが終わり、ローカルのエージェントが戻ってきました。キューに入れたメッセージにこれから答えます。",
+    "local_model": {
+      "cloud_only": "Ollama にはクラウドモデルしかありません: {models}。チャットが Ollama のサーバーに送信されるため、自動では選択しません。モデルメニューで選ぶか、ローカルモデルを使うにはターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行し、切断 → 接続してください。",
+      "default_missing": "{model} が Ollama にインストールされていないため、{used} を使います。モデルメニューで別のモデルを選べます。",
+      "lmstudio_none": "LM Studio は起動していますが、チャットモデルがありません。LM Studio で artokun/gemma4-comfyui-mcp を検索し、ダウンロードして読み込んでから、切断 → 接続してください。",
+      "missing": "選択したモデル {model} は {server} で利用できません。モデルメニューで別のモデルを選んでください: {models}。{model} を使い続けるには {server} にインストールし、切断 → 接続してください。",
+      "no_tools": "Ollama にインストールされているモデルはどれもツールを使えないため、エージェントは動作できません: {models}。ターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行し、切断 → 接続してください。"
+    },
     "message_queued_during_render": "レンダー中なので、GPU を空けておくためにメッセージをキューに入れました。終わり次第すぐにお答えします。",
     "message_queued_opt_out": "レンダー中もチャットしたい場合は、~/.comfyui-mcp/.env に COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 を設定して再起動してください。ローカルモデルと ComfyUI が GPU を共有するようになるため、レンダーが遅くなったり VRAM が足りなくなったりすることがあります。",
     "new_chat_durable_clear_failed": "新しいチャットを開始しましたが、前の会話の保存済みセッションをディスクから削除できませんでした（書き込みに失敗 — ディスクがいっぱいか、ロックされている可能性があります）。この会話の最初のやり取りが終わる前にオーケストレーターが再起動すると、古い会話が復元されることがあります。そのときはもう一度新しいチャットを開始してください。",

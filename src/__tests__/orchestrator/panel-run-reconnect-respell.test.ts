@@ -138,6 +138,11 @@ describe("#1615: a re-spelled retarget must not orphan the self-queue ledger", (
 
     expect(qm.selfQueuedIds.size).toBe(0);
     expect(qm.lastSelfQueueTs).toBeNull();
+    // Nothing is known about the new one's queue yet. The first poll finds a render there,
+    // even one whose id we once queued elsewhere.
+    expect(QueueMonitor.snapshot().runningPromptId).toBeNull();
+    qm.state.runningPromptId = "p-mine";
+    qm.state.queueRemaining = 1;
     expect(QueueMonitor.snapshot().selfAttributedProven).toBe(false);
 
     const res = await defByName("panel_run").handler({ to_node_id: 16 }, makeCtx({ queued: true, prompt_id: "p-next" }));
