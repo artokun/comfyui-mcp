@@ -206,6 +206,16 @@ impl Paths {
         serde_json::from_str(reader.join().ok()?.lines().last()?).ok()
     }
 
+    /// Whether this version can start and stop pods. Asking it would start a server in
+    /// versions that don't know the word, so look for the part itself.
+    pub fn has_pods(&self) -> bool { self.agent().join("node_modules/comfyui-mcp/dist/services/pods-command.js").is_file() }
+
+    /// Starts the command that manages Runpod pods. It ends when its input closes.
+    pub fn pods(&self) -> std::io::Result<Child> {
+        self.command(&self.node).arg(Self::entry(&self.agent())).arg("pods").current_dir(&self.data)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+    }
+
     /// `chosen` is the agent picked in this app and when, so the panel follows it once.
     pub fn start(&self, url: &str, chosen: Option<(&str, u64)>, token: &str) -> Result<Child, String> {
         // Each start begins a new log, but what the app itself noted stays.
@@ -472,6 +482,12 @@ pub fn check_comfy(url: &str) -> Comfy {
 }
 
 pub fn comfy_answers(url: &str) -> bool { get_comfy(url, "/system_stats").is_some_and(|v| v["system"].is_object()) }
+
+/// How many jobs ComfyUI is running and has waiting, or None when it doesn't say.
+pub fn comfy_jobs(url: &str) -> Option<(usize, usize)> {
+    let v = get_comfy(url, "/queue")?;
+    Some((v["queue_running"].as_array()?.len(), v["queue_pending"].as_array()?.len()))
+}
 
 /// Whether an address is on this network, which macOS only lets an app use once the
 /// person allows it.
