@@ -150,8 +150,11 @@ fn entry(app: &str) -> String {
         if matches!(ch, '"' | '`' | '$' | '\\') { quoted.push('\\'); }
         quoted.push(ch);
     }
-    format!("[Desktop Entry]\nType=Application\nName=ComfyUI MCP\nTryExec={}\nExec=\"{}\" %u\nTerminal=false\nNoDisplay=true\nMimeType={SCHEME};\n",
-        text(app), text(&quoted))
+    // On Ubuntu 22.04 and 24.04, xdg-open's fallback for smaller desktops can't read quotes here.
+    let plain = app.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+".contains(c));
+    let exec = if plain { app.to_owned() } else { format!("\"{}\"", text(&quoted)) };
+    format!("[Desktop Entry]\nType=Application\nName=ComfyUI MCP\nTryExec={}\nExec={exec} %u\nTerminal=false\nNoDisplay=true\nMimeType={SCHEME};\n",
+        text(app))
 }
 
 #[cfg(test)]
@@ -187,6 +190,7 @@ mod tests {
         let e = entry("/home/a b/$x.AppImage");
         assert!(e.contains("\nTryExec=/home/a b/$x.AppImage\n"), "{e}");
         assert!(e.contains("\nExec=\"/home/a b/\\\\$x.AppImage\" %u\n"), "{e}");
+        assert!(entry("/home/a/x-1.0_b.AppImage").contains("\nExec=/home/a/x-1.0_b.AppImage %u\n"));
     }
 
     #[test]
