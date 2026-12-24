@@ -204,6 +204,24 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 - `GITHUB_TOKEN` — スキル生成 / ノードのメタデータ取得
 - `COMFY_API_KEY` — ホスト型の comfy.org API ノード
 
+## パネルが 2 つある場合
+
+パネルが `custom_nodes` に 2 つ入っていることがあります。たとえば、ComfyUI-Manager から入れた `comfyui-agent-panel` と、git から入れた `comfyui-mcp-panel` です。この場合 ComfyUI は両方を読み込み、残すほうと名前を変えるほうを示すメッセージが表示されます。
+
+1. ComfyUI を終了します。
+2. `custom_nodes` で、メッセージが変更を求めている名前の末尾に `.disabled` を付けます。例: `comfyui-mcp-panel.disabled`。ComfyUI はこの末尾の名前を読み込まず、ファイルはそのまま残ります。
+3. ComfyUI をもう一度起動します。
+
+両方が同じフォルダーで、一方がもう一方へのリンクだとメッセージに書かれている場合は、リンクの名前だけを変えてください。リンク先のフォルダーの名前を変えると、リンクの行き先がなくなり、パネルが消えます。
+
+どちらがリンクかを確認するには、ターミナルで `custom_nodes` の一覧を表示します。Linux と macOS では `ls -l`、Windows のコマンド プロンプトでは `dir` を使います。リンクには `->`, `<JUNCTION>`、`<SYMLINKD>` のいずれかが付いています。
+
+<Warning>
+  ComfyUI-Manager でパネルをアンインストールすると、名前を変えたコピーが git のフォルダーの場合、その中にある自分のファイルごと削除されることがあります。アンインストールの前に、そのフォルダーを `custom_nodes` の外へ移動してください。
+
+  移動してよいのは実際のフォルダーだけです。リンクは決して移動したり削除したりしないでください。プログラムによっては、リンク先のフォルダーが移動されたり空にされたりします。
+</Warning>
+
 ## ローカル開発
 
 このプロジェクトは `npm link` を使うため、`npx comfyui-mcp` はローカルのビルドを指すようになります:

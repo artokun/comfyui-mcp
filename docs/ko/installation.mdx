@@ -201,6 +201,24 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 - `GITHUB_TOKEN` — 스킬 생성 / 노드 메타데이터 조회
 - `COMFY_API_KEY` — 호스팅된 comfy.org API 노드
 
+## 패널이 두 개 있을 때
+
+`custom_nodes`에 패널이 두 번 들어 있을 수 있습니다. 예를 들어 ComfyUI-Manager에서 설치한 `comfyui-agent-panel`과 git에서 받은 `comfyui-mcp-panel`입니다. 이때 ComfyUI는 둘 다 불러오며, 남길 폴더와 이름을 바꿀 폴더를 알려 주는 메시지가 표시됩니다.
+
+1. ComfyUI를 종료합니다.
+2. `custom_nodes`에서 메시지가 바꾸라고 하는 이름 끝에 `.disabled`를 붙입니다. 예: `comfyui-mcp-panel.disabled`. ComfyUI는 이렇게 끝나는 이름을 건너뛰며, 파일은 그대로 남습니다.
+3. ComfyUI를 다시 시작합니다.
+
+둘이 같은 폴더이고 하나는 다른 하나에 대한 링크라고 메시지에 나오면 링크의 이름만 바꾸세요. 링크가 가리키는 폴더의 이름을 바꾸면 링크가 갈 곳을 잃고 패널이 사라집니다.
+
+어느 쪽이 링크인지 보려면 터미널에서 `custom_nodes`의 목록을 표시하세요. Linux와 macOS에서는 `ls -l`, Windows 명령 프롬프트에서는 `dir`입니다. 링크에는 `->`, `<JUNCTION>` 또는 `<SYMLINKD>` 표시가 있습니다.
+
+<Warning>
+  ComfyUI-Manager에서 패널을 제거하면 이름을 바꾼 폴더가 git 폴더일 경우 그 안에 있는 내 파일까지 함께 삭제될 수 있습니다. 제거하기 전에 그 폴더를 `custom_nodes` 밖으로 옮기세요.
+
+  실제 폴더일 때만 그렇게 하세요. 링크는 절대 옮기거나 삭제하지 마세요. 일부 프로그램은 링크가 가리키는 폴더를 옮기거나 비웁니다.
+</Warning>
+
 ## 로컬 개발
 
 이 프로젝트는 `npm link`를 사용하므로 `npx comfyui-mcp`가 로컬 빌드를 가리키게 됩니다:

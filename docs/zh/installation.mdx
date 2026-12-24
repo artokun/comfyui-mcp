@@ -188,6 +188,24 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 - `GITHUB_TOKEN` —— 技能生成 / 节点元数据获取
 - `COMFY_API_KEY` —— 托管的 comfy.org API 节点
 
+## 面板有两个副本
+
+`custom_nodes` 中可能有两个面板，例如通过 ComfyUI-Manager 安装的 `comfyui-agent-panel` 和通过 git 安装的 `comfyui-mcp-panel`。这时 ComfyUI 会同时加载两者，并有一条消息说明保留哪个副本、重命名哪个副本：
+
+1. 关闭 ComfyUI。
+2. 在 `custom_nodes` 中，在消息要求重命名的名称末尾加上 `.disabled`，例如 `comfyui-mcp-panel.disabled`。ComfyUI 会跳过以此结尾的名称，文件保持不变。
+3. 重新启动 ComfyUI。
+
+如果消息说两者是同一个文件夹，其中一个是指向另一个的链接，请只重命名该链接。如果重命名它所指向的文件夹，链接就会失效，面板也会消失。
+
+要查看哪个是链接，请在终端中列出 `custom_nodes`：Linux 和 macOS 用 `ls -l`，Windows 命令提示符用 `dir`。链接带有 `->`, `<JUNCTION>` 或 `<SYMLINKD>` 标记。
+
+<Warning>
+  在 ComfyUI-Manager 中卸载面板时，如果重命名的副本是 git 文件夹，它可能会连同其中您自己的文件一起被删除。卸载之前，请先将该文件夹移出 `custom_nodes`。
+
+  只对真正的文件夹这样做。切勿移动或删除链接：有些程序会因此移动或清空它所指向的文件夹。
+</Warning>
+
 ## 本地开发
 
 本项目使用 `npm link`，因此 `npx comfyui-mcp` 会解析到你的本地构建：
