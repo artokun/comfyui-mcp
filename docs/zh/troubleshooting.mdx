@@ -147,7 +147,7 @@ npx clear-npx-cache
 也检查一下面板自定义节点：如果它来自较早的安装、位于**网络卷**上
 （RunPod 的 `/workspace`），那份副本会遮蔽镜像中会自动更新的那一份。执行
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`，
-或从 ComfyUI-Manager 重新安装 `comfyui-agent-panel`，然后重启 ComfyUI 并
+或从 ComfyUI Manager 重新安装 `comfyui-agent-panel`（[该选哪个版本](/docs/zh/panel#设置)），然后重启 ComfyUI 并
 强制刷新浏览器标签页（Ctrl+Shift+R）。
 
 ## 端口转发的远程 ComfyUI 被误判为本地（dstack、SSH 隧道）

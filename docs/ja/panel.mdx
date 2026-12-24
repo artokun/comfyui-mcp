@@ -47,18 +47,9 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **Manager のバージョンのドロップダウンでは、`Nightly` ではなく `Latest` を選んでください。**
-   名前に反して、Manager の **Nightly** は毎晩ビルドされるわけではありません: インストール時に
-   リポジトリを **一度だけ** クローンし、以後そのブランチを追跡することはありません。その日
-   たまたま `main` だったコミットに固定される一方、`Latest` はリリースごとに追随します — つまり
-   Nightly は往々にして Latest より *古く*、放置するほど静かに遅れが広がります。更新なしと
-   表示されるのは、Nightly の視点では本当に更新がないからです。
+   **ComfyUI Manager では、** パネルのカード (**ComfyUI MCP | Agent Panel**)にあるバージョン番号をクリックし、バージョン番号が最も大きい項目（1.2.2 以降）を選んで、**インストール** を押してください。**最新** という言葉ではなく、番号で選んでください。正しい項目の表示は、ComfyUI のバージョンによって **最新 (1.2.2)** または **1.2.2** だけになります。最初から選択されている項目は、古いバージョンの場合があります。選ぶ項目には警告の三角マークが付いています。レジストリの審査がまだ済んでいないためです。**ナイトリー** は、ComfyUI がこのコンピューターで動いている場合にだけ使えます。 そのあと **変更を適用** をクリックし、ComfyUI が再起動したら Ctrl+Shift+R（Mac では Cmd+Shift+R）でページを再読み込みしてください。Manager がインストールを許可しない場合は、上の git の手順を使ってください。
 
-   実際にどこにいるのかを確認するには、**Node Pack Info → Version** の SHA を
-   [リポジトリのコミット履歴](https://github.com/artokun/comfyui-mcp-panel/commits/main)
-   と比べてください。抜け出すには、同じドロップダウンで `Latest (x.y.z)` を選ぶか — git のまま
-   運用したいなら — `custom_nodes/comfyui-mcp-panel` で `git pull` を実行してください。
-   きれいに fast-forward されます。
+   すでに **ナイトリー** または git でパネルを入れている場合は、パネルのフォルダー `custom_nodes/comfyui-mcp-panel` で `git pull` を実行して更新し、ComfyUI を再起動してください。
    </Warning>
 
 2. バックグラウンドのエージェントがサブスクリプションを使えるように、**使いたいプロバイダーに
