@@ -47,18 +47,9 @@ seçer. Köprü yalnızca loopback üzerindedir ve panel, grafik komutlarından 
    ```
 
    <Warning>
-   **Manager'ın sürüm açılır menüsünde `Nightly` değil `Latest` seçin.** Adına rağmen
-   Manager'ın **Nightly** sürümü her gece derlenmez: depoyu kurulum anında **bir kez**
-   klonlar ve sonra dalı bir daha hiç izlemez. Sizi o gün `main` dalında bulunan
-   commit'e sabitler; `Latest` ise her sürümle birlikte ilerler — yani Nightly çoğu
-   zaman Latest'tan *daha eskidir* ve öylece bıraktıkça sessizce daha da geride kalır.
-   Güncelleme yok demesinin nedeni, kendi açısından gerçekten olmamasıdır.
+   **ComfyUI Manager'da** panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın, **En Son (** ile başlayan girişi seçin ve **Yükle**'ye basın. Zaten seçili olan **En son kararlı** girişini bırakmayın; o eski bir sürümdür. Size gereken girişte bir uyarı üçgeni vardır, çünkü kayıt deposu bu sürümü henüz incelemedi. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
 
-   Gerçekte nerede olduğunuzu görmek için **Node Pack Info → Version** altındaki SHA'yı
-   [deponun commit geçmişiyle](https://github.com/artokun/comfyui-mcp-panel/commits/main)
-   karşılaştırın. Bundan kurtulmak için ya aynı açılır menüden `Latest (x.y.z)` seçin ya
-   da — git'te kalmak istiyorsanız — `custom_nodes/comfyui-mcp-panel` içinde `git pull`
-   çalıştırın; sorunsuzca fast-forward eder.
+   Paneli daha önce **Gecelik** ile ya da git ile kurduysanız, klasöründe (`custom_nodes/comfyui-mcp-panel`) `git pull` çalıştırarak güncelleyin ve ComfyUI'yi yeniden başlatın.
    </Warning>
 
 2. Arka plandaki ajanın aboneliğinizi kullanabilmesi için **istediğiniz sağlayıcıya bir

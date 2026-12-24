@@ -49,20 +49,9 @@ JavaScript arbitrario).
    ```
 
    <Warning>
-   **Elige `Latest`, no `Nightly`, en el desplegable de versión de Manager.** Pese al
-   nombre, el **Nightly** de Manager no se compila cada noche: clona el repositorio **una
-   sola vez** en el momento de la instalación y después no vuelve a seguir la rama nunca
-   más. Te congela en el commit que fuera `main` ese día, mientras que `Latest` avanza con
-   cada versión — así que Nightly suele ser *más antiguo* que Latest, y se va quedando atrás
-   en silencio cuanto más tiempo lo dejas. Informa de que no hay ninguna actualización
-   disponible porque, desde su punto de vista, no la hay.
+   **En ComfyUI Manager,** haz clic en el número de versión de la tarjeta del panel (**ComfyUI MCP | Agent Panel**), elige la entrada que empieza por **Última (** y pulsa **Instalar**. No dejes la que ya está seleccionada, **Última estable**: es una versión antigua. La que necesitas lleva un triángulo de advertencia, porque el registro aún no la ha revisado. **Nocturna** solo funciona si ComfyUI se ejecuta en este ordenador. Después haz clic en **Aplicar cambios** y, cuando ComfyUI vuelva, recarga la página con Ctrl+Shift+R (Cmd+Shift+R en Mac). Si Manager no permite la instalación, usa git como se muestra arriba.
 
-   Para saber en qué punto estás realmente, compara el SHA que aparece en **Node Pack Info →
-   Version** con [el historial de commits del
-   repositorio](https://github.com/artokun/comfyui-mcp-panel/commits/main). Para salir de
-   ahí, selecciona `Latest (x.y.z)` en ese mismo desplegable o —si prefieres seguir con
-   git— ejecuta `git pull` en `custom_nodes/comfyui-mcp-panel`, que avanza en fast-forward
-   sin problemas.
+   Si ya tienes el panel instalado con **Nocturna** o con git, actualízalo ejecutando `git pull` en su carpeta, `custom_nodes/comfyui-mcp-panel`, y reinicia ComfyUI.
    </Warning>
 
 2. **Inicia sesión una vez en el proveedor que quieras**, para que el agente en segundo

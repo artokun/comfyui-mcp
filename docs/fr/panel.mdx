@@ -52,21 +52,9 @@ d'autorisation fixe** de commandes de graphe (pas de JavaScript arbitraire).
    ```
 
    <Warning>
-   **Choisissez `Latest`, pas `Nightly`, dans le menu déroulant de versions de
-   Manager.** Malgré son nom, le **Nightly** de Manager n'est pas construit chaque
-   nuit : il clone le dépôt **une seule fois**, au moment de l'installation, puis
-   ne suit plus jamais la branche. Il vous fige sur le commit qui se trouvait être
-   `main` ce jour-là, alors que `Latest` suit le rythme de chaque version — Nightly
-   est donc régulièrement *plus ancien* que Latest, et prend silencieusement du
-   retard à mesure que vous le laissez en place. Il annonce qu'aucune mise à jour
-   n'est disponible, parce que de son point de vue il n'y en a pas.
+   **Dans ComfyUI Manager,** cliquez sur le numéro de version de la carte du panneau (**ComfyUI MCP | Agent Panel**), choisissez l'entrée qui commence par **Dernière (**, puis cliquez sur **Installer**. Ne gardez pas celle qui est déjà sélectionnée, **Dernière version stable** : c'est une ancienne version. Celle qu'il vous faut porte un triangle d'avertissement, car le registre ne l'a pas encore vérifiée. **Nocturne** ne fonctionne que si ComfyUI tourne sur cet ordinateur. Cliquez ensuite sur **Appliquer les modifications** et, quand ComfyUI est de retour, rechargez la page avec Ctrl+Shift+R (Cmd+Shift+R sur Mac). Si Manager n'autorise pas l'installation, utilisez git comme indiqué plus haut.
 
-   Pour savoir où vous en êtes réellement, comparez le SHA affiché sous **Node Pack
-   Info → Version** avec [l'historique des commits du
-   dépôt](https://github.com/artokun/comfyui-mcp-panel/commits/main). Pour vous en
-   sortir, sélectionnez `Latest (x.y.z)` dans ce même menu déroulant, ou — si vous
-   voulez rester sur git — lancez `git pull` dans
-   `custom_nodes/comfyui-mcp-panel`, qui se met à jour proprement en fast-forward.
+   Si vous avez déjà installé le panneau avec **Nocturne** ou avec git, mettez-le à jour en lançant `git pull` dans son dossier, `custom_nodes/comfyui-mcp-panel`, puis redémarrez ComfyUI.
    </Warning>
 
 2. **Connectez-vous une fois au fournisseur de votre choix**, pour que l'agent en
