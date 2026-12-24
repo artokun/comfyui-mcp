@@ -336,6 +336,8 @@ if boot "cmcp-t2-$$"; then
     fail "boot 2: the volume's list of node packs was overwritten"
   fi
   tools_locked "cmcp-t2-$$" "boot 2: with no password set, JupyterLab runs with this pod's own"
+  docker logs "cmcp-t2-$$" 2>&1 | grep -q "starting JupyterLab on :8888 with this pod's own password" \
+    || fail "boot 2: the log does not say that JupyterLab starts after all"
   if [ "$PW1" = "$(pw_sum "cmcp-t2-$$")" ]; then
     pass "boot 2: the passwords are the same after a redeploy"
   else

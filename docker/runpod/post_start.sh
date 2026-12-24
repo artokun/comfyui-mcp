@@ -183,7 +183,7 @@ fi
 #         reproducibility) — never silently overridden;
 #       * PANEL_AUTO_UPDATE!=1 disables the lot (same knob as before).
 #     Best-effort: any failure (offline pod, rate limit, force-pushed history)
-#     logs a warning and keeps the existing copy.
+#     logs a warning; 4.5(b) then uses the newer of the image's and the volume's copy.
 # -----------------------------------------------------------------------------
 CN_SEED="${COMFY_HOME}/custom_nodes_seed"
 NODE_UPDATE_TIMEOUT_S=30
@@ -204,12 +204,12 @@ ff_baked_node() {  # $1 = dir under custom_nodes, $2 = display name
   # rewrites all of them, and the copy onto the volume would have to do so too.
   git -C "${dir}" update-index -q --refresh >/dev/null 2>&1 || true
   if [ "${rc}" = 124 ]; then
-    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — keeping the existing copy; the next start checks again"
+    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — no update this time; the next start checks again"
   elif [ "${rc}" = 0 ] \
      && git -C "${dir}" reset --hard "origin/${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1; then
     log "${label} up to date: $(git -C "${dir}" rev-parse --short HEAD 2>/dev/null)"
   else
-    log "WARN: ${label} update check failed — keeping the existing copy (see panel-update.log)"
+    log "WARN: ${label} update check failed — no update this time (see panel-update.log)"
   fi
 }
 NODE_UPDATE_PID=""
@@ -404,7 +404,7 @@ if [ -z "${JUPYTER_PASSWORD:-}" ] && [ "${JUPYTER_DISABLE_AUTH:-}" != "true" ] &
   if [[ "${RUNPOD_POD_ID:-}" =~ ^[A-Za-z0-9]+$ ]]; then
     JUPYTER_ORIGIN=("--ServerApp.allow_origin_pat=https://${RUNPOD_POD_ID,,}-8888\.(dev-)?proxy\.runpod\.net$")
   fi
-  log "starting JupyterLab on :8888…"
+  log "starting JupyterLab on :8888 with this pod's own password (the base image's line about skipping it does not apply)…"
   ( cd / && JUPYTER_TOKEN="${JUPYTER_PW}" exec nohup python -m jupyter lab --allow-root --no-browser --port=8888 \
       --ServerApp.port_retries=0 "--ip=*" --FileContentsManager.delete_to_trash=False \
       "--ServerApp.terminado_settings={\"shell_command\":[\"/bin/bash\"]}" \
@@ -624,40 +624,103 @@ if [ ! -L "${CN_LINK}" ] || [ "$(readlink -f "${CN_LINK}")" != "$(readlink -f "$
 fi
 
 # (b) Put the image's nodes (panel, Crystools, builtins) onto the volume, after the
-#     updates of 0.5. Only files that differ in size or time are written, so a restart
-#     writes next to nothing, and a 0-byte or half-written file is replaced. The user's
-#     OWN nodes and files are never deleted; files that an older version of one of our
-#     packs had and the new one dropped are, or ComfyUI would keep loading them.
-#     Errors go to a LOG, not /dev/null — a swallowed ENOSPC here once shipped a panel
-#     whose every file existed with 0 bytes, and nothing in the console said why.
+#     updates of 0.5. An older version never replaces a newer one: after a restart the
+#     image's copy is the built-in version again, and the update check can fail. A
+#     version that cannot be read is left alone (for example a pack that Manager
+#     installed without git), unless it is damaged or our own unfinished copy.
+#     Only files that differ are written, so a restart writes next to nothing. The user's OWN nodes and files are never deleted; files that an older
+#     version of one of our packs had and the new one dropped are, or ComfyUI would keep
+#     loading them. Errors go to a LOG, not /dev/null — a swallowed ENOSPC here once
+#     shipped a panel whose every file existed with 0 bytes, and nothing in the console
+#     said why.
 if [ -n "${NODE_UPDATE_PID}" ]; then
   step "Checking for updates"
   wait "${NODE_UPDATE_PID}"
 fi
+panel_ok() {  # $1 = panel dir: its three load-bearing files
+  [ -s "$1/__init__.py" ] && [ -s "$1/pyproject.toml" ] \
+    && [ -s "$1/web/js/comfyui-mcp-panel.js" ]
+}
+pack_ok() {  # $1 = pack dir: can ComfyUI load it at all?
+  case "$1" in */comfyui-mcp-panel) panel_ok "$1" ;; *) [ -s "$1/__init__.py" ] ;; esac
+}
+# --git-dir instead of -C: git refuses -C when a network volume shows another owner.
+vol_git() { local d="$1"; shift; git --git-dir="$d/.git" --work-tree="$d" "$@"; }
+# $1 = pack. True: leave the volume's copy as it is, and say why.
+keep_volume_pack() {
+  local dir="${CN_VOL}/$1" seed="${CN_SEED}/$1" unfinished="${CN_VOL}/.$1.copying" have new f repaired=1
+  [ -d "${dir}" ] || return 1
+  new="$(git -C "${seed}" log -1 --format=%ct 2>/dev/null)"
+  have="$(vol_git "${dir}" log -1 --format=%ct 2>/dev/null)"
+  if [ -z "${have}" ] || [ -z "${new}" ]; then
+    [ ! -e "${unfinished}" ] && pack_ok "${dir}" || return 1
+    log "$1: the version on the volume cannot be read — leaving it as it is"
+    return 0
+  fi
+  [ "${have}" -gt "${new}" ] || return 1
+  # Newer on the volume. Repair it from its own git: everything after a copy that was
+  # interrupted, otherwise only files that are missing or empty.
+  rm -f "${dir}/.git/index.lock"
+  if [ -e "${unfinished}" ]; then
+    vol_git "${dir}" reset -q --hard HEAD && rm -f "${unfinished}" || repaired=""
+  else
+    vol_git "${dir}" ls-files -z | while IFS= read -r -d '' f; do
+      [ -s "${dir}/${f}" ] || printf '%s\0' "${f}"
+    done | (cd "${dir}" && vol_git "${dir}" checkout-index -q -f -z --stdin)
+  fi
+  if [ -z "${repaired}" ] || ! pack_ok "${dir}"; then
+    log "WARN: $1: the newer version on the volume is damaged and could not be repaired — replacing it with the image's"
+    return 1
+  fi
+  log "$1: keeping the volume's newer version $(vol_git "${dir}" log -1 --format='%h of %cs'); the image has $(git -C "${seed}" log -1 --format='%h of %cs')"
+}
 seed_nodes() {
-  local git_dir pack f rc=0
-  for git_dir in "${CN_SEED}"/*/.git; do
-    pack="$(basename "$(dirname "${git_dir}")")"
-    [ -d "${git_dir}" ] && [ -d "${CN_VOL}/${pack}/.git" ] || continue
-    while IFS= read -r -d '' f; do
-      [ -e "${CN_SEED}/${pack}/${f}" ] || rm -f -- "${CN_VOL}/${pack}/${f}"
-    done < <(git --git-dir="${CN_VOL}/${pack}/.git" ls-files -z 2>/dev/null)
-  done
-  # No owner or permissions (-a would set them): network volumes may refuse that. The
-  # .git folders go last: until then the volume still lists the old version's files, so
-  # a copy that was interrupted is finished by the next start.
-  rsync -rltO --inplace --whole-file --stats --exclude='/*/.git' "${CN_SEED}/" "${CN_VOL}/" || rc=$?
+  local git_dir pack f rc=0 skip=()
   for git_dir in "${CN_SEED}"/*/.git; do
     [ -d "${git_dir}" ] || continue
     pack="$(basename "$(dirname "${git_dir}")")"
-    rsync -rltO --inplace --whole-file "${git_dir}/" "${CN_VOL}/${pack}/.git/" || rc=$?
+    if keep_volume_pack "${pack}" >&3; then
+      skip+=(--exclude="/${pack}")
+      continue
+    fi
+    # The same version already: the update gave its files new times, so go by size.
+    if [ ! -e "${CN_VOL}/.${pack}.copying" ] && f="$(git -C "${CN_SEED}/${pack}" rev-parse HEAD 2>/dev/null)" \
+       && [ "$(vol_git "${CN_VOL}/${pack}" rev-parse HEAD 2>/dev/null)" = "${f}" ]; then
+      rsync -rl --size-only --inplace --whole-file --stats --exclude=/.git "${CN_SEED}/${pack}/" "${CN_VOL}/${pack}/" || rc=$?
+      skip+=(--exclude="/${pack}")
+      continue
+    fi
+    # Marks our copy as unfinished until it is complete. If not even this can be
+    # written, neither can the pack: leave what is there.
+    if ! : >"${CN_VOL}/.${pack}.copying"; then
+      rc=1; skip+=(--exclude="/${pack}")
+      continue
+    fi
+    [ -d "${CN_VOL}/${pack}/.git" ] || continue
+    while IFS= read -r -d '' f; do
+      [ -e "${CN_SEED}/${pack}/${f}" ] || rm -f -- "${CN_VOL}/${pack}/${f}"
+    done < <(vol_git "${CN_VOL}/${pack}" ls-files -z 2>/dev/null)
+  done
+  # No owner or permissions (-a would set them): network volumes may refuse that. The
+  # .git folders go last: until then the volume still says which version it had.
+  rsync -rltO --inplace --whole-file --stats --exclude='/*/.git' "${skip[@]}" "${CN_SEED}/" "${CN_VOL}/" || rc=$?
+  for git_dir in "${CN_SEED}"/*/.git; do
+    [ -d "${git_dir}" ] || continue
+    pack="$(basename "$(dirname "${git_dir}")")"
+    case " ${skip[*]} " in *" --exclude=/${pack} "*) continue ;; esac
+    # Not --inplace: git makes its files read-only, and some volumes insist on that.
+    if rsync -rltO --whole-file "${git_dir}/" "${CN_VOL}/${pack}/.git/"; then
+      [ "${rc}" != 0 ] || rm -f "${CN_VOL}/.${pack}.copying"
+    else
+      rc=1
+    fi
   done
   return "${rc}"
 }
 if [ -d "${CN_SEED}" ]; then
   step "Copying node packs"
-  if seed_nodes >"${LOG_DIR}/custom-nodes-seed.log" 2>"${LOG_DIR}/custom-nodes-seed.err"; then
-    log "seeded/refreshed baked custom_nodes (panel + builtins) onto the volume: $(awk -F': ' '/files transferred/ {print $2}' "${LOG_DIR}/custom-nodes-seed.log") files written"
+  if seed_nodes 3>&1 >"${LOG_DIR}/custom-nodes-seed.log" 2>"${LOG_DIR}/custom-nodes-seed.err"; then
+    log "seeded/refreshed baked custom_nodes (panel + builtins) onto the volume: $(awk -F': ' '/files transferred/ {gsub(",", "", $2); n += $2} END {print n + 0}' "${LOG_DIR}/custom-nodes-seed.log") files written"
   else
     log "WARN: custom_nodes seed refresh had errors — first lines:"
     head -3 "${LOG_DIR}/custom-nodes-seed.err" 2>/dev/null | while IFS= read -r l; do log "  ${l}"; done
@@ -672,10 +735,6 @@ PANEL_DIR="${CN_VOL}/comfyui-mcp-panel"
 #     files — ComfyUI then lists the node but the panel tab never loads, and
 #     because the volume PERSISTS, every later redeploy looks just as broken.
 #     Verify the three load-bearing files; on failure re-clone from scratch.
-panel_ok() {  # $1 = panel dir
-  [ -s "$1/__init__.py" ] && [ -s "$1/pyproject.toml" ] \
-    && [ -s "$1/web/js/comfyui-mcp-panel.js" ]
-}
 if ! panel_ok "${PANEL_DIR}"; then
   log "Agent Panel on the volume is BROKEN (missing/0-byte files) — self-healing…"
   rm -rf "${PANEL_DIR}"
