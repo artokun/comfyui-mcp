@@ -51,7 +51,7 @@ This design **inverts** that:
 |---------|----------------|---------------------|
 | ComfyUI install + venv | **image** `/opt/ComfyUI` (immutable) | n/a (re-pulled with the image) |
 | `custom_nodes` (Agent Panel + your installs) | **volume** `/workspace/custom_nodes` (symlinked; image nodes seeded each boot) | **Yes** |
-| Node pack folders the start had to replace | **volume** `/workspace/node-pack-backups` (named in the log; delete what you no longer need) | **Yes** |
+| Node pack folders the start had to replace | **volume** `/workspace/node-pack-backups` (named in the log; never cleaned up, so delete what you no longer need) | **Yes** |
 | ComfyUI-Manager | **image** venv (pip package) | n/a (in the image) |
 | Custom-node pip cache | **volume** `/workspace/.cache/pip` | **Yes** |
 | Other caches (HF / torch / npm) | **container** ephemeral disk | **No** — ephemeral |
@@ -64,6 +64,9 @@ This design **inverts** that:
 data **and your custom nodes** live on the volume. A restart is `mkdir -p` the
 user-data dirs, symlink + seed `custom_nodes`, reinstall node deps from the
 persistent cache, and launch from the baked venv. No full install/sync/seed.
+
+Use a volume with one pod at a time: two pods starting on the same volume can disturb
+each other's node pack updates.
 
 ### Custom nodes persist on the volume
 
