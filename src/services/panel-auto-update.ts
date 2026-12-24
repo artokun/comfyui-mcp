@@ -22,7 +22,7 @@ import {
   runPanelAction,
   type PanelStatus,
 } from "./panel-installer.js";
-import type { RefusedPanel } from "./panel-refusals.js";
+import type { PanelNews } from "./panel-refusals.js";
 import { isNewer } from "./self-update.js";
 import { unreachableHostMessage } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
@@ -38,7 +38,9 @@ export type PanelAutoUpdateAction =
   | "up-to-date"
   | "deferred"
   | "updated"
-  /** ComfyUI-Manager doesn't allow it. */
+  /** ComfyUI-Manager installs it when ComfyUI starts next. */
+  | "prepared"
+  /** ComfyUI-Manager doesn't allow it, or didn't install what it had prepared. */
   | "refused"
   | "skipped-disabled"
   | "skipped-dev"
@@ -52,14 +54,15 @@ export interface PanelAutoUpdateResult {
   note?: string;
   /** ComfyUI Manager pulled a git copy; see gitCopyNote(). */
   gitCopy?: boolean;
-  refusal?: RefusedPanel;
+  /** For the person, with "prepared" and "refused". */
+  news?: PanelNews;
 }
 
 export interface PanelAutoUpdateDeps {
   env: () => NodeJS.ProcessEnv;
   panelStatus: () => Promise<PanelStatus>;
   latestVersion: () => Promise<string | undefined>;
-  updatePanel: () => Promise<{ installedVersion?: string; gitCopy?: boolean }>;
+  updatePanel: () => Promise<{ installedVersion?: string; gitCopy?: boolean; prepared?: PanelNews }>;
 }
 
 async function defaultLatestVersion(): Promise<string | undefined> {
@@ -71,9 +74,9 @@ const defaultDeps: PanelAutoUpdateDeps = {
   panelStatus: () => panelStatus(),
   latestVersion: defaultLatestVersion,
   updatePanel: async () => {
-    const { result } = await runPanelAction("update", undefined, { automatic: true });
+    const { result, prepared } = await runPanelAction("update", undefined, { automatic: true });
     const after = await panelStatus();
-    return { installedVersion: after.installedVersion, gitCopy: result.gitCheckout };
+    return { installedVersion: after.installedVersion, gitCopy: result.gitCheckout, prepared };
   },
 };
 
@@ -173,19 +176,22 @@ export async function tickPanelAutoUpdate(
     }
 
     const after = await deps.updatePanel();
+    if (after.prepared) return { action: "prepared", from: current, to: after.prepared.version, news: after.prepared };
+    // A git copy can move without a new version number.
+    const moved = after.installedVersion && after.installedVersion !== current ? ` ${current} → ${after.installedVersion}` : "";
     return {
       action: "updated",
       from: current,
       to: after.installedVersion ?? latest,
       note:
-        `Updated ComfyUI-MCP panel ${current} → ${after.installedVersion ?? latest}. ` +
+        `Updated ComfyUI-MCP panel${moved}. ` +
         `Restart ComfyUI to load it.`,
       ...(after.gitCopy ? { gitCopy: true } : {}),
     };
   } catch (err) {
     if (err instanceof PanelUpdateRefusedError) {
       logger.info(`[panel-auto-update] ${err.message}`);
-      return { action: "refused", note: err.message, refusal: err.refusal };
+      return { action: "refused", note: err.message, news: err.news };
     }
     logger.debug(
       `[panel-auto-update] tick failed: ${err instanceof Error ? err.message : String(err)}`,

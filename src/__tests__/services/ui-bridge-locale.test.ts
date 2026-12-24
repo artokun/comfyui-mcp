@@ -485,7 +485,7 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   {
     file: "orchestrator/index.ts",
     fragment: 'say: (tab, text) => bridge.push({ type: "say", text }, tab)',
-    why: "createRefusalNotice hands over refusedPanelText in the tab's language",
+    why: "createPanelNotice hands over panelNewsText in the tab's language",
   },
   {
     file: "orchestrator/start-failure-notice.ts",

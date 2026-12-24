@@ -1,3 +1,4 @@
+import { trFor } from "../i18n/index.js";
 import { PROOF_PANEL_VERSION } from "./bridge-pairing.js";
 import { isNewer } from "./self-update.js";
 
@@ -18,6 +19,18 @@ export function chooseVersionStep(atLeast = newest): string {
   return (
     `Click the version number on its card, choose ${atLeast} or newer (go by the number), ` +
     `scroll down in that list and press the Install button there`
+  );
+}
+
+/** The same for the chat, as whole sentences with the restart. */
+export function installSteps(l: Parameters<typeof trFor>[0], atLeast = newest): string {
+  // Manager's plain Install takes the version the registry calls the latest. That can be an old
+  // one, so the version is always chosen by hand.
+  return trFor(
+    l,
+    "say.panel_heal.install",
+    "In ComfyUI-Manager, search for \"{pack}\". Click the version number on its card, choose {version} or newer (go by the number), scroll down in that list and press the Install button there. Then restart ComfyUI.",
+    { pack: "comfyui-agent-panel", version: atLeast },
   );
 }
 

@@ -262,6 +262,10 @@
     "stopped_mid_action": "{provider} aracısı bir işleme başladıktan sonra beklenmedik şekilde durdu. İşlem iki kez çalışabileceği için görev ona kendiliğinden yeniden gönderilmez. Örneğin tuvalde ve kuyrukta şimdiye kadar ne yapıldığını kontrol edin. Ardından mesajınızı yeniden gönderin veya nasıl devam edileceğini yazın.",
     "switch": {
       "unanswered": "{provider} için son yazdığınız yanıtlanmadı, çünkü sağlayıcı daha önce değiştirildi. Yazdığınızı {provider} ile olan sohbetinizde bulabilirsiniz. Hâlâ yanıt istiyorsanız yeniden gönderin."
+    },
+    "panel_update": {
+      "prepared": "Bir panel güncellemesi hazır. Tamamlamak için ComfyUI'yi yeniden başlatın, ardından bu sayfayı yenileyin.",
+      "missed": "Daha yeni bir panel var, ancak ComfyUI Manager onu kurmadı."
     }
   }
 }

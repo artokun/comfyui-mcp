@@ -50,7 +50,7 @@ import {
 } from "../services/frontend-virtual-types.js";
 import { bridgeProofOk } from "../services/bridge-pairing.js";
 import { createPanelHealer } from "../services/panel-remote-heal.js";
-import { createRefusalNotice } from "../services/panel-refusals.js";
+import { createPanelNotice } from "../services/panel-refusals.js";
 import { gitCopyNote } from "../services/git-copy-note.js";
 import { setupSecureBridge, resolveComfyuiPathForTarget, type SecureBridge } from "../services/secure-bridge.js";
 import { createLocalAdvertiser } from "../services/local-advertise.js";
@@ -1642,7 +1642,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   };
   /** Tabs that have their models frame, on which a panel may clear its chat. */
   const chatReady = new Set<string>();
-  const refusedPanel = createRefusalNotice({
+  const panelNotice = createPanelNotice({
     tabs: () => bridge.tabs().map(({ tab_id }) => tab_id),
     shows: (tab, base) => chatReady.has(tab) && showsGitCopyOf(tab, base),
     locale: (tab) => bridge.tabLocale(tab),
@@ -4393,7 +4393,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           sayGitCopy(panelTabId);
         }
         chatReady.add(panelTabId);
-        refusedPanel.hello(panelTabId);
+        panelNotice.hello(panelTabId);
         sayUnanswered(panelTabId);
       })
       .catch(() => {
@@ -4645,6 +4645,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                   `${announce ? "" : " (already reported — not repeated in chat)"}`,
               );
             }
+            if (sync.prepared) return panelNotice.tell(sync.prepared, syncBase);
             if (!announce) return;
             bridge.push({ type: "say", text: `⚠️ ${sync.message}` }, panelTab);
           })
@@ -4653,7 +4654,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // The explicit tool remains available for diagnosis and retry.
             const detail = err instanceof Error ? err.message : String(err);
             logger.warn(`[panel-orchestrator] panel auto-sync on hello failed: ${detail}`);
-            if (err instanceof PanelUpdateRefusedError) return refusedPanel.refused(err.refusal, syncBase);
+            if (err instanceof PanelUpdateRefusedError) return panelNotice.tell(err.news, syncBase);
             // #888 — the failure detail can be STALE: the sync's pre-scan ran
             // inside the reconnect/retarget window and can describe a tree the
             // retarget has since corrected away from, so "the pack is not present
@@ -7883,7 +7884,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     panelTick: async ({ apply }) => {
       const base = getComfyUIBaseUrl();
       const tick = await tickPanelAutoUpdate({ apply });
-      if (tick.refusal) refusedPanel.refused(tick.refusal, base);
+      if (tick.news) panelNotice.tell(tick.news, base);
       return tick;
     },
     announce: (text) => void bridge.push({ type: "say", text }),

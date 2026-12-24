@@ -262,6 +262,10 @@
     "stopped_mid_action": "L'agent {provider} s'est arrêté de façon inattendue après avoir commencé une action. La tâche ne lui est pas renvoyée automatiquement, car l'action pourrait alors s'exécuter deux fois. Vérifiez ce qui a déjà été fait, par exemple sur le canevas et dans la file d'attente. Renvoyez ensuite votre message ou écrivez comment continuer.",
     "switch": {
       "unanswered": "Votre dernier message à {provider} est resté sans réponse, car le fournisseur a été changé avant. Vous le trouverez dans votre discussion avec {provider}. Renvoyez-le si vous voulez toujours une réponse."
+    },
+    "panel_update": {
+      "prepared": "Une mise à jour du panneau est prête. Redémarrez ComfyUI pour la terminer, puis rechargez cette page.",
+      "missed": "Un panneau plus récent est disponible, mais ComfyUI Manager ne l'a pas installé."
     }
   }
 }

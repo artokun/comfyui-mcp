@@ -56,10 +56,11 @@ import {
 } from "./node-management.js";
 import {
   createPanelRefusals,
-  refusedPanelText,
+  panelNewsText,
   type PanelPlace,
   type PanelRefusals,
-  type RefusedPanel,
+  type PanelNews,
+  type PanelOutcome,
 } from "./panel-refusals.js";
 import { getSystemStats } from "../comfyui/client.js";
 import {
@@ -123,17 +124,18 @@ export class PanelInstallError extends Error {
 
 const realRefusals = createPanelRefusals();
 
-/** ComfyUI-Manager doesn't allow the update. Final: nothing here may then replace the panel's
+/** ComfyUI-Manager doesn't allow the update, or didn't install one that it had prepared. Final: nothing here may then replace the panel's
  *  files in another way. */
 export class PanelUpdateRefusedError extends PanelInstallError {
   constructor(
-    readonly refusal: RefusedPanel,
+    readonly news: PanelNews,
     said: string,
   ) {
     super(
-      `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
-        `neither with a clone nor by changing Manager's settings. Tell the user: ` +
-        refusedPanelText("en", refusal),
+      (news.outcome === "missed"
+        ? `Panel update NOT done: ${said}. Nothing else was tried. Tell the user: `
+        : `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
+          `neither with a clone nor by changing Manager's settings. Tell the user: `) + panelNewsText("en", news),
     );
     this.name = "PanelUpdateRefusedError";
   }
@@ -391,7 +393,16 @@ export function readManagerReservation(
   packName: string,
   deps: { existsSync: (p: string) => boolean; readFile: (p: string) => string },
 ): ManagerReservation {
-  if (!comfyuiPath) return "unknown";
+  return findManagerReservation(comfyuiPath, packName, deps).state;
+}
+
+/** The same, with the version that will be installed when the address of its archive names it. */
+function findManagerReservation(
+  comfyuiPath: string | undefined,
+  packName: string,
+  deps: { existsSync: (p: string) => boolean; readFile: (p: string) => string },
+): { state: ManagerReservation; version?: string } {
+  if (!comfyuiPath) return { state: "unknown" };
   const candidates = [
     join(comfyuiPath, "user", "__manager", "startup-scripts", "install-scripts.txt"),
     join(
@@ -418,17 +429,20 @@ export function readManagerReservation(
       contents = deps.readFile(file);
     } catch {
       // The file is there and unreadable: strictly "could not determine".
-      return "unknown";
+      return { state: "unknown" };
     }
-    for (const line of contents.split(/\r?\n/)) {
+    // Manager works through the lines in order, so the last one decides.
+    for (const line of contents.split(/\r?\n/).reverse()) {
       if (!line.includes("#LAZY-CNR-SWITCH-SCRIPT")) continue;
       // Manager writes a repr'd Python list: ['<pack>', '#LAZY-CNR-SWITCH-SCRIPT', …].
       // Match the pack as a whole quoted token so `comfyui-agent-panel` is not
       // matched by `comfyui-agent-panel-extras`.
-      if (new RegExp(`['"]${escapeForRegExp(packName)}['"]`).test(line)) return "reserved";
+      if (new RegExp(`['"]${escapeForRegExp(packName)}['"]`).test(line)) {
+        return { state: "reserved", version: line.match(new RegExp(`/${escapeForRegExp(packName)}/([^/'"]+)/node\\.zip`))?.[1] };
+      }
     }
   }
-  return sawDir ? "absent" : "unknown";
+  return { state: sawDir ? "absent" : "unknown" };
 }
 
 /** Escape a literal for embedding in a RegExp. */
@@ -2325,6 +2339,8 @@ export interface PanelActionResult {
   restartRequired: boolean;
   /** True when ComfyUI-Manager reserved the update for the next startup. */
   staged?: boolean;
+  /** Set with `staged`: what the person is told about it. */
+  prepared?: PanelNews;
   message: string;
   /** update only — installed version read from disk BEFORE the op (if known). */
   previousVersion?: string;
@@ -5817,7 +5833,7 @@ export async function runPanelActionInner(
   const carried: { note?: string; accepted?: () => void } = {};
   try {
     const result = await runPanelActionCore(action, depsIn, opts, carried);
-    carried.accepted?.();
+    if (!result.staged) carried.accepted?.();
     if (!carried.note) return result;
     return {
       ...result,
@@ -6006,14 +6022,58 @@ async function runPanelActionCore(
       base: managerBaseForFailure,
       live: deps.namedByComfyUI?.() ?? (!isRealDeps(deps) || liveResolutionNamesTree(deps, comfyPath)),
     };
-    const refused = (said: string): PanelUpdateRefusedError =>
-      new PanelUpdateRefusedError({ dir: detection.dir, gitCopy: !!previousRev }, said);
+    const refused = (said: string, outcome: PanelOutcome = "refused", version?: string): PanelUpdateRefusedError =>
+      new PanelUpdateRefusedError({ outcome, dir: detection.dir, gitCopy: !!previousRev, version }, said);
     const refuse = async (said: string): Promise<never> => {
       await refusals?.note(place);
       throw refused(said);
     };
+    const prepared = (version: string | undefined, onDisk: string | undefined, result?: NodeOpResult): PanelActionResult => {
+      const message =
+        `Panel update is STAGED, not failed: ComfyUI-Manager could not swap ` +
+        `${PANEL_REGISTRY_ID} while the running ComfyUI is serving it, so it reserved the ` +
+        `switch for the next startup ("Installation reserved" in the ComfyUI log) and ` +
+        `recorded it in startup-scripts/install-scripts.txt. The pack on disk is still ` +
+        `${onDisk ?? "unreadable"} and WILL NOT change until ComfyUI restarts — this ` +
+        `is expected, not a no-op. RESTART ComfyUI to apply it, then confirm with ` +
+        `${describeInstallPanelAction("status", "a re-check on the ComfyUI host")}. ` +
+        `Do NOT reinstall from source and do NOT re-run the update — each retry only ` +
+        `reserves it again.`;
+      return {
+        action: "update",
+        result: { ...(result ?? { mechanism: "manager-http" }), message },
+        restartRequired: true,
+        staged: true,
+        prepared: {
+          outcome: "prepared",
+          dir: detection.dir,
+          gitCopy: !!previousRev,
+          version,
+          told: refusals?.notePrepared(place, { version, from: onDisk }),
+          holds: () => readManagerReservation(comfyPath, PANEL_REGISTRY_ID, deps) === "reserved",
+          onTold: () => refusals?.toldPrepared(place),
+        },
+        message,
+        previousVersion,
+        installedVersion: onDisk,
+      };
+    };
     if (opts.automatic) {
-      if (await refusals?.held(place)) throw refused("it said so earlier, and was not asked again");
+      const waiting = findManagerReservation(comfyPath, PANEL_REGISTRY_ID, deps);
+      if (waiting.state === "reserved") {
+        // Without a Manager, nobody will ever install what is waiting.
+        const queue = await readLiveQueueObservation(deps, managerBaseForFailure);
+        assertSameTarget("before reporting a staged panel update");
+        if (!queue || !("managerAbsent" in queue)) return prepared(waiting.version, previousVersion);
+      }
+      const held = await refusals?.held(place);
+      if (held) throw refused("it said so earlier, and was not asked again", held.outcome, held.version);
+      // Read the version again: ComfyUI may have been starting while it was read above.
+      const missed = waiting.state === "absent" ? await refusals?.missed(place, (await detectPanelInstall(deps)).version) : undefined;
+      if (missed) {
+        await refusals?.note(place, missed);
+        throw refused("ComfyUI has restarted, but ComfyUI-Manager didn't install the update it had prepared", "missed", missed.version);
+      }
       assertSameTarget("before the ComfyUI-Manager update");
     }
     carried.accepted = () => refusals?.clear(place);
@@ -6357,35 +6417,17 @@ async function runPanelActionCore(
       // throws and it never changes what any branch DOES; it changes only what
       // they are able to say (and on a pre-v4 Manager it honestly says nothing).
       managerTaskVerdict = await readVerdict(result);
-      const reservation = readManagerReservation(comfyPath, PANEL_REGISTRY_ID, deps);
-      if (reservation === "reserved") {
+      const reservation = findManagerReservation(comfyPath, PANEL_REGISTRY_ID, deps);
+      if (reservation.state === "reserved") {
         assertSameTarget("before reporting a staged panel update");
-        const message =
-          `Panel update is STAGED, not failed: ComfyUI-Manager could not swap ` +
-          `${PANEL_REGISTRY_ID} while the running ComfyUI is serving it, so it reserved the ` +
-          `switch for the next startup ("Installation reserved" in the ComfyUI log) and ` +
-          `recorded it in startup-scripts/install-scripts.txt. The pack on disk is still ` +
-          `${post.version ?? "unreadable"} and WILL NOT change until ComfyUI restarts — this ` +
-          `is expected, not a no-op. RESTART ComfyUI to apply it, then confirm with ` +
-          `${describeInstallPanelAction("status", "a re-check on the ComfyUI host")}. ` +
-          `Do NOT reinstall from source and do NOT re-run the update — each retry only ` +
-          `reserves it again.`;
-        return {
-          action: "update",
-          result: { ...result, message },
-          restartRequired: true,
-          staged: true,
-          message,
-          previousVersion,
-          installedVersion: post.version,
-        };
+        return prepared(reservation.version, post.version, result);
       }
       // Such a refusal only shows as nothing having happened. Manager 3.x then even reports an
       // empty queue, as it does after a failure.
       if (
         !previousRev &&
         managerTaskVerdict.kind === "unknown" &&
-        reservation === "absent" &&
+        reservation.state === "absent" &&
         (await refusals?.turnsDownFlagged(managerBaseForFailure, comfyPath))
       ) {
         await refuse("it left the panel as it was, and the registry has flagged this version");

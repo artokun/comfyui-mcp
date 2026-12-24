@@ -1,7 +1,11 @@
-// ComfyUI-Manager's settings can forbid updating the panel on this computer. That answer is
-// final: nothing else is tried, and the checks that run by themselves don't ask again for the
+// What came of a panel update on this computer, and what the person is told about it.
+//
+// ComfyUI-Manager's settings can forbid the update. That answer is final: nothing else is tried, and the checks that run by themselves don't ask again for the
 // same version. It is kept in a file, because the bridge restarts more often than settings change.
 // Someone who asks for the update by hand is not held back here. Manager decides again.
+//
+// An allowed update of a registry copy is only prepared: Manager installs it when ComfyUI starts
+// next. Until then the version on disk stays the same, and there is nothing more to ask for.
 
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -9,6 +13,7 @@ import { comfyuiFetch } from "../comfyui/fetch.js";
 import { trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath } from "./bridge-pairing.js";
+import { installSteps } from "./panel-version-step.js";
 
 /** What the Comfy Registry gives Manager for a plain update. */
 export interface OfferedPanel {
@@ -24,7 +29,23 @@ export interface PanelPlace {
   live: boolean;
 }
 
-interface Entry {
+/**
+ * What came of an update: Manager didn't allow it ("refused"), it installs it when ComfyUI starts
+ * next ("prepared"), or ComfyUI did start and the update still isn't there ("missed").
+ */
+export type PanelOutcome = "refused" | "prepared" | "missed";
+
+export interface PreparedPanel {
+  /** Unknown when Manager's note doesn't say it. */
+  version?: string;
+  /** The version on disk until then. */
+  from?: string;
+}
+
+interface Entry extends PreparedPanel {
+  /** Entries without it are refusals. */
+  outcome?: PanelOutcome;
+  told?: boolean;
   dir?: string;
   base?: string;
   offered?: OfferedPanel;
@@ -34,9 +55,15 @@ export interface PanelRefusals {
   /** Manager 3.x and the legacy interface of 4.x tell only their log that they turned a flagged
    *  version down. True when they do that with the version offered now. */
   turnsDownFlagged: (base: string | undefined, comfyPath: string | undefined) => Promise<boolean>;
-  note: (place: PanelPlace) => Promise<void>;
-  /** Whether its refusal still holds for this panel. */
-  held: (place: PanelPlace) => Promise<boolean>;
+  note: (place: PanelPlace, missed?: PreparedPanel) => Promise<void>;
+  /** The refused or missed update that still holds for this panel. */
+  held: (place: PanelPlace) => Promise<{ outcome: PanelOutcome; version?: string } | undefined>;
+  /** Remembers a prepared update. True when the person has already been told about it. */
+  notePrepared: (place: PanelPlace, prepared: PreparedPanel) => boolean;
+  toldPrepared: (place: PanelPlace) => void;
+  /** The update that was prepared while `installed` was on disk, unless there is another by now.
+   *  Only for a panel that has nothing waiting any more: then ComfyUI has started since. */
+  missed: (place: PanelPlace, installed: string | undefined) => Promise<PreparedPanel | undefined>;
   clear: (place: PanelPlace) => void;
 }
 
@@ -130,19 +157,38 @@ export function createPanelRefusals(
     return (!!dir && e.dir === dir) || (!place.live && !!place.base && e.base === place.base);
   };
 
+  const find = (place: PanelPlace): Entry | undefined => read().filter((e) => matches(e, place)).pop();
+  const put = (place: PanelPlace, entry: Entry): void =>
+    write([...read().filter((e) => !matches(e, place)), { ...entry, dir: realDir(place.dir), base: place.base }]);
+
   return {
     turnsDownFlagged: async (base, comfyPath) =>
       !flaggedAllowed(comfyPath) && listensToOthers(await argv(base)) && !!(await offered())?.flagged,
-    note: async (place) => {
-      const entry: Entry = { dir: realDir(place.dir), base: place.base, offered: await offered() };
-      write([...read().filter((e) => !matches(e, place)), entry]);
-    },
+    note: async (place, missed) =>
+      put(place, { ...missed, outcome: missed ? "missed" : "refused", offered: await offered() }),
     held: async (place) => {
-      const entry = read().filter((e) => matches(e, place)).pop();
-      if (!entry) return false;
+      const entry = find(place);
+      if (!entry || entry.outcome === "prepared") return undefined;
       const now = await offered();
       // Only something known to be different is worth asking Manager about once more.
-      return !(now && entry.offered && (now.version !== entry.offered.version || (entry.offered.flagged && !now.flagged)));
+      if (now && entry.offered && (now.version !== entry.offered.version || (entry.offered.flagged && !now.flagged))) return undefined;
+      return { outcome: entry.outcome ?? "refused", version: entry.version };
+    },
+    notePrepared: (place, { version, from }) => {
+      const entry = find(place);
+      if (entry?.outcome === "prepared" && entry.version === version && entry.from === from) return entry.told === true;
+      put(place, { outcome: "prepared", version, from });
+      return false;
+    },
+    toldPrepared: (place) => {
+      const entry = find(place);
+      if (entry?.outcome === "prepared") put(place, { ...entry, told: true });
+    },
+    missed: async (place, installed) => {
+      const entry = find(place);
+      if (entry?.outcome !== "prepared" || !installed || entry.from !== installed || entry.version === installed) return undefined;
+      const now = await offered();
+      return now && entry.version && now.version !== entry.version ? undefined : { version: entry.version, from: entry.from };
     },
     clear: (place) => {
       const all = read();
@@ -152,12 +198,26 @@ export function createPanelRefusals(
   };
 }
 
-export interface RefusedPanel {
+export interface PanelNews {
+  outcome: PanelOutcome;
   dir?: string;
   gitCopy: boolean;
+  version?: string;
+  /** False once it is out of date, because ComfyUI has started since. */
+  holds?: () => boolean;
+  /** The person knows already, from an earlier run of the bridge. */
+  told?: boolean;
+  onTold?: () => void;
 }
 
-export function refusedPanelText(l: Locale, { dir, gitCopy }: RefusedPanel): string {
+export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version }: PanelNews): string {
+  if (outcome === "prepared") {
+    return trFor(l, "say.panel_update.prepared", "A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
+  }
+  if (outcome === "missed") {
+    const what = trFor(l, "say.panel_update.missed", "A newer panel is available, but ComfyUI Manager didn't install it.");
+    return `${what} ${installSteps(l, version)}`;
+  }
   const what = trFor(
     l,
     "say.panel_refused.nothing_changed",
@@ -175,28 +235,35 @@ export function refusedPanelText(l: Locale, { dir, gitCopy }: RefusedPanel): str
   return `${what} ${how}`;
 }
 
-/** Tells the person once per run of the bridge, as soon as a page of that ComfyUI is there. */
-export function createRefusalNotice(deps: {
+/** Tells the person once per run of the bridge, as soon as a page of that ComfyUI is there. A
+ *  prepared update is told only once at all. */
+export function createPanelNotice(deps: {
   tabs: () => string[];
   shows: (tab: string, base: string) => boolean;
   locale: (tab: string) => Locale;
   say: (tab: string, text: string) => boolean;
-}): { refused: (panel: RefusedPanel, base: string) => void; hello: (tab: string) => void } {
-  const waiting = new Map<string, RefusedPanel>();
+}): { tell: (news: PanelNews, base: string) => void; hello: (tab: string) => void } {
+  const waiting = new Map<string, PanelNews>();
   const told = new Set<string>();
-  const key = (base: string, p: RefusedPanel): string => `${base} ${p.dir ?? ""}`;
+  const key = (base: string, n: PanelNews): string => [base, n.outcome, n.version ?? "", n.dir ?? ""].join(" ");
   const hello = (tab: string): void => {
-    for (const [base, panel] of waiting) {
-      if (!deps.shows(tab, base) || !deps.say(tab, `⚠️ ${refusedPanelText(deps.locale(tab), panel)}`)) continue;
+    for (const [base, news] of waiting) {
+      if (news.holds?.() === false) {
+        waiting.delete(base);
+        continue;
+      }
+      const sign = news.outcome === "prepared" ? "⬆️" : "⚠️";
+      if (!deps.shows(tab, base) || !deps.say(tab, `${sign} ${panelNewsText(deps.locale(tab), news)}`)) continue;
       waiting.delete(base);
-      told.add(key(base, panel));
+      told.add(key(base, news));
+      news.onTold?.();
     }
   };
   return {
     hello,
-    refused: (panel, base) => {
-      if (told.has(key(base, panel))) return;
-      waiting.set(base, panel);
+    tell: (news, base) => {
+      if (news.told || told.has(key(base, news))) return;
+      waiting.set(base, news);
       for (const tab of deps.tabs()) hello(tab);
     },
   };

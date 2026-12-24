@@ -262,6 +262,10 @@
     "stopped_mid_action": "El agente de {provider} se detuvo de forma inesperada después de haber empezado una acción. La tarea no se le vuelve a enviar automáticamente, porque la acción podría ejecutarse dos veces. Comprueba qué ha ocurrido ya, por ejemplo en el lienzo y en la cola. Después envía tu mensaje de nuevo o escribe cómo seguir.",
     "switch": {
       "unanswered": "Lo último que escribiste a {provider} se quedó sin respuesta, porque antes se cambió de proveedor. Lo encontrarás en tu chat con {provider}. Envíalo de nuevo si todavía quieres una respuesta."
+    },
+    "panel_update": {
+      "prepared": "Hay una actualización del panel lista. Reinicia ComfyUI para completarla y después recarga esta página.",
+      "missed": "Hay un panel más reciente, pero ComfyUI Manager no lo ha instalado."
     }
   }
 }

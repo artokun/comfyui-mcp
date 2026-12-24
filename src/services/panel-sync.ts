@@ -43,6 +43,7 @@ import {
 import { requiredPanelVersion as requiredBridgePanelVersion, SEMVER_RE } from "./ui-bridge.js";
 import { describeInstallPanelAction } from "./panel-recovery.js";
 import { compareSemver, detectInstallMode } from "./self-update.js";
+import type { PanelNews } from "./panel-refusals.js";
 
 export { requiredBridgePanelVersion as requiredPanelVersion };
 
@@ -800,6 +801,8 @@ export interface PanelSyncResult {
   verifiedVersion?: string;
   /** True when Manager staged the update for the next ComfyUI startup. */
   staged?: boolean;
+  /** Set with `staged`: what the person is told about it. */
+  prepared?: PanelNews;
   /** Highest panel version this orchestrator build needs. */
   requiredPanelVersion: string;
   /**
@@ -1008,6 +1011,7 @@ export async function performPanelSync(
         previousVersion: result.previousVersion ?? before.installedVersion,
         requiredPanelVersion: assessment.requiredPanelVersion,
         restartRequired: true,
+        prepared: result.prepared,
         message: result.message,
       };
     }
