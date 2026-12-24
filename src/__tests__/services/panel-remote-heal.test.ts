@@ -423,7 +423,7 @@ describe("createPanelHealer", () => {
   });
 
   it.each<[Refusal, RegExp]>([
-    ["checkout", /switch that folder in custom_nodes to the main branch/],
+    ["checkout", /Move that folder out of custom_nodes to another place/],
     ["manual", /didn't install this copy or the copy is damaged/],
   ])("says what to do at once, without waiting, for a %s refusal", async (why, line) => {
     const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why, said: "no" }));

@@ -218,11 +218,11 @@
     "options_change_failed": "无法更改模型 / 推理强度：{message}",
     "panel_heal": {
       "blocked": "⚠️ 此面板版本过旧，无法安全连接，而 ComfyUI Manager 的安全级别不允许从这里更新它。需要由管理此 ComfyUI 的人将“{pack}”更新到 {version} 或更高版本，并重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
-      "checkout": "⚠️ 此面板版本过旧，无法安全连接。它的文件夹是带有自己的分支或改动的 git 副本，因此 ComfyUI Manager 无法更新它。如果您使用 git，请将 custom_nodes 中的这个文件夹切换到 main 分支并执行 pull。否则，请将它移出 custom_nodes，以免丢失其中的内容，然后重启 ComfyUI，并在 ComfyUI-Manager 中安装“{pack}”。之后重启 ComfyUI，并按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
+      "checkout": "⚠️ 此面板版本过旧，无法安全连接。它的文件夹是带有自己的分支或改动的 git 副本，因此 ComfyUI Manager 无法更新它。请将这个文件夹移到 custom_nodes 之外的其他位置，以免丢失其中的内容。只在 custom_nodes 中重命名是不够的。重启 ComfyUI，在 ComfyUI-Manager 中安装“{pack}”，然后再次重启 ComfyUI。如果您使用 git，也可以将文件夹留在原处，切换到 main 分支，执行 pull，然后重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
       "download": "⚠️ 此面板版本过旧，无法安全连接，而且 ComfyUI Manager 未能下载新版本。请检查运行 ComfyUI 的电脑能否访问互联网。然后在 ComfyUI-Manager 中将“{pack}”更新到 {version} 或更高版本，重启 ComfyUI，并按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
       "failed": "⚠️ 此面板版本过旧，无法安全连接，也未能自动更新。请在 ComfyUI-Manager 中重新安装“{pack}”{version} 或更高版本，然后重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
       "forked": "⚠️ 此面板版本过旧，无法安全连接。它是修改过的副本，因此未作改动。请将您的副本更新到面板版本 {version} 或更高版本，然后重启 ComfyUI。如果想使用原版面板，请先从 custom_nodes 文件夹中删除您的副本，以免同时存在两个面板，再在 ComfyUI-Manager 中安装“{pack}”并重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
-      "manual": "⚠️ 此面板版本过旧，无法安全连接。这个副本不是由 ComfyUI Manager 安装的，或者已经损坏，因此 ComfyUI Manager 无法更新它。请将它的文件夹移出 custom_nodes，重启 ComfyUI，并在 ComfyUI-Manager 中安装“{pack}”。之后重启 ComfyUI，并按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
+      "manual": "⚠️ 此面板版本过旧，无法安全连接。这个副本不是由 ComfyUI Manager 安装的，或者已经损坏，因此 ComfyUI Manager 无法更新它。请将它的文件夹移到 custom_nodes 之外的其他位置。只在 custom_nodes 中重命名是不够的。重启 ComfyUI，在 ComfyUI-Manager 中安装“{pack}”，然后再次重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
       "waiting": "正在更新 Agent 面板。正在等待 ComfyUI Manager，可能需要大约 3 分钟。"
     },
     "pi_no_credential": "pi 没有可用的服务商凭据 —— 连接时会显示就绪，但你的第一条消息就会失败。请配置一个服务商：设置服务商 API 密钥（例如 OPENAI_API_KEY / CEREBRAS_API_KEY ）并重启编排器，或运行一次 `pi` 再执行 `/login`（保存在 ~/.pi/agent/auth.json），然后依次“断开连接”→“连接”。如果你已经做过其中之一，请检查条目是否完整 —— 缺少 `key` 的 ~/.pi/agent/auth.json 记录、缺少 `apiKey` 的 models.json 服务商，或指向不存在文件的 GOOGLE_APPLICATION_CREDENTIALS 都无法通过认证。https://pi.dev",

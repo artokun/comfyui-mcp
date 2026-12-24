@@ -214,14 +214,14 @@ function refusalLine(locale: Parameters<typeof trFor>[0], why: Refusal | "forked
       return trFor(
         locale,
         "say.panel_heal.checkout",
-        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because its folder is a git checkout with its own branch or its own changes. If you use git, switch that folder in custom_nodes to the main branch and pull. Otherwise move it out of custom_nodes, so that nothing in it is lost, restart ComfyUI and install \"{pack}\" in ComfyUI-Manager. Then restart ComfyUI and reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because its folder is a git checkout with its own branch or its own changes. Move that folder out of custom_nodes to another place, so that nothing in it is lost. Renaming it inside custom_nodes is not enough. Restart ComfyUI, install \"{pack}\" in ComfyUI-Manager and restart ComfyUI again. Or, if you use git, leave the folder where it is, switch it to the main branch, pull and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
         vars,
       );
     case "manual":
       return trFor(
         locale,
         "say.panel_heal.manual",
-        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because it didn't install this copy or the copy is damaged. Move its folder out of custom_nodes, restart ComfyUI and install \"{pack}\" in ComfyUI-Manager. Then restart ComfyUI and reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because it didn't install this copy or the copy is damaged. Move its folder out of custom_nodes to another place. Renaming it inside custom_nodes is not enough. Restart ComfyUI, install \"{pack}\" in ComfyUI-Manager and restart ComfyUI again. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
         vars,
       );
     case "blocked":
