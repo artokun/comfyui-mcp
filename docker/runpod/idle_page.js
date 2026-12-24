@@ -186,7 +186,7 @@ async function look() {
   const before = delivered;
   try {
     // The header tells the pod that this page can report input.
-    const r = await fetch(POD, { headers: { "x-cmcp-page": "1" }, cache: "no-store" });
+    const r = await fetch(POD, { headers: { "x-cmcp-page": "1" }, cache: "no-store", signal: AbortSignal.timeout(15000) });
     const s = (await r.json()).idle_stop;
     if (s.minutes > 0) {                          // short limits need a shorter rhythm
       gap = Math.min(60000, s.minutes * 60000 / 5);

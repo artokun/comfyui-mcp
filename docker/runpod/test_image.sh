@@ -310,16 +310,15 @@ say "boot 2: redeploy (fresh container, same volume)…"
 # (Manager itself does, minutes later: so this is the first check after the start.)
 docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
   'for f in /workspace/user/__manager/cache/*_nodes.json; do echo "{\"nodes\":[]}" > "$f"; done' >/dev/null
-# A panel file that is empty, one that an older panel had and this one does not, and one
-# of the user's own next to them.
+# A panel file that is empty, and two of the user's own: one added to git, one not.
 docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
-  'cd /workspace/custom_nodes/comfyui-mcp-panel && : > web/js/comfyui-mcp-panel.js && echo old > web/js/cmcp-old.js \
-   && git add web/js/cmcp-old.js && echo mine > web/js/cmcp-mine.js' >/dev/null
+  'cd /workspace/custom_nodes/comfyui-mcp-panel && : > web/js/comfyui-mcp-panel.js && echo mine > web/js/cmcp-added.js \
+   && git add web/js/cmcp-added.js && echo mine > web/js/cmcp-mine.js' >/dev/null
 JUPYTER_ENV=()   # as in the template: no password set
 if boot "cmcp-t2-$$"; then
   if docker exec "cmcp-t2-$$" bash -c 'cd /workspace/custom_nodes/comfyui-mcp-panel && [ -s web/js/comfyui-mcp-panel.js ] \
-       && [ ! -e web/js/cmcp-old.js ] && [ -e web/js/cmcp-mine.js ] && diff -rq --exclude=.git --exclude=__pycache__ --exclude=cmcp-mine.js . /opt/ComfyUI/custom_nodes_seed/comfyui-mcp-panel'; then
-    pass "boot 2: the panel on the volume matches the image's, without old files, and the user's file is kept"
+       && [ -s web/js/cmcp-added.js ] && [ -s web/js/cmcp-mine.js ] && diff -rq --exclude=.git --exclude=__pycache__ --exclude=cmcp-mine.js --exclude=cmcp-added.js . /opt/ComfyUI/custom_nodes_seed/comfyui-mcp-panel'; then
+    pass "boot 2: the panel on the volume matches the image's, and the user's own files are kept"
   else
     fail "boot 2: the panel on the volume does not match the image's"
   fi

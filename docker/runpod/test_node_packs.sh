@@ -15,10 +15,10 @@ FAILED=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; sed 's/^/      | /' out; FAILED=1; fi; }
 
 # The two sections as they are in post_start.sh, up to the panel's self-heal.
-{ echo 'set -uo pipefail; log() { echo "$*"; }; step() { echo "STEP $*"; }; free_mb() { echo 1; }; WORKSPACE=x'
+{ echo 'set -uo pipefail; log() { echo "$*"; }; step() { echo "STEP $*"; }; free_mb() { echo 1; }; WORKSPACE=.; PANEL_REPO=file:///nowhere; PANEL_REF='
   sed -n '/^NODE_UPDATE_TIMEOUT_S=/,/^# 1\. Volume prep/p' "$P" | sed 's/^NODE_UPDATE_TIMEOUT_S=.*/NODE_UPDATE_TIMEOUT_S=${LIMIT:-30}/'
-  sed -n '/^if \[ -n "\${NODE_UPDATE_PID}" \]; then/,/^PANEL_DIR=/p' "$P"; } > run.sh
-grep -q seed_nodes run.sh && grep -q ff_baked_node run.sh || { echo "the sections were not found in $P"; exit 1; }
+  sed -n '/^if \[ -n "\${NODE_UPDATE_PID}" \]; then/,/^# Zero-byte sweep/p' "$P"; } > run.sh
+sed -i "s|^WORKSPACE=.*||; s|WORKSPACE=\.;|WORKSPACE='$T';|" run.sh; grep -q seed_nodes run.sh && grep -q ff_baked_node run.sh || { echo "the sections were not found in $P"; exit 1; }
 mkdir log
 start() { LOG_DIR="$T/log" CN_SEED="$T/seed" CN_VOL="$T/vol" PANEL_AUTO_UPDATE="${AUTO:-1}" bash run.sh > out 2>&1; }
 
@@ -44,57 +44,96 @@ version() { cat "$1/version"; }
 wrote() { grep -q ": $1 files written" out; }
 same() { diff -r -x .git -x mine.js "$S" "$V" >/dev/null; }
 
-image; boot; mkdir vol; start
-check "first start: everything is copied" 'same && [ -d vol/idle ] && diff -r seed/$OTHER vol/$OTHER >/dev/null && [ -z "$(ls -A vol | grep copying)" ]'
+head_of() { git -C "$1" rev-parse HEAD; }
+fresh() { rm -rf vol node-pack-backups; mkdir vol; boot; start; }                 # a volume with the image's version
+withdraw() { NOW=$((NOW + 5)); git -C "up/$PANEL" reset -q --hard "$1"; }         # main set back
+backups() { ls node-pack-backups 2>/dev/null | wc -l; }
+clean() { [ -z "$(ls -A .cache/comfyui-mcp/new)" ] && [ ! -e $V/.git/cmcp-update ] && [ ! -e $V/.git/index.lock ]; }
+
+image; fresh
+check "first start: everything is copied" 'same && [ -d vol/idle ] && diff -r seed/$OTHER vol/$OTHER >/dev/null && clean'
 boot; start; check "restart without changes: 0 files written" 'wrote 0'
 
-sleep 2   # versions made in the same second look alike to rsync; real ones are days apart
-(cd up/$PANEL; git rm -q dropped.py; git rm -rq folder; echo f > folder; echo n > new.js); release $PANEL v2
+sleep 2   # versions made in the same second look alike; real ones are days apart
+V1=$(head_of up/$PANEL)
+(cd up/$PANEL; git rm -q dropped.py; git rm -rq folder; echo f > folder; echo n > new.js); release $PANEL v2; V2=$(head_of up/$PANEL)
 echo mine > $V/mine.js; : > $V/web/7.js
 boot; start
 check "update: new files there, dropped files gone, the user's own file kept, an empty file repaired" \
-  '[ $(version $V) = v2 ] && [ ! -e $V/dropped.py ] && [ -f $V/folder ] && [ -e $V/mine.js ] && same'
-check "git on the volume agrees" '[ "$(git -C $V status --porcelain)" = "?? mine.js" ]'
-sleep 2; boot; start   # the image's copy is updated again, so its files are newer
-check "restart after the update: 0 files written" 'wrote 0 && ! grep -q WARN out'
-echo cut > $V/web/6.js; boot; start; check "same version, one file cut short: repaired" 'wrote 1 && same'
+  '[ $(version $V) = v2 ] && [ ! -e $V/dropped.py ] && [ -f $V/folder ] && [ -e $V/mine.js ] && same && clean'
+check "only the changed files were written" 'wrote 4'
+check "git on the volume agrees" '[ "$(git -C $V status --porcelain)" = "?? mine.js" ] && [ $(git -C $V symbolic-ref --short HEAD) = main ] && [ $(git -C $V rev-parse origin/main) = $V2 ] && git -C $V fsck >/dev/null 2>&1'
+sleep 2; boot; start; check "restart after the update: 0 files written" 'wrote 0 && ! grep -q WARN out'
 
+echo "-- the check gives no answer"
 boot; offline; start
-check "newer on the volume, check fails: the newer one stays" '[ $(version $V) = v2 ] && [ -e $V/new.js ] && [ ! -e $V/dropped.py ] && grep -q "keeping the volume.s newer version" out'
+check "newer on the volume, check fails: the newer one stays" '[ $(version $V) = v2 ] && grep -q "keeping the volume.s newer version" out'
 boot; AUTO=0 start
 check "newer on the volume, updates switched off: the newer one stays" '[ $(version $V) = v2 ] && grep -q "auto-update disabled" out && ! grep -q checking out'
-boot; git -C $S checkout -q --detach; start
-check "newer on the volume, image pinned to an older one: the newer one stays" '[ $(version $V) = v2 ] && grep -q pinned out'
-
-: > $V/web/js/comfyui-mcp-panel.js; rm $V/web/9.js; echo changed > $V/web/8.js
-boot; offline; start
-check "newer on the volume with an empty and a missing file, check fails: repaired, still the newer one" \
-  '[ $(version $V) = v2 ] && [ -s $V/web/js/comfyui-mcp-panel.js ] && [ -s $V/web/9.js ] && [ $(cat $V/web/8.js) = changed ]'
-git -C $V checkout -q -- web/8.js
-
-echo half > $V/web/3.js; : > vol/.$PANEL.copying
-boot; offline; start
-check "newer on the volume, a later update was interrupted, check fails: back to its own complete version" \
-  '[ $(version $V) = v2 ] && [ "$(git -C $V status --porcelain)" = "?? mine.js" ] && [ ! -e vol/.$PANEL.copying ]'
-
-cp -a vol keep; find $V/.git/objects -type f -exec chmod u+w {} + ; find $V/.git/objects -name '*.pack' -exec truncate -s 0 {} +; find $V/.git/objects -type f ! -path '*/pack/*' -delete
-boot; offline; start
-check "version on the volume cannot be read: left alone" '[ $(version $V) = v2 ] && grep -q "$PANEL: the version on the volume cannot be read" out'
+: > $V/web/js/comfyui-mcp-panel.js; rm $V/web/9.js; boot; offline; start
+check "newer on the volume with an empty and a missing file: repaired, still the newer one" 'same_as_v2() { [ -z "$(git -C $V status --porcelain -uno)" ]; }; [ $(version $V) = v2 ] && same_as_v2'
+rm -rf $V/.git; boot; offline; start
+check "pack without git: left alone" '[ $(version $V) = v2 ] && grep -q "$PANEL: the version on the volume cannot be read" out && [ $(backups) = 0 ]'
 : > $V/__init__.py; boot; offline; start
-check "cannot be read and damaged: replaced by the image's" 'same && git -C $V log -1 >/dev/null'
-rm -rf $V/.git; echo own > $V/version; boot; start
-check "installed without git: left alone, even with an update" '[ $(version $V) = own ]'
-rm -rf vol; mv keep vol
+check "pack without git and damaged: replaced, the old folder is kept" '[ $(version $V) = v1 ] && same && [ -e node-pack-backups/$PANEL-*/mine.js ]'
 
-rm -rf $V/.git; rm $V/web/5.js; : > vol/.$PANEL.copying; boot; start
-check "first copy was interrupted: finished by the next start" 'same && [ $(version $V) = v2 ] && [ ! -e vol/.$PANEL.copying ]'
+echo "-- the check succeeds, or the image is pinned"
+fresh; withdraw $V1; boot; start
+check "main set back: the volume follows it to the older version" '[ $(version $V) = v1 ] && [ $(head_of $V) = $V1 ] && [ -e $V/dropped.py ] && [ -e $V/folder/x ] && [ ! -e $V/new.js ] && same'
+withdraw $V2; boot; start; boot; git -C $S checkout -q --detach; start
+check "image pinned to an older version: the volume gets it" '[ $(version $V) = v1 ] && same && grep -q pinned out && ! git -C $V symbolic-ref -q HEAD'
+boot; start; check "and back to main with an image that is not pinned" '[ $(version $V) = v2 ] && [ $(git -C $V symbolic-ref --short HEAD) = main ] && same'
+rm -rf $V/.git; echo old > $V/version; echo mine > $V/mine.js; boot; start
+check "pack without git: updated, the old folder is kept" '[ $(version $V) = v2 ] && same && [ -e node-pack-backups/$PANEL-*/mine.js ]'
 
-sleep 2; image; boot; rm -rf vol; mkdir vol; start; release $PANEL v3; release $OTHER v3; sleep 1; image; boot; offline; start
-check "older on the volume, check fails: the image's newer one replaces it" '[ $(version $V) = v3 ] && [ $(version vol/$OTHER) = v3 ] && same'
+echo "-- a person's own files"
+own() { release $PANEL "$1"; boot; start; }                                       # a newer release, then a start
+fresh; echo edit > $V/web/8.js; own v3
+check "edited file that the release does not change: kept, and updated around it" '[ $(version $V) = v3 ] && [ $(cat $V/web/8.js) = edit ] && grep -q "1 file(s) on the volume were changed by hand" out'
+echo edit > $V/version; own v4
+check "edited file that the release changes: the pack stays" '[ $(cat $V/version) = edit ] && [ $(cat $V/web/1.js) = v3 ] && grep -q "would overwrite" out'
+fresh; echo mine > $V/added.txt; git -C $V add added.txt; own v5
+check "file added with git add: kept, and updated" '[ $(version $V) = v5 ] && [ $(cat $V/added.txt) = mine ]'
+echo mine > $V/later.js; echo theirs > up/$PANEL/later.js; own v6
+check "own file with the name of a new one: the pack stays" '[ $(cat $V/later.js) = mine ] && [ $(version $V) = v5 ] && grep -q "would overwrite" out'
+fresh; (cd $V; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(head_of $V); own v7
+check "own commit on main, then a newer release: the pack stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ] && grep -q "own commits" out'
+fresh; (cd $V; git checkout -q -b own; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(head_of $V); own v8
+check "own commit on its own branch: the pack stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ]'
+git -C $V checkout -q main; own v9
+check "own branch, but main in use: updated, the branch is still complete" '[ $(version $V) = v9 ] && [ $(git -C $V show own:own.txt) = own ] && git -C $V fsck >/dev/null 2>&1'
+rm -rf work; mv $V work; ln -s ../work $V; echo x > work/mine.js; B=$(head_of work); own v10
+check "the folder is a link: nothing in it changes" '[ -L $V ] && [ $(head_of work) = $B ] && [ -e work/mine.js ] && grep -q "is a link" out'
 
-(cd $V; git checkout -q -b own; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(git -C $V rev-parse HEAD)
-boot; start; check "someone's own newer commit in a pack stays" '[ $(git -C $V rev-parse HEAD) = $OWN ] && [ -e $V/own.txt ]'
-git -C $V checkout -q main; git -C $V branch -qD own
+echo "-- another copy of the panel"
+printf '[project]\nname = "comfyui-agent-panel"\n' > up/$PANEL/pyproject.toml; release $PANEL v11; image; fresh
+mkdir away; mv $V away/; cp -r away/$PANEL vol/comfyui-agent-panel; rm -rf vol/comfyui-agent-panel/.git; boot; start
+check "folder moved away, panel installed through Manager: exactly one panel" '[ ! -e $V ] && [ -s vol/comfyui-agent-panel/__init__.py ] && [ $(grep -l "comfyui-agent-panel" vol/*/pyproject.toml | wc -l) = 1 ] && grep -q "not added" out'
+rm -rf seed; mkdir seed; start; check "the same without the image's copy" '[ ! -e $V ] && ! grep -q self-healing out'
+mv vol/comfyui-agent-panel vol/comfyui-agent-panel.disabled; boot; start; check "the other one is disabled: the image's is added" 'same'
+mv vol/comfyui-agent-panel.disabled vol/other; own v12
+check "two panels already there: neither changes, and the log says so" '[ $(version $V) = v11 ] && grep -q "on the volume twice" out'
+
+echo "-- interrupted, blocked, damaged"
+fresh; release $PANEL v13; boot; start; T13=$(head_of $V)
+git -C $V reset -q --hard HEAD; echo "$T13 main" > $V/.git/cmcp-update; echo ha > $V/version; : > $V/web/1.js; : > $V/.git/index.lock
+git -C $V update-ref refs/heads/main "$(git -C built/$PANEL rev-parse HEAD)" 2>/dev/null; echo edit > $V/web/8.js; boot; offline; start
+check "update was interrupted, now without an answer: finished, an edit elsewhere is kept" '[ $(version $V) = v13 ] && [ $(cat $V/web/1.js) = v13 ] && [ $(cat $V/web/8.js) = edit ] && clean'
+rm -rf vol; mkdir -p vol .cache/comfyui-mcp/new/$PANEL/web; echo half > .cache/comfyui-mcp/new/$PANEL/web/3.js; echo x > .cache/comfyui-mcp/new/$PANEL/extra; boot; start
+check "first copy was interrupted: complete at the next start" 'same && [ ! -e $V/extra ] && clean'
+fresh; rm vol/idle/i; mkdir -p vol/idle/i/full; release $PANEL v14; boot; start    # a folder where a file must go
+check "a failure in another folder: reported, both packs are complete" 'grep -q "had errors" out && [ $(version $V) = v14 ] && clean'
+rm -rf $V; cp -r up/$PANEL $V; rm -rf $V/.git; echo manager > $V/version; boot; offline; start
+check "then the panel is replaced by hand: it stays" '[ $(version $V) = manager ]'
+rm -rf vol/idle
+fresh; find $V -type f -exec truncate -s 0 {} + 2>/dev/null; chmod -R u+w $V; find $V -type f -exec truncate -s 0 {} +; boot; offline; start
+check "every file is empty, git's too: replaced by the image's" 'same'
+image; fresh; release $PANEL v15; boot
+git config --global --add safe.directory "$T/$S"; git config --global --add safe.directory "$T/$S/.git"; git config --global --add safe.directory "$T/seed/$OTHER"; git config --global --add safe.directory "$T/seed/$OTHER/.git"
+for p in $PANEL $OTHER; do git config --global --add safe.directory "$T/up/$p/.git"; git config --global --add safe.directory "$T/up/$p"; done
+export GIT_TEST_ASSUME_DIFFERENT_OWNER=1; git -C $V status >/dev/null 2>&1 && echo "note: this git ignores the owner test"; start
+unset GIT_TEST_ASSUME_DIFFERENT_OWNER
+check "the volume's files belong to another user: updated in place" '[ $(version $V) = v15 ] && same && [ $(backups) = 0 ]'
 
 python3 - "$T/port" <<'PY' >/dev/null 2>&1 &
 import socket, sys
@@ -103,5 +142,5 @@ while True: held.append(s.accept())
 PY
 SRV=$!; until [ -s port ]; do sleep 0.2; done
 boot; git -C $S remote set-url origin "http://127.0.0.1:$(cat port)/x"; B=$(date +%s); LIMIT=4 start; TOOK=$(($(date +%s) - B))
-check "a download that hangs is dropped at its limit (${TOOK} s of 4)" '[ $TOOK -le 8 ] && grep -q "took longer than 4 s" out && grep -q "STEP Checking for updates" out && same && [ ! -e $S/.git/index.lock ]'
+check "a download that hangs is dropped at its limit (${TOOK} s of 4)" '[ $TOOK -le 8 ] && grep -q "took longer than 4 s" out && grep -q "STEP Checking for updates" out && [ $(version $V) = v15 ] && [ ! -e $S/.git/index.lock ]'
 [ "$FAILED" = 0 ] && echo "all passed" || { echo "FAILED"; exit 1; }
