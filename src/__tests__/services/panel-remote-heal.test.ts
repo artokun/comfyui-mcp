@@ -1,7 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { Locale } from "../../i18n/index.js";
-import { PROOF_PANEL_VERSION } from "../../services/bridge-pairing.js";
+import { pairingFilePath, PROOF_PANEL_VERSION } from "../../services/bridge-pairing.js";
 import { PackNotResolvedError } from "../../services/node-management.js";
 import { updateInManager } from "../../services/panel-version-step.js";
 import { createPanelHealer, readUpdateResult, type PanelHealDeps, type Refusal, type UpdateAnswer } from "../../services/panel-remote-heal.js";
@@ -13,12 +15,12 @@ const LOADING: UpdateAnswer = { ok: false, why: "loading" };
 function setup(over: Partial<PanelHealDeps> = {}) {
   let version = "1.2.1";
   let clock = 0;
-  let restartedFor: string | undefined;
+  const noted = new Map<string, number>();
   const calls: string[] = [];
   const deps: Partial<PanelHealDeps> = {
     target: () => ({ base: BASE, holds: () => true }),
-    restartedFor: () => restartedFor,
-    noteRestart: (_base, v) => void (restartedFor = v),
+    restartsFor: (_base, v) => noted.get(v) ?? 0,
+    noteRestarts: (_base, v, count) => void noted.set(v, count),
     disabled: () => false,
     installedVersion: async () => version,
     availableVersion: async () => "1.2.2",
@@ -36,6 +38,8 @@ function setup(over: Partial<PanelHealDeps> = {}) {
     gitCopyUpdated: (base) => void calls.push(`git copy: ${base}`),
     ...over,
   };
+  // `undefined` in `over` asks for the real one.
+  for (const key of Object.keys(over) as Array<keyof PanelHealDeps>) if (over[key] === undefined) delete deps[key];
   const page = (tabId = "t", panelVersion: string | undefined = "1.2.1") => ({
     tabId,
     panelVersion,
@@ -148,26 +152,72 @@ describe("createPanelHealer", () => {
     expect(calls).toEqual([]);
   });
 
-  it("restarts once for a version that does not take, even in a new process", async () => {
-    let remembered: string | undefined;
+  it("tries again after a restart that brought no new version, three times at most, even in a new process", async () => {
+    let remembered = 0;
     const over = {
       restart: async () => (calls.push("restart"), undefined),
-      restartedFor: () => remembered,
-      noteRestart: (_b: string, v?: string) => void (remembered = v),
+      restartsFor: () => remembered,
+      noteRestarts: (_b: string, _v: string, count: number) => void (remembered = count),
     };
     const calls: string[] = [];
     const first = setup(over);
     await first.heal(first.page());
-    first.advance(60 * 60_000);
     await first.heal(first.page());
-    const second = setup(over);
-    await second.heal(second.page());
     expect(calls).toEqual(["restart"]);
+    first.advance(31 * 60_000);
+    await first.heal(first.page());
+    expect(calls).toEqual(["restart", "restart"]);
+    const second = setup(over);
+    for (let i = 0; i < 3; i += 1) {
+      await second.heal(second.page());
+      second.advance(31 * 60_000);
+    }
+    expect(calls).toEqual(["restart", "restart", "restart"]);
+    expect(second.calls.at(-1)).toMatch(/earlier updates and restarts did not change/);
+  });
+
+  it("finishes the update on the next try when the download broke off once", async () => {
+    let restarts = 0;
+    const { heal, page, advance } = setup({
+      installedVersion: async () => (restarts === 2 ? "1.2.2" : "1.2.1"),
+      restart: async () => ((restarts += 1), undefined),
+    });
+    const p = page();
+    await heal(p);
+    expect(p.reload).not.toHaveBeenCalled();
+    advance(31 * 60_000);
+    await heal(p);
+    expect(restarts).toBe(2);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("reads the note of an older version as one restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "panel-heal-"));
+    vi.stubEnv("COMFYUI_MCP_BRIDGE_PAIRING_FILE", join(dir, "bridge-pairing.json"));
+    try {
+      const file = join(dirname(pairingFilePath()), "panel-heal.json");
+      expect(file.startsWith(dir)).toBe(true);
+      writeFileSync(file, JSON.stringify({ [BASE]: "1.2.2", "https://other.example": "1.2.2" }));
+      const restart = vi.fn(async () => undefined);
+      const { heal, page, advance } = setup({ restart, restartsFor: undefined, noteRestarts: undefined });
+      for (let i = 0; i < 4; i += 1) {
+        await heal(page());
+        advance(31 * 60_000);
+      }
+      expect(restart).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+        [BASE]: { version: "1.2.2", count: 3 },
+        "https://other.example": "1.2.2",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("does not restart when it cannot remember that it did", async () => {
     const { heal, calls, page } = setup({
-      noteRestart: () => {
+      noteRestarts: () => {
         throw new Error("disk full");
       },
     });
@@ -257,12 +307,12 @@ describe("createPanelHealer", () => {
   it("holds the restart back for a job queued while it was being prepared", async () => {
     let looks = 0;
     let sent = 0;
-    let remembered: string | undefined;
-    const heard: Array<string | undefined> = [];
+    let remembered = 0;
+    const heard: number[] = [];
     const { heal, page } = setup({
       idle: async () => ++looks !== 4, // the look right before the first reboot
-      restartedFor: () => remembered,
-      noteRestart: (_b, v) => void (remembered = v),
+      restartsFor: () => remembered,
+      noteRestarts: (_b, _v, count) => void (remembered = count),
       installedVersion: async () => (sent ? "1.2.2" : "1.2.1"),
       restart: async (_target, ready) => {
         if (!(await ready())) return "a job came";
@@ -275,21 +325,21 @@ describe("createPanelHealer", () => {
     await heal(p);
     expect(sent).toBe(1);
     expect(looks).toBe(8); // three quiet looks and a last one, twice
-    expect(heard).toEqual(["1.2.2"]);
+    expect(heard).toEqual([1]);
     expect(p.reload).toHaveBeenCalledOnce();
   });
 
   it("does not remember a restart it never sent", async () => {
-    let remembered: string | undefined;
+    let remembered = 0;
     const { heal, calls, page } = setup({
-      restartedFor: () => remembered,
-      noteRestart: (_b, v) => void (remembered = v),
+      restartsFor: () => remembered,
+      noteRestarts: (_b, _v, count) => void (remembered = count),
       idle: (() => { let n = 0; return async () => ++n % 4 !== 0; })(),
       restart: async (_target, ready) => ((await ready()) ? (calls.push("restart"), undefined) : "a job came"),
     });
     await heal(page());
     expect(calls).toEqual(["update", expect.stringMatching(/stayed busy/)]);
-    expect(remembered).toBeFalsy();
+    expect(remembered).toBe(0);
   });
 
   it("keeps asking a Manager that needs ten minutes to load", async () => {
@@ -329,7 +379,7 @@ describe("createPanelHealer", () => {
     await heal(later);
     expect(later.say).toHaveBeenCalledOnce();
     expect(later.say.mock.calls[0]?.[0]).not.toMatch(/pod\.example|old version after/);
-    expect(calls.filter((c) => c === "restart")).toHaveLength(1);
+    expect(calls.filter((c) => c === "restart")).toHaveLength(2); // the second half an hour later
   });
 
   it("tells the page when the version is new but the page stays old: half unpacked, or cached", async () => {
