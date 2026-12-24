@@ -210,6 +210,9 @@
       "missing": "Le modèle que vous avez choisi, {model}, n'est pas disponible dans {server}. Choisissez-en un autre dans le menu des modèles : {models}. Pour garder {model}, installez-le dans {server}, puis Déconnecter → Connecter.",
       "no_tools": "Aucun des modèles installés dans Ollama ne sait utiliser d'outils, l'agent ne peut donc pas travailler avec eux : {models}. Exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal, puis Déconnecter → Connecter."
     },
+    "message_dropped": "L'agent {provider} s'est arrêté deux fois de façon inattendue sur le message ci-dessous. Il ne lui est pas renvoyé, même avec votre prochain message. Vous pouvez continuer à écrire ici. Si vous avez encore besoin d'une réponse, renvoyez-le. Si l'agent s'arrête encore, formulez le message autrement ou retirez ses pièces jointes.",
+    "message_dropped_fresh": "L'agent commence aussi une nouvelle conversation, car l'ancienne le faisait s'arrêter. Il ne sait plus ce qui a été dit ici auparavant.",
+    "message_dropped_notice": "L'agent {provider} s'est arrêté deux fois de façon inattendue sur une notification que le panneau lui avait envoyée de lui-même, par exemple à propos d'une exécution terminée. Vous pouvez continuer à écrire ici.",
     "message_queued_during_render": "Un rendu est en cours, j'ai donc mis votre message en file d'attente pour laisser le GPU tranquille. Je réponds dès qu'il se termine.",
     "message_queued_opt_out": "Si vous préférez discuter pendant les rendus, définissez COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 dans ~/.comfyui-mcp/.env puis redémarrez — le modèle local et ComfyUI se partageront alors le GPU, ce qui peut ralentir un rendu ou le faire manquer de VRAM.",
     "new_chat_durable_clear_failed": "Nouvelle conversation démarrée, mais la session enregistrée de la conversation précédente n'a pas pu être supprimée du disque (échec d'écriture — système de fichiers plein ou verrouillé ?). Si l'orchestrateur redémarre avant le premier échange de cette conversation, l'ANCIENNE conversation risque de reprendre ; démarrez alors une nouvelle conversation.",
@@ -245,6 +248,10 @@
     "update": {
       "incomplete": "Une mise à jour de ComfyUI-MCP n'est pas terminée au bout d'une minute, l'agent n'a donc pas pu démarrer. Votre message est conservé et sera envoyé avec le prochain. Attendez un peu, puis écrivez de nouveau. Si cela persiste, réinstallez ComfyUI-MCP et redémarrez-le.",
       "waiting": "Une mise à jour de ComfyUI-MCP est en cours d'installation. Votre message est conservé et sera envoyé dès qu'elle sera terminée, généralement en moins d'une minute."
+    },
+    "stopped_mid_action": "L'agent {provider} s'est arrêté de façon inattendue après avoir commencé une action. La tâche ne lui est pas renvoyée automatiquement, car l'action pourrait alors s'exécuter deux fois. Vérifiez ce qui a déjà été fait, par exemple sur le canevas et dans la file d'attente. Renvoyez ensuite votre message ou écrivez comment continuer.",
+    "switch": {
+      "unanswered": "Votre dernier message à {provider} est resté sans réponse, car le fournisseur a été changé avant. Vous le trouverez dans votre discussion avec {provider}. Renvoyez-le si vous voulez toujours une réponse."
     }
   }
 }

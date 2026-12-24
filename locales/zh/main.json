@@ -210,6 +210,9 @@
       "missing": "你选择的模型 {model} 在 {server} 中不可用。请在模型菜单中另选一个：{models}。若要继续使用 {model}，请在 {server} 中安装它，然后依次“断开连接”→“连接”。",
       "no_tools": "Ollama 中已安装的模型都不支持工具，智能体无法使用它们：{models}。请在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`，然后依次“断开连接”→“连接”。"
     },
+    "message_dropped": "{provider} 代理在处理下面的消息时两次意外停止。这条消息不会再次发送，也不会随您的下一条消息一起发送。您可以继续在这里输入。如果仍需要回答，请重新发送。如果代理再次停止，请换种方式写这条消息，或去掉附件。",
+    "message_dropped_fresh": "由于旧对话会使代理停止，它现在也会开始新的对话，不再知道这里之前说过的内容。",
+    "message_dropped_notice": "{provider} 代理在处理面板自动发送的通知（例如运行完成的通知）时两次意外停止。您可以继续在这里输入。",
     "message_queued_during_render": "正在渲染，为了把 GPU 留给它，我先把你的消息排进队列。渲染一结束我就回答。",
     "message_queued_opt_out": "如果想在渲染期间继续聊天，请在 ~/.comfyui-mcp/.env 中设置 COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 并重启 —— 本地模型会和 ComfyUI 共用同一块 GPU，可能拖慢渲染，甚至耗尽显存。",
     "new_chat_durable_clear_failed": "新对话已开始，但上一段对话保存在磁盘上的会话没能删除（写入失败 —— 可能磁盘已满或文件被锁定）。如果在本次对话完成第一轮问答之前编排器重启，旧对话可能会被恢复；真出现这种情况时请再开一次新对话。",
@@ -245,6 +248,10 @@
     "update": {
       "incomplete": "ComfyUI-MCP 的更新一分钟后仍未完成，因此智能体无法启动。你的消息已保留，会与下一条消息一起发送。请稍等片刻再发消息。如果问题仍然存在，请重新安装 ComfyUI-MCP 并重新启动。",
       "waiting": "正在安装 ComfyUI-MCP 的更新。你的消息已保留，安装完成后会立即发送，通常不到一分钟。"
+    },
+    "stopped_mid_action": "{provider} 代理在开始执行某个操作后意外停止。任务不会自动重新发送给它，因为该操作可能会因此执行两次。请检查已经发生了什么，例如查看画布和队列。然后重新发送您的消息，或写下要如何继续。",
+    "switch": {
+      "unanswered": "您最后发送给 {provider} 的内容没有得到回答，因为服务商在此之前已更换。您可以在与 {provider} 的聊天中找到它。如果仍需要回答，请重新发送。"
     }
   }
 }

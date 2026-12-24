@@ -665,20 +665,34 @@ function toCodexEffort(effort: string | undefined, allowed?: string[]): string |
 }
 
 /**
+ * Items that are no action of the agent. Text and reasoning have events of their own. The
+ * rest is what the app-server reports about the turn itself: every turn starts with the
+ * user's own message as an item, and that must not look like a tool that ran.
+ */
+const NOT_AN_ACTION = new Set([
+  "agentMessage",
+  "reasoning",
+  "userMessage",
+  "hookPrompt",
+  "functionCallOutput",
+  "plan",
+  "enteredReviewMode",
+  "exitedReviewMode",
+  "contextCompaction",
+]);
+
+/**
  * Derive a display name for a Codex app-server `item` (from item/started and
  * item/completed) when it represents a TOOL-like action — an MCP tool call, a
  * shell command, a file change, a web search, etc. Returns null for non-tool
- * items (agentMessage / reasoning), which the delta/commit paths already handle,
- * so the caller skips emitting a tool_call for them. Best-effort + defensive: the
+ * items (see NOT_AN_ACTION), so the caller skips emitting a tool_call for them. Best-effort + defensive: the
  * exact item shape varies by app-server version, so we probe the common name
  * fields and fall back to the item `type`.
  */
 export function toolNameOf(item: Record<string, unknown> | undefined): string | null {
   if (!item || typeof item !== "object") return null;
   const type = typeof item.type === "string" ? item.type : undefined;
-  // These item types are text/reasoning, not tools — they're surfaced via the
-  // assistant_delta / assistant commit paths, so don't double-report them.
-  if (type === "agentMessage" || type === "reasoning") return null;
+  if (type && NOT_AN_ACTION.has(type)) return null;
   // MCP tool calls carry a tool name (and often a server) — prefer the most
   // specific identifier available, then fall back to the item type.
   const pick = (...keys: string[]): string | undefined => {
@@ -1589,6 +1603,12 @@ export class CodexBackend implements AgentBackend {
         }
       }
       this.client = client;
+      // A program that has ended answers nothing more. Without it run() returns, and the
+      // agent's restart starts a new one that resumes the thread.
+      void client.exitPromise.then(() => {
+        void this.beginClientClose(client, "ended app-server teardown failed");
+        if (this.client === client) this.client = null;
+      });
       logger.info("[codex-backend] app-server ready (logged in)");
     } finally {
       // Either we published it onto this.client, or an error/abort path already

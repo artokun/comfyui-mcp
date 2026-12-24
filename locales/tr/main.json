@@ -210,6 +210,9 @@
       "missing": "Seçtiğiniz {model} modeli {server} içinde yok. Model menüsünden başka birini seçin: {models}. {model} ile devam etmek için onu {server} içine kurun, sonra Bağlantıyı kes → Bağlan.",
       "no_tools": "Ollama'da kurulu modellerin hiçbiri araç kullanamıyor, bu yüzden ajan onlarla çalışamaz: {models}. Bir terminalde `ollama pull artokun/gemma4-comfyui-mcp:e4b` komutunu çalıştırın, sonra Bağlantıyı kes → Bağlan."
     },
+    "message_dropped": "{provider} aracısı aşağıdaki mesajda iki kez beklenmedik şekilde durdu. Mesaj, sonraki mesajınızla birlikte bile yeniden gönderilmez. Buraya yazmaya devam edebilirsiniz. Hâlâ yanıta ihtiyacınız varsa mesajı yeniden gönderin. Aracı yine durursa mesajı farklı yazın veya eklerini çıkarın.",
+    "message_dropped_fresh": "Eski konuşma durmasına yol açtığı için aracı şimdi yeni bir konuşma da başlatıyor. Burada daha önce söylenenleri artık bilmiyor.",
+    "message_dropped_notice": "{provider} aracısı, panelin kendiliğinden gönderdiği bir bildirimde (örneğin tamamlanan bir çalıştırma hakkında) iki kez beklenmedik şekilde durdu. Buraya yazmaya devam edebilirsiniz.",
     "message_queued_during_render": "Bir işleme sürüyor, GPU'yu ona bırakmak için mesajınızı sıraya aldım. Biter bitmez yanıtlayacağım.",
     "message_queued_opt_out": "İşleme sırasında da sohbet etmek isterseniz ~/.comfyui-mcp/.env dosyasında COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 ayarlayıp yeniden başlatın — o zaman yerel model ile ComfyUI GPU'yu paylaşır, bu da işlemeyi yavaşlatabilir veya VRAM'in tükenmesine yol açabilir.",
     "new_chat_durable_clear_failed": "Yeni sohbet başlatıldı, ancak önceki konuşmanın kayıtlı oturumu diskten silinemedi (yazma başarısız — dosya sistemi dolu ya da kilitli olabilir). Bu konuşmadaki ilk alışveriş tamamlanmadan orkestratör yeniden başlarsa ESKİ konuşma geri gelebilir; öyle olursa yeniden yeni bir sohbet başlatın.",
@@ -245,6 +248,10 @@
     "update": {
       "incomplete": "Bir ComfyUI-MCP güncellemesi bir dakika sonra hâlâ bitmedi, bu yüzden ajan başlatılamadı. Mesajınız saklandı ve bir sonrakiyle birlikte gönderilecek. Biraz bekleyip yeniden yazın. Sorun sürerse ComfyUI-MCP'yi yeniden yükleyip yeniden başlatın.",
       "waiting": "Bir ComfyUI-MCP güncellemesi yükleniyor. Mesajınız saklandı ve yükleme biter bitmez gönderilecek; bu genellikle bir dakikadan kısa sürer."
+    },
+    "stopped_mid_action": "{provider} aracısı bir işleme başladıktan sonra beklenmedik şekilde durdu. İşlem iki kez çalışabileceği için görev ona kendiliğinden yeniden gönderilmez. Örneğin tuvalde ve kuyrukta şimdiye kadar ne yapıldığını kontrol edin. Ardından mesajınızı yeniden gönderin veya nasıl devam edileceğini yazın.",
+    "switch": {
+      "unanswered": "{provider} için son yazdığınız yanıtlanmadı, çünkü sağlayıcı daha önce değiştirildi. Yazdığınızı {provider} ile olan sohbetinizde bulabilirsiniz. Hâlâ yanıt istiyorsanız yeniden gönderin."
     }
   }
 }

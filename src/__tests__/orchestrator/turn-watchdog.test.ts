@@ -320,7 +320,9 @@ describe("per-turn freeze watchdog liveness re-arm", () => {
     agent.send("install a node that will hang");
 
     await new Promise((r) => setTimeout(r, IDLE_MS * 4));
-    expect(says.join("\n")).toMatch(/stopped responding|stalled/i);
+    // The tool may still finish its work, so the user isn't told to just try again.
+    expect(says.join("\n")).toMatch(/after it had begun an action/);
+    expect(says.join("\n")).not.toMatch(/please try again/);
     expect(backend.interrupted).toBeGreaterThanOrEqual(1);
     await agent.stop();
     delete process.env.COMFYUI_MCP_TOOL_BUSY_MAX_MS;

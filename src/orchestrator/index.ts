@@ -295,7 +295,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
@@ -369,6 +369,7 @@ import {
 } from "../services/local-vram.js";
 import { getAgentSettings, setAgentSettings, normalizePreferredModels } from "../services/panel-settings.js";
 import {
+  BACKEND_LABELS,
   gatherEnvCapabilities,
   buildPanelSystemAppend,
   resolveBackends,
@@ -3172,6 +3173,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         `[panel-orchestrator] ${backend} agent failed to start — degraded THIS backend's conversation only, other providers unaffected (${message})`,
       );
     },
+    onStoppedMidAction: (key, error) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => stoppedMidActionSay(BACKEND_LABELS[backend] ?? backend, locale, error));
+    },
+    onMessageDropped: (key, said, opts) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => messageDroppedSay(BACKEND_LABELS[backend] ?? backend, said, opts, locale));
+    },
     waitForFiles: () => packageFiles?.wait(),
     onWaitingForFiles: (key) => pushSayToConversation(key, (locale) => updateWaitSay(locale)),
     // #468 — run-completion journal acks. `key` is the composite agent key; the
@@ -3805,6 +3814,54 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // #2290 — the hold is announced ONCE per render per tab. The bubble below fires from the
   // per-message send path, so without this a user who types three lines during one render is
   // told three times; the report asks for one signal per hold, not one per message.
+  /** The tab leaves `backend`: take back its messages that got no answer, from the agent's queue, mail
+   *  held after a failed start, and those waiting for a render. If other tabs still use the agent, only
+   *  this tab's waiting messages. Retires the agent otherwise. "seen" takes them out of the panel's
+   *  waiting list into the chat they belong to, so this must run before the panel changes the chat.
+   *  The notice waits for the new provider's models (pushModels). */
+  const leaveBackend = (panelTab: string, backend: string): void => {
+    const key = sharedKeyFor(backend);
+    const last = shouldRetireSharedAgent({
+      switchingTab: panelTab,
+      prevBackend: backend,
+      connected: bridge.tabs().map((t) => t.tab_id),
+      backendForTab,
+    });
+    const mine = last ? undefined : (mid: string | undefined) => turnOrigins.isFrom(mid, panelTab);
+    const mids = manager.takeUnread(key, mine);
+    const rest: NonNullable<ReturnType<typeof heldDuringGen.get>> = [];
+    for (const item of heldDuringGen.get(key) ?? []) {
+      const mid = item.opts.mid as string | undefined;
+      if (item.opts.fromUser && (!mine || mine(mid))) mids.push(mid);
+      else if (!last) rest.push(item);
+    }
+    if (rest.length) heldDuringGen.set(key, rest);
+    else heldDuringGen.delete(key);
+    if (last) {
+      manager.retire(key);
+      bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
+    }
+    if (!mids.length) return;
+    unansweredFrom.set(panelTab, backend);
+    for (const mid of mids) {
+      if (!mid) continue;
+      turnOrigins.cancelMid(mid);
+      bridge.push({ type: "ack", ok: true, kind: "seen", mid }, panelTab);
+    }
+    // Until this arrives, the panel drops everything that isn't for the old chat.
+    bridge.push({ type: "turn", state: "done" }, panelTab);
+    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} left ${backend} — ${mids.length} message(s) without an answer`);
+  };
+  /** Tabs to tell that the provider they left didn't answer. */
+  const unansweredFrom = new Map<string, string>();
+  /** Right after the models frame: that is when the panel clears the old chat and shows the new one. */
+  const sayUnanswered = (panelTab: string): void => {
+    const backend = unansweredFrom.get(panelTab);
+    if (!backend) return;
+    unansweredFrom.delete(panelTab);
+    const text = unansweredSay(BACKEND_LABELS[backend] ?? backend, bridge.tabLocale(panelTab));
+    bridge.push({ type: "say", text }, panelTab);
+  };
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
   const llamacppOverrides = () => {
@@ -4310,6 +4367,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           manager.modelOverrideFor(agentKeyFor(panelTabId)) ?? currentModelFor(backend),
           backend,
         );
+        sayUnanswered(panelTabId);
       })
       .catch(() => {
         /* probe already logged; panel keeps its fallback list */
@@ -4728,6 +4786,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           tabBackends.set(panelTab, tabBackends.get(migratedFrom)!);
         }
         tabBackends.delete(migratedFrom);
+        const left = unansweredFrom.get(migratedFrom);
+        if (left) unansweredFrom.set(panelTab, left);
+        unansweredFrom.delete(migratedFrom);
         if (headlessTabs.has(migratedFrom)) headlessTabs.add(panelTab);
         headlessTabs.delete(migratedFrom);
         if (blindTabs.has(migratedFrom)) blindTabs.add(panelTab);
@@ -4857,17 +4918,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // actively using. The NEW provider starts fresh or resumes its own
         // shared session (the panel replays the transcript as context on its
         // first message to a fresh provider).
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
         providerSwitched = true;
       }
       tabBackends.set(panelTab, backend);
@@ -5274,17 +5325,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // agent is SHARED, so retire only when no OTHER connected tab still
         // runs on that provider — one tab's switch must never stop an agent
         // other tabs are actively using.
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
       }
       if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
@@ -6714,6 +6755,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     const sendOpts = {
       title: event.title,
+      // The panel writes the message after a restart by itself. The user needn't hear about that one.
+      fromUser: isResumeNudge(event.text) ? undefined : (true as const),
+      said: event.text,
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT

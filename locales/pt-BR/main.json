@@ -210,6 +210,9 @@
       "missing": "O modelo que você escolheu, {model}, não está disponível no {server}. Escolha outro no menu de modelos: {models}. Para continuar com {model}, instale-o no {server}; depois Desconectar → Conectar.",
       "no_tools": "Nenhum dos modelos instalados no Ollama consegue usar ferramentas, então o agente não pode trabalhar com eles: {models}. Execute `ollama pull artokun/gemma4-comfyui-mcp:e4b` em um terminal; depois Desconectar → Conectar."
     },
+    "message_dropped": "O agente {provider} parou inesperadamente duas vezes na mensagem abaixo. Ela não é reenviada, nem junto com a próxima. Você pode continuar escrevendo aqui. Se ainda precisar de uma resposta, envie-a de novo. Se o agente parar outra vez, escreva a mensagem de outra forma ou sem os anexos.",
+    "message_dropped_fresh": "O agente também começa agora uma conversa nova, porque a antiga fazia com que ele parasse. Ele não sabe mais o que foi dito aqui antes.",
+    "message_dropped_notice": "O agente {provider} parou inesperadamente duas vezes em um aviso que o painel tinha enviado por conta própria, por exemplo sobre uma execução concluída. Você pode continuar escrevendo aqui.",
     "message_queued_during_render": "Há uma renderização em andamento, então coloquei sua mensagem na fila para deixar a GPU livre. Respondo assim que terminar.",
     "message_queued_opt_out": "Se preferir conversar durante as renderizações, defina COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 em ~/.comfyui-mcp/.env e reinicie — o modelo local e o ComfyUI passarão a dividir a GPU, o que pode deixar a renderização mais lenta ou esgotar a VRAM.",
     "new_chat_durable_clear_failed": "Nova conversa iniciada, mas não foi possível remover do disco a sessão salva da conversa anterior (a gravação falhou — sistema de arquivos cheio ou travado?). Se o orquestrador reiniciar antes de a primeira troca desta conversa terminar, a conversa ANTIGA pode ser retomada; nesse caso, inicie outra conversa nova.",
@@ -245,6 +248,10 @@
     "update": {
       "incomplete": "Uma atualização do ComfyUI-MCP não terminou depois de um minuto, então o agente não pôde iniciar. Sua mensagem está guardada e será enviada junto com a próxima. Espere um pouco e escreva de novo. Se continuar assim, instale o ComfyUI-MCP novamente e reinicie-o.",
       "waiting": "Uma atualização do ComfyUI-MCP está sendo instalada. Sua mensagem está guardada e será enviada assim que terminar, normalmente em menos de um minuto."
+    },
+    "stopped_mid_action": "O agente {provider} parou inesperadamente depois de ter começado uma ação. A tarefa não é reenviada a ele automaticamente, porque a ação poderia ser executada duas vezes. Verifique o que já aconteceu, por exemplo no canvas e na fila. Depois envie sua mensagem de novo ou escreva como continuar.",
+    "switch": {
+      "unanswered": "O que você escreveu por último para {provider} ficou sem resposta, porque o provedor foi trocado antes. Você encontra isso no seu chat com {provider}. Envie de novo se ainda quiser uma resposta."
     }
   }
 }
