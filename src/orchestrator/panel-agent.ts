@@ -2326,7 +2326,7 @@ export class PanelAgent {
     } else {
       this.turnProducedEvents = true; // nothing to compare against
     }
-    if (ev.type === "assistant" || ev.type === "tool_call" || (ev.type === "assistant_delta" && !ev.thinking)) {
+    if ((ev.type === "assistant" && ev.text.trim() !== "") || ev.type === "tool_call" || (ev.type === "assistant_delta" && !ev.thinking)) {
       this.turnAnswered = true;
     }
     // Any event means the turn is alive — reset the idle watchdog. The `result`

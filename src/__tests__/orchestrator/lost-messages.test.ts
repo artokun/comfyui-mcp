@@ -215,6 +215,7 @@ describe("takeUnread: messages nobody has read when the provider changes", () =>
       { type: "thinking", tokens: 9, turn: 1 },
       { type: "assistant_delta", text: "hm", thinking: true, turn: 1 },
     ], ["m1", "m2"]],
+    ["a message that holds only thinking", [{ type: "assistant", text: "", turn: 1 }], ["m1", "m2"]],
     ["the first words", [{ type: "assistant_delta", text: "Sure", turn: 1 }], ["m2"]],
     ["a tool call", [{ type: "tool_call", name: "x", phase: "start", turn: 1 }], ["m2"]],
   ];
