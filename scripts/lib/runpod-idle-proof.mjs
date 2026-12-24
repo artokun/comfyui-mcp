@@ -92,7 +92,14 @@ export function idleProof(t, browser) {
     return r.stdout;
   };
   const detached = (...argv) => must(["sh", "-c", 'nohup setsid "$@" >/dev/null 2>&1 </dev/null &', "sh", ...argv]);
-  const setLimit = (minutes) => must(["idle-stop", "set", String(minutes)]);
+  /** Done when the pod's watcher uses the new limit; it reads it a few seconds later. */
+  const setLimit = async (minutes) => {
+    await must(["idle-stop", "set", String(minutes)]);
+    for (const until = now() + 60_000; ; await wait(2_000)) {
+      if ((await probeJson("/comfyui-mcp/pod.json")).idle_stop?.minutes === minutes) return;
+      if (now() >= until) throw new Error(`the pod did not take over the new limit of ${minutes} minutes`);
+    }
+  };
 
   const readPasswords = async () => {
     // `script` gives it a terminal, as the web terminal does.

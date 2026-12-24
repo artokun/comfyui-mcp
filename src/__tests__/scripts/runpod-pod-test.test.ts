@@ -270,6 +270,10 @@ describe("the idle test", () => {
     logLine = undefined as string | undefined,
   } = {}) {
     let limit = "2";
+    // The real watcher takes over a new limit only some seconds later.
+    let before = "2";
+    let changed = -Infinity;
+    const seenLimit = () => Number(w.deps.now() - changed < 8_000 ? before : limit);
     let w: ReturnType<typeof world>;
     let used = 0;
     let renderFrom = -1;
@@ -280,7 +284,7 @@ describe("the idle test", () => {
       proxy: (path) => {
         if (path === "/comfyui-mcp/idle-stop") return json(status);
         // Like the image: reading the state is not use.
-        if (path === "/comfyui-mcp/pod.json") return json({ idle_stop: { ...status, idle_seconds: w.deps.now() } });
+        if (path === "/comfyui-mcp/pod.json") return json({ idle_stop: { ...status, minutes: seenLimit(), idle_seconds: w.deps.now() } });
         used = w.deps.now();
         if (path === "/prompt") renderFrom = used;
         if (path === "/interrupt") { renderFrom = -1; return json({}); }
@@ -292,7 +296,7 @@ describe("the idle test", () => {
         const line = command.join(" ");
         if (line.includes("pod-passwords")) return passwords().map((p) => `x  password: ${p}`).join("\r\n");
         if (line.startsWith("nvidia-smi")) return `${gpu}\n`;
-        if (line.startsWith("idle-stop set")) { limit = command[2]; return "ok"; }
+        if (line.startsWith("idle-stop set")) { before = limit; limit = command[2]; changed = w.deps.now(); return "ok"; }
         if (line === "idle-stop status") return JSON.stringify(limit === "0" ? { state: "off" } : { state: "active", busy_with: busy });
         if (line.startsWith("cat ")) return marker || w.pods.find((p) => p.name.startsWith("comfyui-mcp-image-test-"))!.id;
         if (line.includes("grep -rlF")) return leak;
@@ -309,7 +313,12 @@ describe("the idle test", () => {
     w.options.tag = "1.16";
     w.options.kind = "idle";
     (w.deps as any).browser = {
-      page: async (_url: string, what: string) => { used = w.deps.now(); return what === "tab" ? tab : page; },
+      page: async (_url: string, what: string) => { 
+        used = w.deps.now();
+        // Like the image's page test, which gives up when the pod has no limit.
+        if (what === "tab" && seenLimit() !== 2) return { ok: false, out: "the pod is not armed" };
+        return what === "tab" ? tab : page;
+      },
       vscode: async (_url: string, password: string) => { expect(password).toBe(PW[1]); return vscode; },
     };
     return w;
@@ -328,8 +337,8 @@ describe("the idle test", () => {
     expect(JSON.parse(saved).map((a: any) => [a.what, a.status, a.body.status])).toEqual(expect.arrayContaining([["GET pod", 200, "EXITED"], ["start", 200, "RUNNING"]]));
     // Without a warning or stopping line there is no log of the stop.
     expect(readdirSync(dir).filter((f) => f.endsWith("-stop.log"))).toEqual([]);
-    // A counter that moves is not a new answer.
-    expect(JSON.parse(saved).filter((a: any) => a.what === "pod.json")).toHaveLength(1);
+    // A counter that moves is not a new answer; a new limit is.
+    expect(JSON.parse(saved).filter((a: any) => a.what === "pod.json").map((a: any) => a.body.idle_stop.minutes)).toEqual([2, 0, 2]);
     for (const secret of [KEY, ...PW, "template-secret", "env"]) expect(saved).not.toContain(secret);
   });
 
@@ -371,6 +380,19 @@ describe("the idle test", () => {
     expect(readFileSync(join(dir, "visit.txt"), "utf8")).toBe("2 closed\n");
     expect(w.pods).toEqual([FRIEND]);
     await expect(runPodTest({ ...w.options, kind: "full", visit: 5 }, w.deps)).rejects.toThrow(/--visit is for/);
+  });
+
+  it("--page-only proves just the open page, and leaves no receipt", async () => {
+    const w = idleWorld();
+    const r = await runPodTest({ ...w.options, pageOnly: true }, w.deps);
+    expect(r).toMatchObject({ passed: true, pageOnly: true });
+    expect(w.lines.join("\n")).toContain("with an open page that nobody touched");
+    expect(w.lines.join("\n")).not.toContain("render queued");
+    expect(readdirSync(dir)).not.toContain("pod-test-1.16-idle.json");
+    expect(w.pods).toEqual([FRIEND]);
+    const bad = idleWorld({ tab: { ok: false, out: "FAIL tab" } });
+    await expect(runPodTest({ ...bad.options, pageOnly: true }, bad.deps)).rejects.toThrow(/FAIL tab/);
+    expect(bad.pods).toEqual([FRIEND]);
   });
 
   it("saves the log with the pod's last lines before it stops", async () => {

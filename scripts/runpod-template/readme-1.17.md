@@ -36,7 +36,7 @@ Each pod makes its own random passwords for JupyterLab (port 8888), VS Code (por
 - **No 5090 free?** Take an RTX 4090 (24 GB), or an RTX PRO 6000 (96 GB) for large video models.
 - **Other cards:** L40S (48 GB), or A40 (48 GB), which is older and slower.
 
-We have tested this image's software on an RTX 4090. The image's PyTorch supports the other cards, but we have not tested them yet.
+We have tested this image on an RTX 4090 and an RTX A4500. The image's PyTorch supports the other cards listed here, but we have not tested them yet.
 
 **Choose CUDA 13.0 or newer** if you can filter by CUDA version. This image does not start on older hosts.
 
@@ -89,6 +89,6 @@ Do steps 1 to 3 above. You do not need the terminal command.
 
 - **ComfyUI never appears:** open the pod's logs. If they say the driver is too old, terminate the pod and deploy on a host with CUDA 13.0 or newer. If there are no logs at all, terminate it and try another host.
 - **Downloads fail or files are empty:** /workspace is probably full. Make the volume larger.
-- **The pod stopped by itself:** nobody used it for 10 minutes. Start it again in Runpod. If Runpod says there are not enough free GPUs, try again later. See the top of this page to change the time.
+- **The pod stopped by itself:** nobody used it for 10 minutes. If the pod could not check everything, it waits 2 hours instead, and its log says so. Start it again in Runpod. If Runpod says there are not enough free GPUs, try again later. See the top of this page to change the time.
 
 Help: https://github.com/artokun/comfyui-mcp

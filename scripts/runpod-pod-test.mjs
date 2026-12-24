@@ -208,6 +208,7 @@ export async function runPodTest(options, deps) {
   if (o.keep && o.kind !== "idle") throw new Error("--keep is for the idle test");
   if (o.hold !== undefined && (o.kind !== "full" || !(o.hold > 0))) throw new Error("--hold is for the full test, in minutes");
   if (o.visit !== undefined && (o.kind !== "idle" || !(o.visit > 0))) throw new Error("--visit is for the idle test, in minutes");
+  if (o.pageOnly && (o.kind !== "idle" || o.short || o.keep || o.visit)) throw new Error("--page-only is for the idle test, on its own");
   if (o.short && o.kind !== "idle") throw new Error("--short is for the idle test");
   if (o.kind === "idle" && !hasIdleStop(o.tag)) throw new Error(`image ${o.tag} has no idle stop to test`);
   // Before anything is paid for: fails when there is no browser.
@@ -446,6 +447,8 @@ export async function runPodTest(options, deps) {
     const proof = idleProof({ api, pod, mark, wait, now, probeJson, podStatus, limitMs: limit, url: (port) => proxyUrl(pod.id, port), signal }, browser);
     hide = proof.hide;
     await proof.start();
+    // Only the last step: an open page that nobody touches. Proves too little for a receipt.
+    if (o.pageOnly) return { ...versions, ...(await untilStopped(proof, limit, { restart: false })) };
     const id = await queueImage(10_000);
     mark(`render queued that outlasts the ${IDLE_TEST_MINUTES}-minute idle limit`);
     const renderUntil = Math.max(now() + 2 * limit + 60_000, upAt + CATALOGUE_MS);
@@ -461,6 +464,11 @@ export async function runPodTest(options, deps) {
     if (!res.ok) throw new Error(`/interrupt answered HTTP ${res.status}`);
     const seen = await proof.inUse({ short: o.short });
     await visit(1);
+    return { ...versions, ...seen, ...(o.short ? { short: true } : {}), ...(await untilStopped(proof, limit, { restart: true })) };
+  };
+
+  /** The real stop, and unless it was a short test, with an open page that nobody touches. */
+  const untilStopped = async (proof, limit, { restart }) => {
     const idleFrom = now();
     // An open page that nobody touches must not keep the pod: leave one open for the real stop.
     const openPage = o.short ? null : browser.page(proxyUrl(pod.id), "tab", signal).catch((err) => ({ ok: false, out: err.message }));
@@ -478,6 +486,8 @@ export async function runPodTest(options, deps) {
         const page = await openPage;
         if (page && !page.ok) throw new Error(`the pod stopped, but the open, untouched page did not see it as it should: ${page.out}`);
         if (page) mark("with an open page that nobody touched, which showed the message first");
+        const stopped = { idleMinutes: IDLE_TEST_MINUTES, stoppedAfterSeconds: Math.round(idle / 1000) };
+        if (!restart) return stopped;
         await proof.afterStop({ boot, stopAt, keepAnswer });
         await saveLogs("-restart");
         // Everything is proven by now, so nothing here may fail the test.
@@ -488,7 +498,7 @@ export async function runPodTest(options, deps) {
           while ((await podStatus()) !== "EXITED") await wait(5_000);
           mark("stopped again, to keep");
         }
-        return { ...versions, ...seen, ...(o.short ? { short: true } : {}), idleMinutes: IDLE_TEST_MINUTES, stoppedAfterSeconds: Math.round(idle / 1000) };
+        return stopped;
       }
       if (s && s !== "RUNNING") throw new Error(`the idle pod went to ${s}`);
       if (idle > limit + 5 * 60_000) throw new Error("the idle pod did not stop itself within 5 minutes of its limit");
@@ -725,6 +735,10 @@ export async function runPodTest(options, deps) {
 
   const served = await digestOf(o.tag);
   if (served !== digest) throw new Error(`the tag moved during the test (${digest} -> ${served}); run it again`);
+  if (o.pageOnly) {
+    log(`PASS (open page only, no receipt): ${image} (${digest})`);
+    return { passed: true, pageOnly: true, digest, cost, timings, ...result };
+  }
   const receipt = { passed: true, kind: o.kind, tag: o.tag, digest, at: new Date(now()).toISOString(), gpu: pod.gpu?.id, cudaVersions: o.cudaVersions, disk: o.diskGb, cost, timings, ...result };
   log(`PASS (${o.kind}): ${image} (${digest})`);
   log(`receipt: ${savePrivate(receiptName(o.tag, o.kind), receipt)}`);
@@ -748,7 +762,7 @@ export async function cleanupOldRuns({ api, log = console.log, now = Date.now, s
   if (!open) log("no unfinished pod-test runs on this machine");
 }
 
-const USAGE = `usage: node scripts/runpod-pod-test.mjs <X.Y> --cuda-versions 13.0,13.1,... [--test full|idle|small-disk] [--keep] [--short] [--hold <minutes, full only>] [--visit <minutes, idle only>] [--disk-gb <GB, small-disk only>] [--plan] [--gpu <id>]... [--cloud SECURE|COMMUNITY|ANY]
+const USAGE = `usage: node scripts/runpod-pod-test.mjs <X.Y> --cuda-versions 13.0,13.1,... [--test full|idle|small-disk] [--keep] [--short] [--hold <minutes, full only>] [--visit <minutes, idle only>] [--page-only] [--disk-gb <GB, small-disk only>] [--plan] [--gpu <id>]... [--cloud SECURE|COMMUNITY|ANY]
          [--max-minutes 45] [--max-cost 1] [--boot-minutes 15] [--volume-gb 20]
          [--expect-comfyui <version>] [--expect-torch <version>] [--env-file <path>]
        node scripts/runpod-pod-test.mjs cleanup [--env-file <path>]`;
@@ -761,7 +775,7 @@ export async function main(argv) {
       args: argv,
       allowPositionals: true,
       options: {
-        plan: { type: "boolean" }, keep: { type: "boolean" }, short: { type: "boolean" }, gpu: { type: "string", multiple: true }, cloud: text, "max-minutes": text,
+        plan: { type: "boolean" }, keep: { type: "boolean" }, short: { type: "boolean" }, "page-only": { type: "boolean" }, gpu: { type: "string", multiple: true }, cloud: text, "max-minutes": text,
         "max-cost": text, "boot-minutes": text, "volume-gb": text, "cuda-versions": text, "expect-comfyui": text, "expect-torch": text,
         "env-file": text, test: text, hold: text, visit: text, "disk-gb": text,
       },
@@ -791,7 +805,7 @@ export async function main(argv) {
     const pins = expectedFromDockerfile(readFileSync(join(CTX, "Dockerfile"), "utf8"));
     const num = (key) => (v[key] === undefined ? undefined : Number(v[key]));
     const options = {
-      tag: args.positionals[0], plan: v.plan, keep: v.keep, short: v.short, gpus: v.gpu, cloud: v.cloud, kind: v.test, diskGb: num("disk-gb"),
+      tag: args.positionals[0], plan: v.plan, keep: v.keep, short: v.short, pageOnly: v["page-only"], gpus: v.gpu, cloud: v.cloud, kind: v.test, diskGb: num("disk-gb"),
       maxMinutes: num("max-minutes"), maxCost: num("max-cost"), hold: num("hold"), visit: num("visit"), bootMinutes: num("boot-minutes"), volumeGb: num("volume-gb"),
       expectComfyui: v["expect-comfyui"] ?? pins.comfyui, expectTorch: v["expect-torch"] ?? pins.torch,
     };

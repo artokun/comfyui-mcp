@@ -335,7 +335,7 @@ describe("dockerPushAccess", () => {
 });
 
 it("the template readme without the app is the same text minus the app's block", () => {
-  const read = (f: string) => readFileSync(new URL(`../../../scripts/runpod-template/${f}`, import.meta.url), "utf8");
+  const read = (f: string) => readFileSync(new URL(`../../../scripts/runpod-template/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"); // Windows checkouts
   const full = read("readme-1.17.md");
   const less = full.replace(/<!-- WITH THE APP: START[\s\S]*?<!-- WITH THE APP: END -->\n\n/, "");
   expect(less).not.toBe(full);
