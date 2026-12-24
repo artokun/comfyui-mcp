@@ -234,11 +234,24 @@ describe("createPanelHealer", () => {
 
   it("does not count a reload that never reached the page", async () => {
     const { heal, page } = setup({ installedVersion: async () => "1.3.0" });
-    const gone = { ...page(), reload: vi.fn(async () => false) };
+    const gone = { ...page(), here: () => false, reload: vi.fn(async () => false) };
     for (let i = 0; i < 4; i += 1) await heal(gone);
+    expect(gone.say).not.toHaveBeenCalled();
     const p = page();
     await heal(p);
     expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("says once to save and reload when the page refuses, and still reloads it later", async () => {
+    const { heal, page } = setup({ installedVersion: async () => "1.3.0" });
+    const unsaved = { ...page(), locale: "fr" as const, reload: vi.fn(async () => false) };
+    await heal(unsaved);
+    await heal(unsaved);
+    expect(unsaved.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Rechargez cette page ; si vous avez modifié votre workflow, enregistrez-le/));
+    unsaved.reload.mockResolvedValue(true);
+    await heal(unsaved);
+    expect(unsaved.reload).toHaveBeenCalledTimes(3);
+    expect(unsaved.say).toHaveBeenCalledOnce();
   });
 
   it("holds the restart back for a job queued while it was being prepared", async () => {

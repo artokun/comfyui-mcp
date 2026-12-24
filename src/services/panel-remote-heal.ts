@@ -287,6 +287,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const reloads = new Map<string, number>();
   const told = new Set<string>();
   const toldSlow = new Set<string>();
+  const toldReload = new Set<string>();
   // unknown-ok: without Manager's list there is nothing to call a modified copy, so the page
   // gets the general texts.
   const isFork = (base: string): Promise<boolean> => deps.forked(base).catch(() => false);
@@ -319,6 +320,19 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (!page.say(line)) return;
     if (toldSlow.size > 500) toldSlow.clear();
     toldSlow.add(page.tabId);
+  }
+
+  /** The old page refuses to reload while a workflow has unsaved changes. */
+  function tellReload(page: WaitingPage): void {
+    if (toldReload.has(page.tabId)) return;
+    const line = trFor(
+      page.locale ?? "en",
+      "say.panel_heal.reload",
+      "The panel is updated. Reload this page; save your workflow first if you changed it.",
+    );
+    if (!page.say(line)) return;
+    if (toldReload.size > 500) toldReload.clear();
+    toldReload.add(page.tabId);
   }
 
   async function waitFor(check: () => Promise<boolean>, limitMs: number, inARow = 1, everyMs = POLL_MS): Promise<boolean> {
@@ -512,6 +526,8 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (await page.reload()) {
       if (reloads.size > 500) reloads.clear();
       reloads.set(page.tabId, count + 1);
+    } else if (page.here()) {
+      tellReload(page);
     }
   };
 }

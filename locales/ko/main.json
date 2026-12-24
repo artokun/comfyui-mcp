@@ -229,6 +229,7 @@
       "install": "ComfyUI-Manager에서 \"{pack}\"을(를) 검색하세요. 카드에 있는 버전 번호를 클릭하고 {version} 이상을 고른 다음(번호를 보고 고르세요) 그 목록을 아래로 스크롤해 그곳에 있는 \"설치\" 버튼을 누르세요. 그런 다음 ComfyUI를 재시작하세요.",
       "manual": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없습니다. ComfyUI Manager가 설치한 사본이 아니거나 사본이 손상되어 ComfyUI Manager가 업데이트할 수 없습니다. {move} 그런 다음 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
       "move": "패널을 옮겨 둔 동안에는 이 채팅을 사용할 수 없으므로 시작하기 전에 아래 단계를 끝까지 읽으세요. 패널 폴더를 custom_nodes 밖의 다른 위치로 옮기세요. custom_nodes 안에서 이름만 바꾸는 것으로는 충분하지 않습니다. ComfyUI를 재시작하세요. {install} 새 버전을 설치할 수 없으면 폴더를 원래 위치로 되돌리고 ComfyUI를 재시작하세요. 그러면 이전 상태로 돌아갑니다.",
+      "reload": "패널이 업데이트되었습니다. 이 페이지를 새로고침하세요. 워크플로를 변경했다면 먼저 저장하세요.",
       "waiting": "Agent 패널을 업데이트하고 있습니다. ComfyUI Manager를 기다리는 중이며 3분 정도 걸릴 수 있습니다."
     },
     "pi_no_credential": "pi에 사용할 수 있는 제공자 자격 증명이 없습니다 — 연결은 준비 완료로 인사하지만 첫 메시지에서 실패합니다. 제공자를 설정하세요: 제공자 API 키를 설정하고 (예: OPENAI_API_KEY / CEREBRAS_API_KEY) 오케스트레이터를 다시 시작하거나, `pi` 를 한 번 실행해 `/login` 하세요 (~/.pi/agent/auth.json 에 저장됩니다). 그런 다음 연결 해제 → 연결하세요. 이미 하셨다면 항목이 완전한지 확인하세요 — `key` 가 없는 ~/.pi/agent/auth.json 기록, `apiKey` 가 없는 models.json 제공자, 존재하지 않는 파일을 가리키는 GOOGLE_APPLICATION_CREDENTIALS 는 인증할 수 없습니다. https://pi.dev",
