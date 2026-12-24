@@ -300,8 +300,10 @@ export interface QueueItem {
    *  crash re-queue. */
   completionOnly?: boolean;
   recovery?: RecoveredRun;
-  /** The user's own words, without the notes added for the model. Only on messages the user wrote. */
-  said?: string;
+  /** The user wrote it, so it is either answered or shown as unanswered. */
+  fromUser?: true;
+  /** Already sent a second time because a session ended without reacting to it. */
+  resent?: true;
   /** #1489 — this item is an injected RUN-ERROR notice. Marked so a burst of them
    *  coalesces into one turn instead of nesting: each `injectRunError` used to
    *  interrupt the live turn and RE-QUEUE it, and after the first error that live turn
@@ -464,6 +466,8 @@ export class PanelAgent {
    * the settle bound. One event is proof of receipt. Reset at each dispatch.
    */
   private turnProducedEvents = false;
+  /** Text or a tool call came back for the turn. Thinking alone isn't an answer. */
+  private turnAnswered = false;
   /** True while a turn is in flight (working→done). Lets the manager defer a
    *  session-restarting option change (effort) until the turn finishes, instead
    *  of interrupting and silently dropping the in-flight reply. */
@@ -596,6 +600,8 @@ export class PanelAgent {
    *  dropping immediately) — as opposed to an intentional stop(). The manager
    *  reads this to tell a failed session from an ordinary retire. */
   gaveUp = false;
+  /** It gave up because two sessions in a row ended without reacting to the same message. */
+  endedSilently = false;
   /** The backend's last error, for the message when it gives up. */
   lastError: string | null = null;
 
@@ -654,7 +660,7 @@ export class PanelAgent {
        *  after its token has been replayed elsewhere — one completion, two turns. */
       completionOnly?: boolean;
       recovery?: RecoveredRun;
-      said?: string;
+      fromUser?: true;
     },
   ): void {
     if (opts?.title) this.title = opts.title;
@@ -665,7 +671,7 @@ export class PanelAgent {
       mid: opts?.mid,
       ...(opts?.completionOnly ? { completionOnly: true } : {}),
       ...(opts?.recovery ? { recovery: opts.recovery } : {}),
-      ...(opts?.said ? { said: opts.said } : {}),
+      ...(opts?.fromUser ? { fromUser: true as const } : {}),
       ...(opts?.eventTokens?.length ? { eventTokens: [...opts.eventTokens] } : {}),
     });
     const wake = this.waiting;
@@ -1457,13 +1463,15 @@ export class PanelAgent {
     return items;
   }
 
-  /** Take back the user's messages the agent hasn't reacted to: the turn just handed over, if nothing
-   *  came back for it, then the queue. Injected events stay; stop() returns them to the journal. */
-  takeUnread(): Array<QueueItem> {
-    const turn = this.turnProducedEvents ? [] : (this.takeInFlight()?.items ?? []);
-    const mine = this.queue.filter((it) => it.said);
-    this.queue = this.queue.filter((it) => !it.said);
-    return [...turn.filter((it) => it.said), ...mine];
+  /** Take back the user's messages that got no answer: the turn at work, unless text or a tool call
+   *  came back for it, then the queue. Injected events stay; stop() returns them to the journal.
+   *  With `mine` the agent goes on for other tabs, so its turn is left alone. */
+  takeUnread(mine?: (mid: string | undefined) => boolean): Array<QueueItem> {
+    const turn = mine || this.turnAnswered ? [] : (this.takeInFlight()?.items ?? []);
+    const wanted = (it: QueueItem) => it.fromUser === true && (!mine || mine(it.mid));
+    const queued = this.queue.filter(wanted);
+    this.queue = this.queue.filter((it) => !wanted(it));
+    return [...turn.filter(wanted), ...queued];
   }
 
   get currentModel(): string {
@@ -1885,6 +1893,7 @@ export class PanelAgent {
       this.currentTurnMarker += 1;
       this.turnEventTokensMarker = this.currentTurnMarker;
       this.turnProducedEvents = false; // no proof of receipt yet (#468)
+      this.turnAnswered = false;
       // Mark the turn in flight AT DISPATCH (not on the first event). Without this
       // the watchdog's `busy` guard would be false for the exact zero-event freeze
       // it's meant to catch, so onTurnStalled() would no-op. (handleEvent's later
@@ -2061,12 +2070,15 @@ export class PanelAgent {
         }
       }
       // The program can also end without an error just as it takes a message. Nothing came back for
-      // it, so it is sent again. DSH never gets a prompt twice.
+      // it, so it is sent again, once. DSH never gets a prompt twice.
+      let twice = false;
       const unread = this.turnProducedEvents || this.backend.id === "dsh" ? null : this.takeInFlight();
       if (unread) {
         this.turnEventTokens = [];
+        twice = unread.items.some((it) => it.resent);
+        for (const it of unread.items) it.resent = true;
         this.queue.unshift(...unread.items);
-        logger.warn(`[panel-agent ${this.short()}] session ended before it reacted to a message — sending it again`);
+        logger.warn(`[panel-agent ${this.short()}] session ended before it reacted to a message — ${twice ? "for the second time" : "sending it again"}`);
       }
       this.endChannel();
       // Session ended (cleanly or via error) — disarm any armed watchdog AND the
@@ -2094,7 +2106,8 @@ export class PanelAgent {
       // A recoverable resume-miss (handled above by dropping the dead session) must
       // NOT count toward the give-up threshold — the next iteration starts fresh.
       quickRestarts = !resumeMiss && Date.now() - startedAt < 5000 ? quickRestarts + 1 : 0;
-      if (quickRestarts >= 4) {
+      this.endedSilently = twice;
+      if (quickRestarts >= 4 || twice) {
         logger.error(`[panel-agent ${this.short()}] session keeps ending immediately — giving up`);
         this.sessionId = null; // don't resume a session that won't stay up
         // The manager drops this agent and tells the user; the next message starts a new one.
@@ -2312,6 +2325,9 @@ export class PanelAgent {
       }
     } else {
       this.turnProducedEvents = true; // nothing to compare against
+    }
+    if (ev.type === "assistant" || ev.type === "tool_call" || (ev.type === "assistant_delta" && !ev.thinking)) {
+      this.turnAnswered = true;
     }
     // Any event means the turn is alive — reset the idle watchdog. The `result`
     // case below disarms it entirely (turn ended). Placed before the switch so it
@@ -3529,7 +3545,7 @@ export class PanelAgentManager {
         // text would outlive its token.
         ...(item.completionOnly ? { completionOnly: true } : {}),
         ...(item.recovery ? { recovery: item.recovery } : {}),
-        ...(item.said ? { said: item.said } : {}),
+        ...(item.fromUser ? { fromUser: true as const } : {}),
         ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
       });
     }
@@ -3694,7 +3710,7 @@ export class PanelAgentManager {
           // held mail unmarked, making its text un-removable by a later detach.
           ...(item.completionOnly ? { completionOnly: true } : {}),
           ...(item.recovery ? { recovery: item.recovery } : {}),
-          ...(item.said ? { said: item.said } : {}),
+          ...(item.fromUser ? { fromUser: true as const } : {}),
           ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
         });
       }
@@ -3781,7 +3797,9 @@ export class PanelAgentManager {
         void agent.stop().catch(() => {});
         // Only this conversation is affected. The whole bridge used to exit here, for a panel
         // that started a new one. The panel can't do that any more, so everything was down.
-        const m = `it ended right after each of several starts${agent.lastError ? ` (${agent.lastError})` : ""}`;
+        const m = agent.endedSilently
+          ? "it ended twice without reacting to your message. The message is kept and sent together with your next one"
+          : `it ended right after each of several starts${agent.lastError ? ` (${agent.lastError})` : ""}`;
         if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, false);
         else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
       }
@@ -3932,7 +3950,7 @@ export class PanelAgentManager {
   send(
     tabId: string,
     text: string,
-    meta?: { title?: string; images?: ImageRef[]; audio?: AudioRef[]; mid?: string; said?: string },
+    meta?: { title?: string; images?: ImageRef[]; audio?: AudioRef[]; mid?: string; fromUser?: true },
   ): void {
     let agent = this.agents.get(tabId);
     if (agent?.isStopped) {
@@ -3944,7 +3962,7 @@ export class PanelAgentManager {
       this.pendingResume.delete(tabId);
       agent = this.spawn(tabId, resume);
     }
-    agent.send(text, { title: meta?.title, images: meta?.images, audio: meta?.audio, mid: meta?.mid, said: meta?.said });
+    agent.send(text, { title: meta?.title, images: meta?.images, audio: meta?.audio, mid: meta?.mid, fromUser: meta?.fromUser });
   }
 
   /**
@@ -4209,17 +4227,16 @@ export class PanelAgentManager {
     );
   }
 
-  /** Before a provider switch: take the user's messages nobody has read, held mail first, so they can
-   *  be shown as unanswered. retire() alone would drop the agent's queue without a word. */
-  takeUnread(key: string): Array<{ said: string; mid?: string }> {
+  /** On a provider switch: take the user's messages that got no answer, held mail first, so the user
+   *  can be told. retire() alone would drop the agent's queue without a word. `mine` limits it to one
+   *  tab's messages, for an agent that other tabs still use. Returns their mids. */
+  takeUnread(key: string, mine?: (mid: string | undefined) => boolean): Array<string | undefined> {
+    const wanted = (it: QueueItem) => it.fromUser === true && (!mine || mine(it.mid));
     const held = this.heldMessages.get(key) ?? [];
-    const rest = held.filter((it) => !it.said);
+    const rest = held.filter((it) => !wanted(it));
     if (rest.length) this.heldMessages.set(key, rest);
     else this.heldMessages.delete(key);
-    return [...held.filter((it) => it.said), ...(this.agents.get(key)?.takeUnread() ?? [])].map((it) => ({
-      said: it.said as string,
-      ...(it.mid ? { mid: it.mid } : {}),
-    }));
+    return [...held.filter(wanted), ...(this.agents.get(key)?.takeUnread(mine) ?? [])].map((it) => it.mid);
   }
 
   /** Interrupt a tab's live agent. Returns whether a live agent actually TOOK the

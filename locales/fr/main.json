@@ -247,7 +247,7 @@
       "waiting": "Une mise à jour de ComfyUI-MCP est en cours d'installation. Votre message est conservé et sera envoyé dès qu'elle sera terminée, généralement en moins d'une minute."
     },
     "switch": {
-      "unanswered": "Vous avez changé de fournisseur avant d'obtenir une réponse à ceci. Renvoyez-le si vous voulez toujours une réponse :"
+      "unanswered": "Votre dernier message à {provider} est resté sans réponse, car le fournisseur a été changé avant. Vous le trouverez dans votre discussion avec {provider}. Renvoyez-le si vous voulez toujours une réponse."
     }
   }
 }

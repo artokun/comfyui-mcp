@@ -247,7 +247,7 @@
       "waiting": "Bir ComfyUI-MCP güncellemesi yükleniyor. Mesajınız saklandı ve yükleme biter bitmez gönderilecek; bu genellikle bir dakikadan kısa sürer."
     },
     "switch": {
-      "unanswered": "Bu yanıtlanmadan önce sağlayıcıyı değiştirdiniz. Hâlâ yanıt istiyorsanız yeniden gönderin:"
+      "unanswered": "{provider} için son yazdığınız yanıtlanmadı, çünkü sağlayıcı daha önce değiştirildi. Yazdığınızı {provider} ile olan sohbetinizde bulabilirsiniz. Hâlâ yanıt istiyorsanız yeniden gönderin."
     }
   }
 }

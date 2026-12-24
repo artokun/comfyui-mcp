@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AgentBackend, AgentEvent, BackendStartOptions, ModelChoice } from "../../orchestrator/agent-backend.js";
 import { CLAUDE_CAPABILITIES } from "../../orchestrator/agent-backend.js";
+import { TurnOriginTracker } from "../../orchestrator/turn-origins.js";
 
 let PanelAgent: typeof import("../../orchestrator/panel-agent.js").PanelAgent;
 let PanelAgentManager: typeof import("../../orchestrator/panel-agent.js").PanelAgentManager;
@@ -119,12 +120,37 @@ describe("a message sent while a failed agent starts again", () => {
     await agent.stop();
   });
 
+  it("is sent again only once, then kept and reported", async () => {
+    let taken = 0;
+    const failures: string[] = [];
+    const turns: string[] = [];
+    let healthy = false;
+    const silent: Script = async function* (channel) {
+      await channel.next();
+      taken++;
+    };
+    const manager = new PanelAgentManager({
+      mcpServers: {}, systemAppend: "", model: "m", onSay: () => {}, onTurn: () => {},
+      onStartFailure: (_key: string, why: string) => failures.push(why),
+      makeBackend: () => new ScriptedBackend([healthy ? answers(turns) : silent]),
+    } as never);
+    manager.send("tab", "first", { mid: "m1", fromUser: true });
+    await waitFor(() => failures.length > 0);
+    expect(taken).toBe(2);
+    expect(failures[0]).toContain("The message is kept");
+    healthy = true;
+    manager.send("tab", "second", { mid: "m2", fromUser: true });
+    await waitFor(() => turns.length > 0);
+    expect(turns.join("\n")).toMatch(/first[\s\S]*second/);
+    await manager.stopAll();
+  });
+
   it("is not sent again when the session had begun to work on it", async () => {
     const turns: string[] = [];
     const backend = new ScriptedBackend([
       async function* (channel) {
         await channel.next();
-        yield { type: "say", text: "half an answer", id: "a1", turn: 1 } as AgentEvent;
+        yield { type: "assistant", text: "half an answer", id: "a1", turn: 1 };
       },
       answers(turns),
     ]);
@@ -144,10 +170,10 @@ describe("a message sent while a failed agent starts again", () => {
       mcpServers: {}, systemAppend: "", model: "m", onSay: () => {}, onTurn: () => {}, onStartFailure: () => {},
       makeBackend: () => new ScriptedBackend([healthy ? answers(turns) : diesIdle(wait(1))]),
     } as never);
-    manager.send("tab", "first", { mid: "m1", said: "first" });
+    manager.send("tab", "first", { mid: "m1", fromUser: true });
     await waitFor(() => manager.hasHeldMail(), 5000);
     healthy = true;
-    manager.send("tab", "second", { mid: "m2", said: "second" });
+    manager.send("tab", "second", { mid: "m2", fromUser: true });
     await waitFor(() => turns.length > 0);
     expect(turns.join("\n")).toMatch(/first[\s\S]*second/);
     await manager.stopAll();
@@ -161,46 +187,56 @@ describe("takeUnread: messages nobody has read when the provider changes", () =>
       makeBackend: () => backend, ...extra,
     } as never);
 
-  it("returns what waits behind an update, in order and in the user's own words", async () => {
+  it("returns what waits behind an update, in order", async () => {
     const manager = make(new ScriptedBackend([answers([])]), { waitForFiles: () => new Promise(() => {}) });
-    manager.send("tab", "[note]\n\none", { mid: "m1", said: "one" });
-    manager.send("tab", "[note]\n\ntwo", { mid: "m2", said: "two" });
-    manager.send("tab", "continue after the restart"); // written by the panel, not by the user
-    expect(manager.takeUnread("tab")).toEqual([{ said: "one", mid: "m1" }, { said: "two", mid: "m2" }]);
+    manager.send("tab", "one", { mid: "m1", fromUser: true });
+    manager.send("tab", "[a picture without a word]", { mid: "m2", fromUser: true });
+    manager.send("tab", "continue after the restart", { mid: "m3" }); // written by the panel, not by the user
+    expect(manager.takeUnread("tab")).toEqual(["m1", "m2"]);
     expect(manager.takeUnread("tab")).toEqual([]);
     manager.retire("tab");
     expect(manager.hasHeldMail()).toBe(false);
   });
 
-  it("returns a message the program took without any reaction, and those behind it", async () => {
-    let took = false;
-    const manager = make(new ScriptedBackend([
+  /** Takes one message, sends `events` for it, then works on without an end. */
+  const worksOnAfter = (events: AgentEvent[], done: () => void) =>
+    new ScriptedBackend([
       async function* (channel) {
         await channel.next();
-        took = true;
+        yield* events;
+        done();
         await new Promise(() => {});
       },
-    ]));
-    manager.send("tab", "one", { mid: "m1", said: "one" });
-    await waitFor(() => took);
-    manager.send("tab", "two", { mid: "m2", said: "two" });
-    expect(manager.takeUnread("tab").map((m) => m.said)).toEqual(["one", "two"]);
+    ]);
+  const answered: Array<[string, AgentEvent[], string[]]> = [
+    ["nothing", [], ["m1", "m2"]],
+    ["only thinking", [
+      { type: "stream_start", id: "a", turn: 1 },
+      { type: "thinking", tokens: 9, turn: 1 },
+      { type: "assistant_delta", text: "hm", thinking: true, turn: 1 },
+    ], ["m1", "m2"]],
+    ["the first words", [{ type: "assistant_delta", text: "Sure", turn: 1 }], ["m2"]],
+    ["a tool call", [{ type: "tool_call", name: "x", phase: "start", turn: 1 }], ["m2"]],
+  ];
+  it.each(answered)("when %s came back for the message at work", async (_what, events, expected) => {
+    let ready = false;
+    const manager = make(worksOnAfter(events, () => (ready = true)));
+    manager.send("tab", "one", { mid: "m1", fromUser: true });
+    await waitFor(() => ready);
+    manager.send("tab", "two", { mid: "m2", fromUser: true });
+    expect(manager.takeUnread("tab")).toEqual(expected);
     manager.retire("tab");
   });
 
-  it("does not return a message whose answer had begun", async () => {
-    let said = false;
-    const manager = make(new ScriptedBackend([
-      async function* (channel) {
-        await channel.next();
-        yield { type: "say", text: "half an answer", id: "a1", turn: 1 } as AgentEvent;
-        said = true;
-        await new Promise(() => {});
-      },
-    ]));
-    manager.send("tab", "one", { mid: "m1", said: "one" });
-    await waitFor(() => said);
-    expect(manager.takeUnread("tab")).toEqual([]);
+  it("takes only one tab's waiting messages from an agent that other tabs still use", async () => {
+    let ready = false;
+    const manager = make(worksOnAfter([], () => (ready = true)));
+    manager.send("tab", "at work", { mid: "a1", fromUser: true });
+    await waitFor(() => ready);
+    manager.send("tab", "waits", { mid: "a2", fromUser: true });
+    manager.send("tab", "from the other tab", { mid: "b1", fromUser: true });
+    expect(manager.takeUnread("tab", (mid) => mid?.startsWith("a") === true)).toEqual(["a2"]);
+    expect(manager.takeUnread("tab")).toEqual(["a1", "b1"]); // both were left alone
     manager.retire("tab");
   });
 
@@ -208,9 +244,21 @@ describe("takeUnread: messages nobody has read when the provider changes", () =>
     const manager = make(new ScriptedBackend([answers([])], async () => {
       throw new Error("http 401");
     }));
-    manager.send("tab", "one", { mid: "m1", said: "one" });
+    manager.send("tab", "one", { mid: "m1", fromUser: true });
     await waitFor(() => manager.hasHeldMail());
-    expect(manager.takeUnread("tab")).toEqual([{ said: "one", mid: "m1" }]);
+    expect(manager.takeUnread("tab", () => false)).toEqual([]);
+    expect(manager.takeUnread("tab")).toEqual(["m1"]);
     expect(manager.hasHeldMail()).toBe(false);
+  });
+
+  it("knows which tab a waiting message came from, also after the tab got a new id", () => {
+    const origins = new TurnOriginTracker({
+      backendForTab: () => "claude", uuidOfTab: () => undefined, liveTabOf: (t: string) => (t === "tmp:a" ? "wf:a" : t),
+    } as never);
+    origins.recordForMid("m1", undefined, "tmp:a");
+    expect(origins.isFrom("m1", "wf:a")).toBe(true);
+    expect(origins.isFrom("m1", "wf:b")).toBe(false);
+    expect(origins.isFrom("unknown", "wf:a")).toBe(false);
+    expect(origins.isFrom(undefined, "wf:a")).toBe(false);
   });
 });

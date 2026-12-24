@@ -247,7 +247,7 @@
       "waiting": "Se está instalando una actualización de ComfyUI-MCP. Tu mensaje se conserva y se enviará en cuanto termine, normalmente en menos de un minuto."
     },
     "switch": {
-      "unanswered": "Cambiaste de proveedor antes de que esto se respondiera. Envíalo de nuevo si todavía quieres una respuesta:"
+      "unanswered": "Lo último que escribiste a {provider} se quedó sin respuesta, porque antes se cambió de proveedor. Lo encontrarás en tu chat con {provider}. Envíalo de nuevo si todavía quieres una respuesta."
     }
   }
 }

@@ -465,7 +465,7 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   {
     file: "orchestrator/index.ts",
     fragment: `bridge.push({ type: "say", text }, panelTab);`,
-    why: "showUnanswered: unansweredSay() in start-failure-notice.ts is a trFor call in the tab's language",
+    why: "sayUnanswered: unansweredSay() in start-failure-notice.ts is a trFor call in the tab's language",
   },
   {
     file: "services/ui-bridge.ts",

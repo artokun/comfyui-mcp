@@ -369,6 +369,7 @@ import {
 } from "../services/local-vram.js";
 import { getAgentSettings, setAgentSettings, normalizePreferredModels } from "../services/panel-settings.js";
 import {
+  BACKEND_LABELS,
   gatherEnvCapabilities,
   buildPanelSystemAppend,
   resolveBackends,
@@ -3805,28 +3806,53 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // #2290 — the hold is announced ONCE per render per tab. The bubble below fires from the
   // per-message send path, so without this a user who types three lines during one render is
   // told three times; the report asks for one signal per hold, not one per message.
-  /** Take back what nobody has read yet, before the old provider's agent goes: its queue, mail held
-   *  after a failed start, and messages waiting for a render. */
-  const takeUnanswered = (key: string): Array<{ said: string; mid?: string }> => {
-    const waiting = (heldDuringGen.get(key) ?? []).flatMap(({ opts }) =>
-      typeof opts.said === "string" ? [{ said: opts.said, ...(typeof opts.mid === "string" ? { mid: opts.mid } : {}) }] : [],
-    );
-    heldDuringGen.delete(key);
-    return [...manager.takeUnread(key), ...waiting];
-  };
-  /** Say in the chat that they weren't answered. "seen" takes them out of the panel's waiting list,
-   *  where they would stay forever. */
-  const showUnanswered = (panelTab: string, messages: Array<{ said: string; mid?: string }>): void => {
-    if (!messages.length) return;
-    for (const { mid } of messages) {
+  /** The tab leaves `backend`: take back its messages that got no answer, from the agent's queue, mail
+   *  held after a failed start, and those waiting for a render. If other tabs still use the agent, only
+   *  this tab's waiting messages. Retires the agent otherwise. "seen" takes them out of the panel's
+   *  waiting list into the chat they belong to, so this must run before the panel changes the chat.
+   *  The notice waits for the new provider's models (pushModels). */
+  const leaveBackend = (panelTab: string, backend: string): void => {
+    const key = sharedKeyFor(backend);
+    const last = shouldRetireSharedAgent({
+      switchingTab: panelTab,
+      prevBackend: backend,
+      connected: bridge.tabs().map((t) => t.tab_id),
+      backendForTab,
+    });
+    const mine = last ? undefined : (mid: string | undefined) => turnOrigins.isFrom(mid, panelTab);
+    const mids = manager.takeUnread(key, mine);
+    const rest: NonNullable<ReturnType<typeof heldDuringGen.get>> = [];
+    for (const item of heldDuringGen.get(key) ?? []) {
+      const mid = item.opts.mid as string | undefined;
+      if (item.opts.fromUser && (!mine || mine(mid))) mids.push(mid);
+      else if (!last) rest.push(item);
+    }
+    if (rest.length) heldDuringGen.set(key, rest);
+    else heldDuringGen.delete(key);
+    if (last) {
+      manager.retire(key);
+      bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
+    }
+    if (!mids.length) return;
+    unansweredFrom.set(panelTab, backend);
+    for (const mid of mids) {
       if (!mid) continue;
       turnOrigins.cancelMid(mid);
       bridge.push({ type: "ack", ok: true, kind: "seen", mid }, panelTab);
     }
-    const text = unansweredSay(messages.map((m) => m.said), bridge.tabLocale(panelTab));
+    // Until this arrives, the panel drops everything that isn't for the old chat.
+    bridge.push({ type: "turn", state: "done" }, panelTab);
+    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} left ${backend} — ${mids.length} message(s) without an answer`);
+  };
+  /** Tabs to tell that the provider they left didn't answer. */
+  const unansweredFrom = new Map<string, string>();
+  /** Right after the models frame: that is when the panel clears the old chat and shows the new one. */
+  const sayUnanswered = (panelTab: string): void => {
+    const backend = unansweredFrom.get(panelTab);
+    if (!backend) return;
+    unansweredFrom.delete(panelTab);
+    const text = unansweredSay(BACKEND_LABELS[backend] ?? backend, bridge.tabLocale(panelTab));
     bridge.push({ type: "say", text }, panelTab);
-    if (!manager.isTurnActive(agentKeyFor(panelTab))) bridge.push({ type: "turn", state: "done" }, panelTab);
-    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} provider changed — ${messages.length} unread message(s) shown as unanswered`);
   };
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
@@ -4333,6 +4359,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           manager.modelOverrideFor(agentKeyFor(panelTabId)) ?? currentModelFor(backend),
           backend,
         );
+        sayUnanswered(panelTabId);
       })
       .catch(() => {
         /* probe already logged; panel keeps its fallback list */
@@ -4751,6 +4778,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           tabBackends.set(panelTab, tabBackends.get(migratedFrom)!);
         }
         tabBackends.delete(migratedFrom);
+        const left = unansweredFrom.get(migratedFrom);
+        if (left) unansweredFrom.set(panelTab, left);
+        unansweredFrom.delete(migratedFrom);
         if (headlessTabs.has(migratedFrom)) headlessTabs.add(panelTab);
         headlessTabs.delete(migratedFrom);
         if (blindTabs.has(migratedFrom)) blindTabs.add(panelTab);
@@ -4871,7 +4901,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       }
       const prev = tabBackends.get(panelTab);
       let providerSwitched = false;
-      let unanswered: Array<{ said: string; mid?: string }> = [];
       if (prev && prev !== backend) {
         // Provider switch via re-hello: RETIRE (not reset) the previous provider's
         // shared agent — stop it while PRESERVING its durable session, so an
@@ -4881,22 +4910,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // actively using. The NEW provider starts fresh or resumes its own
         // shared session (the panel replays the transcript as context on its
         // first message to a fresh provider).
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          unanswered = takeUnanswered(sharedKeyFor(prev));
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
         providerSwitched = true;
       }
       tabBackends.set(panelTab, backend);
-      showUnanswered(panelTab, unanswered);
       // #884 gate-3 confirm (P0) — a provider switch changes which conversation
       // OWNS this tab, so any OTHER conversation's in-flight turn ROUTING to it
       // must fail closed now: the pin was validated when set (dequeue-time
@@ -5293,7 +5310,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         return;
       }
       const prev = tabBackends.get(panelTab) ?? defaultBackend;
-      let unanswered: Array<{ said: string; mid?: string }> = [];
       if (prev !== reqBackend) {
         // RETIRE, never reset: a provider switch must PRESERVE the outgoing
         // provider's durable session (stop its live agent, keep the disk
@@ -5301,22 +5317,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // agent is SHARED, so retire only when no OTHER connected tab still
         // runs on that provider — one tab's switch must never stop an agent
         // other tabs are actively using.
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          unanswered = takeUnanswered(sharedKeyFor(prev));
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
       }
       if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
-      showUnanswered(panelTab, unanswered);
       // #884 gate-3 confirm (P0) — same rule as the hello switch path: the tab
       // now belongs to another conversation, so any in-flight turn of a
       // DIFFERENT backend still pinned to it fails closed instead of keeping a
@@ -6743,8 +6747,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     const sendOpts = {
       title: event.title,
-      // A message the panel wrote by itself after a restart is not one to give back to the user.
-      said: isResumeNudge(event.text) ? undefined : event.text,
+      // The panel writes the message after a restart by itself. The user needn't hear about that one.
+      fromUser: isResumeNudge(event.text) ? undefined : (true as const),
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT

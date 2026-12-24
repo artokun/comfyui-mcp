@@ -242,7 +242,7 @@
       "notice": "The {backend} agent could not start: {message} — {hint}"
     },
     "switch": {
-      "unanswered": "You changed the provider before this was answered. Send it again if you still want an answer:"
+      "unanswered": "What you last wrote to {provider} got no answer, because the provider was changed first. You'll find it in your chat with {provider}. Send it again if you still want an answer."
     },
     "too_many_question_cards": "Too many question cards are open at once in this tab, so the oldest ones can no longer accept an answer — clicking them will do nothing. Answer the most recent card, or just type your choice in the chat and the agent will pick it up.",
     "update": {
