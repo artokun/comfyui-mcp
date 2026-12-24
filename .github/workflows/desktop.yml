@@ -2,7 +2,21 @@ name: Desktop app
 
 # A pull request builds the app everywhere, unsigned, with no access to secrets.
 # A desktop-v* tag builds it signed and publishes it. The tag must match the
-# version in desktop/src-tauri/tauri.conf.json.
+# version in desktop/src-tauri/tauri.conf.json. A tag that ends in -rc1, -rc2 and
+# so on builds the same signed app and publishes nothing.
+#
+# On a tag, Windows takes five jobs, so that no npm or cargo code runs next to the Azure
+# login or can use it:
+#   windows                  compiles the app, hands over the app, uninstaller and installer plugins
+#   windows-sign-files       signs those
+#   windows-installer        builds the installer around the signed files
+#   windows-sign-installer   signs the installer
+#   windows-release          checks the installed files and the installer, then makes the update signature
+# Each job checks the checksums the one before it gave. A tag never builds Windows
+# unsigned: without the signatures it fails. desktop/scripts/windows-signing-azure.sh
+# shows how the Azure side is set up.
+# One gap: the uninstaller is signed, but the NSIS plugin DLLs packed inside it are not,
+# because it is built before they are signed. Closing it takes another round of signing.
 on:
   pull_request:
     branches: [main]
@@ -28,28 +42,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac (Apple silicon), os: macos-latest, target: aarch64-apple-darwin, bundles: "app,dmg" }
-          - { name: Mac (Intel), os: macos-latest, target: x86_64-apple-darwin, bundles: "app,dmg" }
-          - { name: Windows, os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
+          - { name: Mac (Apple silicon), os: macos-latest, target: aarch64-apple-darwin, bundles: "app" }
+          - { name: Mac (Intel), os: macos-latest, target: x86_64-apple-darwin, bundles: "app" }
           # The oldest supported Ubuntu, so the app also runs on newer ones.
           - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "deb,appimage" }
-    defaults:
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults: &defaults
       run:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      - name: Tag matches the app's version
+      - &version
+        name: Tag matches the app's version
         if: github.event_name == 'push'
         run: |
           version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
-          if [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+          tag="$(printf '%s' "$GITHUB_REF_NAME" | sed -E 's/-rc[0-9]+$//')"
+          if [ "$tag" != "desktop-v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
             exit 1
           fi
@@ -60,20 +79,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
 
-      - run: npm ci
-      - run: npm run node -- ${{ matrix.target }}
+      - &packages
+        run: npm ci
+      - &bundled-node
+        run: npm run node -- "$TARGET"
       # rust-toolchain.toml picks the compiler; rustup installs it here.
-      - name: Rust target
+      - &rust
+        name: Rust target
         working-directory: desktop/src-tauri
-        run: rustup target add ${{ matrix.target }}
-      - name: Tests
-        if: matrix.target != 'x86_64-apple-darwin'
+        run: rustup target add "$TARGET"
+      - &tests
+        name: Tests
+        if: env.TARGET != 'x86_64-apple-darwin'
         working-directory: desktop/src-tauri
-        run: cargo test --locked --target ${{ matrix.target }}
+        run: cargo test --locked --target "$TARGET"
 
       - name: Build (unsigned)
         if: github.event_name == 'pull_request'
         run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -c '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Disk image (unsigned)
+        if: github.event_name == 'pull_request' && runner.os == 'macOS'
+        run: |
+          bundle="src-tauri/target/$TARGET/release/bundle"
+          dmg="$bundle/dmg/ComfyUI MCP_$(node -p 'require("./src-tauri/tauri.conf.json").version').dmg"
+          dmg/make.sh "$bundle/macos/ComfyUI MCP.app" "$dmg"
+          node dmg/check.mjs "$dmg"
 
       - name: Build (signed)
         if: github.event_name == 'push' && runner.os == 'macOS'
@@ -90,60 +121,257 @@ jobs:
           trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
           (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
           npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-          # Tauri notarizes the app but not the disk image, which Mac then refuses to open.
           bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
-          dmg="$(ls "$bundle"/dmg/*.dmg)"
+          app="$bundle/macos/ComfyUI MCP.app"
+          xcrun stapler validate "$app"
+          spctl -a -vv "$app"
+          # Not Tauri's own .dmg: on GitHub it leaves out the window's layout.
+          dmg="$bundle/dmg/ComfyUI MCP_$(node -p 'require("./src-tauri/tauri.conf.json").version').dmg"
+          dmg/make.sh "$app" "$dmg"
+          dmg/sign.sh "$dmg"
           xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
           xcrun stapler staple "$dmg"
-          spctl -a -vv "$bundle"/macos/*.app
           spctl -a -t open --context context:primary-signature -vv "$dmg"
+          node dmg/check.mjs "$dmg"
 
-      # The Windows installer has no Windows certificate yet. Its updates are signed with our key.
       - name: Build (signed updates)
-        if: github.event_name == 'push' && runner.os != 'macOS'
+        if: github.event_name == 'push' && runner.os == 'Linux'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
-      - run: node scripts/collect.mjs collect ${{ matrix.target }} out
-      - uses: actions/upload-artifact@v7
+      - &collect
+        run: node scripts/collect.mjs collect "$TARGET" out ${{ github.event_name == 'push' && '--signed' || '' }}
+      - &upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-${{ matrix.target }}
+          name: desktop-${{ env.TARGET }}
           path: desktop/out/
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs: &sums-output
+      sums: ${{ steps.sums.outputs.sums }}
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      OUT: windows-files
+    defaults: *defaults
+    steps:
+      - *checkout
+      - *node
+      - *version
+      - *packages
+      - *bundled-node
+      - *rust
+      - *tests
+      - name: Build
+        run: npx tauri build --target "$TARGET" --no-bundle
+      - name: Files to sign
+        if: github.event_name == 'push'
+        run: node scripts/windows-files.mjs take files
+      - &sums
+        name: Checksums
+        id: sums
+        if: github.event_name == 'push'
+        working-directory: desktop/files
+        run: |
+          sums="$(sha256sum -- *)"
+          printf 'sums<<END\n%s\nEND\n' "$sums" | tee -a "$GITHUB_OUTPUT"
+      - &hand-over
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.OUT }}
+          path: desktop/files/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Installer (unsigned)
+        if: github.event_name == 'pull_request'
+        run: npx tauri bundle --target "$TARGET" --bundles nsis -c '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Collect
+        if: github.event_name == 'pull_request'
+        run: node scripts/collect.mjs collect "$TARGET" out
+      - name: Upload
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ env.TARGET }}
+          path: desktop/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The two signing jobs are the only ones that may ask GitHub for a login token
+  # (id-token). Azure accepts it only from the desktop-release environment.
+  windows-sign-files:
+    name: Windows (sign the app)
     if: github.event_name == 'push'
-    needs: build
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: desktop-release
+    permissions: &signing-permissions
+      contents: read
+      id-token: write
+    outputs: *sums-output
+    env:
+      IN: windows-files
+      OUT: windows-files-signed
+      SUMS: ${{ needs.windows.outputs.sums }}
+    defaults: *defaults
+    steps: &signing-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: desktop/scripts
+      - &receive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.IN }}
+          path: desktop/files
+      - &check-sums
+        name: Same files as the job before
+        working-directory: desktop/files
+        run: |
+          printf '%s\n' "$SUMS" | sha256sum --check --strict
+          [ "$(find . -type f | wc -l)" -eq "$(printf '%s\n' "$SUMS" | wc -l)" ]
+      - name: Log in to Azure
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign
+        env:
+          AZURE_SIGNING_ENDPOINT: https://eus.codesigning.azure.net
+          AZURE_SIGNING_ACCOUNT: comfyui-mcp-signing
+          AZURE_SIGNING_PROFILE: comfyui-mcp-desktop
+        run: node scripts/windows-signing.mjs sign files
+      - *sums
+      - *hand-over
+
+  windows-installer:
+    name: Windows (installer)
+    if: github.event_name == 'push'
+    needs: windows-sign-files
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs: *sums-output
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      IN: windows-files-signed
+      OUT: windows-installer
+      SUMS: ${{ needs.windows-sign-files.outputs.sums }}
+    defaults: *defaults
+    steps:
+      - *checkout
+      - *node
+      - *packages
+      - *bundled-node
+      - *receive
+      - *check-sums
+      - name: Installer
+        run: |
+          mv files signed
+          node scripts/windows-files.mjs put signed
+          mkdir files
+          mv "src-tauri/target/$TARGET/release/bundle/nsis/"*-setup.exe files/
+      - *sums
+      - *hand-over
+
+  windows-sign-installer:
+    name: Windows (sign the installer)
+    if: github.event_name == 'push'
+    needs: windows-installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: desktop-release
+    permissions: *signing-permissions
+    outputs: *sums-output
+    env:
+      IN: windows-installer
+      OUT: windows-installer-signed
+      SUMS: ${{ needs.windows-installer.outputs.sums }}
+    defaults: *defaults
+    steps: *signing-steps
+
+  windows-release:
+    name: Windows (release)
+    if: github.event_name == 'push'
+    needs: windows-sign-installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: desktop-release
+    permissions:
+      contents: read
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      IN: windows-installer-signed
+      SUMS: ${{ needs.windows-sign-installer.outputs.sums }}
+    defaults: *defaults
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci --ignore-scripts
+      # Node as it comes from nodejs.org, to compare the installed one with.
+      - *bundled-node
+      - *receive
+      - *check-sums
+      - name: Check the Windows signatures
+        shell: pwsh
+        env:
+          PUBLISHER: Art Longbottom
+        run: |
+          $node = (Get-FileHash "src-tauri/binaries/comfyui-mcp-node-$env:TARGET.exe" -Algorithm SHA256).Hash
+          ./scripts/check-windows-signature.ps1 -Installer (Get-Item files/*-setup.exe).FullName -Publisher $env:PUBLISHER -NodeSha256 $node -InstallTo "$env:RUNNER_TEMP\installed"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "**Windows is signed** by $env:PUBLISHER" >> $env:GITHUB_STEP_SUMMARY
+      # Last, because any later change to the installer would break updates.
+      - name: Update signature
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          bundle="src-tauri/target/$TARGET/release/bundle/nsis"
+          mkdir -p "$bundle"
+          mv files/*-setup.exe "$bundle/"
+          npx tauri signer sign --app-version "$(node -p 'require("./src-tauri/tauri.conf.json").version')" "$bundle"/*-setup.exe > /dev/null
+      - *collect
+      - *upload
+
+  publish:
+    if: github.event_name == 'push' && !contains(github.ref_name, '-rc')
+    needs: [build, windows-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-*
           path: out
           merge-multiple: true
       - run: node desktop/scripts/collect.mjs manifest out "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-      # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
-      - name: Publish this version
-        run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "ComfyUI MCP app ${GITHUB_REF_NAME#desktop-v}" \
-            --notes "Download the file for your computer. The app updates itself after that." out/ComfyUI-MCP-* out/SHA256SUMS.txt
-      # Installed apps read latest.json from here, and the panel links to this page.
-      # It goes last, so nobody is offered an update whose files aren't up yet.
-      - name: Point desktop-latest at it
+      - name: Release notes
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           v="${GITHUB_REF_NAME#desktop-v}"
           cat > notes.md <<EOF
+          This app installs ComfyUI-MCP Agent, connects it to your ComfyUI, and keeps both up to date. It runs in the menu bar or tray, on your own Claude plan or another AI agent you already use.
+
           | Your computer | Download |
           | --- | --- |
           | Mac with Apple silicon (M1 or newer) | [Download]($base/ComfyUI-MCP-$v-mac-apple-silicon.dmg) |
@@ -152,11 +380,33 @@ jobs:
           | Ubuntu and Debian | [Download]($base/ComfyUI-MCP-$v-ubuntu.deb) |
           | Other Linux | [Download]($base/ComfyUI-MCP-$v-linux.AppImage) |
 
-          Windows may warn that it doesn't recognize the app. Choose **More info**, then **Run anyway**.
+          On a Mac, drag the app to Applications before you open it. The first start downloads about 1 GB.
+
+          **AppImage:** if you move the file, open it once from its new place, so the panel's Connect button can find it again.
+
+          **Windows:** the app and its installer are signed. Windows may still warn you while this version is new, because it also goes by how many people have downloaded a file. If it does, choose **More info**, then **Run anyway**. Download it only from this page.
           EOF
+      # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
+      # Running this job again after it failed halfway picks up where it stopped.
+      - name: Publish this version
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "ComfyUI MCP app ${GITHUB_REF_NAME#desktop-v}" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" out/ComfyUI-MCP-* out/SHA256SUMS.txt --clobber
+      # Installed apps read latest.json from here, and the panel links to this page.
+      # It goes last, so nobody is offered an update whose files aren't up yet.
+      - name: Point desktop-latest at it
+        run: |
+          v="${GITHUB_REF_NAME#desktop-v}"
           if gh release view desktop-latest >/dev/null 2>&1; then
             gh release edit desktop-latest --title "ComfyUI MCP app $v" --notes-file notes.md
           else
             gh release create desktop-latest --target "$GITHUB_SHA" --latest=false --title "ComfyUI MCP app $v" --notes-file notes.md
           fi
+          # The panel's Connect button downloads these, so their names never change.
+          mkdir -p stable
+          for f in mac-apple-silicon.dmg mac-intel.dmg windows-setup.exe ubuntu.deb linux.AppImage; do
+            cp "out/ComfyUI-MCP-$v-$f" "stable/ComfyUI-MCP-$f"
+          done
+          gh release upload desktop-latest stable/* --clobber
           gh release upload desktop-latest out/latest.json --clobber
