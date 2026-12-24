@@ -310,20 +310,20 @@ say "boot 2: redeploy (fresh container, same volume)…"
 # (Manager itself does, minutes later: so this is the first check after the start.)
 docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
   'for f in /workspace/user/__manager/cache/*_nodes.json; do echo "{\"nodes\":[]}" > "$f"; done' >/dev/null
-# A panel file that is empty, and two of the user's own: one added to git, one not.
+# Two files of the user's own in the panel's folder: one added to git, one not.
 docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
-  'cd /workspace/custom_nodes/comfyui-mcp-panel && : > web/js/comfyui-mcp-panel.js && echo mine > web/js/cmcp-added.js \
+  'cd /workspace/custom_nodes/comfyui-mcp-panel && echo mine > web/js/cmcp-added.js \
    && git add web/js/cmcp-added.js && echo mine > web/js/cmcp-mine.js' >/dev/null
 JUPYTER_ENV=()   # as in the template: no password set
 if boot "cmcp-t2-$$"; then
-  if docker exec "cmcp-t2-$$" bash -c 'cd /workspace/custom_nodes/comfyui-mcp-panel && [ -s web/js/comfyui-mcp-panel.js ] \
-       && [ -s web/js/cmcp-added.js ] && [ -s web/js/cmcp-mine.js ] && diff -rq --exclude=.git --exclude=__pycache__ --exclude=cmcp-mine.js --exclude=cmcp-added.js . /opt/ComfyUI/custom_nodes_seed/comfyui-mcp-panel'; then
-    pass "boot 2: the panel on the volume matches the image's, and the user's own files are kept"
+  if [ "$(docker exec "cmcp-t2-$$" bash -c 'cd /workspace/custom_nodes/comfyui-mcp-panel && git status --porcelain && cat web/js/cmcp-added.js web/js/cmcp-mine.js')" \
+       = $'A  web/js/cmcp-added.js\n?? web/js/cmcp-mine.js\nmine\nmine' ]; then
+    pass "boot 2: the user's own files in the panel's folder are kept, and nothing else in it changed"
   else
-    fail "boot 2: the panel on the volume does not match the image's"
+    fail "boot 2: the panel's folder on the volume is not as the user left it"
   fi
   WRITTEN="$(docker logs "cmcp-t2-$$" 2>&1 | sed -n 's/.*onto the volume: \([0-9,]*\) files written.*/\1/p' | tr -d ,)"
-  # More than a handful only if the panel has been released since the image was built.
+  # With files of the user's own in it, the panel is not replaced, whatever was released since.
   if [ -n "$WRITTEN" ] && [ "$WRITTEN" -lt 600 ]; then
     pass "boot 2: a redeploy writes only changed node pack files ($WRITTEN)"
   else

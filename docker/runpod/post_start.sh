@@ -626,21 +626,24 @@ if [ ! -L "${CN_LINK}" ] || [ "$(readlink -f "${CN_LINK}")" != "$(readlink -f "$
 fi
 
 # (b) Put the image's nodes (panel, Crystools, builtins) onto the volume, after the
-#     updates of 0.5. For a pack that is already there:
+#     updates of 0.5. A pack that is already there is only replaced if it is provably what
+#     this script put there: from the pack's repository, at the commit written down in
+#     .git/cmcp-installed, with nothing changed, staged, added or committed. Otherwise it
+#     stays, and the log says why. Of the packs that may be replaced:
 #       * after a successful check, or with a pinned image, the volume follows the
 #         image's copy, also to an older version, so a bad release can be withdrawn;
 #       * without an answer (check failed, timed out or switched off) a newer version on
-#         the volume stays, and one that cannot be read is left alone unless damaged;
-#       * files that a person added, edited or committed are never lost. git itself makes
-#         the change on the volume, after a look at each file's content; if one is a
-#         person's, the pack stays as it is. So does one from another repository. A pack that has to be replaced as a whole is moved to node-pack-backups.
-#     New packs are copied next to custom_nodes and moved into place when complete.
-#     Errors go to a LOG, not /dev/null — a swallowed ENOSPC here once shipped a panel
-#     whose every file existed with 0 bytes, and nothing in the console said why.
+#         the volume stays.
+#     A new copy is always made completely beside custom_nodes, checked, and then swapped
+#     in; an unfinished one is thrown away at the next start. A damaged pack goes to
+#     node-pack-backups. Errors go to a LOG, not /dev/null — a swallowed ENOSPC here once
+#     shipped a panel whose every file existed with 0 bytes, and nothing in the console
+#     said why.
 if [ -n "${NODE_UPDATE_PID}" ]; then
   step "Checking for updates"
   wait "${NODE_UPDATE_PID}"
 fi
+NODE_WORK="${WORKSPACE}/.cache/comfyui-mcp"      # new/<pack> and old/<pack>, ours alone
 panel_ok() {  # $1 = panel dir: its three load-bearing files
   [ -s "$1/__init__.py" ] && [ -s "$1/pyproject.toml" ] \
     && [ -s "$1/web/js/comfyui-mcp-panel.js" ]
@@ -648,13 +651,18 @@ panel_ok() {  # $1 = panel dir: its three load-bearing files
 pack_ok() {  # $1 = pack dir: can ComfyUI load it at all?
   case "$1" in */comfyui-mcp-panel) panel_ok "$1" ;; *) [ -s "$1/__init__.py" ] ;; esac
 }
-# --git-dir instead of -C: git refuses -C when a network volume shows another owner. The
-# settings compare files by size and time only: the rest differs between volumes.
+# Reads a pack's git without changing anything in it. --git-dir instead of -C: git refuses
+# -C when a network volume shows another owner. The settings compare files by size and
+# time first: the rest differs between volumes.
 vol_git() {
   local d="$1"; shift
-  git --git-dir="$d/.git" --work-tree="$d" --literal-pathspecs -c core.checkStat=minimal \
-    -c core.trustctime=false -c core.fileMode=false -c gc.auto=0 -c maintenance.auto=false "$@"
+  GIT_OPTIONAL_LOCKS=0 git --git-dir="$d/.git" --work-tree="$d" --literal-pathspecs \
+    -c core.checkStat=minimal -c core.trustctime=false -c core.fileMode=false -c core.fsmonitor=false "$@"
 }
+# With these, git reads each file whose time of change it did not see itself, so an edit
+# that keeps a file's size and date is found too. Slower: only before a pack is replaced.
+EXACT=(-c core.checkStat=default -c core.trustctime=true)
+describe() { vol_git "$1" log -1 --format='%h of %cs' 2>/dev/null || echo "unknown version"; }
 pack_name() { sed -n 's/^name *= *["'\'']\([^"'\'']*\).*/\1/p' "$1/pyproject.toml" 2>/dev/null | head -1 | tr 'A-Z_' 'a-z-'; }
 # $1 = the image's pack folder. Prints another active folder on the volume with the same
 # pack, for example one that Manager installed under its own name.
@@ -671,128 +679,100 @@ other_copy() {
 }
 # owner/repo of a pack's origin, however the address is written.
 origin_of() { git --git-dir="$1/.git" config remote.origin.url 2>/dev/null | sed -E 's#/*$##; s#\.git$##; s#.*[/:]([^/:]+/[^/:]+)$#\1#' | tr 'A-Z' 'a-z'; }
-# Is this commit from the pack's own repository, not a person's own? A tag only counts if
-# the image's copy has it too: anyone can make one.
-from_upstream() {  # $1 = pack, $2 = commit
-  local dir="${CN_VOL}/$1"
-  grep -qE "^$2 refs/remotes/origin/" "${dir}/.git/packed-refs" 2>/dev/null \
-    || [ -n "$(vol_git "${dir}" for-each-ref --count=1 --contains "$2" refs/remotes/origin refs/cmcp 2>/dev/null)" ] \
-    || [ -n "$(git -C "${CN_SEED}/$1" tag --points-at "$2" 2>/dev/null)" ]
+# Is commit $2 on the main branch of the pack's repository, as far as this folder knows?
+on_main() {
+  grep -qE "^$2 refs/remotes/origin/main$" "$1/.git/packed-refs" 2>/dev/null \
+    || vol_git "$1" merge-base --is-ancestor "$2" refs/remotes/origin/main 2>/dev/null
 }
-# May branch $2 of pack $1 be moved, without losing a person's commits?
-branch_free() {
-  local at; at="$(vol_git "${CN_VOL}/$1" rev-parse -q --verify "refs/heads/${2:-none}" 2>/dev/null)" || return 0
-  from_upstream "$1" "${at}"
+# Tracked files of $1 that are missing or empty but should not be, one per NUL.
+damaged_files() {
+  local meta f
+  while IFS= read -r -d '' meta; do
+    f="${meta#*$'\t'}"
+    [ -s "$1/${f}" ] || [ -L "$1/${f}" ] || [[ "${meta}" == *" e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 "* ]] || printf '%s\0' "${f}"
+  done < <(vol_git "$1" ls-files -s -z)
 }
-new_copy() { echo "${WORKSPACE}/.cache/comfyui-mcp/new/$1"; }
-# Moves the complete new copy of pack $1 into custom_nodes. A folder that is there goes to
-# node-pack-backups, and comes back if the new one cannot be put in its place.
-place_pack() {
-  local dir="${CN_VOL}/$1" old=""
-  if [ -d "${dir}" ]; then
-    old="${WORKSPACE}/node-pack-backups/$1-$(date -u +%Y%m%d-%H%M%S)-$$"
-    mkdir -p "${old%/*}" && mv -T "${dir}" "${old}" || return 1
+# Why pack $1 may not be replaced; nothing if it is provably what this script put there.
+# Volumes from image 1.17 and older have no written-down commit: there it must be on the
+# repository's main. Files that are missing or empty are damage, not a person's change.
+not_ours() {
+  local dir="${CN_VOL}/$1" head at from ref entry f n=0 first="" note
+  local -A damaged=()
+  head="$(vol_git "${dir}" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" && vol_git "${dir}" ls-files -z >/dev/null 2>&1 \
+    || { echo "its git data is missing or cannot be read"; return; }
+  from="$(origin_of "${dir}")"
+  [ "${from}" = "$(origin_of "${CN_SEED}/$1")" ] || { echo "it comes from another repository (${from:-none})"; return; }
+  [ "$(vol_git "${dir}" remote)" = origin ] || { echo "it has another git remote"; return; }
+  if [ -e "${dir}/.git/cmcp-installed" ]; then
+    read -r note <"${dir}/.git/cmcp-installed"
+    [ "${note}" = "${head}" ] || { echo "it is at another commit than the one installed at a start"; return; }
+  else
+    on_main "${dir}" "${head}" || { echo "its commit is not on the repository's main branch"; return; }
   fi
-  if ! mv -T "$(new_copy "$1")" "${dir}"; then
-    [ -z "${old}" ] || mv -T "${old}" "${dir}"
+  while read -r at ref; do
+    case "${ref}" in
+      refs/remotes/origin/*) ;;
+      refs/tags/*) [ "${at}" = "${head}" ] || on_main "${dir}" "${at}" || { echo "it has a tag of its own (${ref#refs/tags/})"; return; } ;;
+      *) [ "${at}" = "${head}" ] || { echo "it has commits of its own (${ref#refs/})"; return; } ;;
+    esac
+  done < <(vol_git "${dir}" for-each-ref --format='%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end) %(refname)')
+  ! grep -qsE $'\t(commit|cherry-pick|rebase|am|merge|revert)\\b' "${dir}/.git/logs/HEAD" || { echo "commits were made in it"; return; }
+  [ ! -d "${dir}/.git/worktrees" ] || { echo "it has other work folders (git worktree)"; return; }
+  [ -z "$(vol_git "${dir}" ls-files -v | grep -v '^H ')" ] || { echo "files in it are hidden from git's check"; return; }
+  while IFS= read -r -d '' f; do damaged["${f}"]=1; done < <(damaged_files "${dir}")
+  while IFS= read -r -d '' entry; do
+    f="${entry:3}"
+    [[ "/${f}/" != */__pycache__/* ]] || continue
+    [[ "${entry}" != " "* ]] || [ -z "${damaged["${f}"]:-}" ] || continue
+    n=$((n + 1)); first="${first:-${f}}"
+  done < <(vol_git "${dir}" "${EXACT[@]}" status --porcelain -z --no-renames --untracked-files=all --ignored=traditional 2>/dev/null || printf '?? a file that cannot be read\0')
+  [ "${n}" = 0 ] || echo "${n} file(s) in it were changed or added (${first})$([ "${#damaged[@]}" = 0 ] || echo ", and ${#damaged[@]} are missing or empty")"
+}
+# A complete new copy in NODE_WORK/new: of the image's version, or ("own") of the version
+# that is on the volume. It counts only after git has compared every file's content.
+prepare_pack() { make_copy "$@" || { rm -rf "${NODE_WORK}/new/$1"; return 1; }; }
+make_copy() {  # $1 = pack, $2 = image or own
+  local new="${NODE_WORK}/new/$1" from="${CN_SEED}/$1" need have want
+  rm -rf "${new}"; mkdir -p "${new}" || return 1
+  [ "$2" = image ] || from="${CN_VOL}/$1"
+  need=$(($(du -sm "${CN_SEED}/$1" | cut -f1) + 100)); have="$(free_mb "${WORKSPACE}")"
+  if [ -n "${have}" ] && [ "${have}" -lt "${need}" ]; then
+    log "WARN: $1: a new copy needs ${need} MB free on the volume, there are ${have} MB" >&3
     return 1
   fi
-  [ -z "${old}" ] || log "$1: the folder that was there is kept in ${old}"
-}
-install_pack() {  # $1 = pack: a complete new copy from the image; log lines go to fd 3
-  local new; new="$(new_copy "$1")"
-  mkdir -p "${new}" && rsync -rlt --delete --stats "${CN_SEED}/$1/" "${new}/" && place_pack "$1" >&3
-}
-# Can the files that differ between commits $2 and $3 be written without losing a
-# person's work? Each must be the old version, the new one, empty or missing; when an
-# interrupted update is resumed ($4 = resume) also the beginning of the new one. The same
-# goes for git's index. Prints the first file that is something else.
-only_ours() {
-  local dir="$1" old="$2" new="$3" how="${4:-}" meta f d n m h i size
-  local -a files=() was=() will=() hash=() todo=()
-  local -A known=() staged=()
-  while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
-    read -r _ _ n m _ <<<"${meta}"
-    files+=("${f}"); was+=("${n}"); will+=("${m}"); known["${f}"]=1
-  done < <(vol_git "${dir}" diff-tree -r -z --no-renames "${old}" "${new}")
-  while IFS= read -r -d '' meta; do
-    read -r _ h _ <<<"${meta%%$'\t'*}"; staged["${meta#*$'\t'}"]="${h}"
-  done < <(vol_git "${dir}" ls-files -s -z)
-  for i in "${!files[@]}"; do
-    f="${files[i]}"; h="${staged["${f}"]:-}"
-    [ -z "${h}" ] || [ "${h}" = "${was[i]}" ] || [ "${h}" = "${will[i]}" ] || { echo "${f}"; return 1; }
-    d="${f}"                                       # a person's file where a folder must go
-    while [[ "${d}" == */* ]]; do
-      d="${d%/*}"
-      if { [ -e "${dir}/${d}" ] || [ -L "${dir}/${d}" ]; } && { [ ! -d "${dir}/${d}" ] || [ -L "${dir}/${d}" ]; } \
-         && [ -z "${known["${d}"]:-}" ]; then echo "${d}"; return 1; fi
-    done
-    if [ -L "${dir}/${f}" ]; then
-      h="$(printf %s "$(readlink "${dir}/${f}")" | git hash-object --stdin)"
-      [ "${h}" = "${was[i]}" ] || [ "${h}" = "${will[i]}" ] || { echo "${f}"; return 1; }
-    elif [ -d "${dir}/${f}" ]; then                # a folder where a file must go
-      [ -z "$(vol_git "${dir}" ls-files --others -- "${f}" 2>/dev/null | head -c 1)" ] || { echo "${f}"; return 1; }
-    elif [ -s "${dir}/${f}" ]; then
-      [[ "${f}" != *$'\n'* ]] || { echo "${f}"; return 1; }
-      todo+=("${i}")
-    fi
-  done
-  [ "${#todo[@]}" != 0 ] || return 0
-  mapfile -t hash < <(for i in "${todo[@]}"; do printf '%s\n' "${files[i]}"; done | (cd "${dir}" && vol_git "${dir}" hash-object --stdin-paths))
-  [ "${#hash[@]}" = "${#todo[@]}" ] || { echo "a file that cannot be read"; return 1; }
-  for n in "${!todo[@]}"; do
-    i="${todo[n]}"; f="${files[i]}"; h="${hash[n]}"
-    [ "${h}" != "${was[i]}" ] && [ "${h}" != "${will[i]}" ] || continue
-    size="$(stat -c %s "${dir}/${f}")"
-    [ "${how}" = resume ] && [ -n "${will[i]//0/}" ] \
-      && cmp -s -n "${size}" <(vol_git "${dir}" cat-file blob "${will[i]}") "${dir}/${f}" || { echo "${f}"; return 1; }
-  done
-}
-# Brings the files that differ between commits $2 and $3 to $3, after only_ours. Can be
-# repeated: the note in .git names both until everything is done.
-switch_version() {  # $1 = pack dir, $2 = from, $3 = to, $4 = branch or nothing
-  local dir="$1" old="$2" to="$3" branch="$4" tmp f
-  tmp="$(mktemp -d)"
-  vol_git "${dir}" diff-tree -r --no-renames --name-only -z --diff-filter=D "${old}" "${to}" >"${tmp}/gone" \
-    && vol_git "${dir}" diff-tree -r --no-renames --name-only -z --diff-filter=d "${old}" "${to}" >"${tmp}/files" \
-    && echo "${old} ${to} ${branch}" >"${dir}/.git/cmcp-update" || { rm -rf "${tmp}"; return 1; }
-  while IFS= read -r -d '' f; do
-    rm -f -- "${dir}/${f}" 2>/dev/null; (cd "${dir}" && rmdir -p -- "$(dirname "${f}")" 2>/dev/null)
-  done <"${tmp}/gone"
-  if { [ ! -s "${tmp}/gone" ] || vol_git "${dir}" update-index --force-remove -z --stdin <"${tmp}/gone"; } \
-     && { [ ! -s "${tmp}/files" ] || (cd "${dir}" && vol_git "${dir}" checkout -q "${to}" --pathspec-from-file="${tmp}/files" --pathspec-file-nul); } \
-     && if [ -n "${branch}" ]; then
-          vol_git "${dir}" update-ref "refs/heads/${branch}" "${to}" \
-            && vol_git "${dir}" update-ref "refs/remotes/origin/${branch}" "${to}" \
-            && vol_git "${dir}" symbolic-ref HEAD "refs/heads/${branch}"
-        else
-          vol_git "${dir}" update-ref --no-deref HEAD "${to}"
-        fi; then
-    echo "files transferred: $(tr -cd '\0' <"${tmp}/files" | wc -c)"
-    rm -rf "${tmp}" "${dir}/.git/cmcp-update"
-    return 0
+  want="$(git --git-dir="${from}/.git" rev-parse HEAD)" || return 1
+  if [ "$2" = image ]; then
+    rsync -rlt --stats "${from}/" "${new}/" || return 1
+  else
+    rsync -rlt --exclude='*.lock' "${from}/.git" "${new}/" && rm -f "${new}/.git/index" \
+      && vol_git "${new}" reset -q --hard HEAD || return 1
   fi
-  rm -rf "${tmp}"
+  echo "${want}" >"${new}/.git/cmcp-installed" && pack_ok "${new}" && [ -z "$(damaged_files "${new}" | tr '\0' '\n')" ] \
+    && [ "$(vol_git "${new}" rev-parse HEAD)" = "${want}" ] \
+    && [ -z "$(vol_git "${new}" "${EXACT[@]}" status --porcelain 2>&1)" ] && return 0
+  echo "$1: the new copy is not complete" >&2
   return 1
 }
-# Finishes an update that was interrupted. A person may have worked in the folder since:
-# their commits end it, and their edits stop it.
-resume_update() {  # $1 = pack, $2 = commit it is at
-  local dir="${CN_VOL}/$1" old to branch f
-  read -r old to branch <"${dir}/.git/cmcp-update"
-  if [ -z "${to}" ] || ! vol_git "${dir}" cat-file -e "${old}^{commit}" 2>/dev/null || ! vol_git "${dir}" cat-file -e "${to}^{commit}" 2>/dev/null \
-     || { [ "$2" != "${old}" ] && [ "$2" != "${to}" ]; } || ! branch_free "$1" "${branch}"; then
-    rm -f "${dir}/.git/cmcp-update"
-    return 0
+# Swaps the new copy in. The old folder is deleted ($2 = drop, only for one that is
+# provably ours) or kept in node-pack-backups; if the new one cannot be put in its place,
+# the old one comes back.
+swap_pack() { move_in "$@" || { rm -rf "${NODE_WORK}/new/$1"; return 1; }; }
+move_in() {
+  local dir="${CN_VOL}/$1" old="${NODE_WORK}/old/$1"
+  if [ -d "${dir}" ]; then
+    [ "$2" = drop ] || old="${WORKSPACE}/node-pack-backups/$1-$(date -u +%Y%m%d-%H%M%S)-$$"
+    mkdir -p "${old%/*}" && mv -T "${dir}" "${old}" || return 1
+    if ! mv -T "${NODE_WORK}/new/$1" "${dir}"; then
+      mv -T "${old}" "${dir}"
+      return 1
+    fi
+    if [ "$2" = drop ]; then rm -rf "${old}"; else log "$1: the folder that was there is kept in ${old}"; fi
+  else
+    mv -T "${NODE_WORK}/new/$1" "${dir}"
   fi
-  if ! f="$(only_ours "${dir}" "${old}" "${to}" resume)"; then
-    log "WARN: $1: an interrupted update to ${to:0:7} cannot be finished, because ${f} was changed by hand — leaving the pack as it is" >&3
-    return 2
-  fi
-  switch_version "${dir}" "${old}" "${to}" "${branch}"
 }
 update_pack() {  # $1 = pack; log lines go to fd 3
-  local dir="${CN_VOL}/$1" seed="${CN_SEED}/$1" other head to branch follow="" tmp mine
+  local dir="${CN_VOL}/$1" seed="${CN_SEED}/$1" old="${NODE_WORK}/old/$1" other head to follow="" newer="" why broken=""
   if other="$(other_copy "$1")"; then
     [ -d "${dir}" ] && log "WARN: $1 is on the volume twice, in $1 and ${other}. Neither is changed; remove one of them" >&3 \
       || log "$1: ${other} on the volume has this pack already — the image's copy is not added" >&3
@@ -802,73 +782,52 @@ update_pack() {  # $1 = pack; log lines go to fd 3
     log "$1: the folder on the volume is a link — leaving it as it is" >&3
     return 0
   fi
-  [ -d "${dir}" ] || { install_pack "$1"; return; }
+  if [ -d "${old}" ]; then                        # a start ended in the middle of a swap
+    if [ -e "${dir}" ]; then rm -rf "${old}"; else mv -T "${old}" "${dir}" || return 1; fi
+  fi
+  if [ ! -e "${dir}" ]; then
+    prepare_pack "$1" image && swap_pack "$1" drop >&3
+    return
+  fi
   to="$(git -C "${seed}" rev-parse HEAD)" || return 1
-  branch="$(git -C "${seed}" symbolic-ref -q --short HEAD)" || follow=1    # pinned
-  [ -e "${NODE_CHECKED}/$1" ] && follow=1
+  git -C "${seed}" symbolic-ref -q HEAD >/dev/null || follow=1             # pinned
+  [ ! -e "${NODE_CHECKED}/$1" ] || follow=1
+  head="$(vol_git "${dir}" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)"
+  [ -z "${head}" ] || [ -n "${follow}" ] || [ "$(vol_git "${dir}" log -1 --format=%ct)" -le "$(git -C "${seed}" log -1 --format=%ct)" ] || newer=1
+  pack_ok "${dir}" || broken=1
 
-  if ! head="$(vol_git "${dir}" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" \
-     || ! vol_git "${dir}" ls-files -z >/dev/null 2>&1; then
-    if [ -z "${follow}" ] && pack_ok "${dir}"; then
-      log "$1: the version on the volume cannot be read — leaving it as it is" >&3
+  if [ -z "${broken}" ] && [ -n "${head}" ] && [ -z "$(damaged_files "${dir}" 2>/dev/null | tr '\0' '\n')" ]; then
+    [ "${head}" != "${to}" ] || return 0
+    if [ -n "${newer}" ]; then
+      log "$1: keeping the volume's newer version $(describe "${dir}"); the image has $(describe "${seed}")" >&3
       return 0
     fi
-    install_pack "$1"
-    return
+    why="$(not_ours "$1")"
+    if [ -z "${why}" ]; then
+      prepare_pack "$1" image || return 1
+      why="$(not_ours "$1")"                      # VS Code and JupyterLab already run
+      [ -z "${why}" ] || rm -rf "${NODE_WORK}/new/$1"
+      [ -n "${why}" ] || { swap_pack "$1" drop >&3 && log "$1 on the volume is now $(describe "${dir}")" >&3; return; }
+    fi
+  else
+    why="$(not_ours "$1")"
+    if [ -n "${broken}" ] || [ -z "${why}" ]; then
+      log "WARN: $1 on the volume is damaged (missing or empty files) — replacing it" >&3
+      { [ -n "${newer}" ] && [ -z "${why}" ] && prepare_pack "$1" own; } || prepare_pack "$1" image || return 1
+      swap_pack "$1" keep >&3
+      return
+    fi
   fi
-  if [ "$(origin_of "${dir}")" != "$(origin_of "${seed}")" ]; then
-    log "$1: the pack on the volume comes from another repository ($(origin_of "${dir}")) — leaving it as it is" >&3
-    return 0
-  fi
-  find "${dir}/.git" -name '*.lock' -type f -delete    # nothing uses git here while we start
-  if [ -s "${dir}/.git/cmcp-update" ]; then
-    resume_update "$1" "${head}"
-    case $? in 0) ;; 2) return 0 ;; *) return 1 ;; esac
-    head="$(vol_git "${dir}" rev-parse HEAD)"
-  fi
-
-  # Files that are missing or empty are damage, not edits: restore them.
-  tmp="$(mktemp)"
-  while IFS= read -r -d '' other; do
-    [ -s "${dir}/${other}" ] || [ -L "${dir}/${other}" ] || printf '%s\0' "${other}"
-  done < <(vol_git "${dir}" ls-files -z) >"${tmp}"
-  [ ! -s "${tmp}" ] || (cd "${dir}" && vol_git "${dir}" checkout-index -q -f -z --stdin <"${tmp}")
-  rm -f "${tmp}"
-  if ! pack_ok "${dir}"; then
-    log "WARN: $1 on the volume is damaged and could not be repaired — replacing it" >&3
-    install_pack "$1"
-    return
-  fi
-  vol_git "${dir}" update-index -q --refresh >/dev/null 2>&1
-  mine="$(vol_git "${dir}" diff --name-only HEAD | wc -l)"
-  [ "${mine}" = 0 ] || log "$1: ${mine} file(s) on the volume were changed by hand — keeping them" >&3
-  [ "${head}" != "${to}" ] || return 0
-
-  if ! from_upstream "$1" "${head}" || ! branch_free "$1" "${branch}"; then
-    log "$1: the volume has commits that are not in the pack's repository — keeping $(describe "${dir}"), no update to $(git -C "${seed}" log -1 --format='%h of %cs')" >&3
-    return 0
-  fi
-  if [ -z "${follow}" ] && [ "$(vol_git "${dir}" log -1 --format=%ct)" -gt "$(git -C "${seed}" log -1 --format=%ct)" ]; then
-    log "$1: keeping the volume's newer version $(describe "${dir}"); the image has $(git -C "${seed}" log -1 --format='%h of %cs')" >&3
-    return 0
-  fi
-  vol_git "${dir}" fetch -q --depth 1 --no-tags --no-write-fetch-head "${seed}" +HEAD:refs/cmcp/image || return 1
-  # First our own look at each file's content, then git's (-n: it only says whether it can).
-  if ! only_ours "${dir}" "${head}" "${to}" >&2 || ! vol_git "${dir}" read-tree -n -m -u HEAD "${to}"; then
-    log "WARN: $1: the update to $(git -C "${seed}" log -1 --format='%h of %cs') would overwrite files changed or added by hand — keeping $(describe "${dir}") (see custom-nodes-seed.err)" >&3
-    return 0
-  fi
-  switch_version "${dir}" "${head}" "${to}" "${branch}" || return 1
-  log "$1 on the volume is now $(describe "${dir}")" >&3
+  log "$1 is NOT updated and stays at $(describe "${dir}") (the image has $(describe "${seed}")): ${why}. To update it, move ${dir} out of custom_nodes and restart the pod" >&3
 }
-describe() { vol_git "$1" log -1 --format='%h of %cs'; }
 seed_nodes() {
   local git_dir pack rc=0 skip=()
+  rm -rf "${NODE_WORK}/new"                       # left by a start that was cut off
   for git_dir in "${CN_SEED}"/*/.git; do
     [ -d "${git_dir}" ] || continue
     pack="$(basename "$(dirname "${git_dir}")")"
     skip+=(--exclude="/${pack}")
-    update_pack "${pack}" || { rc=1; echo "${pack}: not complete" >&2; }
+    update_pack "${pack}" || { rc=1; echo "${pack}: not complete, the old state stays" >&2; }
   done
   # The rest is the image's own. No owner or permissions (-a would set them): network
   # volumes may refuse that.
@@ -898,15 +857,15 @@ if panel_ok "${PANEL_DIR}" || [ -L "${PANEL_DIR}" ] || other_copy comfyui-mcp-pa
   :
 else
   log "Agent Panel on the volume is BROKEN (missing/0-byte files) — self-healing…"
-  PANEL_NEW="$(new_copy comfyui-mcp-panel)"
+  PANEL_NEW="${NODE_WORK}/new/comfyui-mcp-panel"
   rm -rf "${PANEL_NEW}"; mkdir -p "${PANEL_NEW%/*}"
   if git clone --depth 1 ${PANEL_REF:+--branch "${PANEL_REF}"} "${PANEL_REPO}" "${PANEL_NEW}" \
-       >>"${LOG_DIR}/panel-update.log" 2>&1 && panel_ok "${PANEL_NEW}" && place_pack comfyui-mcp-panel; then
+       >>"${LOG_DIR}/panel-update.log" 2>&1 && panel_ok "${PANEL_NEW}" && swap_pack comfyui-mcp-panel keep; then
     log "Agent Panel re-cloned OK: $(git -C "${PANEL_DIR}" rev-parse --short HEAD 2>/dev/null)"
   elif [ -d "${CN_SEED}/comfyui-mcp-panel" ] \
        && rm -rf "${PANEL_NEW}" \
        && cp -rf "${CN_SEED}/comfyui-mcp-panel" "${PANEL_NEW}" 2>>"${LOG_DIR}/panel-update.log" \
-       && panel_ok "${PANEL_NEW}" && place_pack comfyui-mcp-panel; then
+       && panel_ok "${PANEL_NEW}" && swap_pack comfyui-mcp-panel keep; then
     log "Agent Panel restored from the image seed (offline fallback)."
   else
     log "============================================================================"
