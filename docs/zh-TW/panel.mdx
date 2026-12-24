@@ -44,17 +44,9 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 Manager 的版本下拉選單裡請選 `Latest`，不要選 `Nightly`。** 名字雖然這樣叫，
-   Manager 的 **Nightly** 並不是每晚建置的：它只在安裝當下複製儲存庫**一次**，之後
-   就再也不會追蹤那個分支。它會把你凍結在那天剛好是 `main` 的那個 commit 上，而
-   `Latest` 則會跟上每一次發布 —— 所以 Nightly 通常比 Latest 還*舊*，而且放著愈久
-   就悄悄落後愈多。它之所以回報沒有可用更新，是因為從它的角度看確實沒有。
+   **在 ComfyUI Manager 裡，** 點選面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本號，選擇版本號最大的那一項（1.2.2 或更新），然後按**安裝**。請看版本號，不要只看「最新版本」這幾個字：依 ComfyUI 版本不同，正確的那一項會顯示為 **最新版本 (1.2.2)** 或只有 **1.2.2**。已經選取的那一項可能是舊版本。你要選的那一項帶有警告三角形，因為登錄庫還沒有審核這個版本。**每夜建置版**只有在 ComfyUI 於這台電腦上執行時才能用。接著點選**套用變更**，等 ComfyUI 重新啟動後，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新載入頁面。如果 Manager 不允許安裝，請照上面的方式使用 git。
 
-   想知道自己實際停在哪裡，請把 **Node Pack Info → Version** 底下的 SHA 拿去和
-   [儲存庫的 commit 歷史](https://github.com/artokun/comfyui-mcp-panel/commits/main)
-   比對。要脫身的話，可以在同一個下拉選單裡選 `Latest (x.y.z)`，或者 —— 如果你想
-   繼續走 git —— 在 `custom_nodes/comfyui-mcp-panel` 裡執行 `git pull`，它會乾淨地
-   快轉更新。
+   如果你已經用**每夜建置版**或 git 安裝了面板，請在它的資料夾 `custom_nodes/comfyui-mcp-panel` 裡執行 `git pull` 來更新，然後重新啟動 ComfyUI。
    </Warning>
 
 2. 為了讓背景代理能使用你的訂閱，請先**登入你想用的那個供應商**一次：

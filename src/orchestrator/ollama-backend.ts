@@ -31,7 +31,7 @@ import type {
 } from "./agent-backend.js";
 import type { ImageRef } from "./panel-agent.js";
 import { ollamaAddress } from "../services/ollama-address.js";
-import { noteOllamaModelUsed } from "../services/ollama-vram.js";
+import { noteOllamaChat } from "../services/ollama-vram.js";
 import { DEFAULT_OLLAMA_MODEL } from "../services/local-model-choice.js";
 import { type ToolModeDecision, resolveToolModeForModel } from "../services/tool-mode-policy.js";
 import type { ToolMode } from "../transport/cli.js";
@@ -1601,7 +1601,7 @@ export class OllamaBackend implements AgentBackend {
       // request to whatever the user switched to during the wait — while the notice they
       // already saw names the old one. One turn, two models, no way to tell from the log.
       const model = this.model;
-      if (this.api === "ollama") noteOllamaModelUsed(this.host, model);
+      if (this.api === "ollama") noteOllamaChat(this.host, model, this.effectiveNumCtx());
       // A 429 that names a bounded wait is waited out here rather than ending the
       // turn: this endpoint serves every OpenAI-compatible provider (moonshot,
       // glm, minimax, openrouter, …), several of which limit by requests-per-

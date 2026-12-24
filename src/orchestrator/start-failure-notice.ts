@@ -80,6 +80,24 @@ export function startFailureHint(backend: string, locale = "en"): string {
   );
 }
 
+/** An agent waits because npm is replacing our files. */
+export function updateWaitSay(locale = "en"): string {
+  return `⏳ ${trFor(
+    locale,
+    "say.update.waiting",
+    "An update of ComfyUI-MCP is being installed. Your message is kept and sent as soon as it's done, usually in less than a minute.",
+  )}`;
+}
+
+/** The files are still incomplete after the wait. The usual hint about logins would be wrong here. */
+export function updateIncompleteSay(locale = "en"): string {
+  return `⚠️ ${trFor(
+    locale,
+    "say.update.incomplete",
+    "An update of ComfyUI-MCP isn't finished after a minute, so the agent couldn't start. Your message is kept and sent together with your next one. Wait a little and write again. If this stays, install ComfyUI-MCP again and restart it.",
+  )}`;
+}
+
 export interface StartFailureNotice {
   /** The PANEL tab the frames must be pushed to (composite key split). */
   panelTab: string;

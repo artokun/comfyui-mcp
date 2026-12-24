@@ -416,6 +416,7 @@ export async function installPanelLauncher(
     const child = spawnBroker(nodePath, brokerRunArgs(paths.broker, brokerId, installId), {
       detached: true,
       stdio: "ignore",
+      windowsHide: true,
     });
     const current = readPanelLauncherConfig(home);
     if (current?.token === token) {
@@ -513,7 +514,7 @@ export async function installPanelLauncher(
         // on stderr, and swallowing it left the CLI printing a bare "Command
         // failed: schtasks.exe …" — indistinguishable from a missing binary, a
         // bad argument, or a denial, which is the one that actually happens.
-        { stdio: ["ignore", "ignore", "pipe"] },
+        { stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
       );
       taskRegistered = true;
     } catch (err) {
@@ -527,7 +528,7 @@ export async function installPanelLauncher(
       // this branch (merge-gate P1). So ASK whether the task exists.
       let alreadyRegistered = false;
       try {
-        run("schtasks.exe", ["/Query", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore" });
+        run("schtasks.exe", ["/Query", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore", windowsHide: true });
         alreadyRegistered = true;
       } catch {
         // No such task (or we cannot even query) → the fallback is warranted.
@@ -588,7 +589,7 @@ export async function installPanelLauncher(
             readPanelLauncherConfig(home)?.install_id !== installId
           ) return;
           try {
-            run("schtasks.exe", ["/Run", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore" });
+            run("schtasks.exe", ["/Run", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore", windowsHide: true });
           } catch {
             // Registered but not startable right now (non-interactive session).
             // The autostart is in place for the next logon, so do NOT add a
@@ -734,7 +735,7 @@ function readPanelLauncherProcessIdentity(
       const raw = run(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", script],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
       );
       const parsed = JSON.parse(String(raw)) as { CommandLine?: unknown; ExecutablePath?: unknown };
       if (
@@ -827,7 +828,7 @@ function stopOwnedPanelLauncherBroker(
       // Stop only the owned broker. Its orchestrator child is independent and
       // may be serving an already-connected panel; what uninstall must prevent
       // is the broker's recovery loop bringing that child back.
-      run("taskkill.exe", ["/PID", String(pid), "/F"], { stdio: "ignore" });
+      run("taskkill.exe", ["/PID", String(pid), "/F"], { stdio: "ignore", windowsHide: true });
     } else {
       killImpl(pid, "SIGTERM");
     }
@@ -1250,12 +1251,12 @@ export function uninstallPanelLauncher(options: UninstallLauncherOptions = {}): 
     markPanelLauncherTornDown(home);
     if (platform === "win32") {
     try {
-      run("schtasks.exe", ["/End", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore" });
+      run("schtasks.exe", ["/End", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore", windowsHide: true });
     } catch {
       // Already stopped.
     }
     try {
-      run("schtasks.exe", ["/Delete", "/F", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore" });
+      run("schtasks.exe", ["/Delete", "/F", "/TN", PANEL_LAUNCHER_TASK], { stdio: "ignore", windowsHide: true });
     } catch {
       // Already absent is the desired end state.
     }
@@ -1567,6 +1568,7 @@ function minimizeOwnedTerminal(launch: TerminalLaunch | null): boolean {
       `Add-Type '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd,int nCmdShow);' -Name W -Namespace C;` +
       `[C.W]::ShowWindowAsync($p.MainWindowHandle,6)|Out-Null}`;
     execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script], {
+      windowsHide: true,
       stdio: "ignore",
     });
     return true;

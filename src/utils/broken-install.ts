@@ -114,7 +114,8 @@ export function describeBrokenInstall(err: unknown): string {
     `This install is INCOMPLETE, not misconfigured. Directories present with files missing is what an\n` +
     `interrupted install or update leaves behind, and the recorded version still looks current — which\n` +
     `is why nothing warned you until now.\n\n` +
-    `Repair it by reinstalling:\n\n` +
+    `If comfyui-mcp is being installed or updated right now, wait a minute and start it again.\n\n` +
+    `If that doesn't help, repair it by reinstalling:\n\n` +
     `    npm install -g comfyui-mcp@latest\n\n` +
     `If you run it through npx, clear the cache first (npx clear-npx-cache) so it does not reuse the\n` +
     `same damaged tree. Nothing else needs changing: your settings, panel and workflows are untouched.\n`

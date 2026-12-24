@@ -166,8 +166,13 @@ function adoptOrphanedDownloadsOnLoad(): void {
  * vX" note — the running process can't hot-swap its own code. NEVER updates a
  * dev (npm link) install, hard-timed-out, and never throws. Opt out with
  * COMFYUI_MCP_AUTOUPDATE=0. Mirrors the panel auto-install ensure pattern.
+ *
+ * Not when the bridge started this server for one of its agents: that agent is about to
+ * work, and npm removes the whole package before it puts the new one in place. The bridge
+ * updates it itself, once nothing is running.
  */
 function selfUpdateOnLoad(): void {
+  if (process.env.COMFYUI_MCP_UPDATED_BY_BRIDGE === "1") return;
   void checkAndSelfUpdate()
     .then((res) => {
       switch (res.action) {

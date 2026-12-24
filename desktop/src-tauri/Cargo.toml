@@ -26,6 +26,9 @@ getrandom = "0.3"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+open = "5"
+
 [profile.release]
 lto = true
 codegen-units = 1

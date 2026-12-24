@@ -136,6 +136,7 @@ function defaultHasCommand(cmd: string): boolean {
   try {
     const probe = IS_WIN ? ["where", cmd] : ["command", "-v", cmd];
     const res = spawnSync(probe[0], probe.slice(1), {
+      windowsHide: true,
       stdio: "ignore",
       timeout: 5000,
       shell: IS_WIN ? false : true,
@@ -152,6 +153,7 @@ function defaultRun(
   opts: { cwd: string; env?: Record<string, string> },
 ): string {
   const result = spawnSync(cmd, args, {
+    windowsHide: true,
     cwd: opts.cwd,
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "pipe"],

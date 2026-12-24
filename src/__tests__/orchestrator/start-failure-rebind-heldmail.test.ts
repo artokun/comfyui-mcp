@@ -120,7 +120,6 @@ class HealthyBackend implements AgentBackend {
 interface Recorded {
   says: Array<{ tab: string; text: string }>;
   startFailures: Array<{ tab: string; message: string }>;
-  fatals: Array<{ tab: string; reason: string }>;
   seen: Array<{ tab: string; mid: string }>;
 }
 
@@ -128,7 +127,7 @@ function makeManager(makeBackend: (key: string) => AgentBackend | undefined): {
   manager: InstanceType<typeof PanelAgentManager>;
   rec: Recorded;
 } {
-  const rec: Recorded = { says: [], startFailures: [], fatals: [], seen: [] };
+  const rec: Recorded = { says: [], startFailures: [], seen: [] };
   const manager = new PanelAgentManager({
     mcpServers: {},
     systemAppend: "",
@@ -138,7 +137,6 @@ function makeManager(makeBackend: (key: string) => AgentBackend | undefined): {
     onSeen: (tab: string, mid: string) => rec.seen.push({ tab, mid }),
     makeBackend,
     onStartFailure: (tab: string, message: string) => rec.startFailures.push({ tab, message }),
-    onAgentFatal: (tab: string, reason: string) => rec.fatals.push({ tab, reason }),
   } as never);
   return { manager, rec };
 }
@@ -181,8 +179,6 @@ describe("rebind during a failing start (issue #255)", () => {
     // …the slot is CLEANED under both keys (not wedged, hasLiveAgent honest)…
     expect(manager.hasLiveAgent(newKey)).toBe(false);
     expect(manager.hasLiveAgent(oldKey)).toBe(false);
-    // …and nothing escalated to the process-fatal path.
-    expect(rec.fatals).toHaveLength(0);
 
     // The tab stays RECOVERABLE under its new key: fix the key, resend, works —
     // and the message queued into the doomed start is re-delivered first (#256).

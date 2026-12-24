@@ -73,7 +73,7 @@ import { judgeHelloRetarget, canonComfyuiTargetUrl } from "../services/hello-ret
 import { probeOk } from "./probe-ok.js";
 import { startQuickTunnel } from "../services/tunnel.js";
 import { advertisedWebSocketOrigin } from "../services/advertised-origin.js";
-import { detectInstallMode } from "../services/self-update.js";
+import { checkAndSelfUpdate, defaultDeps as selfUpdateDeps, detectInstallMode } from "../services/self-update.js";
 import { performPanelSync, reassessPanelAfterSyncFailure } from "../services/panel-sync.js";
 import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
@@ -296,7 +296,8 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, startFailureSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
 import { startPanelMcpHttpServer, type PanelMcpHttpServer } from "./panel-mcp-http.js";
@@ -1219,34 +1220,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     process.exit(1);
   });
 
-  // Self-exit seam. Wired to the real clean shutdown once it's defined below; until
-  // then a fatal just exits the process directly. Idempotent (a flag guards repeat
-  // calls). This is how an agent-fatal (onAgentFatal) or a never-handshaking model
-  // probe collapses the wedged orchestrator so the pack can respawn a clean one.
-  let selfExiting = false;
-  let runShutdown: (() => void) | null = null;
-  const requestSelfExit = (why: string): void => {
-    if (selfExiting) return;
-    selfExiting = true;
-    logger.error(
-      `[panel-orchestrator] self-exit (${why}) — closing the bridge so a fresh orchestrator can take over.`,
-    );
-    // #468 — a fatal self-exit deliberately BYPASSES the idle gate (the whole
-    // point is to collapse a wedged orchestrator), and the journal is in-memory,
-    // so any undelivered run completion dies here. It must not die SILENTLY:
-    // tell each affected tab, in the panel chat, exactly which runs it will never
-    // be told about, so the user (and the agent that resumes after the respawn)
-    // treats them as UNDETERMINED instead of still-pending.
-    reportLostCompletionsOnExit();
-    if (runShutdown) {
-      runShutdown();
-    } else {
-      // Shutdown not yet wired (very early failure) — exit hard; the pack reclaims
-      // the dead port and respawns.
-      process.exit(1);
-    }
-  };
-
   // Subscription lane: the background agent must authenticate against the user's
   // claude.ai login, never an API key. Unset the key for the SDK subprocess.
   delete process.env.ANTHROPIC_API_KEY;
@@ -1346,6 +1319,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // pair / apply_updates_now handlers can refresh the restarter without hitting
   // the TDZ if a frame arrives before that assignment.
   let selfRestarter: SelfRestarter | null = null;
+  const packageFiles = installedPackageFiles();
   /**
    * #1963 — APPLY gate for auto-update. Checking still runs.
    *
@@ -3184,7 +3158,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // dropped the dead agent, so fixing the key and Disconnect → Connect (or
     // just re-sending) retries cleanly. This must NOT self-exit — a bad
     // moonshot key was killing healthy sessions on every other provider.
-    onStartFailure: (key, message) => {
+    onStartFailure: (key, message, updateIncomplete) => {
       // Frame construction (hint selection via the key-provider registry,
       // composite-key split, say + degraded ack + turn:done) lives in
       // start-failure-notice.ts so it is unit-testable (issue #255). #884: the
@@ -3199,7 +3173,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // happens to be pinned or last-active. The ack + turn are machine state and fan out
         // unchanged. Push order (say → ack → turn) is preserved.
         if (frame.type === "say") {
-          pushSayToConversation(key, (locale) => startFailureSay(backend, message, locale));
+          if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
+          else pushSayToConversation(key, (locale) => startFailureSay(backend, message, locale));
         } else {
           pushToConversation(key, frame);
         }
@@ -3208,18 +3183,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         `[panel-orchestrator] ${backend} agent failed to start — degraded THIS backend's conversation only, other providers unaffected (${message})`,
       );
     },
-    // ROOT-CAUSE self-exit (the "bridge open but no panel agent responded" wedge):
-    // a tab's agent died fatally — its bounded self-restart loop gave up (the
-    // session kept dropping immediately). The orchestrator is alive and the
-    // bridge is up, but no agent will ever handshake — exactly the wedge. Exit
-    // cleanly so the panel pack's bridge-death → reclaim + sticky-reconnect
-    // respawns a FRESH orchestrator, instead of leaving the user staring at the
-    // manual "fully restart ComfyUI" warning. Mirrors the uncaughtException exit
-    // above (Node's own default on a fatal). Start failures no longer route here
-    // (issue #250) — they degrade per-tab via onStartFailure above.
-    onAgentFatal: (tabId, reason) => {
-      requestSelfExit(`tab ${tabId.slice(0, 8)} ${reason}`);
-    },
+    waitForFiles: () => packageFiles?.wait(),
+    onWaitingForFiles: (key) => pushSayToConversation(key, (locale) => updateWaitSay(locale)),
     // #468 — run-completion journal acks. `key` is the composite agent key; the
     // journal is keyed by the PANEL TAB, so a provider switch (which retires
     // `tab::old` and spawns `tab::new`) can never strand a completion.
@@ -7839,6 +7804,17 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     });
   selfRestarter = new SelfRestarter({
     allIdle: () => currentWorkBlocker() === undefined,
+    agentsIdle: () => manager.agentsIdle(),
+    checkAndSelfUpdate: () =>
+      checkAndSelfUpdate({
+        deps: {
+          ...selfUpdateDeps,
+          runNpm: (args, cwd) => {
+            const run = () => selfUpdateDeps.runNpm(args, cwd);
+            return packageFiles ? packageFiles.during(run) : run();
+          },
+        },
+      }),
     // #1963 — transport gate is applyAllowed, not allIdle. Idle is in-flight
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.
@@ -7878,13 +7854,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   } else {
     selfRestarter.start();
   }
-  // Now that shutdown exists, route self-exit through it (clean teardown: stop
-  // agents, drop the lockfile, close the bridge) so the freed port + bridge-death
-  // let the pack respawn a clean orchestrator.
-  runShutdown = () => {
-    void shutdown();
-  };
-
   // Beacon: when ComfyUI (the launcher) exits — cleanly or by crash/kill —
   // shut down rather than linger as an orphan holding the bridge port.
   startParentWatchdog(() => {

@@ -356,6 +356,7 @@ async function resolveManifest(opts: ApplyManifestOptions): Promise<ComfyManifes
 function commandExists(cmd: string): boolean {
   try {
     execFileSync(IS_WIN ? "where" : cmd, IS_WIN ? [cmd] : ["--version"], {
+      windowsHide: true,
       encoding: "utf-8",
       stdio: "ignore",
       timeout: 5000,
@@ -385,6 +386,7 @@ function validatePipPackageSpec(pkg: string): void {
 
 function runPythonPipInstall(python: string, pkg: string, comfyuiPath: string): string {
   const out = execFileSync(python, ["-m", "pip", "install", pkg], {
+    windowsHide: true,
     cwd: comfyuiPath,
     encoding: "utf-8",
     timeout: 600_000,
@@ -592,6 +594,7 @@ async function installPipPackage(
   logger.info("Installing manifest Python package", { package: redactUrlCredentials(pkg), installer: "uv" });
   try {
     const out = execFileSync("uv", ["pip", "install", "--python", python, pkg], {
+      windowsHide: true,
       cwd: comfyuiPath,
       encoding: "utf-8",
       timeout: 600_000,
