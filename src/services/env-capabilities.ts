@@ -671,6 +671,7 @@ export const BACKEND_LABELS: Record<string, string> = {
   minimax: "MiniMax",
   atlascloud: "Atlas Cloud",
   hopscotch: "Hopscotch",
+  martllm: "MartLLM",
   ollama: "Ollama",
   openrouter: "OpenRouter",
   copilot: "Copilot",
