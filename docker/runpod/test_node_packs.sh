@@ -11,6 +11,7 @@ trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git config --global user.email t@t; git config --global user.name t
 git config --global init.defaultBranch main; git config --global advice.detachedHead false
+git config --global include.path "$T/offline"
 FAILED=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; sed 's/^/      | /' out; FAILED=1; fi; }
 
@@ -35,17 +36,19 @@ for p in $PANEL $OTHER; do
   release "$p" v1
 done
 image() {  # the image as built with the current upstream version
-  rm -rf built; mkdir -p built/idle; echo i > built/idle/i
+  : > offline; rm -rf built; mkdir -p built/idle; echo i > built/idle/i
   for p in $PANEL $OTHER; do git clone -q --depth 1 "file://$T/up/$p" "built/$p"; done
 }
-boot() { rm -rf seed; cp -a built seed; }     # a stopped pod starts with the image's files again
-offline() { for p in $PANEL $OTHER; do git -C "seed/$p" remote set-url origin "file://$T/nowhere"; done; }
+boot() { rm -rf seed offline; : > offline; cp -a built seed; }     # a stopped pod starts with the image's files again
+redirect() { git config --file "$T/offline" "url.$1.insteadOf" "file://$T/up/"; }     # the packs' addresses stay the same
+offline() { rm -f offline; redirect "file://$T/nowhere/"; }
 version() { cat "$1/version"; }
 wrote() { grep -q ": $1 files written" out; }
 same() { diff -r -x .git -x mine.js "$S" "$V" >/dev/null; }
 
 head_of() { git -C "$1" rev-parse HEAD; }
 fresh() { rm -rf vol node-pack-backups; mkdir vol; boot; start; }                 # a volume with the image's version
+older() { rm -rf vol node-pack-backups; mkdir vol; boot; offline; start; boot; }   # a volume with the image's built-in version
 withdraw() { NOW=$((NOW + 5)); git -C "up/$PANEL" reset -q --hard "$1"; }         # main set back
 backups() { ls node-pack-backups 2>/dev/null | wc -l; }
 clean() { [ -z "$(ls -A .cache/comfyui-mcp/new)" ] && [ ! -e $V/.git/cmcp-update ] && [ ! -e $V/.git/index.lock ]; }
@@ -97,13 +100,35 @@ check "file added with git add: kept, and updated" '[ $(version $V) = v5 ] && [ 
 echo mine > $V/later.js; echo theirs > up/$PANEL/later.js; own v6
 check "own file with the name of a new one: the pack stays" '[ $(cat $V/later.js) = mine ] && [ $(version $V) = v5 ] && grep -q "would overwrite" out'
 fresh; (cd $V; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(head_of $V); own v7
-check "own commit on main, then a newer release: the pack stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ] && grep -q "own commits" out'
+check "own commit on main, then a newer release: the pack stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ] && grep -q "commits that are not in" out'
 fresh; (cd $V; git checkout -q -b own; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(head_of $V); own v8
 check "own commit on its own branch: the pack stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ]'
 git -C $V checkout -q main; own v9
 check "own branch, but main in use: updated, the branch is still complete" '[ $(version $V) = v9 ] && [ $(git -C $V show own:own.txt) = own ] && git -C $V fsck >/dev/null 2>&1'
 rm -rf work; mv $V work; ln -s ../work $V; echo x > work/mine.js; B=$(head_of work); own v10
 check "the folder is a link: nothing in it changes" '[ -L $V ] && [ $(head_of work) = $B ] && [ -e work/mine.js ] && grep -q "is a link" out'
+
+fork() { rm -rf fork; mkdir fork; git clone -q --bare up/$PANEL fork/$PANEL; git -C $V remote set-url origin "file://$T/fork/$PANEL"; }
+fresh; fork; (cd $V; echo own > own.txt; git add own.txt; git commit -qm own; git push -q -f origin main; git fetch -q origin main:refs/remotes/origin/main 2>/dev/null); OWN=$(head_of $V); own v10a
+check "own fork with a pushed commit: nothing changes" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ] && [ $(git -C $V rev-parse main) = $OWN ] && grep -q "another repository (fork/" out'
+fresh; git -C $V remote set-url origin "git@example.com:UP/$PANEL.git"; own v10b
+check "the same repository, written differently: updated" '[ $(version $V) = v10b ]'
+fresh; (cd $V; echo own > own.txt; git add own.txt; git commit -qm own; git tag mine; git tag v1.2.3; git pack-refs --all); OWN=$(head_of $V); own v10c
+check "own commit with own tags: the pack stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ]'
+fresh; echo "*.cfg" >> $V/.git/info/exclude; echo mine > $V/my.cfg; echo theirs > up/$PANEL/my.cfg; own v10d
+check "an ignored file with the name of a new one: the pack stays" '[ $(cat $V/my.cfg) = mine ] && [ $(version $V) != v10d ] && grep -q "would overwrite" out'
+fresh; echo v10e > $V/version; git -C $V add version; echo more > $V/version; own v10e
+check "staged like the release, then edited: the pack stays" '[ $(cat $V/version) = more ] && [ $(cat $V/web/1.js) != v10e ]'
+fresh; echo mine > $V/spot; mkdir up/$PANEL/spot; echo a > up/$PANEL/spot/a; own v10f
+check "own file where the release has a folder: the pack stays" '[ $(cat $V/spot) = mine ]'
+fresh; mkdir $V/place; echo mine > $V/place/a; echo x > up/$PANEL/place; own v10g
+check "own folder where the release has a file: the pack stays" '[ $(cat $V/place/a) = mine ]'
+for what in panel other; do
+  p=$PANEL; [ $what = panel ] || p=$OTHER
+  fresh; rm -rf vol/$p/.git; echo old > vol/$p/version; rm -rf .cache/comfyui-mcp/new; : > .cache/comfyui-mcp/new; boot; start
+  check "pack without git, the new copy fails ($what): the old one stays in use" '[ $(version vol/$p) = old ] && [ $(backups) = 0 ] && grep -q "had errors" out'
+  rm -f .cache/comfyui-mcp/new
+done
 
 echo "-- another copy of the panel"
 printf '[project]\nname = "comfyui-agent-panel"\n' > up/$PANEL/pyproject.toml; release $PANEL v11; image; fresh
@@ -116,9 +141,29 @@ check "two panels already there: neither changes, and the log says so" '[ $(vers
 
 echo "-- interrupted, blocked, damaged"
 fresh; release $PANEL v13; boot; start; T13=$(head_of $V)
-git -C $V reset -q --hard HEAD; echo "$T13 main" > $V/.git/cmcp-update; echo ha > $V/version; : > $V/web/1.js; : > $V/.git/index.lock
-git -C $V update-ref refs/heads/main "$(git -C built/$PANEL rev-parse HEAD)" 2>/dev/null; echo edit > $V/web/8.js; boot; offline; start
+git -C $V reset -q --hard HEAD; B=$(git -C built/$PANEL rev-parse HEAD); echo "$B $T13 main" > $V/.git/cmcp-update; printf v1 > $V/version; : > $V/web/1.js
+git -C $V update-ref refs/heads/main $B; for l in index HEAD shallow refs/heads/main refs/cmcp/image; do : > $V/.git/$l.lock; done; echo edit > $V/web/8.js; boot; offline; start
 check "update was interrupted, now without an answer: finished, an edit elsewhere is kept" '[ $(version $V) = v13 ] && [ $(cat $V/web/1.js) = v13 ] && [ $(cat $V/web/8.js) = edit ] && clean'
+resume() {  # an update from the built-in version to v13 that stopped halfway
+  rm -rf vol; cp -a half vol; }
+rm -rf half; older; git -C $V fetch -q --depth 1 origin main; B=$(head_of $V); echo "$B $T13 main" > $V/.git/cmcp-update; [ "$B" != "$T13" ] || echo "FAIL  the resume cases start from the wrong version"
+printf v1 > $V/version; echo v13 > $V/web/1.js; mv vol half
+resume; (cd $V; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(head_of $V); boot; start
+check "interrupted, then an own commit: it stays" '[ $(head_of $V) = $OWN ] && [ -e $V/own.txt ] && [ ! -e $V/.git/cmcp-update ]'
+resume; (cd $V; git checkout -q -b tmp; echo own > own.txt; git add own.txt; git commit -qm own; git branch -f main tmp; git checkout -q --detach $B 2>/dev/null); boot; start
+check "interrupted, then main moved to an own commit: main stays" '[ $(git -C $V rev-parse main) = $(git -C $V rev-parse tmp) ]'
+resume; (cd $V; git checkout -q -b own; echo own > own.txt; git add own.txt; git commit -qm own); OWN=$(head_of $V); boot; start
+check "interrupted, then an own commit on its own branch: still on that branch" '[ $(git -C $V symbolic-ref --short HEAD) = own ] && [ $(head_of $V) = $OWN ]'
+resume; echo edit > $V/web/1.js; boot; start
+check "interrupted, then an edit to a file of the release: it stays" '[ $(cat $V/web/1.js) = edit ] && grep -q "cannot be finished, because web/1.js" out'
+resume; echo staged > $V/web/1.js; git -C $V add web/1.js; echo v13 > $V/web/1.js; boot; start
+check "interrupted, then other content staged: it stays" '[ "$(git -C $V show :web/1.js)" = staged ]'
+resume; echo "$B 1234567890123456789012345678901234567890 main" > $V/.git/cmcp-update; git -C $V checkout -q -- .; boot; start
+check "the note names a commit that is missing: normal update" '[ $(version $V) = v13 ] && same && clean'
+for l in index HEAD shallow packed-refs refs/heads/main refs/remotes/origin/main refs/cmcp/image; do
+  older; mkdir -p $V/.git/${l%/*} 2>/dev/null; mkdir -p $V/.git/refs/cmcp; : > $V/.git/$l.lock; boot; start
+  check "leftover $l.lock: updated" '[ $(version $V) = v13 ] && grep -q "is now" out && same && clean'
+done
 rm -rf vol; mkdir -p vol .cache/comfyui-mcp/new/$PANEL/web; echo half > .cache/comfyui-mcp/new/$PANEL/web/3.js; echo x > .cache/comfyui-mcp/new/$PANEL/extra; boot; start
 check "first copy was interrupted: complete at the next start" 'same && [ ! -e $V/extra ] && clean'
 fresh; rm vol/idle/i; mkdir -p vol/idle/i/full; release $PANEL v14; boot; start    # a folder where a file must go
@@ -141,6 +186,6 @@ s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(5); open(sys.argv[1], "w
 while True: held.append(s.accept())
 PY
 SRV=$!; until [ -s port ]; do sleep 0.2; done
-boot; git -C $S remote set-url origin "http://127.0.0.1:$(cat port)/x"; B=$(date +%s); LIMIT=4 start; TOOK=$(($(date +%s) - B))
+boot; redirect "http://127.0.0.1:$(cat port)/"; B=$(date +%s); LIMIT=4 start; TOOK=$(($(date +%s) - B))
 check "a download that hangs is dropped at its limit (${TOOK} s of 4)" '[ $TOOK -le 8 ] && grep -q "took longer than 4 s" out && grep -q "STEP Checking for updates" out && [ $(version $V) = v15 ] && [ ! -e $S/.git/index.lock ]'
 [ "$FAILED" = 0 ] && echo "all passed" || { echo "FAILED"; exit 1; }
