@@ -20,6 +20,7 @@ All notable changes to this project are documented here. This project adheres to
 - If ComfyUI Manager can't update an old panel on a remote ComfyUI, the chat now says why and what to do, usually within seconds. Before, it could show "Waiting for ComfyUI Manager" for up to 15 minutes, for example when the panel's folder was a git checkout on its own branch.
 - Ollama: after a render, the model comes back with the settings your chat uses, so your next message no longer loads it a second time.
 - Ollama: a model you switch to just as a render starts is also unloaded for the next render.
+- RunPod image 1.17, now used by our template: a pod stops itself after 10 minutes without use (`IDLE_STOP_MINUTES`, `0` turns that off), and each pod makes its own passwords for JupyterLab, VS Code and File Browser. Pods that already exist keep the image they were started with. (#3179)
 - RunPod: after "Use Local", or when the RunPod key is missing, the answer says that a running pod still costs money and how to stop it, even without a key.
 - On Windows, the programs that the bridge runs in the background, such as `git` and PowerShell, are started with a hidden window.
 
