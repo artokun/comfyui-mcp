@@ -295,7 +295,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
@@ -3172,6 +3172,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       logger.warn(
         `[panel-orchestrator] ${backend} agent failed to start — degraded THIS backend's conversation only, other providers unaffected (${message})`,
       );
+    },
+    onStoppedMidAction: (key, error) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => stoppedMidActionSay(BACKEND_LABELS[backend] ?? backend, locale, error));
+    },
+    onMessageDropped: (key, said, opts) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => messageDroppedSay(BACKEND_LABELS[backend] ?? backend, said, opts, locale));
     },
     waitForFiles: () => packageFiles?.wait(),
     onWaitingForFiles: (key) => pushSayToConversation(key, (locale) => updateWaitSay(locale)),
@@ -6749,6 +6757,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       title: event.title,
       // The panel writes the message after a restart by itself. The user needn't hear about that one.
       fromUser: isResumeNudge(event.text) ? undefined : (true as const),
+      said: event.text,
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT

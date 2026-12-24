@@ -210,6 +210,8 @@
       "missing": "The model you chose, {model}, isn't available in {server}. Pick another one in the model menu: {models}. To keep {model}, install it in {server}, then Disconnect → Connect.",
       "no_tools": "None of the models installed in Ollama can use tools, so the agent can't work with them: {models}. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal, then Disconnect → Connect."
     },
+    "message_dropped": "The {provider} agent stopped unexpectedly twice on the message below. It isn't sent again, not even together with your next one. You can go on writing here. If you still need an answer, send it again. If the agent stops again, write the message differently or leave out its attachments.",
+    "message_dropped_fresh": "The agent now also starts a new conversation, because the old one made it stop. It no longer knows what was said here before.",
     "message_queued_during_render": "A render is running, so I've queued your message to keep the GPU free for it. I'll answer the moment it finishes.",
     "message_queued_opt_out": "To chat during renders instead, set COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 in ~/.comfyui-mcp/.env and restart — the local model and ComfyUI will then share the GPU, which can slow a render down or run it out of VRAM.",
     "new_chat_durable_clear_failed": "New chat started, but the previous conversation's stored session could not be removed from disk (the write failed — a full or locked filesystem?). If the orchestrator restarts before this conversation's first exchange completes, the OLD conversation may resume; start a New chat again if that happens.",
@@ -241,6 +243,7 @@
       },
       "notice": "The {backend} agent could not start: {message} — {hint}"
     },
+    "stopped_mid_action": "The {provider} agent stopped unexpectedly after it had begun an action. It isn't sent the task again by itself, because the action could then run twice. Check what has already happened, for example on the canvas and in the queue. Then send your message again, or write how to go on.",
     "switch": {
       "unanswered": "What you last wrote to {provider} got no answer, because the provider was changed first. You'll find it in your chat with {provider}. Send it again if you still want an answer."
     },

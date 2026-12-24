@@ -110,6 +110,44 @@ export function unansweredSay(provider: string, locale = "en"): string {
   )}`;
 }
 
+/** The turn failed after it had begun an action. Whether to run it again is the user's choice. */
+export function stoppedMidActionSay(provider: string, locale = "en", error?: string): string {
+  return `⚠️ ${trFor(
+    locale,
+    "say.stopped_mid_action",
+    "The {provider} agent stopped unexpectedly after it had begun an action. It isn't sent the task again by itself, because the action could then run twice. Check what has already happened, for example on the canvas and in the queue. Then send your message again, or write how to go on.",
+    { provider },
+  )}${error ? `\n\n${error}` : ""}`;
+}
+
+const QUOTE_CHARS = 300;
+
+/** Two sessions ended while they worked on these messages. They are quoted, since the user may have
+ *  written others in the meantime. */
+export function messageDroppedSay(
+  provider: string,
+  said: string[],
+  opts: { error?: string; fresh: boolean },
+  locale = "en",
+): string {
+  const note = trFor(
+    locale,
+    "say.message_dropped",
+    "The {provider} agent stopped unexpectedly twice on the message below. It isn't sent again, not even together with your next one. You can go on writing here. If you still need an answer, send it again. If the agent stops again, write the message differently or leave out its attachments.",
+    { provider },
+  );
+  const fresh = trFor(
+    locale,
+    "say.message_dropped_fresh",
+    "The agent now also starts a new conversation, because the old one made it stop. It no longer knows what was said here before.",
+  );
+  const quotes = said.map((text) => {
+    const line = text.replace(/\s+/g, " ").trim();
+    return `> ${line.length > QUOTE_CHARS ? `${line.slice(0, QUOTE_CHARS)}…` : line}`;
+  });
+  return [`⚠️ ${note}`, ...(opts.fresh ? [fresh] : []), ...quotes, ...(opts.error ? [opts.error] : [])].join("\n\n");
+}
+
 export interface StartFailureNotice {
   /** The PANEL tab the frames must be pushed to (composite key split). */
   panelTab: string;
