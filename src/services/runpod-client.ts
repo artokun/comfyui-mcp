@@ -56,7 +56,9 @@ export class RunpodAuthError extends Error {
   constructor(
     message = "RUNPOD_API_KEY is not set, so nothing was done on RunPod. A pod that is running keeps running and costs money. " +
       "To stop it without a key, open https://console.runpod.io/pods, choose the pod and press Stop. " +
-      "To manage pods from here, add the key to ~/.comfyui-mcp/.env (get one at console.runpod.io → Settings → API Keys).",
+      "To manage pods from here, create a key at console.runpod.io → Settings → API Keys. Then add it in the Agent Panel: " +
+      "open the ▾ menu next to \"connected\", choose API Keys, then RunPod. Without the panel, add it to ~/.comfyui-mcp/.env. " +
+      "Don't paste the key into the chat.",
   ) {
     super(message);
     this.name = "RunpodAuthError";
