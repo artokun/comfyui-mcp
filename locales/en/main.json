@@ -241,6 +241,9 @@
       },
       "notice": "The {backend} agent could not start: {message} — {hint}"
     },
+    "switch": {
+      "unanswered": "You changed the provider before this was answered. Send it again if you still want an answer:"
+    },
     "too_many_question_cards": "Too many question cards are open at once in this tab, so the oldest ones can no longer accept an answer — clicking them will do nothing. Answer the most recent card, or just type your choice in the chat and the agent will pick it up.",
     "update": {
       "incomplete": "An update of ComfyUI-MCP isn't finished after a minute, so the agent couldn't start. Your message is kept and sent together with your next one. Wait a little and write again. If this stays, install ComfyUI-MCP again and restart it.",

@@ -295,7 +295,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, startFailureSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
@@ -3805,6 +3805,29 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // #2290 — the hold is announced ONCE per render per tab. The bubble below fires from the
   // per-message send path, so without this a user who types three lines during one render is
   // told three times; the report asks for one signal per hold, not one per message.
+  /** Take back what nobody has read yet, before the old provider's agent goes: its queue, mail held
+   *  after a failed start, and messages waiting for a render. */
+  const takeUnanswered = (key: string): Array<{ said: string; mid?: string }> => {
+    const waiting = (heldDuringGen.get(key) ?? []).flatMap(({ opts }) =>
+      typeof opts.said === "string" ? [{ said: opts.said, ...(typeof opts.mid === "string" ? { mid: opts.mid } : {}) }] : [],
+    );
+    heldDuringGen.delete(key);
+    return [...manager.takeUnread(key), ...waiting];
+  };
+  /** Say in the chat that they weren't answered. "seen" takes them out of the panel's waiting list,
+   *  where they would stay forever. */
+  const showUnanswered = (panelTab: string, messages: Array<{ said: string; mid?: string }>): void => {
+    if (!messages.length) return;
+    for (const { mid } of messages) {
+      if (!mid) continue;
+      turnOrigins.cancelMid(mid);
+      bridge.push({ type: "ack", ok: true, kind: "seen", mid }, panelTab);
+    }
+    const text = unansweredSay(messages.map((m) => m.said), bridge.tabLocale(panelTab));
+    bridge.push({ type: "say", text }, panelTab);
+    if (!manager.isTurnActive(agentKeyFor(panelTab))) bridge.push({ type: "turn", state: "done" }, panelTab);
+    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} provider changed — ${messages.length} unread message(s) shown as unanswered`);
+  };
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
   const llamacppOverrides = () => {
@@ -4848,6 +4871,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       }
       const prev = tabBackends.get(panelTab);
       let providerSwitched = false;
+      let unanswered: Array<{ said: string; mid?: string }> = [];
       if (prev && prev !== backend) {
         // Provider switch via re-hello: RETIRE (not reset) the previous provider's
         // shared agent — stop it while PRESERVING its durable session, so an
@@ -4865,12 +4889,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             backendForTab,
           })
         ) {
+          unanswered = takeUnanswered(sharedKeyFor(prev));
           manager.retire(sharedKeyFor(prev));
           bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
         }
         providerSwitched = true;
       }
       tabBackends.set(panelTab, backend);
+      showUnanswered(panelTab, unanswered);
       // #884 gate-3 confirm (P0) — a provider switch changes which conversation
       // OWNS this tab, so any OTHER conversation's in-flight turn ROUTING to it
       // must fail closed now: the pin was validated when set (dequeue-time
@@ -5267,6 +5293,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         return;
       }
       const prev = tabBackends.get(panelTab) ?? defaultBackend;
+      let unanswered: Array<{ said: string; mid?: string }> = [];
       if (prev !== reqBackend) {
         // RETIRE, never reset: a provider switch must PRESERVE the outgoing
         // provider's durable session (stop its live agent, keep the disk
@@ -5282,12 +5309,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             backendForTab,
           })
         ) {
+          unanswered = takeUnanswered(sharedKeyFor(prev));
           manager.retire(sharedKeyFor(prev));
           bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
         }
       }
       if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
+      showUnanswered(panelTab, unanswered);
       // #884 gate-3 confirm (P0) — same rule as the hello switch path: the tab
       // now belongs to another conversation, so any in-flight turn of a
       // DIFFERENT backend still pinned to it fails closed instead of keeping a
@@ -6714,6 +6743,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     const sendOpts = {
       title: event.title,
+      // A message the panel wrote by itself after a restart is not one to give back to the user.
+      said: isResumeNudge(event.text) ? undefined : event.text,
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT

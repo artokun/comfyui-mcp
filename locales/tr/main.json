@@ -245,6 +245,9 @@
     "update": {
       "incomplete": "Bir ComfyUI-MCP güncellemesi bir dakika sonra hâlâ bitmedi, bu yüzden ajan başlatılamadı. Mesajınız saklandı ve bir sonrakiyle birlikte gönderilecek. Biraz bekleyip yeniden yazın. Sorun sürerse ComfyUI-MCP'yi yeniden yükleyip yeniden başlatın.",
       "waiting": "Bir ComfyUI-MCP güncellemesi yükleniyor. Mesajınız saklandı ve yükleme biter bitmez gönderilecek; bu genellikle bir dakikadan kısa sürer."
+    },
+    "switch": {
+      "unanswered": "Bu yanıtlanmadan önce sağlayıcıyı değiştirdiniz. Hâlâ yanıt istiyorsanız yeniden gönderin:"
     }
   }
 }

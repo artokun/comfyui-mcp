@@ -300,6 +300,8 @@ export interface QueueItem {
    *  crash re-queue. */
   completionOnly?: boolean;
   recovery?: RecoveredRun;
+  /** The user's own words, without the notes added for the model. Only on messages the user wrote. */
+  said?: string;
   /** #1489 — this item is an injected RUN-ERROR notice. Marked so a burst of them
    *  coalesces into one turn instead of nesting: each `injectRunError` used to
    *  interrupt the live turn and RE-QUEUE it, and after the first error that live turn
@@ -442,6 +444,8 @@ export class PanelAgent {
    *  on a clean turn result (nothing to re-queue) and on stall/rewind (abandoned on
    *  purpose). Null whenever no turn is in flight. */
   private inFlight: InFlightTurn | null = null;
+  /** Number of the current session start. A channel from an earlier start must not touch the queue. */
+  private run = 0;
   /** Run-completion journal tokens carried by the turn currently in flight
    *  (#468). Acked when that turn's `result` lands; handed back to the journal
    *  when the turn is abandoned (stall watchdog) or the agent is stopped. */
@@ -650,6 +654,7 @@ export class PanelAgent {
        *  after its token has been replayed elsewhere — one completion, two turns. */
       completionOnly?: boolean;
       recovery?: RecoveredRun;
+      said?: string;
     },
   ): void {
     if (opts?.title) this.title = opts.title;
@@ -660,6 +665,7 @@ export class PanelAgent {
       mid: opts?.mid,
       ...(opts?.completionOnly ? { completionOnly: true } : {}),
       ...(opts?.recovery ? { recovery: opts.recovery } : {}),
+      ...(opts?.said ? { said: opts.said } : {}),
       ...(opts?.eventTokens?.length ? { eventTokens: [...opts.eventTokens] } : {}),
     });
     const wake = this.waiting;
@@ -1451,6 +1457,15 @@ export class PanelAgent {
     return items;
   }
 
+  /** Take back the user's messages the agent hasn't reacted to: the turn just handed over, if nothing
+   *  came back for it, then the queue. Injected events stay; stop() returns them to the journal. */
+  takeUnread(): Array<QueueItem> {
+    const turn = this.turnProducedEvents ? [] : (this.takeInFlight()?.items ?? []);
+    const mine = this.queue.filter((it) => it.said);
+    this.queue = this.queue.filter((it) => !it.said);
+    return [...turn.filter((it) => it.said), ...mine];
+  }
+
   get currentModel(): string {
     return this.model;
   }
@@ -1652,13 +1667,25 @@ export class PanelAgent {
     w?.();
   }
 
+  /** End the channel of a session that is over. Left waiting, it would take the next message off the
+   *  queue and report it as seen, although nobody reads from it any more. */
+  private endChannel(): void {
+    this.run += 1;
+    const wake = this.waiting;
+    this.waiting = null;
+    wake?.();
+    const turn = this.turnWaiter;
+    this.turnWaiter = null;
+    turn?.();
+  }
+
   // Adjacent WebSocket frames arrive on different turns of the event loop.
   // Wait for a short quiet period only for history. A user message or live
   // result wakes this same waiter immediately. Never wait indefinitely on a
   // busy connection, and do not remove items from the revocable queue here.
-  private async collectRecoveredRuns(): Promise<void> {
+  private async collectRecoveredRuns(live: () => boolean): Promise<void> {
     const deadline = Date.now() + 1200;
-    while (!this.closed && this.queue.length && this.queue.every((item) => item.recovery)) {
+    while (live() && this.queue.length && this.queue.every((item) => item.recovery)) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) return;
       const more = await new Promise<boolean>((resolve) => {
@@ -1682,8 +1709,9 @@ export class PanelAgent {
   // ONE batch is released per turn (counter gate) so the backend can't read ahead.
   // Yields PROVIDER-NEUTRAL turns ({text, images}); the backend shapes them into
   // its native user message (Claude resolves the image refs to inline blocks).
-  private async *channel(): AsyncGenerator<NeutralTurn> {
-    while (!this.closed) {
+  private async *channel(run: number): AsyncGenerator<NeutralTurn> {
+    const live = () => !this.closed && this.run === run;
+    while (live()) {
       if (this.queue.length === 0) {
         // Idle & settled (we only reach here after the prior turn's gate opened):
         // reset the counters to 0. Keeps them small and SELF-HEALS any drift a
@@ -1694,9 +1722,9 @@ export class PanelAgent {
           this.waiting = resolve;
         });
       }
-      if (this.closed) return;
-      if (this.queue[0]?.recovery) await this.collectRecoveredRuns();
-      if (this.closed) return;
+      if (!live()) return;
+      if (this.queue[0]?.recovery) await this.collectRecoveredRuns(live);
+      if (!live()) return;
       // Drain the WHOLE queue into ONE turn — rapid-fire follow-ups are handled
       // together (I see them all and reply once) rather than one-per-turn. Each
       // message is now actually being taken off the queue: fire onSeen for every
@@ -1886,7 +1914,7 @@ export class PanelAgent {
       // Hold the next batch until THIS turn completes. Race-free: if the result
       // already fired (completedTurns caught up) we don't park at all, so the
       // channel can never deadlock and strand later messages.
-      while (!this.closed && this.completedTurns < this.yieldedTurns) {
+      while (live() && this.completedTurns < this.yieldedTurns) {
         await new Promise<void>((resolve) => {
           this.turnWaiter = resolve;
         });
@@ -1927,6 +1955,7 @@ export class PanelAgent {
       // Set below if the backend fails because the resume target is gone; keeps a
       // recoverable resume-miss from counting toward the give-up threshold.
       let resumeMiss = false;
+      const run = ++this.run;
       // Fresh channel → reset the turn-gate counters so a restart/resume never
       // inherits a stale offset that would mis-gate the first batch. The backend's
       // turn-marker mint also restarts with the new run, so the mirrored markers
@@ -1950,7 +1979,7 @@ export class PanelAgent {
         // Drive the injected backend: it builds the provider session (resume/fork),
         // shapes the neutral channel into native turns, and yields canonical events.
         for await (const ev of this.backend.run({
-          channel: this.channel(),
+          channel: this.channel(run),
           model: this.model,
           ...(this.effort ? { effort: this.effort } : {}),
           ...(resume ? { resume } : {}),
@@ -2031,6 +2060,15 @@ export class PanelAgent {
           );
         }
       }
+      // The program can also end without an error just as it takes a message. Nothing came back for
+      // it, so it is sent again. DSH never gets a prompt twice.
+      const unread = this.turnProducedEvents || this.backend.id === "dsh" ? null : this.takeInFlight();
+      if (unread) {
+        this.turnEventTokens = [];
+        this.queue.unshift(...unread.items);
+        logger.warn(`[panel-agent ${this.short()}] session ended before it reacted to a message — sending it again`);
+      }
+      this.endChannel();
       // Session ended (cleanly or via error) — disarm any armed watchdog AND the
       // interrupt-release fallback so a stale timer from the dead session can't fire
       // into the restarted one (the restart resets the gate counters to 0, so a
@@ -3491,6 +3529,7 @@ export class PanelAgentManager {
         // text would outlive its token.
         ...(item.completionOnly ? { completionOnly: true } : {}),
         ...(item.recovery ? { recovery: item.recovery } : {}),
+        ...(item.said ? { said: item.said } : {}),
         ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
       });
     }
@@ -3655,6 +3694,7 @@ export class PanelAgentManager {
           // held mail unmarked, making its text un-removable by a later detach.
           ...(item.completionOnly ? { completionOnly: true } : {}),
           ...(item.recovery ? { recovery: item.recovery } : {}),
+          ...(item.said ? { said: item.said } : {}),
           ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
         });
       }
@@ -3892,7 +3932,7 @@ export class PanelAgentManager {
   send(
     tabId: string,
     text: string,
-    meta?: { title?: string; images?: ImageRef[]; audio?: AudioRef[]; mid?: string },
+    meta?: { title?: string; images?: ImageRef[]; audio?: AudioRef[]; mid?: string; said?: string },
   ): void {
     let agent = this.agents.get(tabId);
     if (agent?.isStopped) {
@@ -3904,7 +3944,7 @@ export class PanelAgentManager {
       this.pendingResume.delete(tabId);
       agent = this.spawn(tabId, resume);
     }
-    agent.send(text, { title: meta?.title, images: meta?.images, audio: meta?.audio, mid: meta?.mid });
+    agent.send(text, { title: meta?.title, images: meta?.images, audio: meta?.audio, mid: meta?.mid, said: meta?.said });
   }
 
   /**
@@ -4167,6 +4207,19 @@ export class PanelAgentManager {
     logger.info(
       `[panel-orchestrator] tab ${tabId.slice(0, 8)} retired (workflow switch on the same socket) — durable session preserved`,
     );
+  }
+
+  /** Before a provider switch: take the user's messages nobody has read, held mail first, so they can
+   *  be shown as unanswered. retire() alone would drop the agent's queue without a word. */
+  takeUnread(key: string): Array<{ said: string; mid?: string }> {
+    const held = this.heldMessages.get(key) ?? [];
+    const rest = held.filter((it) => !it.said);
+    if (rest.length) this.heldMessages.set(key, rest);
+    else this.heldMessages.delete(key);
+    return [...held.filter((it) => it.said), ...(this.agents.get(key)?.takeUnread() ?? [])].map((it) => ({
+      said: it.said as string,
+      ...(it.mid ? { mid: it.mid } : {}),
+    }));
   }
 
   /** Interrupt a tab's live agent. Returns whether a live agent actually TOOK the

@@ -98,6 +98,20 @@ export function updateIncompleteSay(locale = "en"): string {
   )}`;
 }
 
+/** The provider was changed before these messages were answered. They are not passed on by themselves:
+ *  what was written to a local model must not reach a cloud provider without the user's doing. */
+export function unansweredSay(messages: string[], locale = "en"): string {
+  const quotes = messages.map((text) => {
+    const line = text.replace(/\s+/g, " ").trim();
+    return `> ${line.length > 300 ? `${line.slice(0, 300)}…` : line}`;
+  });
+  return `⚠️ ${trFor(
+    locale,
+    "say.switch.unanswered",
+    "You changed the provider before this was answered. Send it again if you still want an answer:",
+  )}\n\n${quotes.join("\n>\n")}`;
+}
+
 export interface StartFailureNotice {
   /** The PANEL tab the frames must be pushed to (composite key split). */
   panelTab: string;

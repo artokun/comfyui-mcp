@@ -463,6 +463,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     why: "every branch of the ternary above, in sayLocalModelProblem(), is a trFor call in the tab's language",
   },
   {
+    file: "orchestrator/index.ts",
+    fragment: `bridge.push({ type: "say", text }, panelTab);`,
+    why: "showUnanswered: unansweredSay() in start-failure-notice.ts is a trFor call in the tab's language",
+  },
+  {
     file: "services/ui-bridge.ts",
     fragment: `say: (text) => send({ type: "say", text })`,
     why: "WaitingPage.say only carries the line; its one caller, tellPage() in panel-remote-heal.ts, trFor's it in page.locale",

@@ -245,6 +245,9 @@
     "update": {
       "incomplete": "Una actualización de ComfyUI-MCP no ha terminado después de un minuto, así que el agente no pudo iniciarse. Tu mensaje se conserva y se enviará junto con el siguiente. Espera un poco y vuelve a escribir. Si sigue así, instala ComfyUI-MCP de nuevo y reinícialo.",
       "waiting": "Se está instalando una actualización de ComfyUI-MCP. Tu mensaje se conserva y se enviará en cuanto termine, normalmente en menos de un minuto."
+    },
+    "switch": {
+      "unanswered": "Cambiaste de proveedor antes de que esto se respondiera. Envíalo de nuevo si todavía quieres una respuesta:"
     }
   }
 }
