@@ -441,6 +441,11 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       if (!target.holds()) return moved;
     }
     refusals.delete(base);
+    // Without Manager's own word that it went through, one restart has to be enough.
+    if (restarts > 0 && answer.said !== "success") {
+      deps.noteRestarts(base, version, MAX_RESTARTS);
+      return "an earlier update and restart did not change the panel's version";
+    }
     const busyUntil = deps.now() + IDLE_LIMIT_MS;
     let refused: string | undefined;
     for (;;) {

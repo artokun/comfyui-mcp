@@ -176,6 +176,18 @@ describe("createPanelHealer", () => {
     expect(second.calls.at(-1)).toMatch(/earlier updates and restarts did not change/);
   });
 
+  it("restarts only once when Manager doesn't say that the update went through", async () => {
+    const { heal, calls, page, advance } = setup({
+      update: async () => (calls.push("update"), { ok: true }),
+      restart: async () => (calls.push("restart"), undefined),
+    });
+    for (let i = 0; i < 4; i += 1) {
+      await heal(page());
+      advance(31 * 60_000);
+    }
+    expect(calls.filter((c) => !c.startsWith("tell"))).toEqual(["update", "restart", "update"]);
+  });
+
   it("finishes the update on the next try when the download broke off once", async () => {
     let restarts = 0;
     const { heal, page, advance } = setup({
