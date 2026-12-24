@@ -492,6 +492,8 @@ If you work that way, raise the limit or run `idle-stop keep`.
 Three minutes before the stop (halfway through, for limits under 6 minutes) the
 ComfyUI page shows a message with a "Keep it running" button, and the pod log says it
 too. Any input in the page cancels the stop. All checks run once more immediately before the stop.
+While the ComfyUI tab is in the background, its title shows the countdown instead, and
+switching back to the tab counts as use; a tab that just stays visible does not.
 
 If a check cannot be read, the pod stops 2 hours after the last use that the other
 checks see, with the same message before the stop. The log says at once which check it
