@@ -15,6 +15,8 @@
     "plugin",
     "packs",
     "scripts",
+    "!scripts/runpod-*",
+    "!scripts/lib/runpod-*",
     "docs/design/tool-surface.txt",
     "docs/design/panel-surface.txt"
   ],
