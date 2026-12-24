@@ -399,8 +399,8 @@ export interface PanelAgentDeps {
   onEventUndelivered?: (tabId: string, tokens: string[], opts?: { carried?: boolean }) => void;
   /** The turn failed after it had begun an action. The message is not sent again by itself. */
   onStoppedMidAction?: (tabId: string, error?: string) => void;
-  /** Two sessions ended while they worked on these messages, so they are not sent again. `fresh`:
-   *  the next session starts without the old conversation. */
+  /** Two sessions ended while they worked on these messages, so they are not sent again. `said` holds
+   *  only what the user wrote. `fresh`: the next session starts without the old conversation. */
   onMessageDropped?: (tabId: string, said: string[], opts: { error?: string; fresh: boolean }) => void;
   /** True while an update replaces this package's files, when any start can fail. */
   filesChanging?: () => boolean;
@@ -676,6 +676,7 @@ export class PanelAgent {
       recovery?: RecoveredRun;
       fromUser?: true;
       said?: string;
+      resent?: true;
     },
   ): void {
     if (opts?.title) this.title = opts.title;
@@ -688,6 +689,7 @@ export class PanelAgent {
       ...(opts?.recovery ? { recovery: opts.recovery } : {}),
       ...(opts?.fromUser ? { fromUser: true as const } : {}),
       ...(opts?.said ? { said: opts.said } : {}),
+      ...(opts?.resent ? { resent: true as const } : {}),
       ...(opts?.eventTokens?.length ? { eventTokens: [...opts.eventTokens] } : {}),
     });
     const wake = this.waiting;
@@ -2141,8 +2143,9 @@ export class PanelAgent {
           this.sessionId = null;
           resumeSessionId = undefined;
         }
-        const said = dropped.filter((it) => !it.completionOnly).map((it) => it.said ?? it.text);
-        if (said.length) this.deps.onMessageDropped?.(this.tabId, said, { error, fresh });
+        const said = dropped.filter((it) => it.fromUser).map((it) => it.said ?? it.text);
+        // A run completion goes back to its journal, so losing it here is no news. A new conversation is.
+        if (fresh || dropped.some((it) => !it.completionOnly)) this.deps.onMessageDropped?.(this.tabId, said, { error, fresh });
         this.deps.onTurn?.(this.tabId, "done");
       }
       // Session ended on its own — bound rapid failure loops so a persistently
@@ -2750,8 +2753,8 @@ export interface PanelAgentManagerOptions {
   onEventUndelivered?: (tabId: string, tokens: string[], opts?: { carried?: boolean }) => void;
   /** The turn failed after it had begun an action. The message is not sent again by itself. */
   onStoppedMidAction?: (tabId: string, error?: string) => void;
-  /** Two sessions ended while they worked on these messages, so they are not sent again. `fresh`:
-   *  the next session starts without the old conversation. */
+  /** Two sessions ended while they worked on these messages, so they are not sent again. `said` holds
+   *  only what the user wrote. `fresh`: the next session starts without the old conversation. */
   onMessageDropped?: (tabId: string, said: string[], opts: { error?: string; fresh: boolean }) => void;
   /** #468 — a fresh agent is mapped and ready for this key. The orchestrator
    *  uses it to replay any journaled run completions the previous agent never
@@ -3617,6 +3620,7 @@ export class PanelAgentManager {
         ...(item.recovery ? { recovery: item.recovery } : {}),
         ...(item.fromUser ? { fromUser: true as const } : {}),
         ...(item.said ? { said: item.said } : {}),
+        ...(item.resent ? { resent: true as const } : {}),
         ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
       });
     }
@@ -3783,6 +3787,7 @@ export class PanelAgentManager {
           ...(item.recovery ? { recovery: item.recovery } : {}),
           ...(item.fromUser ? { fromUser: true as const } : {}),
           ...(item.said ? { said: item.said } : {}),
+          ...(item.resent ? { resent: true as const } : {}),
           ...(item.eventTokens?.length ? { eventTokens: item.eventTokens } : {}),
         });
       }

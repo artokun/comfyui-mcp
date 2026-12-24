@@ -123,19 +123,26 @@ export function stoppedMidActionSay(provider: string, locale = "en", error?: str
 const QUOTE_CHARS = 300;
 
 /** Two sessions ended while they worked on these messages. They are quoted, since the user may have
- *  written others in the meantime. */
+ *  written others in the meantime. None: it was a notice of the panel's own, which the user never saw. */
 export function messageDroppedSay(
   provider: string,
   said: string[],
   opts: { error?: string; fresh: boolean },
   locale = "en",
 ): string {
-  const note = trFor(
-    locale,
-    "say.message_dropped",
-    "The {provider} agent stopped unexpectedly twice on the message below. It isn't sent again, not even together with your next one. You can go on writing here. If you still need an answer, send it again. If the agent stops again, write the message differently or leave out its attachments.",
-    { provider },
-  );
+  const note = !said.length
+    ? trFor(
+        locale,
+        "say.message_dropped_notice",
+        "The {provider} agent stopped unexpectedly twice on a notice that the panel had sent it by itself, for example about a finished run. You can go on writing here.",
+        { provider },
+      )
+    : trFor(
+        locale,
+        "say.message_dropped",
+        "The {provider} agent stopped unexpectedly twice on the message below. It isn't sent again, not even together with your next one. You can go on writing here. If you still need an answer, send it again. If the agent stops again, write the message differently or leave out its attachments.",
+        { provider },
+      );
   const fresh = trFor(
     locale,
     "say.message_dropped_fresh",

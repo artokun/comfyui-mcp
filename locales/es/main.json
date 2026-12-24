@@ -212,6 +212,7 @@
     },
     "message_dropped": "El agente de {provider} se detuvo dos veces de forma inesperada con el mensaje de abajo. No se le vuelve a enviar, tampoco junto con el siguiente. Puedes seguir escribiendo aquí. Si aún necesitas una respuesta, envíalo otra vez. Si el agente vuelve a detenerse, escribe el mensaje de otra forma o sin sus archivos adjuntos.",
     "message_dropped_fresh": "Además, el agente empieza ahora una conversación nueva, porque la anterior hacía que se detuviera. Ya no sabe lo que se dijo aquí antes.",
+    "message_dropped_notice": "El agente de {provider} se detuvo dos veces de forma inesperada con un aviso que el panel le había enviado por su cuenta, por ejemplo sobre una ejecución terminada. Puedes seguir escribiendo aquí.",
     "message_queued_during_render": "Hay un render en marcha, así que he puesto tu mensaje en cola para dejar la GPU libre. Te respondo en cuanto termine.",
     "message_queued_opt_out": "Si prefieres chatear durante los renders, pon COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 en ~/.comfyui-mcp/.env y reinicia — el modelo local y ComfyUI compartirán la GPU, lo que puede ralentizar un render o dejarlo sin VRAM.",
     "new_chat_durable_clear_failed": "Se ha iniciado un chat nuevo, pero no se pudo borrar del disco la sesión guardada de la conversación anterior (falló la escritura — ¿sistema de archivos lleno o bloqueado?). Si el orquestador se reinicia antes de completarse el primer intercambio de esta conversación, puede reanudarse la conversación ANTIGUA; en ese caso inicia otro chat nuevo.",

@@ -295,6 +295,12 @@ describe("messageDroppedSay", () => {
     expect(line).toContain(`> ${"x".repeat(300)}…`);
     expect(line).toMatch(/exit 1$/);
   });
+
+  it("without a message of the user's, quotes nothing and doesn't ask to send anything again", () => {
+    const line = messageDroppedSay("Codex", [], { fresh: true });
+    expect(line).toMatch(/twice on a notice that the panel had sent it by itself[\s\S]*starts a new conversation/);
+    expect(line).not.toMatch(/send it again|message below|\n> /);
+  });
 });
 
 describe("a session that ends while it works on a message", () => {
@@ -309,6 +315,13 @@ describe("a session that ends while it works on a message", () => {
       taken.push(next.value.text);
       yield* events;
       if (how === "crash") throw new Error(CRASH);
+    };
+
+  /** Answers one message, then ends without an error. */
+  const answersOnce = (taken: string[]): Script =>
+    async function* (channel) {
+      taken.push((await channel.next()).value.text);
+      yield { type: "result", ok: true, subtype: "success", turn: 1 };
     };
 
   /** What the manager told the outside, in order. */
@@ -521,6 +534,44 @@ describe("a session that ends while it works on a message", () => {
     agent.send("the render is done", { completionOnly: true, eventTokens: ["t1"] });
     await waitFor(() => back.length > 0);
     expect([back, drops]).toEqual([[[["t1"], { carried: true }]], []]);
+    await agent.stop();
+  });
+
+  it.each<[string, (m: PanelAgentManager) => void]>([
+    ["a run error notice", (m) => void m.injectRunError("tab", "node 5 broke")],
+    ["the panel's own message after a restart", (m) => m.send("tab", "[panel] restarted", { said: "[panel] restarted" })],
+  ])("%s that ends two sessions is reported, but not quoted as the user's", async (_what, send) => {
+    const taken: string[] = [];
+    const { manager, drops } = run(() => [answersOnce(taken), endsAfter([], "crash", taken), endsAfter([], "crash", taken), answers(taken)]);
+    manager.send("tab", "hello", { mid: "m1", fromUser: true });
+    await waitFor(() => taken.length === 1);
+    send(manager);
+    await waitFor(() => drops.length === 1);
+    expect(taken[1]).not.toContain("hello");
+    expect(drops).toEqual([{ said: [], error: CRASH, fresh: false }]);
+    await manager.stopAll();
+  });
+
+  it("the user hears of a new conversation, even when only run completions ended the old one", async () => {
+    const taken: string[] = [];
+    const drops: unknown[] = [];
+    const agent = new PanelAgent(
+      "tab",
+      {
+        mcpServers: {}, systemAppend: "", model: "m", onSay: () => {}, onTurn: () => {},
+        onMessageDropped: (_t: string, ...a: unknown[]) => drops.push(a),
+      } as never,
+      new ScriptedBackend([...Array.from({ length: 4 }, () => endsAfter([], "crash", taken)), answers(taken)]),
+    );
+    void agent.start();
+    const done = (token: string) => agent.send("the render is done", { completionOnly: true, eventTokens: [token] });
+    done("t1");
+    await waitFor(() => taken.length === 2);
+    await wait(50);
+    expect(drops).toEqual([]); // it goes back to its journal
+    done("t2");
+    await waitFor(() => drops.length > 0);
+    expect(drops).toEqual([[[], { error: CRASH, fresh: true }]]);
     await agent.stop();
   });
 

@@ -212,6 +212,7 @@
     },
     "message_dropped": "{provider} 代理在處理下方訊息時兩次意外停止。這則訊息不會再次傳送，也不會隨您的下一則訊息一起傳送。您可以繼續在這裡輸入。如果仍需要回答，請重新傳送。如果代理再次停止，請換個方式撰寫訊息，或去掉附件。",
     "message_dropped_fresh": "由於舊對話會使代理停止，它現在也會開始新的對話，不再知道這裡先前說過的內容。",
+    "message_dropped_notice": "{provider} 代理在處理面板自動傳送的通知（例如執行完成的通知）時兩次意外停止。您可以繼續在這裡輸入。",
     "message_queued_during_render": "正在算圖，為了把 GPU 留給它，我先把你的訊息排進佇列。一結束我就回覆。",
     "message_queued_opt_out": "如果想在算圖期間繼續聊天，請在 ~/.comfyui-mcp/.env 中設定 COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 並重新啟動 —— 本機模型會和 ComfyUI 共用同一張 GPU，可能拖慢算圖，甚至耗盡 VRAM。",
     "new_chat_durable_clear_failed": "新對話已開始，但上一段對話儲存在磁碟上的工作階段沒能刪除（寫入失敗 —— 可能磁碟已滿或檔案被鎖住）。如果在這段對話完成第一輪往返之前編排器重新啟動，舊對話可能會被復原；真的發生時請再開一次新對話。",
