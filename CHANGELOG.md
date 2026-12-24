@@ -11,6 +11,26 @@ All notable changes to this project are documented here. This project adheres to
 #### Added
 - The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version is signed, but Windows may still warn about it while it is new. (#3171)
 
+## [1.2.6] - 2026-12-23
+
+### MCP
+
+#### Fixed
+- You can keep chatting while an update is being installed. An agent that starts at that moment waits for up to a minute, and the chat says why. Your message is kept. Before, the agent could fail to start, and the bridge stopped. (#3180)
+- An agent that can't start no longer stops the bridge. The chat says what went wrong, and your message is sent together with your next one.
+- The bridge installs an update only when no agent is working. "Update now" also waits for that, and the chat says so.
+- The bridge looks for an update two minutes after it starts, then every hour.
+- If you turned automatic updates off, or use the ComfyUI-MCP app, which installs updates itself, no agent updates the bridge any more. Before, Codex and other agents could still do it. The settings are `COMFYUI_MCP_AUTO_UPDATE_DISABLE` and `COMFYUI_MCP_AUTOUPDATE`.
+- Two checks for updates at the same time no longer install the same update twice.
+- On Windows, an update that has to wait until the bridge stops is tried again if the first wait runs out.
+- If an installation is incomplete, the bridge says so instead of calling it up to date, and tells you what to do. If an update is being installed at that moment, waiting a minute is enough.
+- If ComfyUI Manager can't update an old panel on a remote ComfyUI, the chat now says why and what to do, usually within seconds. Before, it could show "Waiting for ComfyUI Manager" for up to 15 minutes, for example when the panel's folder was a git checkout on its own branch.
+- Ollama: after a render, the model comes back with the settings your chat uses, so your next message no longer loads it a second time.
+- Ollama: a model you switch to just as a render starts is also unloaded for the next render.
+- RunPod image 1.17, now used by our template: a pod stops itself after 10 minutes without use (`IDLE_STOP_MINUTES`, `0` turns that off), and each pod makes its own passwords for JupyterLab, VS Code and File Browser. Pods that already exist keep the image they were started with. (#3179)
+- RunPod: after "Use Local", or when the RunPod key is missing, the answer says that a running pod still costs money and how to stop it, even without a key. It also says where to add the key in the Agent Panel, not only in a file.
+- On Windows, the programs that the bridge runs in the background, such as `git` and PowerShell, are started with a hidden window.
+
 ## [1.2.5] - 2026-12-23
 
 ### MCP
@@ -21,7 +41,7 @@ All notable changes to this project are documented here. This project adheres to
 - Chat messages to an Ollama whose address is on another computer than ComfyUI are answered during a render instead of waiting for it.
 - In clips over 512 frames, the `ltx23-distill-3stage` pack no longer leaves a doubled frame and wrong colors where two decoded blocks meet. The blocks now overlap by 32 frames instead of 4.
 - The desktop app's provider list also follows `COMFYUI_MCP_LMSTUDIO_HOST` and `COMFYUI_MCP_LLAMACPP_HOST`.
-- Ollama no longer reports ready with a model that isn't installed, which made the first message fail. If you never chose a model and `artokun/gemma4-comfyui-mcp:e4b` is missing, the panel uses an installed chat model that supports tools and says which one. Cloud models are never picked for you, and a model larger than this computer's memory only when no smaller one fits. A model you chose yourself is never replaced: if it is missing, the panel says so and names the installed ones.
+- Ollama no longer reports ready with a model that isn't installed, which made the first message fail. If you never chose a model and `artokun/gemma4-comfyui-mcp:e4b` is missing, the panel uses an installed chat model that supports tools and says which one. Cloud models are never picked for you, and a model larger than this computer's memory only when no smaller one fits. If a model you chose yourself is missing, the panel says so and names the installed ones.
 - With no usable model at all, Ollama and LM Studio say so and name the step that gets one. LM Studio no longer starts with the embedding model that comes with it.
 - A llama.cpp server without tool calling is no longer reported as ready.
 - A model installed while the bridge runs shows up after Disconnect → Connect.

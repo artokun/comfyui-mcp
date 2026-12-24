@@ -1,6 +1,6 @@
 import { networkInterfaces } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { noteOllamaModelUsed, ollamaMaySlowRender, unloadOllamaForRender, warmOllama } from "../../services/ollama-vram.js";
+import { noteOllamaChat, ollamaMaySlowRender, unloadOllamaForRender, warmOllama } from "../../services/ollama-vram.js";
 
 vi.mock("node:os", async (original) => ({
   ...(await original<typeof import("node:os")>()),
@@ -56,13 +56,29 @@ describe("on the same computer as ComfyUI", () => {
     beforeEach(() => {
       address = `http://127.0.0.1:${port++}`;
       loaded = ["first:latest", "theirs:70b", "second:4b"];
-      noteOllamaModelUsed(`${address}/v1/`, "First");
-      noteOllamaModelUsed(address, "second:4b");
+      noteOllamaChat(`${address}/v1/`, "First", 8192);
+      noteOllamaChat(address, "second:4b", 0);
     });
 
     it("unloads both, but not one we never used", async () => {
       expect(await render()).toBe(true);
       expect(unloads()).toEqual([{ model: "first:latest", keep_alive: 0 }, { model: "second:4b", keep_alive: 0 }]);
+    });
+
+    it("keeps a model on the list that the chat asks for while Ollama lists the loaded ones", async () => {
+      const working = fetch;
+      let during = () => noteOllamaChat(address, "third:4b", 0);
+      vi.stubGlobal("fetch", (async (url: unknown, init?: RequestInit) => {
+        const answer = await working(url as string, init);
+        if (String(url).endsWith("/api/ps")) during();
+        return answer;
+      }) as typeof fetch);
+      await render();
+      expect(unloads()).toHaveLength(2);
+      during = () => {};
+      loaded = ["theirs:70b", "third:4b"];
+      await render();
+      expect(unloads()).toEqual([{ model: "third:4b", keep_alive: 0 }]);
     });
 
     it("forgets the old one once it is unloaded, because then someone else loaded it", async () => {

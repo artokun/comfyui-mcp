@@ -35,7 +35,9 @@ The plugin ships skills that grow with every release: model-specific generation 
 
 > ### Now available: the [ComfyUI Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) on ComfyUI-Manager & the Comfy Registry
 > An autonomous AI agent in your ComfyUI sidebar, running **on Claude, ChatGPT, Gemini, or ANY local/hosted LLM** (Ollama and every OpenAI-compatible endpoint). Subscriptions work with no API key; local models work with no account at all. Pick a provider and it drives your live graph: edits, spatial layout, one-shot workflow/pack loads, rewind/rollback, a pending-message tray, activity cards, multi-tab. It asks before spending paid API credits.
-> Search `comfyui-agent-panel` in ComfyUI-Manager to install. [Read more →](https://comfyui-mcp.artokun.io/docs/panel)
+> **To install it in ComfyUI Manager:** search for `comfyui-agent-panel` and click the card **ComfyUI MCP | Agent Panel**. Click the version number and choose the entry with the highest version number (1.2.2 or newer). Go by the number, not by the word **Latest**: depending on your ComfyUI version, it is called **Latest (1.2.2)** or just **1.2.2**. The entry that is already selected can be an old version. Press **Install**, then **Apply Changes**, and reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Manager shows a warning triangle, because the Comfy Registry hasn't finished reviewing this version.
+>
+> **Or with git:** run `git clone https://github.com/artokun/comfyui-mcp-panel` in ComfyUI's `custom_nodes` folder and restart ComfyUI. [Read more →](https://comfyui-mcp.artokun.io/docs/panel)
 
 **Full documentation: [comfyui-mcp.artokun.io/docs](https://comfyui-mcp.artokun.io/docs)**
 

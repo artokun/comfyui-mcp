@@ -1,19 +1,16 @@
 // Issue #250 — a backend whose prepare() rejects at agent start (e.g. an
 // OpenAI-dialect provider 401ing on an invalid API key) must degrade THAT TAB
-// ONLY. Before the fix, the manager routed every start failure to onAgentFatal,
-// which the orchestrator wires to a process-wide self-exit ("closing the bridge
-// so a fresh orchestrator can take over") — killing every OTHER tab too,
-// including healthy sessions on different providers.
+// ONLY. Before the fix, every start failure ended the whole bridge, including
+// healthy sessions on different providers.
 //
 // Contract under test:
-//  (a) a start failure must NOT fire onAgentFatal (no self-exit) and must not
-//      disturb another tab's live agent;
+//  (a) a start failure must not disturb another tab's live agent;
 //  (b) it produces the per-tab degraded notification (onStartFailure when
 //      wired, else the onSay fallback);
 //  (c) the tab's slot stays RECOVERABLE: after the user fixes the key, a new
 //      send on the SAME tab spawns a fresh agent that works;
-//  (d) the genuinely process-level path is preserved: the bounded self-restart
-//      give-up ("session keeps ending immediately") still fires onAgentFatal.
+//  (d) the same holds for an agent that ends right after each start, and for one
+//      whose files npm is just replacing.
 
 import { describe, expect, it, beforeAll } from "vitest";
 import type {
@@ -23,6 +20,7 @@ import type {
   ModelChoice,
 } from "../../orchestrator/agent-backend.js";
 import { CLAUDE_CAPABILITIES } from "../../orchestrator/agent-backend.js";
+import { PackageIncompleteError } from "../../services/package-files.js";
 
 let PanelAgentManager: typeof import("../../orchestrator/panel-agent.js").PanelAgentManager;
 
@@ -75,7 +73,7 @@ class HealthyBackend implements AgentBackend {
 }
 
 /** A backend whose session ends IMMEDIATELY every time — drives the bounded
- *  self-restart loop to its give-up threshold (the genuinely fatal path). */
+ *  self-restart loop to its give-up threshold . */
 class InstantlyDroppingBackend implements AgentBackend {
   readonly id = "claude" as const;
   readonly capabilities = CLAUDE_CAPABILITIES;
@@ -95,14 +93,14 @@ class InstantlyDroppingBackend implements AgentBackend {
 interface Recorded {
   says: Array<{ tab: string; text: string }>;
   startFailures: Array<{ tab: string; message: string }>;
-  fatals: Array<{ tab: string; reason: string }>;
 }
 
 function makeManager(
   makeBackend: (key: string) => AgentBackend | undefined,
   opts: { wireStartFailure?: boolean } = {},
+  extra: Record<string, unknown> = {},
 ): { manager: InstanceType<typeof PanelAgentManager>; rec: Recorded } {
-  const rec: Recorded = { says: [], startFailures: [], fatals: [] };
+  const rec: Recorded = { says: [], startFailures: [] };
   const manager = new PanelAgentManager({
     mcpServers: {},
     systemAppend: "",
@@ -116,7 +114,7 @@ function makeManager(
           onStartFailure: (tab: string, message: string) =>
             rec.startFailures.push({ tab, message }),
         }),
-    onAgentFatal: (tab: string, reason: string) => rec.fatals.push({ tab, reason }),
+    ...extra,
   } as never);
   return { manager, rec };
 }
@@ -130,7 +128,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 3000): Promise<void> {
 }
 
 describe("per-tab start failure (issue #250)", () => {
-  it("a 401 in prepare() degrades ONLY that tab: onStartFailure fires, onAgentFatal does NOT, and another tab keeps working", async () => {
+  it("a 401 in prepare() degrades ONLY that tab: onStartFailure fires, and another tab keeps working", async () => {
     const bad = new Rejecting401Backend();
     const good = new HealthyBackend();
     const badTab = "tab-moonshot::moonshot";
@@ -148,9 +146,6 @@ describe("per-tab start failure (issue #250)", () => {
     // (b) the per-tab degraded notification carries the honest error…
     expect(rec.startFailures[0]!.tab).toBe(badTab);
     expect(rec.startFailures[0]!.message).toMatch(/rejected the key \(http 401\)/);
-    // …and (a) NOTHING escalated to the process-fatal path (the old behavior
-    // called onAgentFatal("agent failed to start") → orchestrator self-exit).
-    expect(rec.fatals).toHaveLength(0);
     // The dead agent was dropped — the slot is empty, not wedged.
     expect(manager.hasLiveAgent(badTab)).toBe(false);
 
@@ -159,12 +154,11 @@ describe("per-tab start failure (issue #250)", () => {
     manager.send(goodTab, "still alive?");
     await waitFor(() => good.turnTexts.length >= 2);
     expect(good.turnTexts).toContain("still alive?");
-    expect(rec.fatals).toHaveLength(0);
 
     await manager.stopAll();
   });
 
-  it("without onStartFailure wired, falls back to a per-tab onSay — still no onAgentFatal", async () => {
+  it("without onStartFailure wired, falls back to a per-tab onSay", async () => {
     const bad = new Rejecting401Backend();
     const { manager, rec } = makeManager(() => bad, { wireStartFailure: false });
     const tab = "tab-glm::glm";
@@ -176,7 +170,6 @@ describe("per-tab start failure (issue #250)", () => {
     expect(say.tab).toBe(tab);
     expect(say.text).toMatch(/^⚠️/);
     expect(say.text).toMatch(/http 401/);
-    expect(rec.fatals).toHaveLength(0);
 
     await manager.stopAll();
   });
@@ -204,26 +197,150 @@ describe("per-tab start failure (issue #250)", () => {
     expect(delivered).toContain("first try");
     expect(delivered.indexOf("first try")).toBeLessThan(delivered.indexOf("second try"));
     expect(manager.hasLiveAgent(tab)).toBe(true);
-    // Still no fatal escalation anywhere in the sequence.
-    expect(rec.fatals).toHaveLength(0);
 
     await manager.stopAll();
   });
 
-  it("PRESERVED: the bounded self-restart give-up still routes to onAgentFatal (process-level)", async () => {
-    const dropping = new InstantlyDroppingBackend();
-    const { manager, rec } = makeManager(() => dropping);
+  it("an agent that ends right after every start: this conversation says so, keeps the message, and the next one works", async () => {
+    const healthy = new HealthyBackend();
+    let broken = true;
+    const { manager, rec } = makeManager(() => (broken ? new InstantlyDroppingBackend() : healthy));
     const tab = "tab-drop::claude";
-
     manager.send(tab, "hello");
     // 4 immediate session drops (~250ms apart) trip the give-up threshold.
-    await waitFor(() => rec.fatals.length >= 1, 10_000);
-
-    expect(rec.fatals[0]!.tab).toBe(tab);
-    expect(rec.fatals[0]!.reason).toMatch(/self-restart gave up/);
-    // The give-up is NOT a start failure — the per-tab path must not have fired.
-    expect(rec.startFailures).toHaveLength(0);
-
+    await waitFor(() => rec.startFailures.length >= 1, 10_000);
+    expect(rec.startFailures[0]).toMatchObject({ tab, message: expect.stringMatching(/ended right after/) });
+    expect(manager.agentsIdle()).toBe(true);
+    broken = false;
+    manager.send(tab, "again");
+    await waitFor(() => healthy.turnTexts.join().includes("again"));
+    expect(healthy.turnTexts.join()).toContain("hello");
     await manager.stopAll();
   }, 15_000);
+
+  describe("while npm replaces comfyui-mcp", () => {
+    /** Files that are being replaced until done() or fail(). */
+    const replacing = () => {
+      let settle: { ok: () => void; bad: (e: Error) => void };
+      let promise: Promise<void> | undefined = new Promise<void>((ok, bad) => (settle = { ok, bad }));
+      return {
+        wait: () => promise,
+        done: () => { promise = undefined; settle.ok(); },
+        fail: () => settle.bad(new PackageIncompleteError("package.json is missing")),
+      };
+    };
+
+    it("waits with the start, says so, and then delivers every message in order", async () => {
+      const healthy = new HealthyBackend();
+      const files = replacing();
+      const waiting: string[] = [];
+      const { manager, rec } = makeManager(() => healthy, {}, {
+        waitForFiles: files.wait, onWaitingForFiles: (tab: string) => waiting.push(tab),
+      });
+      manager.send("t::claude", "one");
+      manager.send("t::claude", "two");
+      await waitFor(() => waiting.length > 0);
+      expect(healthy.runCount).toBe(0);
+      expect(manager.allIdle()).toBe(false); // no restart may drop them
+      files.done();
+      await waitFor(() => /one[^]*two/.test(healthy.turnTexts.join()));
+      expect(waiting).toEqual(["t::claude"]);
+      expect(rec.startFailures).toEqual([]);
+      await manager.stopAll();
+    });
+
+    it("an agent that already failed because its files vanished is started again after the update", async () => {
+      const healthy = new HealthyBackend();
+      const files = replacing();
+      let gap = false;
+      const { manager, rec } = makeManager(() => (gap ? healthy : new InstantlyDroppingBackend()), {}, {
+        waitForFiles: () => (gap ? files.wait() : undefined),
+      });
+      manager.send("t::claude", "not lost");
+      gap = true;
+      await new Promise((r) => setTimeout(r, 1500));
+      expect(healthy.runCount).toBe(0);
+      files.done();
+      await waitFor(() => healthy.turnTexts.join().includes("not lost"));
+      expect(rec.startFailures).toEqual([]);
+      await manager.stopAll();
+    });
+
+    it("a chat that began new keeps its history when its agent is started again", async () => {
+      // The first session answers once and then breaks, together with every restart of it.
+      const seen: Array<string | undefined> = [];
+      let gap = false;
+      class BreaksInTheGap extends HealthyBackend {
+        override async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
+          if (this.runCount++) return;
+          yield { type: "session", sessionId: "first-session" };
+          for await (const turn of opts.channel) {
+            this.turnTexts.push(turn.text);
+            if (gap) throw new Error("Claude Code process exited with code 1");
+            yield { type: "result", ok: true, subtype: "success" };
+          }
+        }
+      }
+      class Resumes extends HealthyBackend {
+        override async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
+          seen.push(opts.resume);
+          yield { type: "session", sessionId: opts.resume ?? "another-session" };
+          for await (const turn of opts.channel) {
+            this.turnTexts.push(turn.text);
+            yield { type: "result", ok: true, subtype: "success" };
+          }
+        }
+      }
+      const first = new BreaksInTheGap();
+      const second = new Resumes();
+      const stored = new Map<string, string>();
+      const owner = new Map<string, string | undefined>();
+      const files = replacing();
+      const { manager, rec } = makeManager(() => (gap ? second : first), {}, {
+        waitForFiles: () => (gap ? files.wait() : undefined),
+        identityForKey: () => "this-chat",
+        sessionStore: {
+          get: (k: string) => stored.get(k),
+          set: (k: string, sid: string, who?: string) => (stored.set(k, sid), owner.set(k, who), true),
+          identityOf: (k: string) => owner.get(k),
+          previewLedger: () => undefined,
+          setPreviewLedger: () => {},
+          clear: () => true,
+        },
+      });
+      manager.send("t::claude", "before the update");
+      await waitFor(() => stored.get("t::claude") === "first-session" && first.turnTexts.length === 1);
+      gap = true;
+      manager.send("t::claude", "in the gap");
+      await waitFor(() => rec.startFailures.length > 0 || first.runCount >= 4, 10_000);
+      await new Promise((r) => setTimeout(r, 500));
+      files.done();
+      await waitFor(() => second.turnTexts.join().includes("in the gap"));
+      expect(seen).toEqual(["first-session"]);
+      expect(stored.get("t::claude")).toBe("first-session");
+      expect(second.turnTexts.join().match(/in the gap/g)).toHaveLength(1);
+      await manager.stopAll();
+    }, 15_000);
+
+    it("gives up after the wait, marks it as an update, and keeps the message", async () => {
+      const healthy = new HealthyBackend();
+      const files = replacing();
+      const failures: unknown[][] = [];
+      let over = false;
+      let waits = 0;
+      const { manager } = makeManager(() => healthy, {}, {
+        waitForFiles: () => (waits++, over ? undefined : files.wait()),
+        onStartFailure: (...a: unknown[]) => failures.push(a),
+      });
+      manager.send("t::claude", "kept");
+      files.fail();
+      await waitFor(() => failures.length > 0);
+      expect(waits).toBe(1); // reporting it doesn't start another wait
+      expect(failures).toEqual([["t::claude", expect.stringContaining("package.json is missing"), true]]);
+      over = true;
+      manager.send("t::claude", "next");
+      await waitFor(() => /kept[^]*next/.test(healthy.turnTexts.join()));
+      await manager.stopAll();
+    });
+  });
 });

@@ -79,6 +79,7 @@ function runCommand(
   logger.info(`Running: ${command}`, { cwd });
   try {
     const output = execFileSync(file, args, {
+      windowsHide: true,
       cwd,
       encoding: "utf-8",
       timeout: 300_000,
@@ -107,6 +108,7 @@ function runCommand(
 function gitProbe(args: string[], cwd: string): string | null {
   try {
     const out = execFileSync("git", args, {
+      windowsHide: true,
       cwd,
       encoding: "utf-8",
       timeout: 30_000,
@@ -159,6 +161,7 @@ function localUpdateBranch(cwd: string): string | null {
 function workingTreeClean(cwd: string): boolean {
   try {
     const out = execFileSync("git", ["status", "--porcelain"], {
+      windowsHide: true,
       cwd,
       encoding: "utf-8",
       timeout: 30_000,
@@ -372,6 +375,7 @@ function detectPackageManager(comfyuiPath: string): "uv" | "pip" {
   // Otherwise see if `uv` is callable.
   try {
     execFileSync(IS_WIN ? "uv.exe" : "uv", ["--version"], {
+      windowsHide: true,
       encoding: "utf-8",
       timeout: 10_000,
       stdio: ["ignore", "pipe", "pipe"],

@@ -309,6 +309,13 @@ const SPLIT_LITERAL = new RegExp(
  */
 const SPLIT_ALLOWED: Array<{ path: string; context: string; why: string }> = [
   {
+    path: "docker/runpod/idle_watch.py",
+    context: 'getattr(self, "check_" + name)()',
+    why:
+      "Not a tool name. The pod's idle watcher calls its own check methods (check_gpu, " +
+      "check_network, ...) by the names in a list in the same class.",
+  },
+  {
     path: "src/services/hierarchical-mermaid.ts",
     context: 'return "sec_" + name.replace(',
     why: "builds a Mermaid section id from a node title — nothing to do with tool names",

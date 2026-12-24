@@ -79,8 +79,9 @@ export interface SelfUpdateResult {
    *   - "npm-not-found" — npm could not be LOCATED at all (#2671), so the
    *     failure says nothing about the update itself. Distinct from
    *     "npm-failed": that one is npm's verdict, this one is npm never running.
+   *   - "incomplete" — package.json is missing or unreadable, so an install is running or was cut off.
    */
-  reason?: "locked-by-running-process" | "npm-failed" | "npm-not-found";
+  reason?: "locked-by-running-process" | "npm-failed" | "npm-not-found" | "incomplete";
   /** Human-facing note (reconnect instruction, reason, etc.). */
   note?: string;
 }
@@ -242,9 +243,6 @@ const HELPER_LOG_NAME = "comfyui-mcp-self-update.log";
  */
 const HELPER_SCRIPT_RE = /^comfyui-mcp-self-update-.+\.ps1$/;
 
-/** Once per process: the auto-update tick must not pile up helpers. */
-let helperScheduledThisProcess = false;
-
 /**
  * Per-wait budget inside the helper, and the staleness window for the dedupe
  * below (a script younger than this is a helper still waiting/working — or one
@@ -362,13 +360,27 @@ export function deferredUpdateScriptFor(opts: DeferredUpdateOpts, logPath: strin
   return buildDeferredUpdateScript({ ...opts, npm: opts.npm ?? currentNpmLauncher() }, logPath);
 }
 
+/** Does a helper still wait or work? Removes what killed helpers left behind. */
+export function deferredHelperPending(dir: string): boolean {
+  for (const name of readdirSync(dir)) {
+    if (!HELPER_SCRIPT_RE.test(name)) continue;
+    try {
+      if (Date.now() - statSync(join(dir, name)).mtimeMs < HELPER_STALE_MS) return true;
+      unlinkSync(join(dir, name));
+    } catch {
+      /* vanished between listing and stat — fine */
+    }
+  }
+  return false;
+}
+
 /**
  * Launch the detached helper. Resolves true only when the script was written
  * AND powershell actually spawned — a false here must surface as "not
  * scheduled", never as a claimed scheduled update. Never throws.
  *
- * Dedupe: once per process (the auto-update tick), and cross-process by
- * helper-script freshness — a script younger than the staleness window is a
+ * Dedupe, for this process and all others: by helper-script freshness. A helper deletes
+ * its script when it ends, so one that gave up makes room for the next. A script younger than the staleness window is a
  * helper still waiting/working (or one that died mid-wait; its log says
  * which), so a second is not stacked. Stale leftovers from killed helpers are
  * our own artifacts and are cleaned up as they are found.
@@ -378,17 +390,7 @@ async function defaultScheduleDeferredUpdate(opts: DeferredUpdateOpts): Promise<
   try {
     const dir = tmpdir();
     const logPath = join(dir, HELPER_LOG_NAME);
-    if (helperScheduledThisProcess) return true;
-    for (const name of readdirSync(dir)) {
-      if (!HELPER_SCRIPT_RE.test(name)) continue;
-      try {
-        const st = statSync(join(dir, name));
-        if (Date.now() - st.mtimeMs < HELPER_STALE_MS) return true; // already scheduled
-        unlinkSync(join(dir, name)); // stale leftover from a killed helper
-      } catch {
-        /* vanished between listing and stat — fine */
-      }
-    }
+    if (deferredHelperPending(dir)) return true;
     const scriptPath = join(dir, `comfyui-mcp-self-update-${process.pid}-${Date.now()}.ps1`);
     writeFileSync(scriptPath, deferredUpdateScriptFor(opts, logPath), "utf-8");
     const spawned = await new Promise<boolean>((resolveP) => {
@@ -413,7 +415,6 @@ async function defaultScheduleDeferredUpdate(opts: DeferredUpdateOpts): Promise<
       }
       return false;
     }
-    helperScheduledThisProcess = true;
     return true;
   } catch {
     return false;
@@ -941,6 +942,12 @@ function npmOutputTail(res: { stdout?: string; stderr?: string }): string {
   return tail.length > 1200 ? `…${tail.slice(-1200)}` : tail;
 }
 
+/** For both ways the setting gets there: by the desktop app, or by hand. */
+const UPDATES_OFF_NOTE =
+  "Nothing was updated: updates are turned off for this bridge. If you use the ComfyUI-MCP app, the app " +
+  "installs them, so update there. If you turned them off yourself, remove COMFYUI_MCP_AUTO_UPDATE_DISABLE " +
+  "or COMFYUI_MCP_AUTOUPDATE and start the bridge again.";
+
 /** The manual-update command a remedy can name for this install mode. */
 function manualUpdateCommand(info: InstallInfo): string {
   return info.mode === "local" ? `npm i ${PACKAGE_NAME}@latest` : `npm i -g ${PACKAGE_NAME}@latest`;
@@ -1125,7 +1132,9 @@ async function checkInner(deps: SelfUpdateDeps): Promise<SelfUpdateResult> {
   }
   const latest = probe.version;
 
-  // 4) Up to date (also covers an unreadable current version → don't churn).
+  // 4) Up to date.
+  const incomplete = incompleteInstall(info, latest);
+  if (incomplete) return incomplete;
   if (!info.currentVersion || !isNewer(latest, info.currentVersion)) {
     return {
       action: "up-to-date",
@@ -1149,6 +1158,20 @@ async function checkInner(deps: SelfUpdateDeps): Promise<SelfUpdateResult> {
     note: info.mode === "npx"
       ? npxUpdateNote(latest)
       : `${PACKAGE_NAME} ${latest} is available (current ${info.currentVersion}). Could not classify the install. Update manually.`,
+  };
+}
+
+/** An install without a readable version isn't up to date: npm is replacing it, or was cut off. */
+function incompleteInstall(info: InstallInfo, latest: string): SelfUpdateResult | undefined {
+  if (info.currentVersion || (info.mode !== "global" && info.mode !== "local")) return undefined;
+  return {
+    action: "unavailable",
+    mode: info.mode,
+    to: latest,
+    reason: "incomplete",
+    note:
+      `The files of ${PACKAGE_NAME} are incomplete. If an update is being installed right now, wait a minute. ` +
+      `If it stays like this, run ${manualUpdateCommand(info)} and start the bridge again.`,
   };
 }
 
@@ -1236,10 +1259,12 @@ export async function selfUpdateStatus(
     note = npxUpdateNote(latest);
   } else if (info.mode === "unknown") {
     note = `${latest} available — could not classify install; update manually.`;
+  } else if (autoUpdateDisabled) {
+    note = `${latest} available (current ${info.currentVersion}). ${UPDATES_OFF_NOTE.replace("Nothing was updated: u", "U")}`;
   } else {
     note =
       `${latest} available (current ${info.currentVersion}). ` +
-      `Run install_comfyui (action:"self_update") with self_update_action:'update'${autoUpdateDisabled ? "" : " (or it auto-updates on start)"}. ${RECONNECT_NOTE}`;
+      `Run install_comfyui (action:"self_update") with self_update_action:'update' (or it auto-updates on start). ${RECONNECT_NOTE}`;
     // #912: on Windows the running orchestrator holds its own sharp DLL open, so
     // an in-place npm replace fails (EBUSY) — the update is applied by the
     // deferred helper AFTER this process stops, not on a mere reconnect. Say so
@@ -1273,9 +1298,8 @@ export class SelfUpdateError extends Error {
 
 /**
  * Explicit `update` action. Refuses on a dev link. Returns the same result shape
- * as the on-load check. Unlike the on-load path this IGNORES the opt-out env
- * (the user explicitly asked), but still never updates a dev link, npx, or
- * unknown install.
+ * as the on-load check. Refuses with the opt-out env too: the desktop app sets it
+ * because it installs updates itself, and npm in its folder would break that.
  */
 export async function runSelfUpdate(
   deps: SelfUpdateDeps = defaultDeps,
@@ -1286,6 +1310,7 @@ export async function runSelfUpdate(
       "Refusing to self-update a dev install (npm link / checkout). Update via git instead.",
     );
   }
+  if (isAutoUpdateDisabled(deps.env())) throw new SelfUpdateError(UPDATES_OFF_NOTE);
 
   // #1136 — ask the PROBE, not the flattening wrapper. getLatestPublishedVersion
   // collapses the three states back into string|undefined, which is precisely
@@ -1308,6 +1333,8 @@ export async function runSelfUpdate(
     };
   }
   const latest = probe.version;
+  const incomplete = incompleteInstall(info, latest);
+  if (incomplete) return incomplete;
   if (!info.currentVersion || !isNewer(latest, info.currentVersion)) {
     return { action: "up-to-date", mode: info.mode, from: info.currentVersion, to: latest };
   }
