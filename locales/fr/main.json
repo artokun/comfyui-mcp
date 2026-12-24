@@ -230,7 +230,13 @@
       "manual": "⚠️ Ce panneau est trop ancien pour se connecter de façon sécurisée et ComfyUI Manager ne peut pas le mettre à jour, car il n'a pas installé cette copie ou elle est endommagée. {move} Rechargez ensuite cette page avec Ctrl+Maj+R (Cmd+Maj+R sur Mac).",
       "move": "Lisez ces étapes jusqu'au bout avant de commencer, car ce chat n'est pas disponible tant que le panneau est déplacé. Déplacez le dossier du panneau hors de custom_nodes, à un autre endroit. Le renommer dans custom_nodes ne suffit pas. Redémarrez ComfyUI. {install} Si la nouvelle version ne peut pas être installée, remettez le dossier à sa place et redémarrez ComfyUI : vous retrouvez l'état précédent.",
       "reload": "Le panneau est à jour. Rechargez cette page ; si vous avez modifié votre workflow, enregistrez-le d'abord.",
-      "waiting": "Mise à jour du panneau Agent. En attente de ComfyUI Manager, cela peut prendre environ 3 minutes."
+      "waiting": "Mise à jour du panneau Agent. En attente de ComfyUI Manager, cela peut prendre environ 3 minutes.",
+      "outdated": "⚠️ Ce panneau est trop ancien pour se connecter de façon sécurisée. ComfyUI Manager n'a pas autorisé la mise à jour du panneau, donc rien n'a été modifié. La personne qui gère ce ComfyUI doit d'abord mettre à jour ComfyUI, puis « {pack} » vers la version {version} ou plus récente, et redémarrer ComfyUI. Rechargez ensuite cette page avec Ctrl+Maj+R (Cmd+Maj+R sur Mac)."
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager n'a pas autorisé la mise à jour du panneau, donc rien n'a été modifié.",
+      "git": "Pour le mettre à jour vous-même, exécutez `git pull` dans \"{folder}\" et redémarrez ComfyUI.",
+      "registry": "Pour le mettre à jour vous-même, arrêtez ComfyUI et déplacez le dossier \"{folder}\" hors de custom_nodes, à un autre endroit. Exécutez ensuite `git clone https://github.com/artokun/comfyui-mcp-panel` dans custom_nodes, puis relancez ComfyUI."
     },
     "pi_no_credential": "pi n'a aucun identifiant de fournisseur utilisable — la connexion afficherait « prêt » puis échouerait à votre premier message. Configurez un fournisseur : définissez une clé API de fournisseur (par exemple OPENAI_API_KEY / CEREBRAS_API_KEY) et redémarrez l'orchestrateur, ou lancez `pi` une fois puis `/login` (enregistré dans ~/.pi/agent/auth.json), puis Déconnecter → Connecter. Si vous avez déjà fait l'un des deux, vérifiez que l'entrée est complète — un enregistrement ~/.pi/agent/auth.json sans `key`, un fournisseur models.json sans `apiKey`, ou GOOGLE_APPLICATION_CREDENTIALS pointant vers un fichier absent ne peuvent pas authentifier. https://pi.dev",
     "restart_lost": {

@@ -230,7 +230,13 @@
       "manual": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager onu güncelleyemiyor, çünkü bu kopyayı kendisi kurmadı veya kopya bozuk. {move} Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
       "move": "Başlamadan önce bu adımları sonuna kadar okuyun, çünkü panel yerinde değilken bu sohbet kullanılamaz. Panelin klasörünü custom_nodes dışında başka bir yere taşıyın. Klasörü custom_nodes içinde yeniden adlandırmak yetmez. ComfyUI'yi yeniden başlatın. {install} Yeni sürüm kurulamazsa klasörü eski yerine geri taşıyın ve ComfyUI'yi yeniden başlatın: böylece eski duruma dönülür.",
       "reload": "Panel güncellendi. Bu sayfayı yeniden yükleyin; iş akışınızı değiştirdiyseniz önce kaydedin.",
-      "waiting": "Agent paneli güncelleniyor. ComfyUI Manager bekleniyor, bu yaklaşık 3 dakika sürebilir."
+      "waiting": "Agent paneli güncelleniyor. ComfyUI Manager bekleniyor, bu yaklaşık 3 dakika sürebilir.",
+      "outdated": "⚠️ Bu panel güvenli bağlantı için çok eski. ComfyUI Manager panel güncellemesine izin vermedi, bu yüzden hiçbir şey değiştirilmedi. Bu ComfyUI'yi yöneten kişinin önce ComfyUI'yi, ardından \"{pack}\" paketini {version} veya daha yeni bir sürüme güncellemesi ve ComfyUI'yi yeniden başlatması gerekiyor. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin."
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager panel güncellemesine izin vermedi, bu yüzden hiçbir şey değiştirilmedi.",
+      "git": "Kendiniz güncellemek için \"{folder}\" içinde `git pull` çalıştırın ve ComfyUI'yi yeniden başlatın.",
+      "registry": "Kendiniz güncellemek için ComfyUI'yi durdurun ve \"{folder}\" klasörünü custom_nodes dışında başka bir yere taşıyın. Ardından custom_nodes içinde `git clone https://github.com/artokun/comfyui-mcp-panel` çalıştırın ve ComfyUI'yi yeniden başlatın."
     },
     "pi_no_credential": "pi'nin kullanılabilir bir sağlayıcı kimlik bilgisi yok — bağlantı hazır diye selamlar, sonra ilk mesajınızda başarısız olur. Bir sağlayıcı yapılandırın: bir sağlayıcı API anahtarı ayarlayıp (örneğin OPENAI_API_KEY / CEREBRAS_API_KEY) orkestratörü yeniden başlatın ya da `pi` komutunu bir kez çalıştırıp `/login` yapın (~/.pi/agent/auth.json içinde saklanır), sonra Bağlantıyı kes → Bağlan. Bunlardan birini zaten yaptıysanız kaydın eksiksiz olduğunu doğrulayın — `key` içermeyen bir ~/.pi/agent/auth.json kaydı, `apiKey` içermeyen bir models.json sağlayıcısı ya da olmayan bir dosyayı gösteren GOOGLE_APPLICATION_CREDENTIALS kimlik doğrulaması yapamaz. https://pi.dev",
     "restart_lost": {

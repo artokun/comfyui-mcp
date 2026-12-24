@@ -17,10 +17,12 @@ import { parsePyproject } from "./node-authoring.js";
 import {
   isPanelAutoInstallDisabled,
   PANEL_REGISTRY_ID,
+  PanelUpdateRefusedError,
   panelStatus,
   runPanelAction,
   type PanelStatus,
 } from "./panel-installer.js";
+import type { RefusedPanel } from "./panel-refusals.js";
 import { isNewer } from "./self-update.js";
 import { unreachableHostMessage } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
@@ -36,6 +38,8 @@ export type PanelAutoUpdateAction =
   | "up-to-date"
   | "deferred"
   | "updated"
+  /** ComfyUI-Manager doesn't allow it. */
+  | "refused"
   | "skipped-disabled"
   | "skipped-dev"
   | "skipped-pin"
@@ -48,6 +52,7 @@ export interface PanelAutoUpdateResult {
   note?: string;
   /** ComfyUI Manager pulled a git copy; see gitCopyNote(). */
   gitCopy?: boolean;
+  refusal?: RefusedPanel;
 }
 
 export interface PanelAutoUpdateDeps {
@@ -66,7 +71,7 @@ const defaultDeps: PanelAutoUpdateDeps = {
   panelStatus: () => panelStatus(),
   latestVersion: defaultLatestVersion,
   updatePanel: async () => {
-    const { result } = await runPanelAction("update");
+    const { result } = await runPanelAction("update", undefined, { automatic: true });
     const after = await panelStatus();
     return { installedVersion: after.installedVersion, gitCopy: result.gitCheckout };
   },
@@ -178,6 +183,10 @@ export async function tickPanelAutoUpdate(
       ...(after.gitCopy ? { gitCopy: true } : {}),
     };
   } catch (err) {
+    if (err instanceof PanelUpdateRefusedError) {
+      logger.info(`[panel-auto-update] ${err.message}`);
+      return { action: "refused", note: err.message, refusal: err.refusal };
+    }
     logger.debug(
       `[panel-auto-update] tick failed: ${err instanceof Error ? err.message : String(err)}`,
     );

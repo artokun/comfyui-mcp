@@ -46,11 +46,21 @@ import {
   updateCustomNode,
   reinstallCustomNode,
   nonInteractiveGitEnv,
+  isManagerSecurityRefusal,
+  isOutdatedComfyUIRefusal,
+  isSecurityRefusalResult,
   type NodeOpResult,
   type ManagerTaskHistoryEntry,
   type ManagerQueueAvailability,
   probeManagerQueueAvailability as probeManagerQueueAvailabilityOnHost,
 } from "./node-management.js";
+import {
+  createPanelRefusals,
+  refusedPanelText,
+  type PanelPlace,
+  type PanelRefusals,
+  type RefusedPanel,
+} from "./panel-refusals.js";
 import { getSystemStats } from "../comfyui/client.js";
 import {
   describePanelPin,
@@ -111,6 +121,24 @@ export class PanelInstallError extends Error {
   }
 }
 
+const realRefusals = createPanelRefusals();
+
+/** ComfyUI-Manager doesn't allow the update. Final: nothing here may then replace the panel's
+ *  files in another way. */
+export class PanelUpdateRefusedError extends PanelInstallError {
+  constructor(
+    readonly refusal: RefusedPanel,
+    said: string,
+  ) {
+    super(
+      `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
+        `neither with a clone nor by changing Manager's settings. Tell the user: ` +
+        refusedPanelText("en", refusal),
+    );
+    this.name = "PanelUpdateRefusedError";
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Injectable deps (mirrors node-authoring's pattern for clean unit tests)
 // ---------------------------------------------------------------------------
@@ -127,6 +155,10 @@ export interface LiveQueueCounts {
 }
 
 export interface PanelInstallerDeps {
+  /** What ComfyUI-Manager refused before. The real one is a file, see panel-refusals.ts. */
+  refusals?: PanelRefusals;
+  /** Whether the running ComfyUI itself named the panel's folder. For tests. */
+  namedByComfyUI?: () => boolean;
   /**
    * True only in LOCAL mode. In remote (--comfyui-url) / cloud mode the Manager
    * mutations target a REMOTE host, so panel install/update/reinstall must be
@@ -5749,6 +5781,8 @@ export interface PanelActionOptions {
    * (`update` has no version to honour; it always pulls the channel tip.)
    */
   version?: string;
+  /** Nobody asked for it: a check that runs by itself. It doesn't repeat what Manager refused. */
+  automatic?: boolean;
 }
 
 /**
@@ -5780,9 +5814,10 @@ export async function runPanelActionInner(
   depsIn: PanelInstallerDeps,
   opts: PanelActionOptions = {},
 ): Promise<PanelActionResult> {
-  const carried: { note?: string } = {};
+  const carried: { note?: string; accepted?: () => void } = {};
   try {
     const result = await runPanelActionCore(action, depsIn, opts, carried);
+    carried.accepted?.();
     if (!carried.note) return result;
     return {
       ...result,
@@ -5807,7 +5842,7 @@ async function runPanelActionCore(
   action: "install" | "update" | "reinstall",
   depsIn: PanelInstallerDeps,
   opts: PanelActionOptions,
-  carried: { note?: string },
+  carried: { note?: string; accepted?: () => void },
 ): Promise<PanelActionResult> {
   const targetVersion = opts.version?.trim() || PANEL_VERSION;
   // Resolve the LIVE ComfyUI base ONCE and FREEZE it for the whole operation,
@@ -5965,6 +6000,23 @@ async function runPanelActionCore(
     } catch {
       managerBaseForFailure = undefined;
     }
+    const refusals = isRealDeps(deps) ? realRefusals : deps.refusals;
+    const place: PanelPlace = {
+      dir: detection.dir,
+      base: managerBaseForFailure,
+      live: deps.namedByComfyUI?.() ?? (!isRealDeps(deps) || liveResolutionNamesTree(deps, comfyPath)),
+    };
+    const refused = (said: string): PanelUpdateRefusedError =>
+      new PanelUpdateRefusedError({ dir: detection.dir, gitCopy: !!previousRev }, said);
+    const refuse = async (said: string): Promise<never> => {
+      await refusals?.note(place);
+      throw refused(said);
+    };
+    if (opts.automatic) {
+      if (await refusals?.held(place)) throw refused("it said so earlier, and was not asked again");
+      assertSameTarget("before the ComfyUI-Manager update");
+    }
+    carried.accepted = () => refusals?.clear(place);
     let result: NodeOpResult | undefined;
     let managerFailure: string | undefined;
     try {
@@ -5989,6 +6041,9 @@ async function runPanelActionCore(
         throw err;
       }
       managerFailure = err instanceof Error ? err.message : String(err);
+      // Manager 3.x turns everything down on a ComfyUI that is too old for it. That says nothing
+      // about its settings, so the direct update below still follows.
+      if (!isOutdatedComfyUIRefusal(err) && isManagerSecurityRefusal(err)) await refuse(managerFailure);
       logger.warn(
         `[panel] ComfyUI-Manager could not update the panel (${managerFailure}) — the ` +
           `pack IS installed at ${detection.dir ?? "custom_nodes"}` +
@@ -6188,6 +6243,15 @@ async function runPanelActionCore(
       );
     }
 
+    /** #1999 — what ComfyUI-Manager recorded for THIS update's task: the one place that can say
+     *  why nothing moved. It never throws, and stays `unknown` on every Manager that cannot answer. */
+    let managerTaskVerdict: ManagerTaskVerdict = { kind: "unknown" };
+    const readVerdict = async ({ taskUiId, managerBase }: NodeOpResult): Promise<ManagerTaskVerdict> => {
+      const said = await readManagerTaskVerdict(deps, taskUiId, managerBase);
+      if (said.kind === "failed" && isSecurityRefusalResult(said.result)) await refuse(said.result);
+      return said;
+    };
+
     // #639 — VERIFY the update actually advanced the pack. Re-read the installed
     // identity FRESH from disk (never trust Manager's queue-drained signal, nor
     // any value captured before the op), then classify honestly.
@@ -6222,6 +6286,7 @@ async function runPanelActionCore(
       // the same shape gate: a registry zip (`!previousRev`) that WAS installed
       // before. A checkout keeps the throw — it has a git history, so a
       // destructive re-clone is not the right answer for it.
+      await readVerdict(result);
       const rescueDir = post.dir ?? detection.dir;
       const rescueOps =
         !previousRev && detection.installed && rescueDir ? resolveSwapOps(deps) : undefined;
@@ -6256,10 +6321,6 @@ async function runPanelActionCore(
       },
       result.details,
     );
-    /** #1999 — what ComfyUI-Manager recorded for THIS update's task, once the
-     *  on-disk check has shown nothing moved. Stays `unknown` on every path
-     *  that never got that far, and on every Manager that cannot answer. */
-    let managerTaskVerdict: ManagerTaskVerdict = { kind: "unknown" };
     // A PROVEN REGRESSION SHORT-CIRCUITS EVERYTHING. It must not fall through
     // to the no-op/zip fallbacks: those would quietly re-install over the top
     // and the user would never learn that ComfyUI-Manager had just moved them
@@ -6295,11 +6356,7 @@ async function runPanelActionCore(
       // errored, and this is the only place the difference survives. It never
       // throws and it never changes what any branch DOES; it changes only what
       // they are able to say (and on a pre-v4 Manager it honestly says nothing).
-      managerTaskVerdict = await readManagerTaskVerdict(
-        deps,
-        result.taskUiId,
-        result.managerBase,
-      );
+      managerTaskVerdict = await readVerdict(result);
       const reservation = readManagerReservation(comfyPath, PANEL_REGISTRY_ID, deps);
       if (reservation === "reserved") {
         assertSameTarget("before reporting a staged panel update");
@@ -6322,6 +6379,16 @@ async function runPanelActionCore(
           previousVersion,
           installedVersion: post.version,
         };
+      }
+      // Such a refusal only shows as nothing having happened. Manager 3.x then even reports an
+      // empty queue, as it does after a failure.
+      if (
+        !previousRev &&
+        managerTaskVerdict.kind === "unknown" &&
+        reservation === "absent" &&
+        (await refusals?.turnsDownFlagged(managerBaseForFailure, comfyPath))
+      ) {
+        await refuse("it left the panel as it was, and the registry has flagged this version");
       }
     }
 

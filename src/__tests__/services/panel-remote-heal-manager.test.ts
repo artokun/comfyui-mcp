@@ -14,7 +14,7 @@ vi.mock("../../services/panel-pin-guard.js", async () => ({
   withPanelPinGuard: (_op: string, _id: string, run: () => unknown) => run(),
 }));
 
-import { resetManagerApiCacheForTests, setQueueTimingForTests } from "../../services/node-management.js";
+import { isOutdatedComfyUIRefusal, resetManagerApiCacheForTests, setQueueTimingForTests, updateCustomNode } from "../../services/node-management.js";
 import { createPanelHealer } from "../../services/panel-remote-heal.js";
 
 interface Task { ui_id: string; kind: string; params: Record<string, unknown> }
@@ -123,5 +123,22 @@ describe("the panel update against Manager 4.7", () => {
     expect(restart).not.toHaveBeenCalled();
     expect(tookMs).toBeLessThan(10_000);
     expect(said).toEqual([expect.stringMatching(/security level of ComfyUI Manager/)]);
+  });
+
+  it("keeps the answer of a Manager that finds ComfyUI too old, given when its list is read", async () => {
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+      if (pathname === "/comfyui_mcp_panel/version") return new Response("", { status: 404 });
+      if (pathname === "/manager/version") return new Response("V3.46");
+      if (pathname === "/manager/queue/status") return new Response('{"total_count":0,"done_count":0,"in_progress_count":0,"is_processing":false}');
+      return pathname.startsWith("/v2/") ? new Response("", { status: 404 }) : new Response('{"error": "comfyui_outdated"}', { status: 403 });
+    });
+    const err = await updateCustomNode({ id: "comfyui-agent-panel" }).catch((e: unknown) => e);
+    expect(isOutdatedComfyUIRefusal(err)).toBe(true);
+    const { restart, said, tookMs } = await heal();
+    expect(restart).not.toHaveBeenCalled();
+    expect(tookMs).toBeLessThan(10_000);
+    expect(said).toEqual([expect.stringMatching(/needs to update ComfyUI first/)]);
+    expect(said[0]).not.toMatch(/security level/);
   });
 });

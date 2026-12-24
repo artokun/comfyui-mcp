@@ -3365,11 +3365,11 @@ export type PackPresence =
    * the tracking claim is unknown — callers must not assert "Manager does not
    * track it" or that a queued op resolved to nothing.
    */
-  | { state: "on-disk"; dir: string; managerListReadable: boolean; listError?: string }
+  | { state: "on-disk"; dir: string; managerListReadable: boolean; listError?: string; listFailure?: unknown }
   /** Every source that could be consulted agrees the pack is not there. */
   | { state: "absent"; evidence: "manager-only" | "manager+disk"; scanned?: string; unmatched?: boolean }
   /** No consulted source could answer — never reported as absence. */
-  | { state: "unverifiable"; reason: string };
+  | { state: "unverifiable"; reason: string; listFailure?: unknown };
 
 /**
  * The disk half of a presence answer, captured at OPERATION ENTRY. Every
@@ -3429,10 +3429,12 @@ export async function resolvePackPresence(
 
   let installed: InstalledNode[] | undefined;
   let listError: string | undefined;
+  let listFailure: unknown;
   try {
     installed = await listInstalledNodesAt(base);
   } catch (err) {
     listError = err instanceof Error ? err.message : String(err);
+    listFailure = err;
   }
   if (installed) {
     const node = findInstalledNode(id, installed);
@@ -3446,6 +3448,7 @@ export async function resolvePackPresence(
       dir: disk.dir,
       managerListReadable: installed !== undefined,
       listError,
+      listFailure,
     };
   }
 
@@ -3463,6 +3466,7 @@ export async function resolvePackPresence(
       state: "unverifiable",
       reason:
         `ComfyUI-Manager's installed-pack list could not be read (${listError}).` + diskNote,
+      listFailure,
     };
   }
   // Until Manager has loaded its catalogue, minutes after ComfyUI starts, it lists a git
@@ -3928,6 +3932,15 @@ export function isManagerSecurityRefusal(err: unknown): boolean {
     details?.status === 403 ||
     isManagerOwnedGitPolicy403(details?.body)
   );
+}
+
+/** The refusal is about the age of ComfyUI, not about settings. */
+export function isOutdatedComfyUIRefusal(err: unknown): boolean {
+  if (!(err instanceof NodeManagementError)) return false;
+  // Manager says it as early as when its list of packs is read.
+  if (err.cause) return isOutdatedComfyUIRefusal(err.cause);
+  const body = (err.details as { body?: unknown } | undefined)?.body;
+  return typeof body === "string" && /"error"\s*:\s*"comfyui_outdated"/.test(body);
 }
 
 /** The same for the result of a Manager task. Installs and updates answer a bare "failed" only
@@ -5524,8 +5537,10 @@ export class PackNotResolvedError extends NodeManagementError {
     message: string,
     /** Manager may still find it: its list could not be read, or shows the pack unmatched. */
     readonly notYet: boolean,
+    cause?: unknown,
   ) {
     super(message);
+    if (cause !== undefined) this.cause = cause;
   }
 }
 
@@ -5563,6 +5578,7 @@ async function resolveTrackedForOp(
             `Manager can ${op} it could NOT be determined and NOTHING was queued. Check ` +
             `that ComfyUI-Manager is reachable, then retry.`,
         !presence.managerListReadable,
+        presence.listFailure,
       );
     case "absent":
       throw new PackNotResolvedError(
@@ -5583,6 +5599,7 @@ async function resolveTrackedForOp(
           `the ${op} was NOT queued — a ${op} queued blind would drain silently whether ` +
           `or not it did anything. Check that ComfyUI-Manager is reachable, then retry.`,
         true,
+        presence.listFailure,
       );
   }
 }

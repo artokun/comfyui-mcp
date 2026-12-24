@@ -230,7 +230,13 @@
       "manual": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager がインストールしたコピーではないか、コピーが壊れているため、ComfyUI Manager では更新できません。{move}その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
       "move": "パネルを移動している間はこのチャットを使えないため、始める前に手順を最後まで読んでください。パネルのフォルダーを custom_nodes の外の別の場所へ移動してください。custom_nodes の中で名前を変えるだけでは不十分です。ComfyUI を再起動してください。{install}新しいバージョンをインストールできない場合は、フォルダーを元の場所に戻して ComfyUI を再起動すると、元の状態に戻ります。",
       "reload": "パネルを更新しました。このページを再読み込みしてください。ワークフローを変更した場合は、先に保存してください。",
-      "waiting": "Agent パネルを更新しています。ComfyUI Manager の準備を待っています。3 分ほどかかることがあります。"
+      "waiting": "Agent パネルを更新しています。ComfyUI Manager の準備を待っています。3 分ほどかかることがあります。",
+      "outdated": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager がパネルの更新を許可しなかったため、何も変更されていません。この ComfyUI の管理者が、まず ComfyUI を更新し、次に「{pack}」をバージョン {version} 以降に更新して、ComfyUI を再起動する必要があります。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。"
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager がパネルの更新を許可しなかったため、何も変更されていません。",
+      "git": "ご自分で更新するには、\"{folder}\" で `git pull` を実行し、ComfyUI を再起動してください。",
+      "registry": "ご自分で更新するには、ComfyUI を停止し、フォルダー \"{folder}\" を custom_nodes の外の別の場所へ移動してください。次に custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。"
     },
     "pi_no_credential": "pi に使えるプロバイダーの資格情報がありません — 接続は準備完了と挨拶しますが、最初のメッセージで失敗します。プロバイダーを設定してください: プロバイダーの API キーを設定して（例: OPENAI_API_KEY / CEREBRAS_API_KEY ）オーケストレーターを再起動するか、`pi` を一度実行して `/login` してください（~/.pi/agent/auth.json に保存されます）。そのあと切断 → 接続してください。すでに行っている場合は、項目が完全か確認してください — `key` のない ~/.pi/agent/auth.json のレコード、`apiKey` のない models.json のプロバイダー、存在しないファイルを指す GOOGLE_APPLICATION_CREDENTIALS では認証できません。https://pi.dev",
     "restart_lost": {

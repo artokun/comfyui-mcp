@@ -517,6 +517,7 @@ describe("createPanelHealer", () => {
 
   it.each<[Refusal, RegExp]>([
     ["blocked", /security level of ComfyUI Manager/],
+    ["outdated", /needs to update ComfyUI first/],
     ["other", /could not be updated automatically/],
   ])("takes a %s refusal as final: no other order, no restart, one message", async (why, line) => {
     const update = vi.fn(async (_target: unknown, _version?: string): Promise<UpdateAnswer> => ({ ok: false, why }));
@@ -531,7 +532,7 @@ describe("createPanelHealer", () => {
   });
 
   // Manager's plain Install can offer an old version, so every text names the version step.
-  it.each(["checkout", "manual", "blocked", "download", "other", "forked"] as const)(
+  it.each(["checkout", "manual", "blocked", "outdated", "download", "other", "forked"] as const)(
     "says how to choose the version, in every language and in the log, for %s",
     async (why) => {
       const moves = why === "checkout" || why === "manual" || why === "forked";
@@ -545,12 +546,13 @@ describe("createPanelHealer", () => {
         const line = p.say.mock.calls.at(-1)![0];
         const steps = JSON.parse(readFileSync(new URL(`../../../locales/${locale}/main.json`, import.meta.url), "utf8")).say.panel_heal;
         const install = steps.install.replace("{pack}", "comfyui-agent-panel").replace("{version}", PROOF_PANEL_VERSION);
-        // The steps would be refused by the same security level.
-        if (why === "blocked") expect(line).not.toContain(install);
+        // Manager would refuse these steps, too.
+        const refused = why === "blocked" || why === "outdated";
+        if (refused) expect(line).not.toContain(install);
         else expect(line).toContain(moves ? steps.move.replace("{install}", install) : install);
         if (why === "checkout") expect(line.indexOf("git stash")).toBeLessThan(line.indexOf(install));
         expect(line).not.toMatch(/[{}]|&quot;/);
-        if (why === "blocked") expect(calls.at(-1)).not.toMatch(/Click the version number/);
+        if (refused) expect(calls.at(-1)).not.toMatch(/Click the version number/);
         else expect(calls.at(-1)).toMatch(/Click the version number on its card, choose 1\.2\.2 or newer \(go by the number\), scroll down in that list and press the Install button there/);
         expect(/Move the panel's folder out.*Moving the folder back restores/.test(calls.at(-1)!)).toBe(moves);
       }

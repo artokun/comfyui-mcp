@@ -825,6 +825,8 @@ export interface PerformSyncOptions {
   deps?: PanelInstallerDeps;
   orchestratorVersion?: string;
   requiredVersion?: string;
+  /** Run because a page connected, not because someone asked. */
+  automatic?: boolean;
 }
 
 /**
@@ -956,7 +958,7 @@ export async function performPanelSync(
     // `update` refreshes an existing pack; `install` is for a pack that isn't
     // there. Both go through the same verified path and both fail closed.
     const action = before.installed ? "update" : "install";
-    const result = await runPanelActionInner(action, pinnedDeps);
+    const result = await runPanelActionInner(action, pinnedDeps, { automatic: opts.automatic });
 
     // Re-read from disk. `runPanelAction` already proved movement, but the version
     // we hand back to the user must be one we OBSERVED after the fact, not the one

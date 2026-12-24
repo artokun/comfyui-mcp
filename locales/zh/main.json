@@ -230,7 +230,13 @@
       "manual": "⚠️ 此面板版本过旧，无法安全连接。这个副本不是由 ComfyUI Manager 安装的，或者已经损坏，因此 ComfyUI Manager 无法更新它。{move}之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。",
       "move": "请先把以下步骤读完再开始，因为面板移走期间无法使用此聊天。将面板的文件夹移到 custom_nodes 之外的其他位置。只在 custom_nodes 中重命名是不够的。重启 ComfyUI。{install}如果无法安装新版本，请将文件夹移回原处并重启 ComfyUI，即可恢复原来的状态。",
       "reload": "面板已更新。请重新加载此页面；如果您修改过工作流，请先保存。",
-      "waiting": "正在更新 Agent 面板。正在等待 ComfyUI Manager，可能需要大约 3 分钟。"
+      "waiting": "正在更新 Agent 面板。正在等待 ComfyUI Manager，可能需要大约 3 分钟。",
+      "outdated": "⚠️ 此面板版本过旧，无法安全连接。ComfyUI Manager 不允许更新面板，因此未做任何更改。需要由管理此 ComfyUI 的人先更新 ComfyUI，再将“{pack}”更新到 {version} 或更高版本，并重启 ComfyUI。之后按 Ctrl+Shift+R（Mac 为 Cmd+Shift+R）重新加载此页面。"
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager 不允许更新面板，因此未做任何更改。",
+      "git": "如需自行更新，请在 \"{folder}\" 中运行 `git pull`，然后重启 ComfyUI。",
+      "registry": "如需自行更新，请停止 ComfyUI，并将文件夹 \"{folder}\" 移出 custom_nodes 到其他位置。然后在 custom_nodes 中运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再启动 ComfyUI。"
     },
     "pi_no_credential": "pi 没有可用的服务商凭据 —— 连接时会显示就绪，但你的第一条消息就会失败。请配置一个服务商：设置服务商 API 密钥（例如 OPENAI_API_KEY / CEREBRAS_API_KEY ）并重启编排器，或运行一次 `pi` 再执行 `/login`（保存在 ~/.pi/agent/auth.json），然后依次“断开连接”→“连接”。如果你已经做过其中之一，请检查条目是否完整 —— 缺少 `key` 的 ~/.pi/agent/auth.json 记录、缺少 `apiKey` 的 models.json 服务商，或指向不存在文件的 GOOGLE_APPLICATION_CREDENTIALS 都无法通过认证。https://pi.dev",
     "restart_lost": {

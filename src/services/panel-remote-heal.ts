@@ -16,7 +16,7 @@ import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin, PROOF_PANEL_VERSION } from "./bridge-pairing.js";
 import { gitCopyNote } from "./git-copy-note.js";
-import { detectManagerApi, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isManagerSecurityRefusal, isPanelFork, isSecurityRefusalResult, PackNotResolvedError, updateCustomNode } from "./node-management.js";
+import { detectManagerApi, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isManagerSecurityRefusal, isOutdatedComfyUIRefusal, isPanelFork, isSecurityRefusalResult, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
 import { chooseVersionStep, newestPanel, noteNewestPanel } from "./panel-version-step.js";
@@ -49,9 +49,10 @@ const MAX_PAGES = 32;
 /**
  * Why Manager turned an update down. "loading" passes by itself, and "unclear" or a
  * "download" that failed may. The others stay: a "checkout" that is on a branch of its own or has
- * no remote, a "manual" copy that Manager did not install, or its security level.
+ * no remote, a "manual" copy that Manager did not install, its security level, or a ComfyUI that
+ * is "outdated" for this Manager.
  */
-export type Refusal = "loading" | "unclear" | "checkout" | "manual" | "blocked" | "download" | "other";
+export type Refusal = "loading" | "unclear" | "checkout" | "manual" | "blocked" | "outdated" | "download" | "other";
 
 export type UpdateAnswer = { ok: boolean; why?: Refusal; said?: string; gitCheckout?: boolean };
 
@@ -168,8 +169,9 @@ const defaultDeps: PanelHealDeps = {
     try {
       done = await updateCustomNode({ id: PANEL_REGISTRY_ID, onlyOn: base, version });
     } catch (err) {
-      if (!isManagerSecurityRefusal(err)) throw err;
-      return { ok: false, why: "blocked", said: err instanceof Error ? err.message : String(err) };
+      const outdated = isOutdatedComfyUIRefusal(err);
+      if (!outdated && !isManagerSecurityRefusal(err)) throw err;
+      return { ok: false, why: outdated ? "outdated" : "blocked", said: err instanceof Error ? err.message : String(err) };
     }
     const read = async () =>
       done.taskUiId ? await fetchManagerTaskHistoryEntry(done.taskUiId, done.managerBase) : undefined;
@@ -283,6 +285,13 @@ function refusalLine(locale: Parameters<typeof trFor>[0], why: Refusal | "forked
         "⚠️ This panel is too old to connect securely, and the security level of ComfyUI Manager doesn't allow updating it from here. Whoever runs this ComfyUI needs to update \"{pack}\" to version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
         { pack: PANEL_REGISTRY_ID, version },
       );
+    case "outdated":
+      return trFor(
+        locale,
+        "say.panel_heal.outdated",
+        "⚠️ This panel is too old to connect securely. ComfyUI Manager didn't allow the panel update, so nothing was changed. Whoever runs this ComfyUI needs to update ComfyUI first, then \"{pack}\" to version {version} or newer, and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        { pack: PANEL_REGISTRY_ID, version },
+      );
     case "download":
       return trFor(
         locale,
@@ -317,9 +326,9 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const forks = new Set<string>();
   /** Why Manager turned the last update down. */
   const refusals = new Map<string, Refusal>();
-  /** Where Manager's security level doesn't allow the update. It isn't asked again there until
-   *  this process restarts; a panel that someone updates by hand is still noticed. */
-  const blocked = new Set<string>();
+  /** Where Manager doesn't allow the update, and why. It isn't asked again there until this
+   *  process restarts; a panel that someone updates by hand is still noticed. */
+  const blocked = new Map<string, Refusal>();
   /** Git copies that Manager may have pulled, until the user has been told about it. */
   const pulled = new Set<string>();
 
@@ -380,8 +389,9 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (current(installed)) return undefined;
     if (new URL(base).protocol !== "https:") return "a ComfyUI at an http address is not restarted without asking";
     if (deps.disabled()) return "automatic panel updates are turned off (COMFYUI_MCP_PANEL_AUTOINSTALL)";
-    if (blocked.has(base)) {
-      refusals.set(base, "blocked");
+    const before = blocked.get(base);
+    if (before) {
+      refusals.set(base, before);
       return "ComfyUI-Manager did not allow the update before, so it was not asked again";
     }
     const version = await deps.availableVersion();
@@ -429,7 +439,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       const refused = `ComfyUI-Manager did not accept the update${said ? `: ${said}` : ""}`;
       logger.info(`[panel-heal] ${base}: ${refused} (${why})`);
       refusals.set(base, why === "unclear" ? "checkout" : why);
-      if (why === "blocked") blocked.add(base);
+      if (why === "blocked" || why === "outdated") blocked.set(base, why);
       // Only these can pass by themselves. Everything else is final, a refusal above all: no
       // other way to update may follow it. Waiting changes nothing for a modified copy either.
       if (!(why === "loading" || why === "unclear" || why === "download") || (await isFork(base))) return refused;
@@ -503,7 +513,10 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
         : refusal === "blocked"
           ? `ComfyUI Manager's security level there doesn't allow it, so whoever runs that ComfyUI needs to update ` +
             `"${PANEL_REGISTRY_ID}" to version ${PROOF_PANEL_VERSION} or newer.`
-          : installSteps();
+          : refusal === "outdated"
+            ? `That ComfyUI is too old for its ComfyUI Manager, so whoever runs it needs to update ComfyUI first, then ` +
+              `"${PANEL_REGISTRY_ID}" to version ${PROOF_PANEL_VERSION} or newer.`
+            : installSteps();
     deps.tell(
       forked
         ? `[panel-heal] The panel on ${target.base} is too old to connect securely. It is a modified copy, ` +

@@ -483,6 +483,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     why: "TRANSLATED ELSEWHERE (pending): self-restarter owns it, and it broadcasts to every tab at once",
   },
   {
+    file: "orchestrator/index.ts",
+    fragment: 'say: (tab, text) => bridge.push({ type: "say", text }, tab)',
+    why: "createRefusalNotice hands over refusedPanelText in the tab's language",
+  },
+  {
     file: "orchestrator/start-failure-notice.ts",
     fragment: "text: startFailureSay(backend, message) }",
     why: "startFailureSay, defined just above in this same file, IS the trFor call",
