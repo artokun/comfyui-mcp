@@ -177,6 +177,8 @@ export interface SelfRestartDeps {
   entryMtime: () => number | undefined;
   /** Every agent idle + nothing queued (caller may fold in extra gates). */
   allIdle: () => boolean;
+  /** No agent is working, so npm may replace the files. Defaults to allIdle. */
+  agentsIdle?: () => boolean;
   /**
    * #1963 — may we APPLY (disk mutate + restart)? Checking still runs when this
    * is false. Default true so MCP-stdio / tests without a pairing context apply
@@ -249,6 +251,7 @@ export type SpawnReplacementFn = (
     stdio?: "inherit";
     env?: NodeJS.ProcessEnv;
     shell?: boolean;
+    windowsHide?: boolean;
   },
 ) => { pid?: number; unref: () => void };
 
@@ -292,6 +295,7 @@ export function defaultSpawnReplacement(opts: SpawnReplacementOpts = {}): boolea
           detached: true,
           stdio: "inherit",
           env,
+          windowsHide: true,
         });
     if (!child.pid) return false;
     child.unref();
@@ -357,6 +361,10 @@ export class SelfRestarter {
   /** Last mtime seen by the dev watcher + how many polls it has held still. */
   private lastSeenMtime: number | undefined;
   private stablePolls = 0;
+  /** npm is replacing the package on disk. */
+  private installing = false;
+  /** An update check is due, and waits until no agent is working. */
+  private installWaits = false;
   /** Armed restart (reason + optional npx target); only one at a time. */
   private pending: PendingRestart | null = null;
   private restarting = false;
@@ -415,10 +423,11 @@ export class SelfRestarter {
       logger.info("[self-restart] dev install — watching the built entry for rebuilds (restart-on-build)");
     } else if (this.info.mode !== "unknown") {
       const period = Number(env.COMFYUI_MCP_UPDATE_CHECK_MS) || DEFAULT_UPDATE_CHECK_MS;
-      // An unversioned npx launch can reuse a stale execution cache. Check
-      // once at the first eligible restart, without moving the panel updater
-      // earlier or overriding a configured polling interval.
-      if (this.info.mode === "npx" && !this.npxPin && !env.COMFYUI_MCP_UPDATE_CHECK_MS) {
+      // Check once at the first eligible restart, without moving the panel updater
+      // earlier or overriding a configured polling interval. An unversioned npx launch
+      // can reuse a stale execution cache, and an installed bridge that never runs for a
+      // whole period would otherwise never be updated.
+      if (!this.npxPin && !env.COMFYUI_MCP_UPDATE_CHECK_MS) {
         const first = setTimeout(() => void this.updateTick({ startup: true }), MIN_UPTIME_MS);
         first.unref?.();
         this.timers.push(first);
@@ -434,7 +443,7 @@ export class SelfRestarter {
       return;
     }
 
-    const idleTimer = setInterval(() => this.tryRestart(), IDLE_POLL_MS);
+    const idleTimer = setInterval(() => this.idleTick(), IDLE_POLL_MS);
     idleTimer.unref?.();
     this.timers.push(idleTimer);
   }
@@ -487,10 +496,22 @@ export class SelfRestarter {
     }
   }
 
+  private agentsIdle(): boolean {
+    return (this.deps.agentsIdle ?? this.deps.allIdle)();
+  }
+
+  /** Fire an armed restart, or run the install that waited for the agents. */
+  idleTick(): void {
+    this.tryRestart();
+    // `startup` leaves the panel out: its check already ran.
+    if (this.installWaits && this.agentsIdle()) void this.updateTick({ startup: true });
+  }
+
   /** PUBLISHED: CHECK the registry; APPLY only when the transport gate allows. */
   async updateTick(opts: { forceApply?: boolean; startup?: boolean } = {}): Promise<void> {
-    if (this.stopped || this.pending || this.restarting) return;
+    if (this.stopped || this.pending || this.restarting || this.installing) return;
     if (opts.forceApply) this.forceApply = true;
+    this.installWaits = false;
     const apply = this.forceApply || this.deps.applyAllowed();
     try {
       if (!opts.startup) await this.checkPanel(apply);
@@ -524,17 +545,31 @@ export class SelfRestarter {
       }
       // global/local: self-update.ts replaces the package on disk; "updated"
       // means the NEXT process will run the new code.
-      const res = await this.deps.checkAndSelfUpdate();
+      // npm removes the whole package first, so an agent that starts in the meantime
+      // finds no files. Wait until none is working. "Update now" waits too, and says so.
+      if (!this.agentsIdle()) {
+        const installed = this.deps.detectInstall().currentVersion;
+        this.installWaits = !this.armIfNewerOnDisk(installed);
+        if (this.installWaits && opts.forceApply) {
+          const latest = await this.deps.latestVersion();
+          if (latest && installed && isNewer(latest, installed)) {
+            this.deps.announce(
+              `⬆️ An agent is still working. ${PACKAGE_NAME} ${latest} is installed as soon as it has finished.`,
+            );
+          }
+        }
+        return;
+      }
+      // Another look may have got here while this one was checking the panel.
+      if (this.stopped || this.pending || this.restarting || this.installing) return;
+      this.installing = true;
+      const res = await this.deps.checkAndSelfUpdate().finally(() => {
+        this.installing = false;
+      });
+      if (res.reason === "incomplete") logger.warn(`[self-restart] ${res.note}`);
       if (res.action === "updated") {
         this.arm({ reason: `updated ${res.from ?? "?"} → ${res.to ?? "?"}` });
-      } else if (this.newerOnDisk(res.from)) {
-        // Someone else updated the shared files first, usually an MCP server started for one
-        // of our agents. The check then calls the files current, but we still run the old ones.
-        this.arm({
-          reason: `updated ${this.info.currentVersion} → ${res.from}`,
-          settledAt: this.deps.uptimeMs() + FOREIGN_INSTALL_SETTLE_MS,
-        });
-      } else if (!this.pending) {
+      } else if (!this.armIfNewerOnDisk(res.from) && !this.pending) {
         this.forceApply = false;
       }
     } catch (err) {
@@ -547,6 +582,19 @@ export class SelfRestarter {
   private newerOnDisk(installed: string | undefined): boolean {
     const running = this.info.currentVersion;
     return !!installed && !!running && isNewer(installed, running);
+  }
+
+  /**
+   * Someone else updated the shared files, such as an MCP server that another program started.
+   * The check then calls the files current, but we still run the old ones.
+   */
+  private armIfNewerOnDisk(installed: string | undefined): boolean {
+    if (!this.newerOnDisk(installed)) return false;
+    this.arm({
+      reason: `updated ${this.info.currentVersion} → ${installed}`,
+      settledAt: this.deps.uptimeMs() + FOREIGN_INSTALL_SETTLE_MS,
+    });
+    return true;
   }
 
   /** Updates the panel's files and says to restart ComfyUI. It restarts nothing. */

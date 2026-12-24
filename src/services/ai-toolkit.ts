@@ -299,7 +299,7 @@ export async function nativeToolkitReady(): Promise<boolean> {
 function checkoutMatchesRef(dir: string): boolean {
   if (!existsSync(join(dir, ".git"))) return true;
   try {
-    const head = childProcess.execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf-8", timeout: 5_000 }).trim();
+    const head = childProcess.execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf-8", timeout: 5_000, windowsHide: true }).trim();
     return head === AI_TOOLKIT_REF;
   } catch {
     return false;

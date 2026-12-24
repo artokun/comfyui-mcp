@@ -493,6 +493,7 @@ const PANEL_GIT_STATUS_TIMEOUT_MS = 30_000;
 function runGit(dir: string, args: string[], timeoutMs: number): string {
   try {
     const out = execFileSync("git", args, {
+      windowsHide: true,
       cwd: dir,
       encoding: "utf-8",
       timeout: timeoutMs,

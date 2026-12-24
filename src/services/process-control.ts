@@ -591,7 +591,7 @@ function findDesktopAppPidsWithStatus(): ProcessListProbe {
       try {
         const out = execSync(
           `tasklist /FI "IMAGENAME eq ${exe}" /FO CSV /NH`,
-          { encoding: "utf-8", timeout: 5000 },
+          { encoding: "utf-8", timeout: 5000, windowsHide: true },
         ).trim();
         for (const line of out.split("\n")) {
           // CSV format: "ComfyUI.exe","12345","Console","1","206,248 K"
@@ -640,6 +640,7 @@ function findPythonProcessPids(): ProcessListProbe {
         ? execSync(`tasklist /FI "IMAGENAME eq ${name}" /FO CSV /NH`, {
             encoding: "utf-8",
             timeout: 5000,
+            windowsHide: true,
           })
         : execSync(`pgrep -x "${name}"`, {
             encoding: "utf-8",
@@ -686,6 +687,7 @@ function killProcessTree(pid: number): void {
       execSync(`taskkill /PID ${pid} /T /F`, {
         encoding: "utf-8",
         timeout: 10000,
+        windowsHide: true,
       });
     } else {
       // Try SIGTERM first, then SIGKILL after a short wait
@@ -1306,7 +1308,7 @@ function findDesktopExeFromCommonPaths(): string | undefined {
     ];
     for (const p of candidates) {
       try {
-        const result = execSync(`if exist "${p}" echo found`, { encoding: "utf-8", timeout: 2000 });
+        const result = execSync(`if exist "${p}" echo found`, { encoding: "utf-8", timeout: 2000, windowsHide: true });
         if (result.includes("found")) return p;
       } catch {
         // Not found

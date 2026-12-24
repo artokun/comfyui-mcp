@@ -131,6 +131,13 @@ describe("the message a user actually gets (#1318)", () => {
     expect(text).toMatch(/interrupted install or update/);
   });
 
+  it("says to wait for a running update before it says to reinstall", () => {
+    const text = describeBrokenInstall(resolverError(SDK_PATH));
+    const wait = text.indexOf("wait a minute and start it again");
+    expect(wait).toBeGreaterThan(-1);
+    expect(wait).toBeLessThan(text.indexOf("npm install -g"));
+  });
+
   it("degrades without inventing detail when the specifier is unreadable", () => {
     const text = describeBrokenInstall(Object.assign(new Error("boom"), { code: "ERR_MODULE_NOT_FOUND" }));
     expect(text).toContain("a module it needs could not be loaded");
