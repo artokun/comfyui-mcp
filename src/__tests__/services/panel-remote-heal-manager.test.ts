@@ -94,10 +94,33 @@ describe("the panel update against Manager 4.7", () => {
     expect(log).toEqual([expect.stringMatching(/Not updatable branch: my-work/)]);
   });
 
-  it("tries the other way once when the security level forbids the first", async () => {
-    const tasks = manager({ ver: "1.1.0", cnr_id: "comfyui-agent-panel", aux_id: null }, () => "failed");
-    const { said, tookMs } = await heal();
-    expect(tasks.map((t) => t.kind)).toEqual(["install", "update"]);
+  const REGISTRY = { ver: "1.1.0", cnr_id: "comfyui-agent-panel", aux_id: null };
+
+  it("restarts for an install that Manager says went through", async () => {
+    const tasks = manager(REGISTRY, () => "success");
+    const { restart } = await heal();
+    expect(tasks.map((t) => t.kind)).toEqual(["install"]);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("does not take an update as done when Manager's result can't be read", async () => {
+    const tasks = manager(REGISTRY, () => "");
+    const { restart, said, log } = await heal();
+    expect(tasks.map((t) => t.kind)).toEqual(["install"]);
+    expect(restart).not.toHaveBeenCalled();
+    expect(said).toEqual([expect.stringMatching(/could not be updated automatically/)]);
+    expect(log).toEqual([expect.stringMatching(/its result could not be read/)]);
+  });
+
+  it.each([
+    "failed",
+    "This action is not allowed by the current security configuration. See the terminal for details.",
+    "Installation blocked by security policy",
+  ])("sends nothing more after Manager refused the install: %s", async (answer) => {
+    const tasks = manager(REGISTRY, () => answer);
+    const { restart, said, tookMs } = await heal();
+    expect(tasks.map((t) => t.kind)).toEqual(["install"]);
+    expect(restart).not.toHaveBeenCalled();
     expect(tookMs).toBeLessThan(10_000);
     expect(said).toEqual([expect.stringMatching(/security level of ComfyUI Manager/)]);
   });

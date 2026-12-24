@@ -16,7 +16,7 @@ import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin, PROOF_PANEL_VERSION } from "./bridge-pairing.js";
 import { gitCopyNote } from "./git-copy-note.js";
-import { errorStatus, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isPanelFork, PackNotResolvedError, updateCustomNode } from "./node-management.js";
+import { detectManagerApi, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isManagerSecurityRefusal, isPanelFork, isSecurityRefusalResult, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
 import { chooseVersionStep, newestPanel, noteNewestPanel } from "./panel-version-step.js";
@@ -38,6 +38,8 @@ const UPDATE_RETRY_MS = 20_000;
 const NO_REASON_LIMIT_MS = 5 * 60_000;
 /** A download that failed may work a moment later. */
 const DOWNLOAD_LIMIT_MS = 5 * 60_000;
+/** How often the result of an update is looked for again. */
+const RESULT_LOOKS = 3;
 const MAX_RELOADS_PER_TAB = 2;
 const MAX_PAGES = 32;
 
@@ -59,7 +61,7 @@ export function readUpdateResult(result: string | undefined, gitCheckout = false
     result === "skip" ? (gitCheckout ? "checkout" : "other")
     : /^(Not updatable branch|Failed to switch to default branch|Failed to get remote)/.test(result) ? "checkout"
     : /^(Cannot update '|Not a git repository|Path not found)/.test(result) ? "manual"
-    : result === "failed" || /security (configuration|level)/i.test(result) ? "blocked"
+    : isSecurityRefusalResult(result) ? "blocked"
     : /^(Failed to fetch|not available node|Failed to extract|Empty archive|Installation failed)/.test(result) ? "download"
     : /^(Update not available|Cannot resolve install target)/.test(result) ? "loading"
     : /^An error occurred while updating/.test(result) ? (gitCheckout ? "unclear" : "loading")
@@ -160,12 +162,22 @@ const defaultDeps: PanelHealDeps = {
     try {
       done = await updateCustomNode({ id: PANEL_REGISTRY_ID, onlyOn: base, version });
     } catch (err) {
-      if (errorStatus(err) !== 403) throw err;
+      if (!isManagerSecurityRefusal(err)) throw err;
       return { ok: false, why: "blocked", said: err instanceof Error ? err.message : String(err) };
     }
-    const entry = done.taskUiId
-      ? await fetchManagerTaskHistoryEntry(done.taskUiId, done.managerBase)
-      : undefined;
+    const read = async () =>
+      done.taskUiId ? await fetchManagerTaskHistoryEntry(done.taskUiId, done.managerBase) : undefined;
+    let entry = await read();
+    // Manager keeps a result since 4.0. Without it, nobody knows whether the update was allowed,
+    // so it doesn't count as done. A git copy shows by its files what happened.
+    // unknown-ok: a Manager that can't be identified has not proven that it keeps none.
+    if (!entry?.result && !done.gitCheckout && (await detectManagerApi(base).catch(() => "v2")) === "v2") {
+      for (let i = 0; i < RESULT_LOOKS && !entry?.result; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        entry = await read();
+      }
+      if (!entry?.result) return { ok: false, why: "other", said: "its result could not be read" };
+    }
     return readUpdateResult(entry?.result, done.gitCheckout);
   },
   forked: isPanelFork,
@@ -295,6 +307,9 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const forks = new Set<string>();
   /** Why Manager turned the last update down. */
   const refusals = new Map<string, Refusal>();
+  /** Where Manager's security level doesn't allow the update. It isn't asked again there until
+   *  this process restarts; a panel that someone updates by hand is still noticed. */
+  const blocked = new Set<string>();
   /** Git copies that Manager may have pulled, until the user has been told about it. */
   const pulled = new Set<string>();
 
@@ -355,6 +370,10 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (current(installed)) return undefined;
     if (new URL(base).protocol !== "https:") return "a ComfyUI at an http address is not restarted without asking";
     if (deps.disabled()) return "automatic panel updates are turned off (COMFYUI_MCP_PANEL_AUTOINSTALL)";
+    if (blocked.has(base)) {
+      refusals.set(base, "blocked");
+      return "ComfyUI-Manager did not allow the update before, so it was not asked again";
+    }
     const version = await deps.availableVersion();
     if (version) noteNewestPanel(version);
     if (!version || !current(version)) return `the Comfy Registry does not offer panel ${PROOF_PANEL_VERSION} yet`;
@@ -363,17 +382,13 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (!target.holds()) return moved;
     started();
     logger.info(`[panel-heal] updating the panel on ${base}`);
-    // By turns: the exact version needs no catalogue, but an older Manager on an open
-    // address may refuse to install one and still allow a plain update.
     const giveUpAt = deps.now() + UPDATE_LIMIT_MS;
     const noReasonUntil = deps.now() + NO_REASON_LIMIT_MS;
-    let exact = false;
-    let refusedBefore = false;
     let downloadUntil: number | undefined;
     let answer: UpdateAnswer;
     for (;;) {
       try {
-        answer = await deps.update(target, (exact = !exact) ? version : undefined);
+        answer = await deps.update(target, version);
       } catch (err) {
         if (!(err instanceof PackNotResolvedError)) {
           refusals.delete(base); // that was the answer to an earlier try
@@ -403,17 +418,15 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       const refused = `ComfyUI-Manager did not accept the update${said ? `: ${said}` : ""}`;
       logger.info(`[panel-heal] ${base}: ${refused} (${why})`);
       refusals.set(base, why === "unclear" ? "checkout" : why);
-      // Waiting changes nothing for a modified copy, or one that Manager cannot update.
-      if (why === "checkout" || why === "manual" || (await isFork(base))) return refused;
-      const waits = why === "loading" || why === "unclear" || why === "download";
+      if (why === "blocked") blocked.add(base);
+      // Only these can pass by themselves. Everything else is final, a refusal above all: no
+      // other way to update may follow it. Waiting changes nothing for a modified copy either.
+      if (!(why === "loading" || why === "unclear" || why === "download") || (await isFork(base))) return refused;
       if (why === "download") downloadUntil ??= deps.now() + DOWNLOAD_LIMIT_MS;
-      // The other way to update gets its turn, then a refusal that can't pass by itself is final.
-      if (!waits && refusedBefore) return refused;
-      refusedBefore = !waits;
       const until = why === "unclear" ? noReasonUntil : why === "download" ? downloadUntil! : giveUpAt;
       if (deps.now() >= until) return refused;
-      if (waits) slow();
-      await deps.sleep(waits ? UPDATE_RETRY_MS : POLL_MS);
+      slow();
+      await deps.sleep(UPDATE_RETRY_MS);
       if (!target.holds()) return moved;
     }
     refusals.delete(base);

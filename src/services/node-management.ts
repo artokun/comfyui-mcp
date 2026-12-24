@@ -2400,6 +2400,7 @@ async function enqueueV2BatchTask(
           `ComfyUI-Manager batch reported the ${op} of "${String(body.id ?? "?")}" as failed ` +
             "(check the ComfyUI server log for the underlying error — security_level " +
             "gating is a common cause).",
+          { kind: MANAGER_BATCH_REFUSED },
         );
       }
       return res;
@@ -3911,6 +3912,29 @@ function discardFailedClone(
  */
 const LEGACY_MANAGER_SECURITY_ERROR =
   "A security error has occurred. Please check the terminal logs";
+
+const MANAGER_BATCH_REFUSED = "manager-batch-refused";
+
+/**
+ * ComfyUI-Manager turned a change down for its security settings, so nothing here may make that
+ * change another way. A batch that was turned down says no reason before Manager 4.7; for an
+ * update, the security level is the only one there is.
+ */
+export function isManagerSecurityRefusal(err: unknown): boolean {
+  if (!(err instanceof NodeManagementError)) return false;
+  const details = err.details as { kind?: unknown; status?: unknown; body?: unknown } | undefined;
+  return (
+    details?.kind === MANAGER_BATCH_REFUSED ||
+    details?.status === 403 ||
+    isManagerOwnedGitPolicy403(details?.body)
+  );
+}
+
+/** The same for the result of a Manager task. Installs and updates answer a bare "failed" only
+ *  when the security level forbids them. */
+export function isSecurityRefusalResult(result: string | undefined): boolean {
+  return result === "failed" || /security (configuration|level|policy|error)/i.test(result ?? "");
+}
 
 /**
  * Keep the old plain-text Manager response working without treating arbitrary

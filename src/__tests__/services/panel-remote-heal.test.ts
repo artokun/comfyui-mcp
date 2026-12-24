@@ -91,14 +91,14 @@ describe("createPanelHealer", () => {
     expect(calls).toEqual(["update", "restart"]);
   });
 
-  it("asks for the version it read, and keeps asking while Manager is still loading", async () => {
+  it("only ever asks for the version it read, and keeps asking while Manager is still loading", async () => {
     const asked: Array<string | undefined> = [];
     const { heal, calls, page } = setup({
       update: async (_target, version) => (asked.push(version) === 4 ? OK : LOADING),
     });
     const p = page();
     await heal(p);
-    expect(asked).toEqual(["1.2.2", undefined, "1.2.2", undefined]);
+    expect(asked).toEqual(["1.2.2", "1.2.2", "1.2.2", "1.2.2"]);
     expect(calls).toEqual(["restart"]);
     expect(p.reload).toHaveBeenCalledOnce();
   });
@@ -456,14 +456,15 @@ describe("createPanelHealer", () => {
   it.each<[Refusal, RegExp]>([
     ["blocked", /security level of ComfyUI Manager/],
     ["other", /could not be updated automatically/],
-  ])("tries once more, and never says it waits, for a %s refusal", async (why, line) => {
-    let at = 0;
-    const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why }));
-    const { heal, page } = setup({ update, now: () => at, sleep: async (ms) => void (at += ms) });
+  ])("takes a %s refusal as final: no other order, no restart, one message", async (why, line) => {
+    const update = vi.fn(async (_target: unknown, _version?: string): Promise<UpdateAnswer> => ({ ok: false, why }));
+    const { heal, calls, page } = setup({ update });
     const p = page();
     await heal(p);
-    expect(update).toHaveBeenCalledTimes(2);
-    expect(at).toBeLessThanOrEqual(10_000);
+    await heal(p);
+    expect(update.mock.calls.map(([, version]) => version)).toEqual(["1.2.2"]);
+    expect(calls).toEqual([expect.stringMatching(/^tell: /)]);
+    expect(p.reload).not.toHaveBeenCalled();
     expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(line));
   });
 
@@ -502,13 +503,29 @@ describe("createPanelHealer", () => {
     expect(updateInManager("0.9.1")).toContain("choose 0.9.1 or newer");
   });
 
-  it("keeps trying the plain update when only the exact version is forbidden", async () => {
-    let tries = 0;
-    const { heal, calls, page } = setup({
-      update: async (_target, version) => (version ? { ok: false, why: "blocked" } : ++tries === 4 ? OK : LOADING),
-    });
+  it("doesn't ask again an hour after a refusal, but notices a panel updated by hand", async () => {
+    let installed = "1.2.1";
+    const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why: "blocked" }));
+    const { heal, page, advance } = setup({ update, installedVersion: async () => installed });
+    const p = page();
+    await heal(p);
+    advance(60 * 60_000);
+    await heal(p);
+    expect(update).toHaveBeenCalledOnce();
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/security level of ComfyUI Manager/));
+    installed = "1.2.2";
+    advance(60 * 60_000);
+    await heal(p);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("stops at a refusal that comes after a wait", async () => {
+    const update = vi.fn(async (_target: unknown, _version?: string): Promise<UpdateAnswer> =>
+      update.mock.calls.length < 3 ? LOADING : { ok: false, why: "blocked" });
+    const { heal, calls, page } = setup({ update });
     await heal(page());
-    expect(calls).toEqual(["restart"]);
+    expect(update.mock.calls.map(([, version]) => version)).toEqual(["1.2.2", "1.2.2", "1.2.2"]);
+    expect(calls).toEqual([expect.stringMatching(/did not accept the update/)]);
   });
 
   it("stops after five minutes when Manager never gives a reason for a git checkout", async () => {
@@ -655,7 +672,7 @@ describe("createPanelHealer", () => {
   });
 
   it.each<[Refusal, RegExp]>([
-    ["blocked", /security level/],
+    ["unclear", /git checkout/],
     ["download", /couldn't download/],
   ])("doesn't give the %s reason of the first try when the second one breaks off", async (why, stale) => {
     let tries = 0;
