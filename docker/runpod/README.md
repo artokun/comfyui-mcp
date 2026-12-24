@@ -51,7 +51,7 @@ This design **inverts** that:
 |---------|----------------|---------------------|
 | ComfyUI install + venv | **image** `/opt/ComfyUI` (immutable) | n/a (re-pulled with the image) |
 | `custom_nodes` (Agent Panel + your installs) | **volume** `/workspace/custom_nodes` (symlinked; image nodes seeded each boot) | **Yes** |
-| Node pack folders the start had to replace | **volume** `/workspace/node-pack-backups` (named in the log; never cleaned up, so delete what you no longer need) | **Yes** |
+| Node pack folders the start had to replace | **volume** `/workspace/node-pack-backups` (`<pack>-previous` is the last replaced copy of a pack and is overwritten at its next update; the folders with a date are never cleaned up, so delete what you no longer need) | **Yes** |
 | ComfyUI-Manager | **image** venv (pip package) | n/a (in the image) |
 | Custom-node pip cache | **volume** `/workspace/.cache/pip` | **Yes** |
 | Other caches (HF / torch / npm) | **container** ephemeral disk | **No** — ephemeral |
@@ -623,7 +623,7 @@ Create a **Pod template** (or fill these on a one-off GPU pod):
 | `COMFY_EXTRA_ARGS` | *(empty)* | extra ComfyUI flags appended verbatim by the entrypoint |
 | `COMFY_HOME` | `/opt/ComfyUI` | baked ComfyUI path (rarely overridden) |
 | `WORKSPACE` | `/workspace` | network-volume mount (rarely overridden) |
-| `PANEL_AUTO_UPDATE` | `1` | fast-forward the Agent Panel to its latest release on every boot (in the image's own copy, before it goes onto the volume and ComfyUI launches) — reaches pods without a new image build. Automatically a no-op on a `PANEL_REF`-pinned build (detached HEAD). Set `0` to disable. If the check fails or is switched off, a newer version on the volume stays. A pack is only replaced if it is exactly what the start put there: if you changed, added or committed anything in it, updated it yourself, or use a fork, it stays as it is, and the log says why and how to update it. If the panel is already on the volume in another folder, the image's copy is not added. |
+| `PANEL_AUTO_UPDATE` | `1` | fast-forward the Agent Panel to its latest release on every boot (in the image's own copy, before it goes onto the volume and ComfyUI launches) — reaches pods without a new image build. Automatically a no-op on a `PANEL_REF`-pinned build (detached HEAD). Set `0` to disable. If the check fails or is switched off, a newer version on the volume stays. Packs you changed yourself (files changed, added or committed, or your own fork) are not updated; the log names the reason. To update one by hand, move its folder out of `custom_nodes` and restart the pod: the start then installs the current version. A pack you only updated, for example through ComfyUI-Manager, is still updated. If the panel is already on the volume in another folder, the image's copy is not added. |
 | `HF_TOKEN` (or `HUGGINGFACE_TOKEN`) | *(unset)* | HuggingFace token for gated model downloads (exported to ComfyUI + Manager) |
 | `ARIA2_DISABLE` | `0` | set `1` to skip the aria2 download sidecar (Manager then uses its slow built-in downloader) |
 | `ARIA2_RPC_PORT` | `6800` | loopback port for the aria2 RPC daemon |
