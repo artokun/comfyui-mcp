@@ -286,6 +286,18 @@ describe("backendReadiness", () => {
     else process.env.HOPSCOTCH_API_KEY = real;
   });
 
+  it("aigrow: ready when AIGROW_API_KEY is set", () => {
+    const real = process.env.AIGROW_API_KEY;
+    delete process.env.AIGROW_API_KEY;
+    expect(backendReadiness("aigrow", { home: tmp }).ready).toBe(false);
+    process.env.AIGROW_API_KEY = "aigrow-test-key";
+    const r = backendReadiness("aigrow", { home: tmp });
+    expect(r.auth).toBe(true);
+    expect(r.ready).toBe(true);
+    if (real === undefined) delete process.env.AIGROW_API_KEY;
+    else process.env.AIGROW_API_KEY = real;
+  });
+
   it("unknown backend is never ready", () => {
     expect(backendReadiness("bogus").ready).toBe(false);
   });

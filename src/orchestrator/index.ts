@@ -2673,6 +2673,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       api: "openai",
       host: creds.baseUrl,
       apiKey: creds.apiKey,
+      omitTemperature: reg.omitTemperature,
     });
   };
 

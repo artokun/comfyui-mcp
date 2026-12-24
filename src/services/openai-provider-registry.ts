@@ -30,7 +30,7 @@
 import { processLocale, trFor } from "../i18n/index.js";
 
 /** The simple OpenAI-compatible API-key providers, by id. */
-export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch";
+export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch" | "aigrow";
 
 export interface OpenAiKeyProvider {
   /** Panel backend id (a member of orchestrator BackendId). */
@@ -88,6 +88,12 @@ export interface OpenAiKeyProvider {
    * connect-ack metadata — only its auth code path stays hand-written.
    */
   simpleKeyAuth: boolean;
+  /**
+   * Send no default `temperature`, for a provider whose list includes models that
+   * refuse the pinned 0 (the Kimi K3 case, #2535). An explicit
+   * COMFYUI_MCP_OLLAMA_TEMPERATURE is still sent.
+   */
+  omitTemperature?: boolean;
 }
 
 /** Ordered registry. Order is preserved wherever the derived lists are order-
@@ -207,6 +213,26 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     degradedMessage:
       "⚠️ The background agent isn't responding. Hopscotch couldn't start. Set HOPSCOTCH_API_KEY from platform.hopscotchlabs.ai/keys, then Disconnect → Connect to retry.",
     simpleKeyAuth: true,
+  },
+  {
+    id: "aigrow",
+    slotLabel: "AIGROW",
+    slotHelp: "AIGROW OpenAI-compatible LLM gateway (prepaid)",
+    envKeys: ["AIGROW_API_KEY"],
+    modelEnv: "COMFYUI_MCP_AIGROW_MODEL",
+    defaultModel: process.env.COMFYUI_MCP_AIGROW_MODEL?.trim() || "claude-sonnet-5.5",
+    ackFallbackLabel: "AIGROW",
+    readyMessage: (agentLabel, locale) =>
+      trFor(
+        locale || processLocale(),
+        "banner.ready.aigrow",
+        "🟢 comfyui-mcp agent ready: {label} via AIGROW. Ask away.",
+        { label: agentLabel },
+      ),
+    degradedMessage:
+      "⚠️ The background agent isn't responding. AIGROW couldn't start. Set AIGROW_API_KEY from aigrow.gg/dashboard/api, then Disconnect → Connect to retry.",
+    simpleKeyAuth: true,
+    omitTemperature: true,
   },
 ];
 

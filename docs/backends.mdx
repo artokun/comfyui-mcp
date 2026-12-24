@@ -111,6 +111,14 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   `provider/model` ids (a bare id is rejected); list them with an authenticated
   `GET /v1/models`. Override the model with `COMFYUI_MCP_HOPSCOTCH_MODEL` or the
   base URL with `COMFYUI_MCP_HOPSCOTCH_BASE_URL`.
+- **AIGROW**: set `AIGROW_API_KEY` from
+  [aigrow.gg/dashboard/api](https://aigrow.gg/dashboard/api). AIGROW is an
+  independent reseller with prepaid credit and no free tier. The default model is
+  `claude-sonnet-5.5` over the OpenAI-compatible `https://aigrow.gg/v1` endpoint;
+  `GET /v1/models` lists the other ids. Override the model with
+  `COMFYUI_MCP_AIGROW_MODEL` or the base URL with `COMFYUI_MCP_AIGROW_BASE_URL`.
+  No temperature is sent unless you set `COMFYUI_MCP_OLLAMA_TEMPERATURE`, because
+  some of its models refuse a value below 1.
 - **Copilot (experimental)** — sign in from the panel's experimental provider
   row. Off by default; enable experimental backends in Settings first.
 - **Ollama (local)** — no sign-in. Install Ollama and pull a tool-calling
@@ -210,7 +218,7 @@ because a silently dropped attachment is worse than a refused one:
     Ollama tag is mutable: `ollama pull` can replace the weights under the same
     name, and a cached verdict could outlive the model it described.
 - **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch /
-  Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
+  AIGROW / Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
   capability-checked.** These all speak `/v1/chat/completions`,
   which has no capability endpoint to ask, so audio is sent as an `input_audio`
   content part and you are told, on that turn, that the delivery is
