@@ -615,7 +615,7 @@ Create a **Pod template** (or fill these on a one-off GPU pod):
 | `COMFY_EXTRA_ARGS` | *(empty)* | extra ComfyUI flags appended verbatim by the entrypoint |
 | `COMFY_HOME` | `/opt/ComfyUI` | baked ComfyUI path (rarely overridden) |
 | `WORKSPACE` | `/workspace` | network-volume mount (rarely overridden) |
-| `PANEL_AUTO_UPDATE` | `1` | fast-forward the Agent Panel to its latest release on every boot (git fetch + reset --hard, before ComfyUI launches) — reaches pods without a new image build. Automatically a no-op on a `PANEL_REF`-pinned build (detached HEAD). Set `0` to disable. |
+| `PANEL_AUTO_UPDATE` | `1` | fast-forward the Agent Panel to its latest release on every boot (in the image's own copy, before it goes onto the volume and ComfyUI launches) — reaches pods without a new image build. Automatically a no-op on a `PANEL_REF`-pinned build (detached HEAD). Set `0` to disable. |
 | `HF_TOKEN` (or `HUGGINGFACE_TOKEN`) | *(unset)* | HuggingFace token for gated model downloads (exported to ComfyUI + Manager) |
 | `ARIA2_DISABLE` | `0` | set `1` to skip the aria2 download sidecar (Manager then uses its slow built-in downloader) |
 | `ARIA2_RPC_PORT` | `6800` | loopback port for the aria2 RPC daemon |
@@ -667,10 +667,10 @@ verifying `hf_transfer` imports** (with the flag set and the package missing,
 import for the same reason). Both are plain pod env opt-outs (`=0`); flip
 `HF_HUB_ENABLE_HF_TRANSFER=0` first when debugging a failing HF download.
 
-> **First boot vs warm restart:** both are fast. First boot additionally creates
-> the volume data dirs and copies the spotcheck model (if baked); warm restart
-> skips even those. Watch the pod log / the "starting" page; ComfyUI init is
-> ~30-60s either way.
+> **First boot vs warm restart:** the first boot can take several minutes on a slow
+> volume, because it copies the spotcheck model (if baked) and the image's node packs.
+> A warm restart copies only files that changed. The "starting" page and the pod log
+> show the current step.
 
 ---
 
@@ -860,6 +860,6 @@ Draft pins/assumptions — confirm before building/publishing:
 | `test_image.sh`, `test_idle_harness.py`, `test_idle_page.cjs`, `test_deadman_harness.py` | Tests; not shipped in the image. |
 | `extra_model_paths.yaml` | Maps every model category to `/workspace/models/<cat>` with `is_default: true` (volume is the primary/download location). No `custom_nodes:` key (nodes stay in the image). |
 | `nginx.conf` | Self-contained reverse proxy (`:3000 → :3001`, websocket-aware, "starting" fallback) + code-server / app-manager fronts. Installed over the base's. |
-| `starting.html` | The auto-refreshing "ComfyUI is starting…" page nginx serves until upstreams are up. |
+| `starting.html` | The auto-refreshing "This pod is starting…" page nginx serves until upstreams are up. `post_start.sh` writes the current step into it. |
 | `config.ini` | Manager v2 gate template (`network_mode = personal_cloud`, `security_level = normal-`), copied to the volume user dir at boot. |
 | `README.md` | This document. |

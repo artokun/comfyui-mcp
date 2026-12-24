@@ -39,6 +39,11 @@ set -uo pipefail   # NOT -e: services are best-effort; we must stay alive.
 
 log() { echo "[comfyui-mcp/post_start] $*"; }
 
+# What the pod is doing right now, on the page nginx shows until a service answers
+# (starting.html). Best-effort: the page must never keep the pod from booting.
+STARTING_PAGE="${STARTING_PAGE:-/usr/share/nginx/html/readme.html}"
+step() { sed -i "s|<!--step-->.*<!--/step-->|<!--step-->$1<!--/step-->|" "${STARTING_PAGE}" 2>/dev/null || true; }
+
 # ---- Config (override via pod Environment) ----------------------------------
 COMFY_HOME="${COMFY_HOME:-/opt/ComfyUI}"               # BAKED ComfyUI (image)
 SEED_MODELS="${SEED_MODELS:-/opt/ComfyUI-seed-models}" # baked spotcheck model(s)
@@ -53,8 +58,8 @@ COMFY_NETWORK_MODE="${COMFY_NETWORK_MODE:-personal_cloud}"
 COMFY_SECURITY_LEVEL="${COMFY_SECURITY_LEVEL:-weak}"
 COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS:-}"              # extra ComfyUI flags
 EXTRA_MODEL_PATHS="${EXTRA_MODEL_PATHS:-${COMFY_HOME}/extra_model_paths.yaml}"
-# Pull the latest Agent Panel release on every boot (git fetch + reset --hard,
-# BEFORE ComfyUI launches — see §4.5b) instead of waiting for a new pod image.
+# Pull the latest Agent Panel release on every boot (git fetch + reset --hard in the
+# image's own copy, BEFORE it goes onto the volume — see §0.5) instead of waiting for a new pod image.
 # Automatically a no-op for a PANEL_REF-pinned build (detached HEAD — pinning
 # means the user wants reproducibility, not drift). Set to 0 to disable outright.
 PANEL_AUTO_UPDATE="${PANEL_AUTO_UPDATE:-1}"
@@ -109,6 +114,30 @@ else
   log "WARNING: idle_watch.py is missing: this pod will NOT stop itself when idle"
 fi
 
+# ---- The one line a user needs to drive this pod's Agent Panel ---------------
+#
+# The panel already builds this command itself (its connectCommand() appends the
+# page's own origin whenever the page is served over https), but only INSIDE the
+# sidebar's setup card. A user who has not opened that card - or who is looking at
+# the "starting" page because ComfyUI is still booting - never sees it, and the
+# panel's Bridge URL field reads ws://127.0.0.1:9199, which looks like the pod is
+# misconfigured. It is not: the orchestrator runs on the USER's machine and tunnels
+# back to the panel, so this proxy URL is the only part they cannot guess.
+POD_URL=""
+[ -n "${RUNPOD_POD_ID:-}" ] && POD_URL="https://${RUNPOD_POD_ID}-3000.proxy.runpod.net"
+POD_URL_LOG="${POD_URL:-https://<pod-id>-3000.proxy.runpod.net}"
+
+# Stamp it into the "This pod is starting…" page (nginx serves that whenever :3001
+# is not reachable yet) - the FIRST thing anyone sees on a cold pod. Best-effort:
+# a missing or already-substituted page must never keep the pod from booting.
+if [ -f "${STARTING_PAGE}" ]; then
+  if sed -i "s|__POD_URL__|${POD_URL:-https://&lt;pod-id&gt;-3000.proxy.runpod.net}|g" "${STARTING_PAGE}" 2>/dev/null; then
+    log "starting page stamped with the connect command (${STARTING_PAGE})"
+  else
+    log "WARN: could not stamp ${STARTING_PAGE} — the starting page keeps its placeholder"
+  fi
+fi
+
 # -----------------------------------------------------------------------------
 # 0. GPU DRIVER PREFLIGHT. The host NVIDIA driver is NOT upgradable from inside the
 #    container, so a too-old driver (common when the scheduler drops a new GPU on a
@@ -123,6 +152,8 @@ if [ "${MIN_DRIVER}" != "0" ] && command -v nvidia-smi >/dev/null 2>&1; then
   log "GPU: ${GPU_NAME:-unknown} | driver: ${DRV:-unknown} (this image needs driver >= ${MIN_DRIVER})"
   if [ -n "${DRV_MAJOR}" ] && [ "${DRV_MAJOR}" -lt "${MIN_DRIVER}" ] 2>/dev/null; then
     pod problem "this machine's NVIDIA driver is too old for this image, deploy on another one"
+    step "This machine's NVIDIA driver is too old. Terminate this pod and deploy on another machine."
+    sed -i 's|This pod is starting…|This pod cannot start|; /class="spin"/d; /<!--wait-->/d; /class="sep"/,/Agent sidebar/d' "${STARTING_PAGE}" 2>/dev/null || true
     log "============================================================================"
     log "FATAL: host NVIDIA driver ${DRV} is TOO OLD for this image (needs >= ${MIN_DRIVER})."
     log "  The torch in this image is built for CUDA 13.0, which needs a newer driver, and the"
@@ -137,6 +168,58 @@ if [ "${MIN_DRIVER}" != "0" ] && command -v nvidia-smi >/dev/null 2>&1; then
 else
   [ "${MIN_DRIVER}" = "0" ] && log "driver preflight disabled (MIN_DRIVER=0)." \
     || log "WARNING: nvidia-smi not found — skipping GPU driver preflight."
+fi
+
+# -----------------------------------------------------------------------------
+# 0.5 NODE PACK UPDATES, in the image's own copy (CN_SEED, the pod's local disk) and in
+#     the background while the steps below run. Section 4.5(b) waits for this and copies
+#     the result onto the volume once. Doing it on the volume wrote every file twice,
+#     which took more than a minute on pods with a slow volume.
+#
+#     This decouples "get the latest Agent Panel / Crystools" from "wait for a new pod
+#     image". Every baked node is a plain git clone (see the Dockerfile).
+#     Per-node skip rules:
+#       * detached HEAD (a build pinned PANEL_REF/CRYSTOOLS_REF for
+#         reproducibility) — never silently overridden;
+#       * PANEL_AUTO_UPDATE!=1 disables the lot (same knob as before).
+#     Best-effort: any failure (offline pod, rate limit, force-pushed history)
+#     logs a warning and keeps the existing copy.
+# -----------------------------------------------------------------------------
+CN_SEED="${COMFY_HOME}/custom_nodes_seed"
+NODE_UPDATE_TIMEOUT_S=30
+ff_baked_node() {  # $1 = dir under custom_nodes, $2 = display name
+  local dir="${CN_SEED}/$1" label="$2" branch rc=0
+  [ -d "${dir}/.git" ] || return 0
+  branch="$(git -C "${dir}" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  if [ -z "${branch}" ]; then
+    log "${label} checkout is pinned (detached HEAD) — skipping auto-update, as intended"
+    return 0
+  fi
+  log "checking for a newer ${label} (branch: ${branch})…"
+  # Only the download has a time limit: git cleans up after itself when it is asked to
+  # end, and the checkout is not touched until the download is complete.
+  timeout "${NODE_UPDATE_TIMEOUT_S}" git -C "${dir}" fetch --depth 1 origin "${branch}" \
+    >>"${LOG_DIR}/panel-update.log" 2>&1 || rc=$?
+  # The refresh tells git that the image's files are unchanged. Without it the reset
+  # rewrites all of them, and the copy onto the volume would have to do so too.
+  git -C "${dir}" update-index -q --refresh >/dev/null 2>&1 || true
+  if [ "${rc}" = 124 ]; then
+    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — keeping the existing copy; the next start checks again"
+  elif [ "${rc}" = 0 ] \
+     && git -C "${dir}" reset --hard "origin/${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1; then
+    log "${label} up to date: $(git -C "${dir}" rev-parse --short HEAD 2>/dev/null)"
+  else
+    log "WARN: ${label} update check failed — keeping the existing copy (see panel-update.log)"
+  fi
+}
+NODE_UPDATE_PID=""
+if [ "${PANEL_AUTO_UPDATE}" = "1" ]; then
+  ( ff_baked_node "comfyui-mcp-panel" "Agent Panel" &
+    ff_baked_node "ComfyUI-Crystools" "Crystools" &
+    wait ) &
+  NODE_UPDATE_PID=$!
+else
+  log "baked-node auto-update disabled (PANEL_AUTO_UPDATE=${PANEL_AUTO_UPDATE})"
 fi
 
 # -----------------------------------------------------------------------------
@@ -191,6 +274,7 @@ if [ ! -f "${MODELS_DIR}/checkpoints/sd_xl_base_1.0.safetensors" ] \
      && [ "${WS_FREE_MB}" -lt "$((SEED_MODELS_MB + 2048))" ] 2>/dev/null; then
     log "SKIP spotcheck model: needs ~${SEED_MODELS_MB} MB (+2 GB headroom) but only ${WS_FREE_MB} MB free on ${WORKSPACE}."
   else
+    step "Copying the test model"
     log "first boot: copying baked spotcheck model(s) into models/checkpoints…"
     cp -n "${SEED_MODELS}"/*.safetensors "${MODELS_DIR}/checkpoints/" \
       && log "spotcheck model in place." \
@@ -273,6 +357,7 @@ MGR_PIP="${COMFY_HOME}/venv/bin/pip"
 MGR_PY="${COMFY_HOME}/venv/bin/python"
 mgr_ver() { "${MGR_PY}" -c "import importlib.metadata as m; print(m.version('comfyui-manager'))" 2>/dev/null || echo unknown; }
 if [ -x "${MGR_PIP}" ] && [ "${COMFY_AUTOUPDATE_MANAGER}" != "0" ]; then
+  step "Updating ComfyUI Manager"
   MGR_BEFORE="$(mgr_ver)"
   case "${COMFY_AUTOUPDATE_MANAGER}" in
     nightly) MGR_SPEC="git+https://github.com/Comfy-Org/ComfyUI-Manager.git@main" ;;
@@ -507,9 +592,8 @@ fi
 #           ComfyUI AND Manager read/write the volume with zero path changes;
 #       (b) seed/refresh the image's baked nodes (panel + ComfyUI builtins) into it
 #           every boot — image upgrades push a fresh panel while USER nodes persist;
-#       (b.1) fast-forward the Agent Panel specifically to its latest release via
-#           git, independent of the baked image (see below) — so a panel release
-#           reaches pods without waiting for a new image build;
+#           Section 0.5 has updated them to their latest release by then, so a panel
+#           release reaches pods without waiting for a new image build;
 #       (c) reinstall each node's Python deps into the (ephemeral, image) venv from
 #           a PERSISTENT pip cache on the volume — required because the venv is in
 #           the image: node CODE persists on the volume, its DEPS must be
@@ -517,7 +601,6 @@ fi
 # -----------------------------------------------------------------------------
 CN_VOL="${WORKSPACE}/custom_nodes"
 CN_LINK="${COMFY_HOME}/custom_nodes"
-CN_SEED="${COMFY_HOME}/custom_nodes_seed"
 export PIP_CACHE_DIR="${WORKSPACE}/.cache/pip"
 # Pack install scripts resolve their OWN download dir from $COMFYUI_MODEL_PATH and
 # fall back to the IMAGE's models dir when it is unset. extra_model_paths.yaml cannot
@@ -540,67 +623,49 @@ if [ ! -L "${CN_LINK}" ] || [ "$(readlink -f "${CN_LINK}")" != "$(readlink -f "$
   log "custom_nodes -> ${CN_VOL} (symlinked; installs now persist on the volume)"
 fi
 
-# (b) Seed/refresh the baked nodes (panel + builtins) onto the volume. cp -rf
-#     overwrites the image-owned copies (keeps them current on an image upgrade)
-#     but never deletes the user's OWN nodes already on the volume. Errors go to
-#     a LOG, not /dev/null — a swallowed ENOSPC here once shipped a panel whose
-#     every file existed with 0 bytes, and nothing in the console said why.
+# (b) Put the image's nodes (panel, Crystools, builtins) onto the volume, after the
+#     updates of 0.5. Only files that differ in size or time are written, so a restart
+#     writes next to nothing, and a 0-byte or half-written file is replaced. The user's
+#     OWN nodes and files are never deleted; files that an older version of one of our
+#     packs had and the new one dropped are, or ComfyUI would keep loading them.
+#     Errors go to a LOG, not /dev/null — a swallowed ENOSPC here once shipped a panel
+#     whose every file existed with 0 bytes, and nothing in the console said why.
+if [ -n "${NODE_UPDATE_PID}" ]; then
+  step "Checking for updates"
+  wait "${NODE_UPDATE_PID}"
+fi
+seed_nodes() {
+  local git_dir pack f rc=0
+  for git_dir in "${CN_SEED}"/*/.git; do
+    pack="$(basename "$(dirname "${git_dir}")")"
+    [ -d "${git_dir}" ] && [ -d "${CN_VOL}/${pack}/.git" ] || continue
+    while IFS= read -r -d '' f; do
+      [ -e "${CN_SEED}/${pack}/${f}" ] || rm -f -- "${CN_VOL}/${pack}/${f}"
+    done < <(git --git-dir="${CN_VOL}/${pack}/.git" ls-files -z 2>/dev/null)
+  done
+  # No owner or permissions (-a would set them): network volumes may refuse that. The
+  # .git folders go last: until then the volume still lists the old version's files, so
+  # a copy that was interrupted is finished by the next start.
+  rsync -rltO --inplace --whole-file --stats --exclude='/*/.git' "${CN_SEED}/" "${CN_VOL}/" || rc=$?
+  for git_dir in "${CN_SEED}"/*/.git; do
+    [ -d "${git_dir}" ] || continue
+    pack="$(basename "$(dirname "${git_dir}")")"
+    rsync -rltO --inplace --whole-file "${git_dir}/" "${CN_VOL}/${pack}/.git/" || rc=$?
+  done
+  return "${rc}"
+}
 if [ -d "${CN_SEED}" ]; then
-  if cp -rf "${CN_SEED}/." "${CN_VOL}/" 2>>"${LOG_DIR}/custom-nodes-seed.log"; then
-    log "seeded/refreshed baked custom_nodes (panel + builtins) onto the volume"
+  step "Copying node packs"
+  if seed_nodes >"${LOG_DIR}/custom-nodes-seed.log" 2>"${LOG_DIR}/custom-nodes-seed.err"; then
+    log "seeded/refreshed baked custom_nodes (panel + builtins) onto the volume: $(awk -F': ' '/files transferred/ {print $2}' "${LOG_DIR}/custom-nodes-seed.log") files written"
   else
     log "WARN: custom_nodes seed refresh had errors — first lines:"
-    head -3 "${LOG_DIR}/custom-nodes-seed.log" 2>/dev/null | while IFS= read -r l; do log "  cp: ${l}"; done
-    log "  (full log: ${LOG_DIR}/custom-nodes-seed.log; free space: $(free_mb "${WORKSPACE}") MB)"
+    head -3 "${LOG_DIR}/custom-nodes-seed.err" 2>/dev/null | while IFS= read -r l; do log "  ${l}"; done
+    log "  (full log: ${LOG_DIR}/custom-nodes-seed.err; free space: $(free_mb "${WORKSPACE}") MB)"
   fi
 fi
 
-# (b.1) BAKED-NODE AUTO-UPDATE — decouples "get the latest Agent Panel /
-#     Crystools" from "wait for a new pod image". (a)+(b) above only refresh the
-#     volume from what THIS IMAGE baked at build time — which also means (b)
-#     REVERTS any newer version a user pulled via Manager back to the baked one
-#     on every boot. Every baked node is a plain git clone (see the Dockerfile),
-#     so fast-forward each in place before ComfyUI launches (no extra restart
-#     needed, unlike Manager's update API which applies on the NEXT launch).
-#
-#     Per-node skip rules:
-#       * detached HEAD (a build pinned PANEL_REF/CRYSTOOLS_REF for
-#         reproducibility) — never silently overridden;
-#       * PANEL_AUTO_UPDATE!=1 disables the lot (same knob as before).
-#     Best-effort: any failure (offline pod, rate limit, force-pushed history)
-#     logs a warning and keeps the existing checkout.
-ff_baked_node() {  # $1 = dir under custom_nodes, $2 = display name
-  local dir="${CN_VOL}/$1" label="$2" branch
-  [ -d "${dir}/.git" ] || return 0
-  branch="$(git -C "${dir}" symbolic-ref -q --short HEAD 2>/dev/null || true)"
-  if [ -z "${branch}" ]; then
-    log "${label} checkout is pinned (detached HEAD) — skipping auto-update, as intended"
-    return 0
-  fi
-  log "checking for a newer ${label} (branch: ${branch})…"
-  # Only the download has a time limit: git cleans up after itself when it is asked to
-  # end, and the checkout is not touched until the download is complete. An up-to-date
-  # check took 6 s on one RunPod pod and 42 s on another.
-  local rc=0
-  timeout "${NODE_UPDATE_TIMEOUT_S}" git -C "${dir}" fetch --depth 1 origin "${branch}" \
-    >>"${LOG_DIR}/panel-update.log" 2>&1 || rc=$?
-  if [ "${rc}" = 124 ]; then
-    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — keeping the existing copy; the next start checks again"
-  elif [ "${rc}" = 0 ] \
-     && git -C "${dir}" reset --hard "origin/${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1; then
-    log "${label} up to date: $(git -C "${dir}" rev-parse --short HEAD 2>/dev/null)"
-  else
-    log "WARN: ${label} update check failed — keeping the existing copy (see panel-update.log)"
-  fi
-}
-NODE_UPDATE_TIMEOUT_S=60
 PANEL_DIR="${CN_VOL}/comfyui-mcp-panel"
-if [ "${PANEL_AUTO_UPDATE}" = "1" ]; then
-  ff_baked_node "comfyui-mcp-panel" "Agent Panel"
-  ff_baked_node "ComfyUI-Crystools" "Crystools"
-else
-  log "baked-node auto-update disabled (PANEL_AUTO_UPDATE=${PANEL_AUTO_UPDATE})"
-fi
 
 # (b.2) PANEL INTEGRITY CHECK + SELF-HEAL. A past ENOSPC (or any interrupted
 #     copy) can leave the panel on the volume as a full file tree of 0-BYTE
@@ -678,6 +743,7 @@ if [ -x "${VPIP}" ]; then
     return "${rc}"
   }
 
+  step "Installing packages"
   cn_count=0
   for req in "${CN_VOL}"/*/requirements.txt; do
     [ -f "${req}" ] || continue          # literal glob when no matches → skip
@@ -751,33 +817,9 @@ ARGS=(--listen 0.0.0.0 --port "${COMFY_PORT}"
 # shellcheck disable=SC2206
 [ -n "${COMFY_EXTRA_ARGS}" ] && ARGS+=(${COMFY_EXTRA_ARGS})
 
-# ---- The one line a user needs to drive this pod's Agent Panel ---------------
-#
-# The panel already builds this command itself (its connectCommand() appends the
-# page's own origin whenever the page is served over https), but only INSIDE the
-# sidebar's setup card. A user who has not opened that card - or who is looking at
-# the "starting" page because ComfyUI is still booting - never sees it, and the
-# panel's Bridge URL field reads ws://127.0.0.1:9199, which looks like the pod is
-# misconfigured. It is not: the orchestrator runs on the USER's machine and tunnels
-# back to the panel, so this proxy URL is the only part they cannot guess.
-POD_URL=""
-[ -n "${RUNPOD_POD_ID:-}" ] && POD_URL="https://${RUNPOD_POD_ID}-3000.proxy.runpod.net"
-POD_URL_LOG="${POD_URL:-https://<pod-id>-3000.proxy.runpod.net}"
-
-# Stamp it into the "ComfyUI is starting…" page (nginx serves that whenever :3001
-# is not reachable yet) - the FIRST thing anyone sees on a cold pod. Best-effort:
-# a missing or already-substituted page must never keep the pod from booting.
-STARTING_PAGE="${STARTING_PAGE:-/usr/share/nginx/html/readme.html}"
-if [ -f "${STARTING_PAGE}" ]; then
-  if sed -i "s|__POD_URL__|${POD_URL:-https://&lt;pod-id&gt;-3000.proxy.runpod.net}|g" "${STARTING_PAGE}" 2>/dev/null; then
-    log "starting page stamped with the connect command (${STARTING_PAGE})"
-  else
-    log "WARN: could not stamp ${STARTING_PAGE} — the starting page keeps its placeholder"
-  fi
-fi
-
 cd "${COMFY_HOME}"
 pod launching "ComfyUI is starting"
+step "Starting ComfyUI"
 log "launching ComfyUI: ${VPY} main.py ${ARGS[*]}"
 log "  software   : ${COMFY_HOME}        (image; immutable, fast local import)"
 log "  user dir   : ${USER_DIR}          (volume; workflows + settings)"

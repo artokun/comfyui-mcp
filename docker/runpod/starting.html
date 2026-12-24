@@ -2,14 +2,15 @@
 <!--
   Served by nginx as the @starting fallback (/usr/share/nginx/html/readme.html)
   whenever the upstream service (ComfyUI :3001, code-server, app-manager) is not
-  yet reachable. Auto-refreshes so the page flips to the real UI once it is up.
+  yet reachable, on every port, so the text must fit all of them. Auto-refreshes so
+  the page flips to the real UI once it is up.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="refresh" content="5" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ComfyUI is starting…</title>
+  <title>This pod is starting…</title>
   <style>
     :root { color-scheme: dark; }
     body {
@@ -44,12 +45,11 @@
 <body>
   <div class="card">
     <div class="spin"></div>
-    <h1>ComfyUI is starting…</h1>
-    <p>The pod is up. ComfyUI (and the Agent Panel) are loading.</p>
-    <p>The software is <strong>baked into the image</strong>, so every boot is
-       fast — no install or sync. ComfyUI initialization typically takes
-       <strong>~30-60s</strong>.</p>
-    <p>This page refreshes automatically.</p>
+    <h1>This pod is starting…</h1>
+    <!-- post_start.sh replaces the text between the two markers at every step. -->
+    <p class="lead"><!--step-->Getting ready<!--/step--></p>
+    <p>The first start can take several minutes.</p><!--wait-->
+    <p>This page opens what you asked for by itself, as soon as it is ready.</p><!--wait-->
 
     <!--
       __POD_URL__ is substituted by post_start.sh at boot, which is the only place
