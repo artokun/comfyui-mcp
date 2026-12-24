@@ -33,6 +33,20 @@ ComfyUI MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 —
       }
     }
     ```
+
+    ComfyUI를 Docker에서 실행하고 컨테이너 밖에서도 폴더 경로가 같다면 comfyui-mcp에 `COMFYUI_PATH`를 설정하세요. comfyui-mcp를 시작하는 프로그램의 환경 변수이며, 값은 ComfyUI 폴더입니다.
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="원격 ComfyUI">
     `--comfyui-url`로 접근 가능한 어떤 인스턴스든 지정할 수 있습니다. HTTP 기반 도구(생성, 대기열,

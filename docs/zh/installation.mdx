@@ -33,6 +33,20 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
       }
     }
     ```
+
+    如果 ComfyUI 在 Docker 中运行，并且其文件夹在容器外的路径相同，请为 comfyui-mcp 设置 `COMFYUI_PATH`。它是启动 comfyui-mcp 的程序的环境变量，值为 ComfyUI 文件夹：
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="远程 ComfyUI">
     用 `--comfyui-url` 指向任意可访问的实例。HTTP 类工具（生成、队列、工作流、模型搜索等）

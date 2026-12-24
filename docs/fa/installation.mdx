@@ -33,6 +33,20 @@ ComfyUI MCP روی npm با نام `comfyui-mcp` منتشر می‌شود و ب�
       }
     }
     ```
+
+    اگر ComfyUI در Docker اجرا می‌شود و مسیر پوشهٔ آن بیرون از کانتینر هم همان است، `COMFYUI_PATH` را برای comfyui-mcp تنظیم کنید. این یک متغیر محیطی برای برنامه‌ای است که comfyui-mcp را اجرا می‌کند و مقدار آن پوشهٔ ComfyUI است:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="ComfyUI از راه دور">
     با `--comfyui-url` به هر نمونهٔ در دسترسی اشاره کنید. برای ابزارهای مبتنی بر HTTP (تولید،

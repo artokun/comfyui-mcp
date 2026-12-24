@@ -33,6 +33,20 @@ ComfyUI MCP публикуется в npm как `comfyui-mcp` и запуска
       }
     }
     ```
+
+    Если ComfyUI работает в Docker и путь к его папке вне контейнера такой же, задайте `COMFYUI_PATH` для comfyui-mcp. Это переменная окружения программы, которая запускает comfyui-mcp, а её значение — папка ComfyUI:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="Удалённый ComfyUI">
     Укажите любой доступный экземпляр через `--comfyui-url`. Для инструментов, работающих по

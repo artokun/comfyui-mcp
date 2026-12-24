@@ -33,6 +33,20 @@ icon: "download"
       }
     }
     ```
+
+    إذا كان ComfyUI يعمل داخل Docker ولمجلده المسار نفسه خارج الحاوية، فاضبط `COMFYUI_PATH` لـ comfyui-mcp. إنه متغير بيئة للبرنامج الذي يشغّل comfyui-mcp، وقيمته هي مجلد ComfyUI:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="ComfyUI بعيد">
     وجّه الخادم إلى أي نسخة يمكن الوصول إليها عبر `--comfyui-url`. لا يلزم أي تثبيت محلي
