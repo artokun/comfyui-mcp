@@ -3592,6 +3592,40 @@ export class PanelAgentManager {
     return true;
   }
 
+  /** The conversation a new agent for this key continues. */
+  private storedSession(key: string): string | undefined {
+    // Resume order: the orchestrator's OWN durable copy wins — it is the source
+    // of truth and the only survivor when the process was killed and respawned
+    // (a wedge restart). The panel's `hello.resume` is only a HINT, used when we
+    // have no record (e.g. a brand-new orchestrator whose disk was wiped while a
+    // panel still holds a session id). Making the panel authoritative is what
+    // caused the reconnect "flip-flop": a stale/duplicate panel claim could
+    // override the session the orchestrator is actually holding. The store is
+    // keyed per (tab, backend), so a provider switch finds no entry here and
+    // correctly starts fresh (the panel replays the transcript to seed it).
+    // #570 — the durable exact record wins ONLY when its OWNING identity matches this tab's
+    // current identity. A destination session collided-onto from another tab (the same wf:<path>
+    // or reused key) can carry a DIFFERENT owning identity than the tab connecting now; inheriting
+    // it would attach this tab to another tab's conversation. When the stored identity differs
+    // from the current one, IGNORE the durable record and fall back to the (validated) hint —
+    // this is the last-line guard behind the hello-handler choke point that resets such a record.
+    // Both-unknown (pre-`u` record or identity-less tab) fails OPEN, preserving prior behaviour.
+    const durable = this.opts.sessionStore?.get(key);
+    const durableIdentity = this.opts.sessionStore?.identityOf(key);
+    const currentIdentity = this.opts.identityForKey?.(key);
+    const durableOwnedByThisTab =
+      durable !== undefined &&
+      (durableIdentity === undefined ||
+        currentIdentity === undefined ||
+        durableIdentity === currentIdentity);
+    return durableOwnedByThisTab ? durable : undefined;
+  }
+
+  private keyOf(agent: PanelAgent): string | undefined {
+    for (const [key, a] of this.agents) if (a === agent) return key;
+    return undefined;
+  }
+
   private spawn(tabId: string, resume?: string, spawnOpts?: { forkSession?: boolean }): PanelAgent {
     const agent = this.makeAgent(tabId);
     if (spawnOpts?.forkSession) agent.requestForkOnResume();
@@ -3651,24 +3685,20 @@ export class PanelAgentManager {
       // stayed mapped under the new key forever: hasLiveAgent true, queue never
       // drained, no warning, tab wedged until reset. The failure must clean up
       // (and report onStartFailure for) whatever key CURRENTLY maps this agent.
-      let key: string | undefined;
-      for (const [k, a] of this.agents) {
-        if (a === agent) {
-          key = k;
-          break;
-        }
-      }
+      const key = this.keyOf(agent);
       if (key === undefined) return; // already replaced/dropped — nothing to settle
       const gaveUp = agent.gaveUp;
       this.agents.delete(key);
       // It failed because npm took the files away. Start it again; that start waits for them.
-      const files = err || gaveUp ? this.opts.waitForFiles?.() : undefined;
-      if (files && !(err instanceof PackageIncompleteError)) {
+      const failed = (err || gaveUp) && !(err instanceof PackageIncompleteError);
+      const files = failed ? this.opts.waitForFiles?.() : undefined;
+      if (files) {
         files.catch(() => {}); // the new start reports it
         logger.warn(`[panel-agent ${key.slice(0, 8)}] failed while comfyui-mcp is being updated — starting it again after that`);
         this.holdOrphanedMail(key, agent.takePending(), "a start during an update");
         void agent.stop().catch(() => {});
-        if (this.heldMessages.has(key)) this.spawn(key, resume);
+        // `resume` is from the first start. A chat that began new has a session by now.
+        if (this.heldMessages.has(key)) this.spawn(key, this.storedSession(key) ?? resume, spawnOpts);
         return;
       }
       if (err) {
@@ -3720,7 +3750,10 @@ export class PanelAgentManager {
     if (files) {
       logger.info(`[panel-agent ${tabId.slice(0, 8)}] comfyui-mcp's files are changing — starting after that`);
       // Not for a short check of files that are complete.
-      const note = setTimeout(() => this.opts.onWaitingForFiles?.(tabId), WAIT_NOTE_MS);
+      const note = setTimeout(() => {
+        const key = this.keyOf(agent);
+        if (key !== undefined && !agent.isStopped) this.opts.onWaitingForFiles?.(key);
+      }, WAIT_NOTE_MS);
       const clear = () => clearTimeout(note);
       files.then(clear, clear);
     }
@@ -3867,31 +3900,7 @@ export class PanelAgentManager {
       agent = undefined;
     }
     if (!agent) {
-      // Resume order: the orchestrator's OWN durable copy wins — it is the source
-      // of truth and the only survivor when the process was killed and respawned
-      // (a wedge restart). The panel's `hello.resume` is only a HINT, used when we
-      // have no record (e.g. a brand-new orchestrator whose disk was wiped while a
-      // panel still holds a session id). Making the panel authoritative is what
-      // caused the reconnect "flip-flop": a stale/duplicate panel claim could
-      // override the session the orchestrator is actually holding. The store is
-      // keyed per (tab, backend), so a provider switch finds no entry here and
-      // correctly starts fresh (the panel replays the transcript to seed it).
-      // #570 — the durable exact record wins ONLY when its OWNING identity matches this tab's
-      // current identity. A destination session collided-onto from another tab (the same wf:<path>
-      // or reused key) can carry a DIFFERENT owning identity than the tab connecting now; inheriting
-      // it would attach this tab to another tab's conversation. When the stored identity differs
-      // from the current one, IGNORE the durable record and fall back to the (validated) hint —
-      // this is the last-line guard behind the hello-handler choke point that resets such a record.
-      // Both-unknown (pre-`u` record or identity-less tab) fails OPEN, preserving prior behaviour.
-      const durable = this.opts.sessionStore?.get(tabId);
-      const durableIdentity = this.opts.sessionStore?.identityOf(tabId);
-      const currentIdentity = this.opts.identityForKey?.(tabId);
-      const durableOwnedByThisTab =
-        durable !== undefined &&
-        (durableIdentity === undefined ||
-          currentIdentity === undefined ||
-          durableIdentity === currentIdentity);
-      const resume = (durableOwnedByThisTab ? durable : undefined) ?? this.pendingResume.get(tabId);
+      const resume = this.storedSession(tabId) ?? this.pendingResume.get(tabId);
       this.pendingResume.delete(tabId);
       agent = this.spawn(tabId, resume);
     }

@@ -266,18 +266,76 @@ describe("per-tab start failure (issue #250)", () => {
       await manager.stopAll();
     });
 
+    it("a chat that began new keeps its history when its agent is started again", async () => {
+      // The first session answers once and then breaks, together with every restart of it.
+      const seen: Array<string | undefined> = [];
+      let gap = false;
+      class BreaksInTheGap extends HealthyBackend {
+        override async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
+          if (this.runCount++) return;
+          yield { type: "session", sessionId: "first-session" };
+          for await (const turn of opts.channel) {
+            this.turnTexts.push(turn.text);
+            if (gap) throw new Error("Claude Code process exited with code 1");
+            yield { type: "result", ok: true, subtype: "success" };
+          }
+        }
+      }
+      class Resumes extends HealthyBackend {
+        override async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
+          seen.push(opts.resume);
+          yield { type: "session", sessionId: opts.resume ?? "another-session" };
+          for await (const turn of opts.channel) {
+            this.turnTexts.push(turn.text);
+            yield { type: "result", ok: true, subtype: "success" };
+          }
+        }
+      }
+      const first = new BreaksInTheGap();
+      const second = new Resumes();
+      const stored = new Map<string, string>();
+      const owner = new Map<string, string | undefined>();
+      const files = replacing();
+      const { manager, rec } = makeManager(() => (gap ? second : first), {}, {
+        waitForFiles: () => (gap ? files.wait() : undefined),
+        identityForKey: () => "this-chat",
+        sessionStore: {
+          get: (k: string) => stored.get(k),
+          set: (k: string, sid: string, who?: string) => (stored.set(k, sid), owner.set(k, who), true),
+          identityOf: (k: string) => owner.get(k),
+          previewLedger: () => undefined,
+          setPreviewLedger: () => {},
+          clear: () => true,
+        },
+      });
+      manager.send("t::claude", "before the update");
+      await waitFor(() => stored.get("t::claude") === "first-session" && first.turnTexts.length === 1);
+      gap = true;
+      manager.send("t::claude", "in the gap");
+      await waitFor(() => rec.startFailures.length > 0 || first.runCount >= 4, 10_000);
+      await new Promise((r) => setTimeout(r, 500));
+      files.done();
+      await waitFor(() => second.turnTexts.join().includes("in the gap"));
+      expect(seen).toEqual(["first-session"]);
+      expect(stored.get("t::claude")).toBe("first-session");
+      expect(second.turnTexts.join().match(/in the gap/g)).toHaveLength(1);
+      await manager.stopAll();
+    }, 15_000);
+
     it("gives up after the wait, marks it as an update, and keeps the message", async () => {
       const healthy = new HealthyBackend();
       const files = replacing();
       const failures: unknown[][] = [];
       let over = false;
+      let waits = 0;
       const { manager } = makeManager(() => healthy, {}, {
-        waitForFiles: () => (over ? undefined : files.wait()),
+        waitForFiles: () => (waits++, over ? undefined : files.wait()),
         onStartFailure: (...a: unknown[]) => failures.push(a),
       });
       manager.send("t::claude", "kept");
       files.fail();
       await waitFor(() => failures.length > 0);
+      expect(waits).toBe(1); // reporting it doesn't start another wait
       expect(failures).toEqual([["t::claude", expect.stringContaining("package.json is missing"), true]]);
       over = true;
       manager.send("t::claude", "next");
