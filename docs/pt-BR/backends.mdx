@@ -17,6 +17,8 @@ de workflow de uma vez, a mesma proteção de custo. A
 [Arena de LLMs](/docs/pt-BR/arena) pontua qualquer um deles em tarefas
 reais do ComfyUI.
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -55,16 +57,8 @@ dizendo isso. O placeholder do compositor segue o backend ativo
 - **Antigravity (assinatura Google)** — instale a CLI oficial do
   Antigravity em [antigravity.google](https://antigravity.google), rode
   `agy` uma vez e conclua o Google Sign-In (AI Pro/Ultra e faixas
-  gratuitas). O backend conduz `agy -p` por turno com continuidade de
-  conversa `--continue`, lê o catálogo de modelos ao vivo de `agy models`,
-  e liga as ferramentas MCP do ComfyUI + painel por um
-  `.agents/mcp_config.json` de workspace seguro para merge. Capacidades
-  reduzidas de propósito (sem stream de eventos documentado e legível por
-  máquina): o texto da resposta final entra em stream, mas não há
-  progresso por ferramenta nem entrada de imagem. A continuidade da
-  conversa usa `agy --continue` (a conversa mais recente da conta), então
-  rode UMA aba do antigravity por vez — uma segunda aba, ou uma sessão
-  interativa `agy` num terminal, pode roubar o fio.
+  gratuitas).
+  O backend usa `agy acp` e lê o catálogo de modelos ao vivo de `agy models`. As respostas e o raciocínio chegam em stream, você vê cada ferramenta enquanto ela roda, pode parar um turno, e ele consegue ver imagens. Uma conversa continua de onde parou. As ferramentas do ComfyUI e do painel são adicionadas ao arquivo de configuração do próprio Antigravity, `~/.gemini/config/mcp_config.json`, e suas outras entradas ficam como estão. Todas as abas do Antigravity compartilham esse arquivo, então use UMA por vez: com duas abertas, as ferramentas do painel podem acabar apontando para a aba errada.
   `COMFYUI_MCP_ANTIGRAVITY_MODEL` pina um modelo,
   `COMFYUI_MCP_ANTIGRAVITY_PATH` aponta para uma instalação não padrão.
 - **Grok** — instale a CLI do Grok (xAI / Grok Build) e rode `grok` uma

@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **现已上架 Comfy Registry。** 在 ComfyUI-Manager 里安装 **ComfyUI Agent Panel**
-  （`comfyui-agent-panel`），或者用 git 安装以获取最新构建（见下方
-  [设置](#设置)）。
+  **现已上架 Comfy Registry。** [应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)会替你安装面板。你也可以自己添加：通过 ComfyUI Manager 或 git（见下方[设置](#设置)）。
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** 在 ComfyUI 的
@@ -17,12 +15,13 @@ ComfyUI 动手，并就地回复你。选一个服务商 —— **Claude**、**C
 本地模型**连账号都不需要**（Ollama 后端也能接入任何兼容 OpenAI 的云端端点）。能力
 矩阵见[后端](/docs/backends)，各档模型的实际表现见 [LLM 竞技场](/docs/arena)。
 
+{/* video: episode 1 */}
+
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
-订阅类服务商**没有 API 密钥，也没有按 token 计费** —— 本地模型则完全免费、可离线
-运行。智能体用你磁盘上已有的登录信息认证（如果是 Ollama，就直接和本地守护进程通信）。
+订阅类服务商**没有 API 密钥，也没有按 token 计费** —— 本地模型则完全免费。智能体用你磁盘上已有的登录信息认证（如果是 Ollama，就直接和本地守护进程通信）。
 一个编排器在一个回环桥接端口（`ws://127.0.0.1:9199`）上服务所有服务商；每个面板
 标签页在握手时选定自己的服务商。桥接只监听回环地址，而面板只执行一份**固定的允许
 列表**里的节点图命令（不执行任意 JavaScript）。
@@ -35,6 +34,12 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 ## 设置
 
+最快的方法是使用适用于 Mac、Windows 和 Linux 的[应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)。你需要先在这台电脑上准备好一个 AI 智能体，比如已经登录的 Claude Code；下面的其他步骤由应用替你完成。
+
+**在 Windows 上**：应用还没有签名，所以 Windows 可能会弹出警告。点击**更多信息**（More info），再点击**仍要运行**（Run anyway）。有些杀毒软件可能会拦截这个应用。如果你遇到这种情况，或者不想越过警告继续安装，可以[改用终端](/docs/zh/blog/desktop-app#如果你更习惯用终端)。
+
+如需手动设置：
+
 1. **安装节点包** —— 在 ComfyUI-Manager 里搜索 `comfyui-agent-panel`，或者用 git 安装：
 
    ```bash
@@ -43,9 +48,9 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.2.2 或更新），然后点击**安装**。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.2.2)** 或只有 **1.2.2**。已经选中的那一项可能是旧版本。你要选的那一项带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.3.0 或更新）。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.3.0)** 或只有 **1.3.0**。已经选中的那一项可能是旧版本。如果列表里还没有这个版本，请等几分钟：Manager 仍在加载列表。你要选的那一项带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
 
-   如果你已经用**每夜**或 git 安装了面板，请在它的文件夹 `custom_nodes/comfyui-mcp-panel` 里运行 `git pull` 来更新，然后重启 ComfyUI。
+   已经安装了面板？请看[更新面板](#更新面板)。
    </Warning>
 
 2. **在你想用的服务商那里登录一次**，让后台智能体可以使用你的订阅：
@@ -66,9 +71,11 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    选项按钮），然后点击**连接**。面板会连上编排器的回环桥接。输入一条请求，智能体
    就会回应。**断开连接**会解除链接；编排器会一直运行，直到你手动停止它。
 
-不需要 `claude mcp add`，也不需要 API 密钥。面板是纯前端扩展，无法自己启动编排器，
-所以编排器始终是一个由你启动的进程 —— 面板只会自动连上一个已经在运行的桥接。前置
-条件只有 PATH 里的 Node.js/`npx` 和上面那一步服务商登录。桥接端口可以用
+   ComfyUI 第一次启动时会显示**模板**窗口。请先点击 X 关闭它。
+
+不需要 `claude mcp add`，也不需要 API 密钥。面板是纯前端扩展，无法自己启动编排器。
+应用会替你启动，你也可以从终端启动。如果编排器已经在运行，面板会自动连上。如果你要
+手动设置，需要 PATH 里有 Node.js/`npx`，并完成上面那一步服务商登录。桥接端口可以用
 `COMFYUI_MCP_BRIDGE_PORT` 修改。
 
 <Note>
@@ -83,7 +90,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
   的 CLI + 磁盘上有登录信息；macOS 钥匙串也已处理）。只有在**两个服务商都**没有
   登录时，才会出现上手引导卡片。如果你保存的选择当前不可用，面板会**自动切换到一个
   已就绪的服务商**（你保存的偏好会保留），而未就绪的服务商那一行会提供一个
-  **“设置”**操作，帮你走完一次性的 `claude` / `codex login` 步骤。见
+  <strong>“设置”</strong>操作，帮你走完一次性的 `claude` / `codex login` 步骤。见
   [后端 → 就绪状态与上手引导](/docs/backends#connect-time-readiness--onboarding)。
 </Note>
 
@@ -91,9 +98,30 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 如需让外部编程智能体查看当前画布，而不提供编辑或执行工作流的工具，请使用 [观察端点](/docs/panel-observer)。
 
+## 更新面板
+
+如果你的面板是 1.2.2 或更旧的版本，而且是 git 副本（git clone 或 Manager 的**每夜**），对话中的更新按钮还无法更新它。提示可能会一直停在“Restarting ComfyUI…”。这不会损坏任何东西。请用下面两种方式之一更新一次。从 1.3.0 起，**Install and restart** 也适用于 git 副本。
+
+**在 ComfyUI Manager 里：**
+
+1. 在 ComfyUI 右上角点击**管理扩展功能**。
+2. 在左侧选择**全部已安装**。即使有更新，**有可用更新**也可能是空的。
+3. 点击卡片 **ComfyUI MCP | Agent Panel**，再点击**尝试更新**。
+4. 出现要求重启 ComfyUI 的消息时，点击**应用更改**。
+
+ComfyUI 启动后，Manager 可能需要几分钟才能加载列表。
+
+**用 git：** 在 `custom_nodes` 里的面板文件夹运行 `git pull`，重启 ComfyUI，然后重新加载页面。
+
+这两种方式都用 Manager 4.6 和没有自行修改过的副本测试过。修改过的副本、其他分支、较旧的 Manager 和 Manager 4.7 没有测试。
+
+<Warning>
+无论手动还是自动，更新都会替换面板自己的文件。如果你改过面板文件夹里的文件，请在别处保留一份，或在自己的 fork 里工作。ComfyUI-MCP 可以自行更新远程 ComfyUI 上的旧面板。要关闭这项功能，请在运行 ComfyUI-MCP 的地方设置 `COMFYUI_MCP_PANEL_AUTOINSTALL=0`。
+</Warning>
+
 ## 能做什么
 
-智能体（Claude *或* ChatGPT）会加载 comfyui-mcp 的模型技能（IDEOGRAM、WAN、LTX、
+智能体（Claude *或* ChatGPT）会加载 ComfyUI-MCP 的模型技能（IDEOGRAM、WAN、LTX、
 Qwen 等等），因此它已经了解你在跑的那些模型 —— Claude 是原生加载，ChatGPT 则通过
 以 MCP 工具形式暴露的同一份知识（[知识对等](/docs/tools/skills-knowledge)）。它可以
 生成图片、视频和音频，检视并管理你的 ComfyUI，对你的环境做推理 —— 然后在面板对话
@@ -305,9 +333,10 @@ ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/docs/backends)是自
 ## RunPod 云端控制
 
 工具栏上的**主机指示**会显示 **🟢 本地 · 你的机器**或 **🔵 RunPod · `<pod>` · GPU ·
-$/hr**，点开会打开一个 **RunPod 控制面板**：一张实时状态卡片（GPU / VRAM / 运行时长 /
-$·hr / ComfyUI URL / 空闲自动停止倒计时）、一个**按名称**列出你所有实例的下拉框、
-连接 / 启动 / 停止 / **使用本地**，以及一个需要二次确认的**部署**按钮。在 API 密钥
+\$/hr**，点开会打开一个 **RunPod 控制面板**：一张实时状态卡片（GPU / VRAM / 运行时长 /
+\$·hr / ComfyUI URL / 空闲自动停止倒计时）、一个**按名称**列出你所有实例的下拉框、
+连接 / 启动 / 停止 / **使用本地**，以及**部署新实例**。从面板 1.3.0 起，
+启动和部署新实例会请你的智能体去做，它应当在花钱之前先问你。使用本地不会停止实例。在 API 密钥
 卡片里设置一次 `RUNPOD_API_KEY`，你就能部署、监控、在本地⇄实例之间切换并停止云端
 GPU，全程不必碰 RunPod 控制台 —— 主机指示始终告诉你下一次渲染会在哪里跑。见
 [云端部署](/docs/cloud-deployment)和博客
@@ -329,4 +358,4 @@ LoRA 和工作流，带搜索、筛选和全屏查看器。选中一条结果，
 - [云端部署](/docs/cloud-deployment) —— 让面板驱动远程的 ComfyUI 实例（RunPod 等）
 - [自建中继](/docs/self-hosted-relay) —— 为桥接运行你自己的隧道基础设施
 - [Claude Code 插件](/docs/plugin) —— 模型技能、斜杠命令、智能体
-- [GitHub 上的 comfyui-mcp](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)
+- [GitHub 上的 ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

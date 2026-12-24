@@ -1,0 +1,80 @@
+---
+title: "Configura ComfyUI-MCP con una aplicación"
+description: "Una pequeña aplicación para Mac, Windows y Linux instala ComfyUI-MCP, añade el Agent Panel a ComfyUI y mantiene el agente en marcha."
+---
+
+_por [artokun](https://github.com/artokun) · 23 de diciembre de 2026_
+
+El Agent Panel es un chat dentro de ComfyUI. Le pides a un agente de IA, como Claude, una imagen, un flujo de trabajo nuevo o un cambio en el que tienes abierto, y él hace el trabajo en tu ComfyUI. ComfyUI-MCP es el programa que conecta ambos.
+
+Antes, para configurarlo había que escribir varios comandos en la terminal y dejar esa ventana abierta. Ahora una aplicación instala ComfyUI-MCP, añade el panel y mantiene el agente en marcha. Antes de empezar, necesitas un agente de IA listo en este equipo, por ejemplo Claude Code con la sesión ya iniciada.
+
+## Antes de descargar la aplicación
+
+- **ComfyUI**, abierto y en marcha.
+- **ComfyUI Manager**, que instala complementos para ComfyUI. La aplicación lo usa para añadir el panel. Si no ves un botón Manager en ComfyUI, sigue [las instrucciones de ComfyUI](https://docs.comfy.org/manager/install).
+- **Un agente de IA listo en este equipo.** La aplicación es gratuita y usa el agente que ya tienes. Para usar Claude, [instala Claude Code](https://code.claude.com/docs/en/quickstart) e inicia sesión con tu propio plan, como Pro o Max. Puede que para eso necesites una terminal. Si aún no has iniciado sesión en Claude Code, la aplicación te avisa y sigue sola en cuanto lo hagas. Con [Ollama](/docs/blog/local-llms-comfyui), un programa gratuito que ejecuta modelos de IA en tu propio equipo, no necesitas cuenta, pero antes tienes que descargar un modelo.
+
+## Descárgala
+
+**[Descarga la aplicación ComfyUI MCP](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)** para Mac, Windows o Linux. En la página hay un archivo para cada tipo de equipo.
+
+Si ya tienes la versión 1.3.0 o posterior del Agent Panel, pulsa **Conectar** (Connect) en el panel. Se abrirá la aplicación o, si aún no la tienes, te ayudará a descargarla.
+
+- **Mac:** necesitas macOS 13.5 o posterior. Abre el menú Apple y elige **Acerca de este Mac** (About This Mac). Si el chip es un Apple M1 o más reciente, elige Apple silicon. Si no, elige Intel. Abre el archivo y arrastra la aplicación a Aplicaciones. La aplicación está firmada y ha pasado la comprobación de seguridad automática de Apple, así que tu Mac debería abrirla con normalidad.
+- **Windows:** ejecuta el archivo de instalación. La versión para Windows aún no está firmada, así que Windows puede mostrar un aviso azul de SmartScreen. Si descargaste el archivo desde el enlace de arriba, elige **Más información** (More info) y luego **Ejecutar de todas formas** (Run anyway). Algunos antivirus pueden bloquear la aplicación. Si el tuyo lo hace, o si prefieres no continuar tras el aviso, usa [la terminal](#si-prefieres-la-terminal).
+- **Linux:** en Ubuntu o Debian, elige el archivo `.deb`. En otros sistemas, elige el AppImage, abre las Propiedades del archivo, permite que se ejecute como programa y haz doble clic en él. Si no pasa nada, instala el paquete `fuse3`. Ambos archivos están compilados en Ubuntu 22.04. Si mueves el AppImage, ábrelo una vez desde su nueva ubicación para que el botón Conectar del panel pueda volver a encontrarlo.
+
+## Qué pasa cuando la abres
+
+La ventana de la aplicación se titula ComfyUI-MCP Agent.
+
+<Steps>
+  <Step title="La aplicación instala ComfyUI-MCP">
+    La primera vez tarda unos minutos y ocupa alrededor de 1 GB en disco. Los demás programas que necesita ComfyUI-MCP vienen incluidos.
+
+    <Frame><img src="/images/blog/app-1-setup.png" alt="La primera pantalla de la aplicación: Let's get you connected (Vamos a conectarte), con ComfyUI-MCP Agent descargándose" /></Frame>
+  </Step>
+  <Step title="La aplicación añade el panel a ComfyUI">
+    Si tu ComfyUI no tiene el Agent Panel, la aplicación lo añade mediante ComfyUI Manager y reinicia ComfyUI. Antes te pide permiso y espera a que termine todo lo que tengas en la cola. Si ya tienes ComfyUI abierto en el navegador, recarga esa página.
+
+    <Frame><img src="/images/blog/app-3-add-panel.png" alt="La pantalla para añadir el Agent Panel, con el botón Add and restart (Añadir y reiniciar)" /></Frame>
+  </Step>
+  <Step title="Abres ComfyUI">
+    Pulsa **Open ComfyUI** (Abrir ComfyUI), abre el Agent Panel en la barra lateral y di qué quieres. Si en el panel aparece **Conectar**, púlsalo. La primera vez que se inicia, ComfyUI muestra su ventana **Plantillas**. Ciérrala con la X y detrás verás el Agent Panel.
+
+    <Frame><img src="/images/blog/app-4-ready.png" alt="ComfyUI-MCP Agent está listo, con el botón Open ComfyUI" /></Frame>
+  </Step>
+</Steps>
+
+## Después
+
+Deja la aplicación abierta mientras usas el panel. Si sales de ella, el agente también se detiene. Su icono está en la barra de menús en Mac, y en la bandeja del sistema, los iconos pequeños junto al reloj, en Windows y Linux. Un punto de color en el icono indica cómo va todo: verde cuando está en marcha, azul mientras se configura, amarillo cuando te necesita y rojo cuando se ha detenido.
+
+**Agents** (Agentes) muestra los agentes de IA que puedes usar. Elige uno que esté listo y el panel pasará a usarlo. A los que aparecen en **Not set up here** (Sin configurar aquí), como ChatGPT o Gemini en esta imagen, les falta algo. Elige uno y la aplicación te mostrará qué es: instalarlo, iniciar sesión o añadir una clave, por ejemplo. **Codex** y **ChatGPT** usan tu plan de ChatGPT, y con los dos tienes que iniciar sesión una vez con el programa Codex de OpenAI. La diferencia es que Codex sigue usando ese programa, mientras que ChatGPT se conecta a tu plan directamente.
+
+<Frame><img src="/images/blog/app-agents.png" alt="La pestaña Agents: Claude está seleccionado, Antigravity y Ollama también están listos, y otros agentes aparecen en Not set up here" /></Frame>
+
+En **ComfyUI** eliges con qué ComfyUI trabaja el agente. La mayoría puede dejarlo en **This computer** (Este equipo). Si el tuyo está en otro equipo, añade la dirección que usas para abrirlo en el navegador. Si esa dirección empieza por `https`, tienes que emparejar el navegador con la aplicación una vez. Pulsa **Open ComfyUI** (Abrir ComfyUI) en la pestaña **Home** (Inicio) de la aplicación la primera vez, y de nuevo si cambias de navegador.
+
+En **Settings** (Ajustes) puedes actualizar la aplicación o salir de ella. Marca **Start when I log in** (Abrir al iniciar sesión) si quieres que vuelva a abrirse después de reiniciar; al principio está desactivado. En esta imagen está activado. Cuando haya una versión nueva de ComfyUI-MCP o de la aplicación, pulsa **Update** (Actualizar) para instalarla. Las versiones nuevas de ComfyUI-MCP se descargan en segundo plano, ocupan alrededor de 1 GB en disco cada vez y también se instalan solas, cuando el agente no está ocupado o la próxima vez que se abra la aplicación.
+
+<Frame><img src="/images/blog/app-settings.png" alt="La pestaña Settings: abrir al iniciar sesión, actualizaciones, problemas y salir" /></Frame>
+
+## Si algo se atasca
+
+Esta es la versión 0.1 de la aplicación. La pestaña **Home** (Inicio) indica qué ha fallado y tiene un botón para volver a intentarlo. Si eso no lo resuelve, [informa del problema en GitHub](https://github.com/artokun/comfyui-mcp/issues) con el mensaje que veas ahí. Necesitas una cuenta gratuita de GitHub.
+
+Si el agente ya había llegado a funcionar, abre también **Settings**, pulsa **Show log** (Mostrar registro) e incluye lo que diga. El registro es donde el agente anota lo que ha hecho.
+
+## Si prefieres la terminal
+
+Este método sigue funcionando y ejecuta el mismo agente. Necesitas tener instalados [Node.js](https://nodejs.org) y el Agent Panel, y tienes que dejar abierta la ventana de la terminal:
+
+```bash
+npx -y comfyui-mcp@latest connect
+```
+
+La [guía del panel](/docs/es/panel#configuración) explica todos los pasos. Si quieres las herramientas de ComfyUI en Claude Code u otra aplicación de IA en lugar del panel, no necesitas esta aplicación. Sigue la [guía de instalación](/docs/es/installation).
+
+Comfy también tiene su propio agente. [Mira en qué se diferencian](/docs/es/local-vs-comfy-cloud).

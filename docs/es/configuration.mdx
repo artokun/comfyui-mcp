@@ -140,7 +140,7 @@ local lanzan un error `CLOUD_UNSUPPORTED` claro. Arquitectura y despachador
 [@picoSols](https://github.com/picoSols).
 
 <Note>
-  **Comfy-Org entrega [herramientas oficiales para agentes](https://docs.comfy.org/agent-tools)** — Comfy Cloud MCP (beta pública) y el Comfy In-App Agent (alfa privada), ambos mantenidos por el equipo de Comfy y ambos ejecutándose en Comfy Cloud. Si solo apuntas a Comfy Cloud, esa es probablemente la elección correcta; consulta [Local vs. Comfy Cloud](/docs/es/local-vs-comfy-cloud). El modo nube de `comfyui-mcp` de abajo es lo mejor cuando quieres un único MCP para local / remoto / nube, o lo necesitas hoy (es MIT y se publica ahora).
+  Comfy Org hace sus propias [herramientas para agentes](https://docs.comfy.org/agent-tools): Comfy MCP y Comfy Agent. Las dos funcionan con Comfy Cloud, y con ComfyUI en muchos ordenadores. [Compáralas con ComfyUI-MCP](/docs/es/local-vs-comfy-cloud). Usa el modo nube de `comfyui-mcp` si quieres un solo servidor MCP para local, remoto y nube.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -156,8 +156,8 @@ local lanzan un error `CLOUD_UNSUPPORTED` claro. Arquitectura y despachador
 ## Tokens
 
 En el Agent Panel, guarda estos dos tokens en la tarjeta **API Keys**: abre el menú de
-conexión del panel (haz clic en el indicador de estado en la parte superior del panel) y
-pulsa **API Keys**. Se guardan en la máquina donde se ejecuta comfyui-mcp, se aplican sin
+conexión del panel (haz clic en el engranaje en la parte superior del panel) y
+pulsa **API Keys**. Se guardan en la máquina donde se ejecuta ComfyUI-MCP, se aplican sin
 reiniciar y se envían con cada descarga que los necesita, incluidas las que un ComfyUI
 remoto realiza a través del pack del panel. Nunca se escriben en el host de ComfyUI. Los
 paneles 0.15.189 y anteriores también tienen los botones **Set CivitAI token…** y
@@ -243,7 +243,7 @@ tienen la tarjeta. Sin el panel, define las variables de entorno de abajo.
 ## Supervisión de procesos (instalaciones locales)
 
 Se aplica a `restart_comfyui` (acciones `start` y `restart`) cuando
-comfyui-mcp gestiona un proceso local de ComfyUI.
+ComfyUI-MCP gestiona un proceso local de ComfyUI.
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
   Segundos entre sondas de preparación después de lanzar ComfyUI.
@@ -347,7 +347,7 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 Abre ese enlace una vez en el navegador que usas para el pod. El código va en el
 fragmento de la URL, que los navegadores nunca envían al servidor; el panel lo guarda
 para ese pod y lo quita de la barra de direcciones. Si abriste el pod de otra forma,
-abre el menú de conexión del Agent Panel (haz clic en el indicador de estado en la parte
+abre el menú de conexión del Agent Panel (haz clic en el engranaje en la parte
 superior del panel) y pega el código, o el enlace completo, en la tarjeta de
 emparejamiento que aparece arriba. En un pod que espera ser emparejado, el menú se abre
 solo. En los paneles 0.15.189 y anteriores, el campo está en
@@ -356,8 +356,8 @@ solo. En los paneles 0.15.189 y anteriores, el campo está en
 pod para volver a emparejar.
 
 Hasta que el panel esté emparejado, rechaza el puente anunciado, explica por qué y nunca
-envía tus claves de API por él. Un anuncio de un comfyui-mcp antiguo (sin prueba) también
-se rechaza, con un mensaje para actualizar comfyui-mcp. Una Bridge URL pegada a mano
+envía tus claves de API por él. Un anuncio de un ComfyUI-MCP antiguo (sin prueba) también
+se rechaza, con un mensaje para actualizar ComfyUI-MCP. Una Bridge URL pegada a mano
 (**Settings → Advanced → Bridge URL**) y los puentes locales `ws://127.0.0.1` no necesitan
 emparejamiento.
 
@@ -373,7 +373,7 @@ cloudflared da por creado un túnel rápido antes de que Cloudflare haya publica
 
 Déjalo en marcha. Cuando el nombre de host se publica aparece una segunda línea, `quick tunnel <name> is reachable now`; un navegador que haya consultado el nombre demasiado pronto puede conservar su respuesta "no encontrado" uno o dos minutos más, y el panel se conecta después. Solo tras 10 minutos sin nombre de host `connect` sustituye el túnel, como máximo dos veces. Si el tercer túnel tampoco se publica, el registro lo dice una sola vez (`Cloudflare has still not published its hostname`) y el último túnel sigue abierto y anunciado por si acaba apareciendo. Un túnel que funciona se vuelve a comprobar cada 30 segundos; si desaparece, se informa una sola vez y se sustituye.
 
-`connect` nunca cambia por sí solo al puente inseguro. Si prefieres no esperar, reinicia con `--insecure-bridge` (cuando tu navegador se ejecuta en la misma máquina que comfyui-mcp, o llega a ella mediante un reenvío de puertos) o usa un relé que alojes tú (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, consulta [relé autoalojado](/docs/es/self-hosted-relay)). Si comfyui-mcp no puede llegar directamente ni a los servidores de nombres ni al túnel (por ejemplo, detrás de un proxy obligatorio), no puede saberlo; en ese caso registra `could not confirm` y da el túnel por utilizable.
+`connect` nunca cambia por sí solo al puente inseguro. Si prefieres no esperar, reinicia con `--insecure-bridge` (cuando tu navegador se ejecuta en la misma máquina que ComfyUI-MCP, o llega a ella mediante un reenvío de puertos) o usa un relé que alojes tú (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, consulta [relé autoalojado](/docs/es/self-hosted-relay)). Si ComfyUI-MCP no puede llegar directamente ni a los servidores de nombres ni al túnel (por ejemplo, detrás de un proxy obligatorio), no puede saberlo; en ese caso registra `could not confirm` y da el túnel por utilizable.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forzar el puente loopback `ws://` en claro incluso al controlar un

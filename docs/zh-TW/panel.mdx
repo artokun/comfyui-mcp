@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **現已上架 Comfy Registry。** 請從 ComfyUI-Manager 安裝 **ComfyUI Agent Panel**
-  (`comfyui-agent-panel`)，或用 git 安裝以取得最新版本（見下方的
-  [設定](#設定)）。
+  **現已上架 Comfy Registry。** [應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)會替你安裝面板。你也可以自己加入：透過 ComfyUI Manager 或 git（見下方的[設定](#設定)）。
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** 在 ComfyUI 的側邊欄裡
@@ -18,12 +16,13 @@ icon: "comments"
 能力對照表請看[後端](/docs/backends)，各級模型實際跑起來如何請看
 [LLM 競技場](/docs/arena)。
 
+{/* video: episode 1 */}
+
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
-訂閱制供應商**沒有 API 金鑰，也沒有按 token 計費** —— 本機模型則是完全免費、可離線
-執行。代理會用你磁碟上既有的登入資訊認證（Ollama 的話就只是跟本機的守護程式溝通）。
+訂閱制供應商**沒有 API 金鑰，也沒有按 token 計費** —— 本機模型則是完全免費。代理會用你磁碟上既有的登入資訊認證（Ollama 的話就只是跟本機的守護程式溝通）。
 一個協調器在一個回送橋接連接埠（`ws://127.0.0.1:9199`）上服務所有供應商；每個面板
 分頁在交握時選定自己的供應商。橋接只監聽回送位址，而面板只執行一份**固定允許清單**
 裡的節點圖指令（不執行任意 JavaScript）。
@@ -36,6 +35,12 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 ## 設定
 
+最快的方法是使用適用於 Mac、Windows 和 Linux 的[應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)。你需要先在這台電腦上準備好一個 AI 代理，例如已經登入的 Claude Code；以下的其他步驟由應用程式替你完成。
+
+**在 Windows 上**：應用程式還沒有簽署，所以 Windows 可能會出現警告。請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以[改用終端機](/docs/zh-TW/blog/desktop-app#如果你偏好使用終端機)。
+
+若要手動設定：
+
 1. **安裝節點包** —— 在 ComfyUI-Manager 裡搜尋 `comfyui-agent-panel`，或用 git 安裝：
 
    ```bash
@@ -44,9 +49,9 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 ComfyUI Manager 裡，** 點選面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本號，選擇版本號最大的那一項（1.2.2 或更新），然後按**安裝**。請看版本號，不要只看「最新版本」這幾個字：依 ComfyUI 版本不同，正確的那一項會顯示為 **最新版本 (1.2.2)** 或只有 **1.2.2**。已經選取的那一項可能是舊版本。你要選的那一項帶有警告三角形，因為登錄庫還沒有審核這個版本。**每夜建置版**只有在 ComfyUI 於這台電腦上執行時才能用。接著點選**套用變更**，等 ComfyUI 重新啟動後，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新載入頁面。如果 Manager 不允許安裝，請照上面的方式使用 git。
+   **在 ComfyUI Manager 裡，** 點選面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本號，選擇版本號最大的那一項（1.3.0 或更新）。在該清單中向下捲動，按清單裡的**安裝**按鈕，不要按卡片上的那個。請看版本號，不要只看「最新版本」這幾個字：依 ComfyUI 版本不同，正確的那一項會顯示為 **最新版本 (1.3.0)** 或只有 **1.3.0**。已經選取的那一項可能是舊版本。如果清單裡還沒有這個版本，請等幾分鐘：Manager 仍在載入清單。你要選的那一項帶有警告三角形，因為登錄庫還沒有審核這個版本。**每夜建置版**只有在 ComfyUI 於這台電腦上執行時才能用。接著點選**套用變更**，等 ComfyUI 重新啟動後，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新載入頁面。如果 Manager 不允許安裝，請照上面的方式使用 git。
 
-   如果你已經用**每夜建置版**或 git 安裝了面板，請在它的資料夾 `custom_nodes/comfyui-mcp-panel` 裡執行 `git pull` 來更新，然後重新啟動 ComfyUI。
+   已經安裝了面板？請看[更新面板](#更新面板)。
    </Warning>
 
 2. 為了讓背景代理能使用你的訂閱，請先**登入你想用的那個供應商**一次：
@@ -67,10 +72,12 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    選項按鈕），然後按**連線**。面板會連上協調器的回送橋接。輸入一個請求，代理
    就會回應。按**中斷連線**可以解除連結；協調器則會一直執行到你停掉它為止。
 
+   ComfyUI 第一次啟動時會顯示**範本**視窗。請先按 X 關閉它。
+
 不需要 `claude mcp add`，也不需要 API 金鑰。面板是純前端的擴充功能，沒辦法自己啟動
-協調器，所以協調器永遠是一個由你啟動的行程 —— 面板只會自動連上一個已經在執行的
-橋接。前置條件只有 PATH 上的 Node.js/`npx`，以及上面那一步的供應商登入。橋接連接埠
-可以用 `COMFYUI_MCP_BRIDGE_PORT` 更改。
+協調器。應用程式會替你啟動，你也可以從終端機啟動。如果協調器已經在執行，面板會自動
+連上。如果你要手動設定，需要 PATH 上有 Node.js/`npx`，並完成上面那一步的供應商登入。
+橋接連接埠可以用 `COMFYUI_MCP_BRIDGE_PORT` 更改。
 
 <Note>
 **要驅動遠端的 ComfyUI**（雲端 GPU Pod、區域網路裡的另一台機器）嗎？上面的設定同樣
@@ -93,9 +100,30 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
 
 如需讓外部程式設計代理檢視目前的畫布，而不提供編輯或執行工作流程的工具，請使用 [觀察端點](/docs/panel-observer)。
 
+## 更新面板
+
+如果你的面板是 1.2.2 或更舊的版本，而且是 git 副本（git clone 或 Manager 的**每夜建置版**），聊天中的更新按鈕還無法更新它。提示可能會一直停在「Restarting ComfyUI…」。這不會損壞任何東西。請用下面兩種方式之一更新一次。從 1.3.0 起，**Install and restart** 也適用於 git 副本。
+
+**在 ComfyUI Manager 裡：**
+
+1. 在 ComfyUI 右上角點選**管理擴充功能**。
+2. 在左側選擇**全部已安裝**。即使有更新，**有可用更新**也可能是空的。
+3. 點選卡片 **ComfyUI MCP | Agent Panel**，再點選**嘗試更新**。
+4. 出現要求重新啟動 ComfyUI 的訊息時，點選**套用變更**。
+
+ComfyUI 啟動後，Manager 可能需要幾分鐘才能載入清單。
+
+**用 git：** 在 `custom_nodes` 裡的面板資料夾執行 `git pull`，重新啟動 ComfyUI，然後重新載入頁面。
+
+這兩種方式都用 Manager 4.6 和沒有自行修改過的副本測試過。修改過的副本、其他分支、較舊的 Manager 和 Manager 4.7 沒有測試。
+
+<Warning>
+無論手動還是自動，更新都會取代面板自己的檔案。如果你改過面板資料夾裡的檔案，請在別處保留一份，或在自己的 fork 裡工作。ComfyUI-MCP 可以自行更新遠端 ComfyUI 上的舊面板。要關閉這項功能，請在執行 ComfyUI-MCP 的地方設定 `COMFYUI_MCP_PANEL_AUTOINSTALL=0`。
+</Warning>
+
 ## 能做什麼
 
-代理（Claude *或* ChatGPT）會載入 comfyui-mcp 的模型技能（IDEOGRAM、WAN、LTX、Qwen
+代理（Claude *或* ChatGPT）會載入 ComfyUI-MCP 的模型技能（IDEOGRAM、WAN、LTX、Qwen
 等等），所以它一開始就懂你在跑的那些模型 —— Claude 是原生載入，ChatGPT 則是透過同一
 份知識、以 MCP 工具的形式取得（[知識一致性](/docs/tools/skills-knowledge)）。它能生成
 圖片、影片與音訊，檢視並管理你的 ComfyUI，也能針對你的環境進行推理 —— 然後在面板的
@@ -291,7 +319,7 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
 
 協調器會對你的 ComfyUI 佇列跑一個被動的看門狗：節點／進度不再前進的算圖會被標記為
 **停滯**並告知代理（這樣它就不會盲目地把工作繼續堆在一個卡住的工作後面）。門檻值就是
-**設定 → Comfy MCP Agent → 一般**底下的**算圖停滯警告（秒）**設定（預設 180 秒，範圍
+**設定 → Comfy MCP Agent → 一般**底下的<strong>算圖停滯警告（秒）</strong>設定（預設 180 秒，範圍
 15–3600）。它會在連線時送出，而且是**即時**推送的 —— 改了不用重新連線就會生效。請看
 [設定 → `COMFYUI_MCP_STALL_S`](/docs/configuration#panel-orchestrator--the-bridge)。
 
@@ -307,9 +335,10 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
 ## RunPod 雲端控制
 
 工具列上的**主機標示**會顯示 **🟢 本機 · 你的機器**或 **🔵 RunPod · `<pod>` ·
-GPU · $/hr**，點下去會開啟 **RunPod 控制面板**：一張即時狀態卡（GPU／VRAM／執行時間
-／$·hr／ComfyUI 網址／閒置自動停止倒數）、一個依**名稱**列出你所有 Pod 的下拉選單、
-連線／啟動／停止／**使用本機**，以及一個需要先確認才會執行的**部署**按鈕。只要在
+GPU · \$/hr**，點下去會開啟 **RunPod 控制面板**：一張即時狀態卡（GPU／VRAM／執行時間
+／\$·hr／ComfyUI 網址／閒置自動停止倒數）、一個依**名稱**列出你所有 Pod 的下拉選單、
+連線／啟動／停止／**使用本機**，以及**部署新的 Pod**。從面板 1.3.0 起，
+啟動和部署新的 Pod 會請你的代理去做，它應當在花錢之前先問你。使用本機不會停止 Pod。只要在
 API 金鑰卡片裡設定一次 `RUNPOD_API_KEY`，你就能部署、監看、在本機⇄Pod 之間切換，並
 停掉雲端 GPU，完全不用碰 RunPod 主控台 —— 主機標示隨時都會告訴你下一次算圖會在哪裡
 跑。請看[雲端部署](/docs/cloud-deployment)與部落格文章
@@ -331,4 +360,4 @@ LoRA 與工作流程，可以搜尋、篩選，還有全螢幕檢視器。挑一
 - [雲端部署](/docs/cloud-deployment) —— 讓面板對著遠端的 ComfyUI Pod（RunPod 等）運作
 - [自架中繼](/docs/self-hosted-relay) —— 自行運行橋接所需的通道基礎架構
 - [Claude Code 外掛](/docs/plugin) —— 模型技能、斜線指令、代理
-- [GitHub 上的 comfyui-mcp](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)
+- [GitHub 上的 ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

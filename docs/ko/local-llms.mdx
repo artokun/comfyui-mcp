@@ -282,7 +282,7 @@ ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see ca
 | `:12b` | Gemma 4 12B | ~8 GB | 가장 강한 단 |
 
 패널의 Ollama 백엔드는 **`:e4b`를 기본**으로 합니다 — 백엔드 선택기에서
-**Ollama (로컬)**을 고르면 모델을 받은 뒤 그냥 동작합니다. 계정 없음,
+<strong>Ollama (로컬)</strong>을 고르면 모델을 받은 뒤 그냥 동작합니다. 계정 없음,
 API 키 없음, 토큰당 비용 없음.
 
 **비전 주의: 이 태그들은 현재 텍스트 전용입니다.** 지금의 GGUF 익스포트가
@@ -404,9 +404,9 @@ llama3.1:8b의 도구 형식 규율이 이 카탈로그에서 무너집니다 (�
 ## 로컬 모델로 사이드바 패널 쓰기
 
 [패널 에이전트](/docs/ko/panel)가 Claude / ChatGPT / Gemini 옆에
-**Ollama 백엔드**를 얻습니다: 백엔드 선택기에서 **Ollama (로컬)**을 고르면
+**Ollama 백엔드**를 얻습니다: 백엔드 선택기에서 <strong>Ollama (로컬)</strong>을 고르면
 오케스트레이터가 로컬 모델로 라이브 그래프를 구동합니다 — 계정 없음, API
-키 없음, 완전히 오프라인. 모델은 6도구 라우터를 봅니다 (컴팩트 comfyui
+키 없음. 모델은 6도구 라우터를 봅니다 (컴팩트 comfyui
 메타 도구 3개 더하기 라이브 캔버스용 `panel_list_tools` / `panel_describe_tool` /
 `panel_call_tool`). 그래서 4B 모델도 스키마에 빠지지 않습니다. 기본 모델:
 **`artokun/gemma4-comfyui-mcp:e4b`** — [자체 gemma4

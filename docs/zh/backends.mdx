@@ -12,6 +12,8 @@ DeepSeek、GLM、MiMo、vLLM、LM Studio），所以「带上你自己的模型�
 一次性工作流加载、同一道成本护栏。[LLM 竞技场](/docs/zh/arena) 用真实 ComfyUI 任务
 给其中任何一个打分。
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -40,12 +42,8 @@ GLM / Ollama / LM Studio / llama.cpp / OpenRouter / 自定义端点
   订阅用户：用下面的 **Antigravity**。
 - **Antigravity（Google 订阅）** — 从 [antigravity.google](https://antigravity.google)
   安装官方 Antigravity CLI，跑一次 `agy` 并完成 Google 登录（AI Pro/Ultra 和免费档）。
-  后端每轮用 `agy -p` 驱动，带 `--continue` 对话连续性，从 `agy models` 读实时模型
-  目录，并通过一份合并安全的工作区 `.agents/mcp_config.json` 接上 ComfyUI + 面板
-  MCP 工具。能力按设计减少（没有文档化的机器可读事件流）：最终答复文本会流进来，
-  但没有按工具的进度，也没有图像输入。对话连续性用 `agy --continue`（账号最近的那段
-  对话），所以一次只跑一个 antigravity 标签页 —— 第二个标签页，或终端里一个交互式
-  `agy` 会话，可能抢走线程。`COMFYUI_MCP_ANTIGRAVITY_MODEL` 钉死模型，
+  后端使用 `agy acp`，并从 `agy models` 读取实时模型目录。回答和思考过程会流式显示，你能看到每个正在运行的工具，可以中途停止一轮，它也能看图片。对话会从上次停下的地方继续。ComfyUI 和面板的工具会加到 Antigravity 自己的配置文件 `~/.gemini/config/mcp_config.json` 里，你的其他条目保持不变。所有 Antigravity 标签页共用这个文件，所以一次只用一个：同时开两个时，面板工具可能会指向错误的标签页。
+  `COMFYUI_MCP_ANTIGRAVITY_MODEL` 钉死模型，
   `COMFYUI_MCP_ANTIGRAVITY_PATH` 指向非标准安装。
 - **Grok** — 安装 Grok CLI（xAI / Grok Build）并跑一次 `grok` 登录；后端以 ACP 模式
   驱动它。Grok 没就绪时，面板也提供一行面板内 OAuth 登录。
@@ -95,7 +93,7 @@ Ollama 是存在的二进制（守护进程停了会在连接时体面降级）�
   （对 Ollama 那是安装 + 拉模型，不是登录）。
 - 如果你保存的服务商选择不可用，面板会**自动切到一个就绪的服务商**（你保存的偏好在
   你配好之后会恢复）。
-- 未就绪服务商的那一行会变成**「去设置」动作**，给正在工作的智能体种一条设置提示。
+- 未就绪服务商的那一行会变成<strong>「去设置」动作</strong>，给正在工作的智能体种一条设置提示。
 
 ## 每个服务商怎么驱动
 

@@ -1,14 +1,14 @@
 ---
-title: "ComfyUI MCP"
+title: "ComfyUI-MCP"
 description: "ComfyUI 的本機優先、代理原生控制平面 —— 一個 MCP 伺服器 + Claude Code 外掛，用自然語言生成圖片、影片與音訊，撰寫並執行工作流程，管理模型與自訂節點。支援本機、遠端或 Comfy Cloud。"
 icon: "house"
 ---
 
-**ComfyUI MCP** 是 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 的**本機優先、代理原生控制平面**
-—— 一個 [MCP](https://modelcontextprotocol.io) 伺服器，同時也是 Claude Code 外掛。它把你的 AI 助理
-連上正在執行的 ComfyUI 實例 —— **本機**、**遠端**或 **[Comfy Cloud](https://cloud.comfy.org)** ——
-讓你用自然語言生成圖片、影片與音訊，執行並撰寫工作流程，管理模型與自訂節點，還能控制伺服器。
-它不是單薄的「提示詞轉圖片」橋接，而是一個替你操作 ComfyUI 的完整代理。
+在 ComfyUI 裡使用你自己的 AI：畫布旁邊的聊天會建立和修改你開啟的工作流程，可以用你的 Claude、ChatGPT 或 Gemini 方案，也可以用你自己電腦上的模型。
+
+獨立的開源專案，不是 Comfy Org 的產品。
+
+{/* video: launch film */}
 
 <Frame caption="代理面板端到端地驅動 ComfyUI —— 讀取本機已安裝的內容、為節點圖接線、釋放 VRAM，然後執行算圖">
   <video
@@ -22,6 +22,28 @@ icon: "house"
     src="../videos/comfyui-mcp-demo.mp4"
   />
 </Frame>
+
+## 開始使用
+
+請先執行 [ComfyUI](https://www.comfy.org/download)，並在這台電腦上準備好一個 AI 代理，例如已經登入的 Claude Code。
+
+<Steps>
+  <Step title="下載應用程式">
+    [取得適用於 Mac、Windows 或 Linux 的 ComfyUI MCP 應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) 並開啟。
+  </Step>
+  <Step title="開啟 ComfyUI">
+    如果還沒有 Agent Panel，請在應用程式裡按 **Add and restart**（加入並重新啟動）。接著按 **Open ComfyUI**（開啟 ComfyUI），在側邊欄開啟面板，說出你想做什麼。ComfyUI 第一次啟動時會顯示**範本**視窗。按 X 關閉後，代理面板就在它後面。
+  </Step>
+</Steps>
+
+[查看每個步驟的圖片說明](/docs/zh-TW/blog/desktop-app)。在 Claude Code 或其他 MCP 用戶端中工作？請從快速入門開始。
+
+**在 Windows 上**：應用程式還沒有簽署，所以 Windows 可能會出現警告。請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以[改用終端機](/docs/zh-TW/blog/desktop-app#如果你偏好使用終端機)。
+
+**ComfyUI-MCP** 是 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 的**本機優先、代理原生控制平面**
+—— 一個 [MCP](https://modelcontextprotocol.io) 伺服器，同時也是 Claude Code 外掛。它把你的 AI 助理
+連上正在執行的 ComfyUI 實例 —— **本機**、**遠端**或 **[Comfy Cloud](https://cloud.comfy.org)** ——
+讓你用自然語言生成圖片、影片與音訊，執行並撰寫工作流程，管理模型與自訂節點，還能控制伺服器。
 
 <CardGroup cols={2}>
   <Card title="快速上手" icon="rocket" href="/docs/zh-TW/quickstart">
@@ -37,6 +59,15 @@ icon: "house"
     環境變數、傳輸方式、權杖，以及遠端目標的指定。
   </Card>
 </CardGroup>
+
+## 有什麼不同
+
+- **AI 由你選擇。** 使用你的 Claude、ChatGPT 或 Gemini 方案、API 金鑰，或你自己電腦上的模型。
+- **它在你開啟的工作流程上工作。** 代理在畫布上新增、連接和修改節點，你可以看著它做。
+- **留下什麼由你決定。** 從 1.2 版起，每次請求後都能看到改了什麼。點選保留（Keep）或還原（Go back）。
+- **你的 ComfyUI 可以在別處。** 連線到你網路中的 ComfyUI，或 Runpod Pod 這樣的租用電腦。
+
+Comfy 也有自家的代理工具，可能更適合你。[查看比較](/docs/zh-TW/local-vs-comfy-cloud)。
 
 ## 你可以做什麼
 
@@ -72,7 +103,7 @@ icon: "house"
 `comfyui-mcp` 是面向**本機**與**遠端** ComfyUI 的社群 MCP —— 這就是它的主要對象
 （Mac/Linux/Windows 上的安裝、RunPod、VPS、區域網路等）。
 
-給 **Comfy Cloud** 使用者：Comfy-Org 提供了[官方代理工具](https://docs.comfy.org/agent-tools) —— Comfy Cloud MCP（公開 Beta）與 Comfy In-App Agent（私人 Alpha）—— 由 Comfy 團隊維護，並執行在 Comfy Cloud 上。如果你沒有 GPU，或想要零設定就開始，就用那一套（[並列比較](/docs/local-vs-comfy-cloud)）。`comfyui-mcp` 也內建了社群版的雲端模式（`COMFYUI_API_KEY`），所以單一個 MCP 就能從同一份設定指向這三種部署形態 —— 挑最合你工作方式的那一種。
+Comfy Org 有自己的[代理工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。兩者都能用於 Comfy Cloud，也能用於許多電腦上的 ComfyUI。[查看與 ComfyUI-MCP 的比較](/docs/zh-TW/local-vs-comfy-cloud)。設定 `COMFYUI_API_KEY` 後，`comfyui-mcp` 也能使用 Comfy Cloud。
 
 ---
 

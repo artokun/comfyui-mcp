@@ -15,9 +15,19 @@ icon: "download"
   </Card>
 </CardGroup>
 
+<Tip>
+  **想在 ComfyUI 里直接聊天？** [下载应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)并打开。它会安装 ComfyUI-MCP、添加 Agent Panel 并保持其运行，本页其余内容可以跳过。你需要先在这台电脑上准备好一个 AI 智能体，比如已经登录的 Claude Code。[查看每一步的图片说明](/docs/zh/blog/desktop-app)。
+
+  **在 Windows 上**：应用还没有签名，所以 Windows 可能会弹出警告。点击**更多信息**（More info），再点击**仍要运行**（Run anyway）。有些杀毒软件可能会拦截这个应用。如果你遇到这种情况，或者不想越过警告继续安装，可以[改用终端](/docs/zh/blog/desktop-app#如果你更习惯用终端)。
+
+  **Linux**：Ubuntu 或 Debian 请选 `.deb` 文件。其他系统请选 AppImage，打开文件的属性，允许它作为程序运行，然后双击它。如果没有反应，请安装 `fuse3` 软件包。
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. 添加 MCP 服务器
 
-ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无需全局安装。
+ComfyUI-MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无需全局安装。
 
 <Tabs>
   <Tab title="本地 ComfyUI">
@@ -82,7 +92,7 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
       而不是整体出错。完整的功能对照表参见[配置](/docs/configuration#deployment-modes)页面。
     </Note>
     <Note>
-      **只用云端？**那么 [Comfy-Org 的 Comfy Cloud MCP](https://docs.comfy.org/agent-tools)（公开测试版）是标准选择 —— 参见[本地 vs. Comfy Cloud](/docs/local-vs-comfy-cloud)。如果你想用一个 MCP 同时覆盖本地 / 远程 / 云端，或者现在就需要云端支持，那就用 `comfyui-mcp` 的云端模式。
+      Comfy Org 有自己的[智能体工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。两者都能用于 Comfy Cloud，也能用于许多电脑上的 ComfyUI。[查看与 ComfyUI-MCP 的对比](/docs/zh/local-vs-comfy-cloud)。如果你想用一个 MCP 服务器同时覆盖本地、远程和云端，请使用 `comfyui-mcp` 的云端模式。
     </Note>
   </Tab>
   <Tab title="受组织管理 / 企业版 Claude Code">
@@ -144,8 +154,8 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
 只有使用**侧边栏面板**时才需要。如果你是从 Claude Code 或其他 MCP 客户端驱动 ComfyUI，
 可以跳过这一步 —— 那条路径用的是上面配置的 MCP 服务器。
 
-面板是纯前端的 ComfyUI 扩展：它无法在你的机器上启动进程，所以**由你自己启动编排器**，
-面板再连接到它。
+面板是纯前端的 ComfyUI 扩展：它无法在你的机器上启动进程。[应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)会替你启动编排器，
+并让它保持运行。如果想自己启动，请运行下面的命令，面板会连接到它：
 
 ```bash
 npx -y comfyui-mcp@latest connect

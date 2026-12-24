@@ -113,7 +113,11 @@ for (const loc of locales) {
     console.log(`  · ${loc} absent`);
     continue;
   }
-  const pages = fs.readdirSync(dir).filter((f) => /\.mdx?$/.test(f));
+  // Recursive, so translated posts in `<locale>/blog/` are compared too.
+  const pages = fs
+    .readdirSync(dir, { recursive: true })
+    .map((f) => f.split(path.sep).join('/'))
+    .filter((f) => /\.mdx?$/.test(f));
   const localized = new Set(pages.map((f) => f.replace(/\.mdx?$/, '')));
   let checked = 0;
 

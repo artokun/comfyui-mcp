@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **Agora no Comfy Registry.** Instale o **ComfyUI Agent Panel**
-  (`comfyui-agent-panel`) pelo ComfyUI-Manager, ou instale pelo git para pegar a
-  build mais recente (veja [Configuração](#configuração) abaixo).
+  **Agora no Comfy Registry.** [O aplicativo](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) instala o painel para você. Você também pode adicioná-lo por conta própria, pelo ComfyUI Manager ou com git (veja [Configuração](#configuração) abaixo).
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** coloca um
@@ -20,12 +18,14 @@ endpoint hospedado compatível com a OpenAI). Veja [Backends](/docs/backends) pa
 a matriz e a [Arena de LLMs](/docs/arena) para saber como cada classe de modelo se
 sai de verdade.
 
+{/* video: episode 1 */}
+
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
 **Sem chaves de API, sem cobrança por token** nos provedores por assinatura — e
-totalmente livre/offline nos modelos locais. O agente se autentica com o login que
+totalmente gratuito nos modelos locais. O agente se autentica com o login que
 já está no seu disco (ou, no caso do Ollama, simplesmente conversa com o daemon
 local). Um orquestrador em uma única porta de ponte de loopback
 (`ws://127.0.0.1:9199`) atende todos os provedores; cada aba do painel escolhe o
@@ -40,6 +40,12 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
 
 ## Configuração
 
+O jeito mais rápido é [o aplicativo](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) para Mac, Windows e Linux. Antes, você precisa de um agente de IA pronto neste computador, por exemplo o Claude Code, já com login feito; o aplicativo faz as outras etapas abaixo por você.
+
+**No Windows:** o aplicativo ainda não é assinado, então o Windows pode mostrar um aviso. Escolha **Mais informações** (More info) e depois **Executar assim mesmo** (Run anyway). Alguns antivírus podem bloquear o aplicativo. Se isso acontecer com o seu, ou se você preferir não prosseguir depois do aviso, [use o terminal](/docs/pt-BR/blog/desktop-app#se-você-preferir-o-terminal).
+
+Para configurar manualmente:
+
 1. **Instale o pacote** — busque `comfyui-agent-panel` no ComfyUI-Manager, ou pelo git:
 
    ```bash
@@ -48,9 +54,9 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
    ```
 
    <Warning>
-   **No ComfyUI Manager,** clique no número da versão no cartão do painel (**ComfyUI MCP | Agent Panel**), escolha a entrada com o número de versão mais alto (1.2.2 ou mais recente) e clique em **Instalar**. Guie-se pelo número, não pelas palavras **Mais Recente**: dependendo da sua versão do ComfyUI, a entrada certa se chama **Mais Recente (1.2.2)** ou apenas **1.2.2**. A que já vem selecionada pode ser uma versão antiga. A que você quer tem um triângulo de aviso, porque o registro ainda não a revisou. **Noturna** só funciona se o ComfyUI roda neste computador. Depois clique em **Aplicar alterações** e, quando o ComfyUI voltar, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac). Se o Manager não permitir a instalação, use o git como mostrado acima.
+   **No ComfyUI Manager,** clique no número da versão no cartão do painel (**ComfyUI MCP | Agent Panel**), escolha a entrada com o número de versão mais alto (1.3.0 ou mais recente). Role essa lista para baixo e clique no botão **Instalar** que fica ali, não no do cartão. Guie-se pelo número, não pelas palavras **Mais Recente**: dependendo da sua versão do ComfyUI, a entrada certa se chama **Mais Recente (1.3.0)** ou apenas **1.3.0**. A que já vem selecionada pode ser uma versão antiga. Se a versão ainda não aparecer, espere alguns minutos: o Manager ainda está carregando a lista. A que você quer tem um triângulo de aviso, porque o registro ainda não a revisou. **Noturna** só funciona se o ComfyUI roda neste computador. Depois clique em **Aplicar alterações** e, quando o ComfyUI voltar, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac). Se o Manager não permitir a instalação, use o git como mostrado acima.
 
-   Se você já instalou o painel pela opção **Noturna** ou com git, atualize-o rodando `git pull` na pasta dele, `custom_nodes/comfyui-mcp-panel`, e reinicie o ComfyUI.
+   Já tem o painel? Veja [Atualizar o painel](#atualizar-o-painel).
    </Warning>
 
 2. **Faça login uma vez no provedor que você quer**, para que o agente em segundo
@@ -73,11 +79,13 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
    do orquestrador. Digite um pedido e o agente responde. **Desconectar** desfaz esse
    vínculo; o orquestrador continua rodando até você pará-lo.
 
+   Na primeira vez que é iniciado, o ComfyUI mostra a janela **Modelos**. Feche-a primeiro no X.
+
 Nada de `claude mcp add`, nada de chave de API. O painel é uma extensão puramente de
-frontend e não consegue iniciar o orquestrador sozinho, então ele é sempre um processo
-que você inicia — o painel se conecta automaticamente a uma ponte que já está rodando.
-Os pré-requisitos são Node.js/`npx` no seu PATH e o login do provedor acima. Mude a
-porta da ponte com `COMFYUI_MCP_BRIDGE_PORT`.
+frontend e não consegue iniciar o orquestrador sozinho. O aplicativo faz isso por você, ou
+você o inicia pelo terminal. O painel se conecta sozinho a um que já esteja rodando. Se
+você configurar tudo à mão, precisa do Node.js/`npx` no seu PATH e do login do provedor
+acima. Mude a porta da ponte com `COMFYUI_MCP_BRIDGE_PORT`.
 
 <Note>
 **Conduzindo um ComfyUI remoto** (um pod de GPU na nuvem, outra máquina na sua LAN)?
@@ -103,9 +111,30 @@ O aplicativo que inicia o orquestrador pode usar [`--control-stdio`](/docs/orche
 
 Use o [perfil de observação](/docs/panel-observer) para que um agente de programação externo possa inspecionar a tela sem editar nem executar o grafo.
 
+## Atualizar o painel
+
+Se o seu painel é da versão 1.2.2 ou anterior e é uma cópia git (um clone git ou a **Noturna** do Manager), o botão de atualização do chat ainda não consegue atualizá-lo. O aviso pode ficar parado em "Restarting ComfyUI…". Isso não danifica nada. Atualize uma vez de uma das duas formas abaixo. A partir da 1.3.0, **Install and restart** também funciona para cópias git.
+
+**No ComfyUI Manager:**
+
+1. No ComfyUI, clique em **Gerenciar extensões** no canto superior direito.
+2. Escolha **Todos Instalados** à esquerda. **Atualizações Disponíveis** pode estar vazio mesmo quando há uma atualização.
+3. Clique no cartão **ComfyUI MCP | Agent Panel** e depois em **Tentar Atualizar**.
+4. Quando aparecer a mensagem pedindo para reiniciar o ComfyUI, clique em **Aplicar alterações**.
+
+Depois que o ComfyUI inicia, o Manager pode precisar de alguns minutos para carregar a lista.
+
+**Com git:** rode `git pull` na pasta do painel dentro de `custom_nodes`, reinicie o ComfyUI e recarregue a página.
+
+As duas formas foram testadas com o Manager 4.6 e cópias sem alterações próprias. Cópias modificadas, outros branches, versões anteriores do Manager e o Manager 4.7 não foram testados.
+
+<Warning>
+Uma atualização, manual ou automática, substitui os arquivos do próprio painel. Se você alterou arquivos na pasta do painel, guarde uma cópia em outro lugar ou trabalhe no seu próprio fork. O ComfyUI-MCP pode atualizar sozinho um painel antigo em um ComfyUI remoto. Para desligar isso, defina `COMFYUI_MCP_PANEL_AUTOINSTALL=0` onde o ComfyUI-MCP roda.
+</Warning>
+
 ## O que ele pode fazer
 
-O agente (Claude *ou* ChatGPT) carrega as skills de modelo do comfyui-mcp (IDEOGRAM,
+O agente (Claude *ou* ChatGPT) carrega as skills de modelo do ComfyUI-MCP (IDEOGRAM,
 WAN, LTX, Qwen e outras), então ele já conhece os modelos que você roda — o Claude
 nativamente, e o ChatGPT pelo mesmo conhecimento exposto como ferramentas MCP
 ([paridade de conhecimento](/docs/tools/skills-knowledge)). Ele consegue gerar
@@ -343,11 +372,12 @@ continua igual.
 ## Controle da nuvem RunPod
 
 Um **selo de host** na barra de ferramentas mostra **🟢 Local · a sua máquina** ou
-**🔵 RunPod · `<pod>` · GPU · $/hr** e abre um **painel de controle do RunPod**: um
-cartão de status ao vivo (GPU / VRAM / tempo ativo / $·hr / URL do ComfyUI / contagem
+**🔵 RunPod · `<pod>` · GPU · \$/hr** e abre um **painel de controle do RunPod**: um
+cartão de status ao vivo (GPU / VRAM / tempo ativo / \$·hr / URL do ComfyUI / contagem
 regressiva da parada automática por ociosidade), um dropdown que lista os seus pods
-**por nome**, Conectar / Iniciar / Parar / **Usar local**, e um **Criar** armado por
-confirmação. Defina o `RUNPOD_API_KEY` uma vez no cartão de Chaves de API e você pode
+**por nome**, Conectar / Iniciar / Parar / **Usar local**, e
+**Criar novo pod**. A partir do painel 1.3.0, Iniciar e Criar novo pod pedem isso ao seu
+agente, que deve consultar você antes de gastar dinheiro. Usar local não para o pod. Defina o `RUNPOD_API_KEY` uma vez no cartão de Chaves de API e você pode
 criar, monitorar, alternar entre local⇄pod e parar uma GPU na nuvem sem encostar no
 console do RunPod — o selo de host sempre diz onde a próxima renderização vai rodar.
 Veja [Implantação na nuvem](/docs/cloud-deployment) e o post do blog
@@ -370,4 +400,4 @@ a sua máquina** ou **salvar um workflow embutido** no canvas. A história:
 - [Implantação na nuvem](/docs/cloud-deployment) — use o painel contra um pod remoto do ComfyUI (RunPod etc.)
 - [Relay auto-hospedado](/docs/self-hosted-relay) — rode a sua própria infraestrutura de túnel para a ponte
 - [O plugin do Claude Code](/docs/plugin) — skills de modelo, comandos de barra, agentes
-- [comfyui-mcp no GitHub](https://github.com/artokun/comfyui-mcp) · [comfyui-mcp-panel no GitHub](https://github.com/artokun/comfyui-mcp-panel)
+- [ComfyUI-MCP no GitHub](https://github.com/artokun/comfyui-mcp) · [comfyui-mcp-panel no GitHub](https://github.com/artokun/comfyui-mcp-panel)

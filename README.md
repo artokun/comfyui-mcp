@@ -1,4 +1,8 @@
-# comfyui-mcp — drive ComfyUI with ANY LLM
+# ComfyUI-MCP — drive ComfyUI with ANY LLM
+
+Bring your own AI to ComfyUI: a chat beside your canvas that builds and changes the workflow you have open, using your Claude, ChatGPT or Gemini plan, or a model on your own computer.
+
+An independent, open source project. Not made by Comfy Org.
 
 <p align="center">
   <a href="https://comfyui-mcp.artokun.io/docs">
@@ -13,15 +17,15 @@
   <a href="https://comfyui-mcp.artokun.io/docs">Watch the full 76s demo &rarr;</a></em>
 </p>
 
-**The local-first, agent-native control plane for [ComfyUI](https://github.com/comfyanonymous/ComfyUI).** An MCP server plus a live sidebar agent that generates images, video and audio, authors and runs workflows, manages models and custom nodes, and **edits your live ComfyUI graph in natural language**. Bring whatever model you have: **Claude or ChatGPT on your subscription, Gemini on your Google login, a free local model via Ollama (fully offline), or any hosted model over one API key** (DeepSeek, GLM, MiMo, Kimi, GPT, Claude via OpenRouter). The tools and the panel are the same on every tier, and the built-in [LLM Arena](https://comfyui-mcp.artokun.io/docs/arena) scores each model on real ComfyUI tasks so you know what yours can do. One config targets local installs, LAN, VPS, or Comfy Cloud.
+**The local-first, agent-native control plane for [ComfyUI](https://github.com/comfyanonymous/ComfyUI).** An MCP server plus a live sidebar agent that generates images, video and audio, authors and runs workflows, manages models and custom nodes, and **edits your live ComfyUI graph in natural language**. Bring whatever model you have: **Claude or ChatGPT on your subscription, Gemini on your Google login, a free local model via Ollama, or any hosted model over one API key** (DeepSeek, GLM, MiMo, Kimi, GPT, Claude via OpenRouter). The tools and the panel are the same on every tier, and the built-in [LLM Arena](https://comfyui-mcp.artokun.io/docs/arena) scores each model on real ComfyUI tasks so you know what yours can do. One config targets local installs, LAN, VPS, or Comfy Cloud.
 
 [![npm version](https://img.shields.io/npm/v/comfyui-mcp)](https://www.npmjs.com/package/comfyui-mcp)
 [![Node.js](https://img.shields.io/badge/node-22.14%2B%20(22.x)%20or%2024%2B-brightgreen)](https://nodejs.org)
 [![License](https://img.shields.io/npm/l/comfyui-mcp)](./LICENSE)
 [![Documentation](https://img.shields.io/badge/docs-comfyui--mcp.artokun.io-2563EB?logo=readthedocs&logoColor=white)](https://comfyui-mcp.artokun.io/docs)
 
-[![comfyui-mcp MCP server](https://glama.ai/mcp/servers/artokun/comfyui-mcp/badges/card.svg)](https://glama.ai/mcp/servers/artokun/comfyui-mcp)
-[![comfyui-mcp MCP server](https://glama.ai/mcp/servers/artokun/comfyui-mcp/badges/score.svg)](https://glama.ai/mcp/servers/artokun/comfyui-mcp)
+[![ComfyUI-MCP MCP server](https://glama.ai/mcp/servers/artokun/comfyui-mcp/badges/card.svg)](https://glama.ai/mcp/servers/artokun/comfyui-mcp)
+[![ComfyUI-MCP MCP server](https://glama.ai/mcp/servers/artokun/comfyui-mcp/badges/score.svg)](https://glama.ai/mcp/servers/artokun/comfyui-mcp)
 
 [![Deploy on RunPod](https://img.shields.io/badge/Deploy_on-RunPod-673AB7?style=for-the-badge)](https://console.runpod.io/deploy?template=bnqtkvcer3&ref=dkx71w9b) [![Join the Discord](https://img.shields.io/badge/Discord-Join_%26_get_help-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/cW9arBhzCu) &nbsp;**One-click GPU pod.** A ready-to-run ComfyUI with this project + [Agent Panel](https://github.com/artokun/comfyui-mcp-panel) + ComfyUI-Manager v2 preinstalled, on your own GPU. No setup.
 
@@ -35,9 +39,7 @@ The plugin ships skills that grow with every release: model-specific generation 
 
 > ### Now available: the [ComfyUI Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) on ComfyUI-Manager & the Comfy Registry
 > An autonomous AI agent in your ComfyUI sidebar, running **on Claude, ChatGPT, Gemini, or ANY local/hosted LLM** (Ollama and every OpenAI-compatible endpoint). Subscriptions work with no API key; local models work with no account at all. Pick a provider and it drives your live graph: edits, spatial layout, one-shot workflow/pack loads, rewind/rollback, a pending-message tray, activity cards, multi-tab. It asks before spending paid API credits.
-> **To install it in ComfyUI Manager:** search for `comfyui-agent-panel` and click the card **ComfyUI MCP | Agent Panel**. Click the version number and choose the entry with the highest version number (1.2.2 or newer). Go by the number, not by the word **Latest**: depending on your ComfyUI version, it is called **Latest (1.2.2)** or just **1.2.2**. The entry that is already selected can be an old version. Press **Install**, then **Apply Changes**, and reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Manager shows a warning triangle, because the Comfy Registry hasn't finished reviewing this version.
->
-> **Or with git:** run `git clone https://github.com/artokun/comfyui-mcp-panel` in ComfyUI's `custom_nodes` folder and restart ComfyUI. [Read more →](https://comfyui-mcp.artokun.io/docs/panel)
+> [Get the app](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) and it installs the panel for you. [Read more →](https://comfyui-mcp.artokun.io/docs/panel)
 
 **Full documentation: [comfyui-mcp.artokun.io/docs](https://comfyui-mcp.artokun.io/docs)**
 
@@ -45,9 +47,23 @@ The plugin ships skills that grow with every release: model-specific generation 
 
 ## Quick Start
 
-**1. Install ComfyUI** (if you haven't already): [ComfyUI Desktop](https://www.comfy.org/download) or [from source](https://github.com/comfyanonymous/ComfyUI)
+You need [ComfyUI](https://www.comfy.org/download) running first. Then pick the way you want to work.
 
-**2. Add the MCP server** to your Claude Code config (`~/.claude/settings.json`):
+### Chat inside ComfyUI: use the app
+
+You need an AI agent that's ready on this computer first, for example Claude Code, already signed in. You don't need Node.
+
+1. **[Download the ComfyUI MCP app](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)** for Mac, Windows or Linux, and open it.
+2. Press **Add and restart** if it asks. This adds the Agent Panel to ComfyUI through ComfyUI Manager.
+3. Press **Open ComfyUI**, open the Agent panel in the sidebar, and say what you want. On its first start, ComfyUI shows its **Templates** window. Close it with the X, and the Agent panel is behind it.
+
+The app stays in the menu bar or tray, keeps the agent running, and updates it. The Mac app is signed and notarized. The Windows one isn't signed yet, so Windows may show a warning: choose **More info**, then **Run anyway**. Some antivirus programs may block it; if yours does, or you'd rather not continue past the warning, use the terminal. [See each step with pictures](https://comfyui-mcp.artokun.io/docs/blog/desktop-app).
+
+Prefer a terminal? Install [Node.js](https://nodejs.org) 24. In ComfyUI Manager, find `comfyui-agent-panel` and click the version number on its card. Choose the entry with the highest version number (1.3.0 or newer). Scroll down in that list and press the **Install** button there, not the one on the card. Go by the number, not by the word **Latest**: depending on your ComfyUI version, it is called **Latest (1.3.0)** or just **1.3.0**. The one already selected can be an old version. If the version isn't listed yet, wait a few minutes: Manager is still loading its list. The one you want has a warning triangle, because the registry hasn't reviewed it yet. Click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). If Manager doesn't allow the install, run `git clone https://github.com/artokun/comfyui-mcp-panel` in ComfyUI's `custom_nodes` folder and restart ComfyUI. Then run `npx -y comfyui-mcp@latest connect` and leave it open.
+
+### Tools inside Claude Code or another MCP client
+
+**1. Add the MCP server** to your Claude Code config (`~/.claude/settings.json`):
 
 ```json
 {
@@ -63,7 +79,7 @@ The plugin ships skills that grow with every release: model-specific generation 
 }
 ```
 
-**3. Start using it.** With ComfyUI running, ask Claude to generate an image:
+**2. Start using it.** With ComfyUI running, ask Claude to generate an image:
 
 ```
 > Generate an image of a sunset over mountains
@@ -73,17 +89,22 @@ Claude will find (or download) a checkpoint, build a workflow, execute it, and r
 
 > **Note**: This runs as a standalone MCP server, so there is no need to clone this repo. `npx` downloads and runs it.
 
+### What makes this different
+
+- **You choose the AI.** Use your Claude, ChatGPT or Gemini plan, an API key, or a model on your own computer.
+- **It works on the workflow you have open.** Your agent adds, connects and changes nodes on the canvas while you watch.
+- **You decide what stays.** From version 1.2, you see what changed after each request. Press Keep, or Go back.
+- **Your ComfyUI can be somewhere else.** Connect to one on your network, or to a rented computer such as a Runpod pod.
+
+Comfy makes its own agent tools, and they may suit you better. [Compare them](https://comfyui-mcp.artokun.io/docs/local-vs-comfy-cloud).
+
 ### Scope: local, remote, or Comfy Cloud
 
 `comfyui-mcp` is **local-first**. A self-hosted ComfyUI on Mac/Linux/Windows is the primary target, and the same agent reaches remote installs (RunPod, VPS, LAN, reverse-proxied) from one config. Local-first, not local-only.
 
-**More than a bridge.** Most ComfyUI MCP servers are thin connectors. They forward a prompt and hand back an image. `comfyui-mcp` is a full control plane. It authors and edits the graph node by node, runs and iterates on workflows, manages models and custom nodes, and ships model-specific expertise (samplers, CFG, resolutions, curated model URLs) so the agent gets it right without trial and error. If you want a minimal local relay, a lightweight server is fine. If you want an agent that *operates* ComfyUI, that's this project.
+**What it does.** `comfyui-mcp` authors and edits the graph node by node, runs and iterates on workflows, manages models and custom nodes, and ships model-specific expertise (samplers, CFG, resolutions, curated model URLs) so the agent gets it right without trial and error.
 
-For Comfy Cloud users, Comfy-Org ships its own [agent tooling](https://docs.comfy.org/agent-tools): Comfy Cloud MCP (public beta, hosted on Comfy Cloud GPUs), the Comfy In-App Agent (private alpha, inside Comfy Cloud), and a first-party Comfy Local MCP (private test, not publicly available yet), all maintained by the Comfy team. If you don't have a GPU or you want zero setup, that's the better path; go use it.
-
-Where this project differs is that it runs on **your** install and **your** choice of model, including a free local one via Ollama with no account and no network at all. `comfyui-mcp` *also* includes a community cloud mode (set `COMFYUI_API_KEY`, see [Deployment modes](#deployment-modes)) so a single MCP can target all three deployment shapes from one config.
-
-**[Local vs. Comfy Cloud agent](https://comfyui-mcp.artokun.io/docs/local-vs-comfy-cloud)** is a side-by-side comparison, including when Comfy Cloud is the right answer. *(Statuses above are as of July 2026. Comfy-Org ships fast, so check their docs for the current state.)*
+Comfy Org makes its own [agent tools](https://docs.comfy.org/agent-tools): Comfy MCP and Comfy Agent. Both work with Comfy Cloud, and with ComfyUI on many computers. [Compare them with ComfyUI-MCP](https://comfyui-mcp.artokun.io/docs/local-vs-comfy-cloud). `comfyui-mcp` can use Comfy Cloud too, with `COMFYUI_API_KEY`. See [Deployment modes](#deployment-modes).
 
 ### Remote / hosted connector (one command)
 
@@ -191,8 +212,8 @@ If the skills appear but Claude cannot use the tools, run `/comfy:status` in the
 Beyond the headless MCP server, this package ships the panel orchestrator that
 powers the [ComfyUI Agent Panel](https://github.com/artokun/comfyui-mcp-panel),
 an autonomous agent embedded in ComfyUI's sidebar that drives the live canvas. It
-runs in the background on your own subscription (Claude *or* ChatGPT), started
-on demand by the panel's **Connect** button:
+runs in the background on the AI you choose.
+[The app](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) starts it and keeps it running. From a terminal, the same thing is:
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -586,7 +607,7 @@ The server auto-detects your ComfyUI installation and port. Override with enviro
 
 Where to put keys and overrides:
 
-- **Panel users.** Use the **API Keys** card: open the panel's connection menu (click the status pill at the top of the panel), then **API Keys**. This is the one place to enter the CivitAI and HuggingFace tokens as well as provider keys. Keys are stored on the machine that runs comfyui-mcp, in `~/.comfyui-mcp/.env` (owner-only), and take effect without a restart. With a remote ComfyUI they are sent with each download that needs them and are never written to the ComfyUI host. (Panels 0.15.189 and older also have a "Set CivitAI token…" and a "Set HuggingFace token…" button in ComfyUI's Settings.)
+- **Panel users.** Use the **API Keys** card: open the panel's connection menu (click the gear at the top of the panel), then **API Keys**. This is the one place to enter the CivitAI and HuggingFace tokens as well as provider keys. Keys are stored on the machine that runs ComfyUI-MCP, in `~/.comfyui-mcp/.env` (owner-only), and take effect without a restart. With a remote ComfyUI they are sent with each download that needs them and are never written to the ComfyUI host. (Panels 0.15.189 and older also have a "Set CivitAI token…" and a "Set HuggingFace token…" button in ComfyUI's Settings.)
 - **MCP-only setups** (Claude Desktop, Claude Code, etc.). Use the `env` block of your MCP client config, as shown in the setup examples above.
 - Real environment variables always take precedence over stored keys. For development, the server also loads `~/.comfyui-mcp/.env` as an override file; regular installs shouldn't need it.
 
@@ -681,7 +702,7 @@ The default HTTP listener accepts native clients using a loopback Host and no br
 
 ### Other agents & local LLMs (Hermes, OpenClaw, Copilot CLI, Ollama)
 
-comfyui-mcp supports non-Claude harnesses. One command
+ComfyUI-MCP supports non-Claude harnesses. One command
 writes the server entry into the harness's own config (it merges into an existing
 file rather than overwriting it):
 
@@ -705,7 +726,7 @@ direct tool set is the default and is what frontier-model harnesses want.
 **Run it locally
 for free with our fine-tuned models.** `ollama pull artokun/gemma4-comfyui-mcp:e4b`
 (also `:e2b` for ~2 GB VRAM, `:12b` for ~8 GB) is Gemma 4, QLoRA-trained on 1,055
-server-verified trajectories over the full comfyui-mcp tool set, and is the
+server-verified trajectories over the full ComfyUI-MCP tool set, and is the
 panel's Ollama default. Stock `gemma4:*`/`qwen3:4b` are also validated end-to-end
 (`npm run test:local-llm`); gemma3 has no native tool calling and is
 unsupported. The full guide, covering hosted-model guidance (DeepSeek/MiMo/GLM class),

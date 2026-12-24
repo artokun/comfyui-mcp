@@ -1,16 +1,14 @@
 ---
-title: "ComfyUI MCP"
+title: "ComfyUI-MCP"
 description: "The local-first, agent-native control plane for ComfyUI — an MCP server + Claude Code plugin that generates images, video and audio, authors and runs workflows, and manages models and custom nodes in natural language. Local, remote, or Comfy Cloud."
 icon: "house"
 ---
 
-**ComfyUI MCP** is the **local-first, agent-native control plane** for
-[ComfyUI](https://github.com/comfyanonymous/ComfyUI) — an [MCP](https://modelcontextprotocol.io)
-server and Claude Code plugin. It connects your AI assistant to a running ComfyUI instance —
-**local**, **remote**, or **[Comfy Cloud](https://cloud.comfy.org)** — so you can generate images,
-video and audio, execute and author workflows, manage models and custom nodes, and control the
-server, all in natural language. Not a thin prompt-to-image bridge — a full agent that operates
-ComfyUI for you.
+Bring your own AI to ComfyUI: a chat beside your canvas that builds and changes the workflow you have open, using your Claude, ChatGPT or Gemini plan, or a model on your own computer.
+
+An independent, open source project. Not made by Comfy Org.
+
+{/* video: launch film */}
 
 <Frame caption="The Agent panel driving ComfyUI end to end — reading what's installed locally, wiring the graph, freeing VRAM, and running the render">
   <video
@@ -24,6 +22,31 @@ ComfyUI for you.
     src="./videos/comfyui-mcp-demo.mp4"
   />
 </Frame>
+
+## Get started
+
+You need [ComfyUI](https://www.comfy.org/download) running first, and an AI agent that's ready on this computer, for example Claude Code, already signed in.
+
+<Steps>
+  <Step title="Download the app">
+    [Get the ComfyUI MCP app for Mac, Windows or Linux](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) and open it.
+  </Step>
+  <Step title="Open ComfyUI">
+    If the Agent Panel isn't there yet, press **Add and restart** in the app. Then press **Open ComfyUI**, open the panel in the sidebar and say what you want. On its first start, ComfyUI shows its **Templates** window. Close it with the X, and the Agent panel is behind it.
+  </Step>
+</Steps>
+
+[See each step with pictures](./blog/desktop-app). Working in Claude Code or another MCP client instead?
+Start with the Quickstart.
+
+**On Windows:** the app isn't signed yet, so Windows may show a warning. Choose **More info**, then **Run anyway**. Some antivirus programs may block the app. If yours does, or you'd rather not continue past the warning, [use the terminal instead](./blog/desktop-app#if-you-prefer-the-terminal).
+
+**ComfyUI-MCP** is the **local-first, agent-native control plane** for
+[ComfyUI](https://github.com/comfyanonymous/ComfyUI) — an [MCP](https://modelcontextprotocol.io)
+server and Claude Code plugin. It connects your AI assistant to a running ComfyUI instance —
+**local**, **remote**, or **[Comfy Cloud](https://cloud.comfy.org)** — so you can generate images,
+video and audio, execute and author workflows, manage models and custom nodes, and control the
+server, all in natural language.
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="./quickstart">
@@ -39,6 +62,15 @@ ComfyUI for you.
     Environment variables, transports, tokens, and remote targeting.
   </Card>
 </CardGroup>
+
+## What makes this different
+
+- **You choose the AI.** Use your Claude, ChatGPT or Gemini plan, an API key, or a model on your own computer.
+- **It works on the workflow you have open.** Your agent adds, connects and changes nodes on the canvas while you watch.
+- **You decide what stays.** From version 1.2, you see what changed after each request. Press Keep, or Go back.
+- **Your ComfyUI can be somewhere else.** Connect to one on your network, or to a rented computer such as a Runpod pod.
+
+Comfy makes its own agent tools, and they may suit you better. [Compare them](./local-vs-comfy-cloud).
 
 ## What you can do
 
@@ -74,7 +106,7 @@ ComfyUI for you.
 `comfyui-mcp` is the community MCP for **local** and **remote** ComfyUI — that's the primary
 target (Mac/Linux/Windows installs, RunPod, VPS, LAN, etc.).
 
-For **Comfy Cloud** users, Comfy-Org ships [official agent tooling](https://docs.comfy.org/agent-tools) — Comfy Cloud MCP (public beta) and the Comfy In-App Agent (private alpha) — maintained by the Comfy team and running on Comfy Cloud. If you have no GPU or want zero setup, use that ([side-by-side](./local-vs-comfy-cloud)). `comfyui-mcp` also includes a community cloud-mode (`COMFYUI_API_KEY`), so a single MCP can target all three deployment shapes from one config — pick whichever fits your workflow.
+Comfy Org makes its own [agent tools](https://docs.comfy.org/agent-tools): Comfy MCP and Comfy Agent. Both work with Comfy Cloud, and with ComfyUI on many computers. [Compare them with ComfyUI-MCP](./local-vs-comfy-cloud). `comfyui-mcp` can use Comfy Cloud too, with `COMFYUI_API_KEY`.
 
 ---
 

@@ -1,0 +1,61 @@
+---
+title: "新版 Agent Panel：改了什么一目了然，还能一键还原"
+description: "Agent Panel 1.2 会框出智能体改过的节点，可以一次撤销整轮改动，并在对话里告诉你运行为什么失败。"
+---
+
+_作者：[artokun](https://github.com/artokun) · 2026 年 12 月 23 日_
+
+Agent Panel 把一个 AI 智能体放进 ComfyUI 的侧边栏，它可以直接编辑你打开的工作流。在 1.2 版里，你可以在画布上看到它改了什么，也可以一键全部撤销。
+
+下面的例子里，我们让智能体把图片改成 1280 × 720、步数设为 12，并且不要运行工作流。
+
+<Frame caption="两个节点被框出，改动过的值列在对话里">
+  <img src="/images/blog/panel-changes.webp" alt="一个工作流，其中 KSampler 和 EmptySD3LatentImage 带有蓝色边框。对话里列出 width 从 1024 改为 1280、height 从 1024 改为 720、steps 从 8 改为 12，下方是“保留”（Keep）和“还原”（Go back）按钮" />
+</Frame>
+
+它动过的节点会被框出来，对话里会列出每一项的旧值和新值。新增、删除和重新连线的节点也会列出，移动节点或调整节点大小则不会。从面板 1.3.0 起，这类改动会合并显示为一行“布局已更改”。
+
+**保留**（Keep）表示接受这些改动。**还原**（Go back）会把节点图恢复到这一轮开始之前的样子。一轮指的是你的一次请求，加上智能体为此做的所有事情。从面板 1.3.0 起，如果之后你又改过节点图，**还原**会先问你，因为还原也会去掉你自己的改动。1.2 版并不是每种改动之后都会问，比如移动节点或输入种子值就不会。这两个按钮只出现在最近一次的改动上。
+
+## 运行失败时
+
+运行失败或无法开始时，对话里现在会说明原因，并提供一个按钮，让智能体来修复。
+
+<Frame>
+  <img src="/images/blog/panel-failed-run.webp" alt="对话里显示“运行未能开始”（The run didn't start），原因是 Load VAE 节点的 vae_name 无法使用 ae.safetensors。下方是“修复”（Fix it）和“显示节点”（Show node）按钮" />
+</Frame>
+
+**修复**（Fix it）会让智能体修好工作流并重新运行。我们要求它只做能解决问题的最小改动，凡是要花钱的操作都先问你。**显示节点**（Show node）会把画布移到出问题的地方，方便你自己动手修。
+
+## 一开始就有建议
+
+以前，空白对话里每次都是同样的四个示例。现在它会读取当前打开的工作流，给出合适的建议：画布是空的，就建议搭建点什么；有缺失的节点，就建议把它们找出来；其他情况下，就建议运行并改进现有的工作流。
+
+<Frame>
+  <img src="/images/blog/panel-start.webp" alt="空白对话，标题是“我们做点什么？”（What should we make?），下面有“运行它并修复所有失败的地方”（Run it and fix anything that fails）等建议" />
+</Frame>
+
+## 画布始终看得见
+
+媒体（Media）、[CivitAI](/docs/blog/civitai-in-comfyui)、[应用](/docs/blog/micro-apps)（Apps）、[训练](/docs/blog/lora-trainer-p1)（Training）和[云端](/docs/blog/runpod-comfyui)（Cloud）现在都是带文字的按钮，排在对话旁边；面板较窄时，则在对话上方排成一行。每个按钮都会在面板旁边打开一个抽屉，画布和工作流标签页依然看得见。如果空间不够，可以用一个按钮把抽屉加宽。
+
+<Frame>
+  <img src="/images/blog/panel-drawer.webp" alt="“应用”（Apps）抽屉在对话和画布之间打开" />
+</Frame>
+
+你还可以再加一个按钮：[Calliope](/docs/zh/blog/calliope)，由 Benji 开发的故事转视频应用。在 ComfyUI 中打开**设置**（Settings），选择 **Comfy MCP Agent**，找到**功能**（Features），然后开启**显示 Calliope**（Show Calliope）。
+
+面板顶部会显示你正在和哪个智能体、哪个模型对话。绿点表示已连接。智能体连接之后，面板就不会再让你选择智能体。
+
+## 如何获取
+
+如果你已经装了面板：
+
+1. 把面板更新到 1.3.0 或更高版本。如果对话中出现更新提示，点击 **Install and restart**（安装并重启）。如果没有提示，或者按钮不起作用，请[在 ComfyUI Manager 里](/docs/zh/panel#设置)更新面板，然后重启 ComfyUI。如果你是用每夜或 git 安装的，请改在它的文件夹里运行 `git pull`，然后重启 ComfyUI。
+2. 更新 ComfyUI-MCP，也就是运行智能体的程序。如果你是从终端启动它的，先把它停掉，再运行 `npx -y comfyui-mcp@latest connect`。如果你用的是应用，打开应用的 **Settings**（设置），出现 **Update**（更新）时点击它。如果 ComfyUI 在另一台电脑上运行，这两项更新都需要。
+
+如果你是新用户，[应用](/docs/zh/blog/desktop-app)会替你安装 ComfyUI-MCP 并添加面板。
+
+各项修复见[完整更新日志](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md)，其中包括：长对话依然响应流畅，工作流重新打开后仍可编辑。如果智能体改了某个值或某条连线，对话里却没有列出来，请[提交 issue](https://github.com/artokun/comfyui-mcp-panel/issues)，并附上能重现问题的最小工作流。
+
+Comfy 也有自家的智能体。[看看两者有何不同](/docs/zh/local-vs-comfy-cloud)。

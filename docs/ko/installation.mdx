@@ -15,9 +15,19 @@ icon: "download"
   </Card>
 </CardGroup>
 
+<Tip>
+  **ComfyUI 안에서 채팅하고 싶으신가요?** [앱을 다운로드](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)해서 여세요. ComfyUI-MCP 설치, Agent Panel 추가, 실행 유지까지 해 주므로 이 페이지의 나머지는 건너뛰어도 됩니다. 먼저 이 컴퓨터에서 바로 쓸 수 있는 AI 에이전트가 필요합니다. 예를 들면 이미 로그인된 Claude Code입니다. [단계별 그림 보기](/docs/ko/blog/desktop-app).
+
+  **Windows에서는:** 앱이 아직 서명되지 않아 Windows 경고가 나타날 수 있습니다. **추가 정보**(More info)를 누른 다음 **실행**(Run anyway)을 누르세요. 일부 백신 프로그램이 앱을 차단할 수도 있습니다. 그런 경우나 경고를 넘어가고 싶지 않은 경우에는 [대신 터미널을 쓰세요](/docs/ko/blog/desktop-app#터미널을-쓰고-싶다면).
+
+  **Linux:** Ubuntu나 Debian에서는 `.deb` 파일을 고르세요. 다른 배포판에서는 AppImage를 고르고, 파일의 속성을 열어 프로그램으로 실행하도록 허용한 다음 두 번 클릭하세요. 아무 일도 일어나지 않으면 `fuse3` 패키지를 설치하세요.
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. MCP 서버 추가
 
-ComfyUI MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 — 전역 설치가 필요 없습니다.
+ComfyUI-MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 — 전역 설치가 필요 없습니다.
 
 <Tabs>
   <Tab title="로컬 ComfyUI">
@@ -86,10 +96,7 @@ ComfyUI MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 —
       전체 기능 대응표는 [설정](/docs/configuration#deployment-modes) 페이지를 참고하세요.
     </Note>
     <Note>
-      **클라우드 전용이신가요?** [Comfy-Org의 Comfy Cloud MCP](https://docs.comfy.org/agent-tools)(퍼블릭 베타)가
-      표준적인 선택입니다 — [로컬 vs. Comfy Cloud](/docs/local-vs-comfy-cloud)를 참고하세요. 로컬 /
-      원격 / 클라우드를 하나의 MCP로 아우르고 싶거나 지금 당장 클라우드 지원이 필요하다면
-      `comfyui-mcp`의 클라우드 모드를 사용하세요.
+      Comfy Org는 자체 [에이전트 도구](https://docs.comfy.org/agent-tools)인 Comfy MCP와 Comfy Agent를 제공합니다. 둘 다 Comfy Cloud에서 작동하고, 많은 컴퓨터의 ComfyUI에서도 작동합니다. [ComfyUI-MCP와 비교해 보세요](/docs/ko/local-vs-comfy-cloud). 로컬, 원격, 클라우드를 MCP 서버 하나로 쓰고 싶다면 `comfyui-mcp`의 클라우드 모드를 사용하세요.
     </Note>
   </Tab>
   <Tab title="조직 관리형 / 기업용 Claude Code">
@@ -157,7 +164,8 @@ ComfyUI MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 —
 다루고 있다면 이 단계는 건너뛰어도 됩니다 — 그 경로는 위에서 설정한 MCP 서버를 사용합니다.
 
 패널은 순수 프런트엔드 ComfyUI 확장 기능이라 사용자의 컴퓨터에서 프로세스를 직접 시작할 수
-없습니다. 그래서 **오케스트레이터를 직접 시작**해야 하며, 패널은 여기에 연결됩니다.
+없습니다. [앱](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)이 오케스트레이터를 시작하고 계속 실행해 줍니다. 직접 하려면 다음 명령을
+실행하세요. 패널이 여기에 연결됩니다:
 
 ```bash
 npx -y comfyui-mcp@latest connect

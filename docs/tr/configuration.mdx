@@ -128,7 +128,7 @@ yönlenir; WebSocket ve yerel dosya sistemi/süreç araçları açık bir
 olarak [@picoSols](https://github.com/picoSols) tarafından katkılandı.
 
 <Note>
-  **Comfy-Org [resmî ajan araçlarını](https://docs.comfy.org/agent-tools) yayımlıyor** — Comfy Cloud MCP (herkese açık beta) ve Comfy In-App Agent (özel alfa); ikisini de Comfy ekibi sürdürür ve ikisi de Comfy Cloud üzerinde çalışır. Yalnızca Comfy Cloud hedefliyorsanız o muhtemelen doğru seçimdir; bkz. [Yerel ile Comfy Cloud](/docs/tr/local-vs-comfy-cloud). Aşağıdaki `comfyui-mcp` bulut kipi, yerel / uzak / bulut için tek bir MCP istediğinizde ya da bugün ihtiyacınız olduğunda en iyisidir (MIT'tir ve şimdi yayımlanıyor).
+  Comfy Org'un kendi [ajan araçları](https://docs.comfy.org/agent-tools) var: Comfy MCP ve Comfy Agent. İkisi de Comfy Cloud ile ve birçok bilgisayarda ComfyUI ile çalışır. [ComfyUI-MCP ile karşılaştırın](/docs/tr/local-vs-comfy-cloud). Yerel, uzak ve bulut için tek bir MCP sunucusu istiyorsanız `comfyui-mcp`'nin bulut kipini kullanın.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -142,8 +142,8 @@ olarak [@picoSols](https://github.com/picoSols) tarafından katkılandı.
 ## Token'lar
 
 Agent Panel'de bu iki token'ı **API Keys** kartına kaydedin: panelin bağlantı menüsünü
-açın (panelin üstündeki durum göstergesine tıklayın), ardından **API Keys**'e basın.
-Token'lar comfyui-mcp'nin çalıştığı makinede saklanır, yeniden başlatmadan geçerli olur
+açın (panelin üstündeki dişli simgesine tıklayın), ardından **API Keys**'e basın.
+Token'lar ComfyUI-MCP'nin çalıştığı makinede saklanır, yeniden başlatmadan geçerli olur
 ve onlara ihtiyaç duyan her indirmeyle birlikte gönderilir; uzak bir ComfyUI'nin panel
 paketi üzerinden yaptığı indirmeler de buna dahildir. ComfyUI ana makinesine asla
 yazılmazlar. 0.15.189 ve daha eski panellerde ComfyUI ayarlarında ayrıca
@@ -226,7 +226,7 @@ panellerde yalnızca kart vardır. Panel olmadan aşağıdaki ortam değişkenle
 
 ## Süreç gözetimi (yerel kurulumlar)
 
-comfyui-mcp yerel bir ComfyUI sürecini yönetirken `restart_comfyui` (`start` ve
+ComfyUI-MCP yerel bir ComfyUI sürecini yönetirken `restart_comfyui` (`start` ve
 `restart` eylemleri) için geçerlidir.
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
@@ -325,7 +325,7 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 Bu bağlantıyı pod için kullandığınız tarayıcıda bir kez açın. Kod, tarayıcıların
 sunucuya asla göndermediği URL parçasında (fragment) durur; panel onu o pod için
 kaydeder ve adres çubuğundan kaldırır. Pod'u başka bir yoldan açtıysanız Agent Panel'in
-bağlantı menüsünü açın (panelin üstündeki durum göstergesine tıklayın) ve kodu ya da
+bağlantı menüsünü açın (panelin üstündeki dişli simgesine tıklayın) ve kodu ya da
 bağlantının tamamını en üstteki eşleştirme kartına yapıştırın. Eşleştirilmeyi bekleyen
 bir pod'da menü kendiliğinden açılır. 0.15.189 ve daha eski panellerde bu alan
 **Settings → Advanced → Pairing code** altındadır. Anahtar pod başına
@@ -334,8 +334,8 @@ bağlantı yeniden başlatmalardan sonra da çalışır. Yeniden eşleştirmek i
 kaydını silin.
 
 Panel eşleştirilene kadar duyurulan köprüyü reddeder, nedenini söyler ve API
-anahtarlarınızı asla bu köprü üzerinden göndermez. Eski bir comfyui-mcp'den gelen
-(kanıtsız) duyuru da reddedilir ve comfyui-mcp'yi güncellemeniz istenir. Elle
+anahtarlarınızı asla bu köprü üzerinden göndermez. Eski bir ComfyUI-MCP'den gelen
+(kanıtsız) duyuru da reddedilir ve ComfyUI-MCP'yi güncellemeniz istenir. Elle
 yapıştırılan bir Bridge URL (**Settings → Advanced → Bridge URL**) ve yerel
 `ws://127.0.0.1` köprüleri eşleştirme gerektirmez.
 
@@ -351,7 +351,7 @@ cloudflared, Cloudflare ana makine adını yayımlamadan önce hızlı tünelin 
 
 Çalışır durumda bırakın. Ana makine adı yayımlandığında ikinci bir satır gelir: `quick tunnel <name> is reachable now`. Adı çok erken sorgulamış bir tarayıcı "bulunamadı" yanıtını bir iki dakika daha saklayabilir; panel bundan sonra bağlanır. `connect` tüneli ancak ana makine adı olmadan 10 dakika geçtikten sonra, en fazla iki kez değiştirir. Üçüncü tünel de yayımlanmazsa günlük bunu bir kez bildirir (`Cloudflare has still not published its hostname`) ve son tünel, sonradan ortaya çıkma ihtimaline karşı açık ve duyurulmuş kalır. Çalışan bir tünel her 30 saniyede bir yeniden denetlenir; kaybolursa bu bir kez bildirilir ve tünel değiştirilir.
 
-`connect` kendiliğinden güvensiz köprüye asla geçmez. Beklemek istemiyorsanız `--insecure-bridge` ile yeniden başlatın (tarayıcınız comfyui-mcp ile aynı makinede çalışıyorsa ya da ona bir port yönlendirmesiyle ulaşıyorsa) veya kendi barındırdığınız bir röle kullanın (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay)). comfyui-mcp ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez; bu durumda günlüğe `could not confirm` yazar ve tüneli kullanılabilir sayar.
+`connect` kendiliğinden güvensiz köprüye asla geçmez. Beklemek istemiyorsanız `--insecure-bridge` ile yeniden başlatın (tarayıcınız ComfyUI-MCP ile aynı makinede çalışıyorsa ya da ona bir port yönlendirmesiyle ulaşıyorsa) veya kendi barındırdığınız bir röle kullanın (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay)). ComfyUI-MCP ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez; bu durumda günlüğe `could not confirm` yazar ve tüneli kullanılabilir sayar.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Uzak bir https hedefi sürülürken bile güvenli tünele otomatik yükselmek yerine

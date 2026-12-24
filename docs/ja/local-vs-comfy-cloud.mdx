@@ -1,128 +1,61 @@
 ---
-title: "ローカル vs. Comfy Cloud エージェント"
-description: "Comfy-Org の In-App Agent と Comfy Cloud MCP は Comfy Cloud 上で動きます。comfyui-mcp はあなた自身の ComfyUI インストール上で、任意の LLM で動きます — 既存サブスクリプションの Claude や ChatGPT、あるいはアカウントもネットワークも不要な Ollama による無料のローカルモデル。どちらをいつ使うか、Comfy Cloud のほうが良い場合も含めた正直な比較です。"
+title: "ComfyUI-MCP と Comfy 独自のエージェントツール"
+description: "ComfyUI-MCP と Comfy MCP、Comfy Agent の比較。それぞれが使う AI、開いているキャンバスで作業できるか、費用、Comfy のツールを選んだほうがよい場合をまとめています。"
 icon: "scale-balanced"
 ---
 
-Comfy-Org の公式エージェントツールとこのプロジェクトのどちらにするか迷っているなら、
-短い答えは **解いている問題が違う** ということです — かなりの人にとって公式の選択肢が正しい
-判断です。このページは両方を正直に並べるので、一度選んで先へ進めます。
+ComfyUI を開発する Comfy Org は、いくつかの[エージェントツール](https://docs.comfy.org/agent-tools)を提供しています。このページではそのうち 2 つを比べます。**Comfy MCP** は、普段使っている AI アプリを ComfyUI につなぎます。**Comfy Agent** は ComfyUI の中のチャットです。どちらも Comfy Cloud で使えます。自分のコンピューター上の ComfyUI でも使えますが、Comfy Agent はまだすべてのコンピューターで使えるわけではありません。
+
+ComfyUI-MCP はこの 2 つを組み合わせたものです。チャットはキャンバスの横にあり、そこで動く AI は自分で選んだものです。
+
+ComfyUI-MCP は独立したオープンソースプロジェクトです。Comfy Org の製品ではありません。
 
 <Note>
-Comfy-Org の出荷は速く、以下のステータスは **2026 年 7 月** 時点です。確定した話として扱う前に、
-現状は [docs.comfy.org/agent-tools](https://docs.comfy.org/agent-tools) を確認してください。
+このページは 2026 年 12 月 23 日に確認しました。どのツールも変化が速いため、[Comfy のドキュメント](https://docs.comfy.org/agent-tools)も確認してください。
 </Note>
 
-## 一言で言うと
+## 比較表
 
-**ローカル GPU がない、またはセットアップをゼロにしたい？** Comfy Cloud を使ってください。
-ファーストパーティで、ComfyUI を作っているチームが保守し、ドライバー、VRAM、モデルの
-ダウンロードを考える必要がありません。
+| | ComfyUI-MCP | Comfy MCP | Comfy Agent |
+|---|---|---|---|
+| 使う AI | [自分の AI](/docs/ja/backends)：Claude、ChatGPT、Gemini のプラン、API キー、またはローカルモデル | [自分の AI](https://docs.comfy.org/agent-tools/mcp)：MCP（AI アプリをほかのプログラムにつなぐ標準規格）に対応したアプリなら何でも | [Comfy が提供するモデル](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| 費用 | プランやプロバイダーの料金。ローカルモデルは無料で動かせます | AI アプリの料金。Comfy Cloud で画像を作る場合は、[サブスクリプション](https://docs.comfy.org/agent-tools/mcp)も必要です。新規ユーザーは 5 回まで無料で実行できます。自分のコンピューターでは、パートナーモデルを除いて無料です | チャットには Comfy アカウントと [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) が必要です。Comfy Cloud には最初に使える無料クレジットが少し付きますが、ローカルインストールには付きません。Comfy Cloud で画像を作る場合は、[サブスクリプション](https://www.comfy.org/cloud/pricing)も必要です。新規ユーザーは 5 回まで無料で実行できます。自分のコンピューターでは、パートナーモデルを除いて無料です |
+| 使えるコンピューター | Mac、Windows、Linux 用の[アプリ](/docs/ja/blog/desktop-app)。ComfyUI と AI エージェントも必要です | Comfy Cloud：AI アプリのほかに[インストールは不要](https://docs.comfy.org/agent-tools/mcp)。自分のコンピューター：Python、comfy-cli、ComfyUI | Comfy Cloud：インストール不要。Comfy Desktop：[Windows と Apple silicon 搭載 Mac](https://docs.comfy.org/agent-tools/in-app-agent-installation)（一部例外あり）。Git 版とポータブル版：手動で設定 |
+| 開いているキャンバスで作業できるか | [はい、パネルで](/docs/ja/panel) | いいえ。ローカルサーバーは[ワークフローファイルとテンプレート](https://github.com/Comfy-Org/comfy-mcp)を扱います。クラウド接続では、Comfy Cloud のキャンバスで[ワークフローを開くリンク](https://docs.comfy.org/agent-tools/mcp)を受け取れます | [はい](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 画像を作る場所 | 自分のコンピューター、[別のコンピューター](/docs/ja/cloud-deployment)、または [Comfy Cloud](/docs/ja/configuration) | [Comfy Cloud、自分のコンピューター](https://docs.comfy.org/agent-tools/mcp)、または接続先の別のコンピューター | [Comfy Cloud または自分のコンピューター](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 別のコンピューターの ComfyUI | [`http://` または `https://`](/docs/ja/configuration)。設定すればログイントークンも使えます | ローカルサーバーは[ログインなしの `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) に対応 | ドキュメントに記載なし |
+| メッセージの送信先 | 選んだ AI。モデルも ComfyUI も自分のコンピューターにある場合、チャットそのものはその中にとどまります。検索、ダウンロード、音声入力はインターネットを使うことがあります | 使っている AI アプリ。クラウド接続では Comfy Cloud も使います | [Comfy のオンラインサービスを経由](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
+| 変更の確認 | バージョン 1.2 以降：依頼ごとに、変わった値、ノード、接続の一覧が表示され、保持（Keep）と元に戻す（Go back）を選べます。Ctrl+Z も使えます | ローカル：ワークフローの設定を変えると、標準では変更済みのコピーが返されます。クラウド：保存したワークフローの[以前のバージョン](https://docs.comfy.org/agent-tools/mcp)を復元できます | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts)。[ノードを削除する前に確認](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions)し、実行のたびに確認させることもできます |
+| 開発元 | 独立したプロジェクト | Comfy Org | Comfy Org |
 
-**すでに自分のマシンで ComfyUI を動かしている？** それがこのプロジェクトの対象です。
-GPU はすでに支払済み、モデルはすでにディスク上、Claude や ChatGPT のサブスクリプションは
-すでに推論をカバーしています。
+## Comfy のツールが向いている場合
 
-## Comfy-Org が提供するもの
+- ComfyUI の開発元によるサポートが欲しい。
+- 適したグラフィックカードがなく、何もインストールしたくない。Comfy Cloud が代わりに実行します。サブスクリプションが必要です。新規ユーザーは 5 回まで無料で実行できます。
+- Comfy Cloud で、ワークフローをリンクで共有したい、または多数の生成を一度に始めたい。生成にはサブスクリプションが必要です。新規ユーザーは 5 回まで無料で実行できます。
+- ComfyUI に組み込まれたエージェントが欲しく、Comfy Credits での支払いで問題ない。Comfy Agent は動画のトリミングや結合、実行ごとの確認、ローカルインストールではカスタムノードの作成もできます。
+- 主な目的が、Claude Code や Cursor などの AI アプリからローカルの ComfyUI でワークフローを実行すること。Comfy MCP ならそれができ、ComfyUI のインストールも任せられます。
 
-Comfy-Org の [Agent Tools](https://docs.comfy.org/agent-tools) ページには、関連する製品が
-3 つあります:
+## ComfyUI-MCP が向いている場合
 
-| 製品 | 何か | ステータス（2026 年 7 月） |
-|---|---|---|
-| **Comfy Cloud MCP** | ホスト型 MCP サーバー。生成は Comfy Cloud の GPU で走る | パブリックベータ |
-| **Comfy In-App Agent** | Comfy Cloud 内のチャット駆動エージェント。グラフを組み立てて編集する | プライベートアルファ |
-| **Comfy Local MCP** | 自分の ComfyUI インストールを操作するファーストパーティのローカル MCP サーバー | プライベートテスト。まだ一般公開されていない |
+- キャンバスの横のチャットで、すでに契約している AI プランを使いたい。
+- 自分のコンピューター上のモデルを使いたい。[ローカルモデルの仕組み](/docs/ja/local-llms)。
+- 依頼ごとに何が変わったかを見て、保持するか元に戻すかを決めたい（パネルのバージョン 1.2 以降）。
+- ComfyUI を [Runpod の Pod](/docs/ja/cloud-deployment) のようなレンタルのコンピューターで、`https://` アドレスで動かしている。設定すればログイントークンも使えます。
 
-Comfy Cloud MCP は、やっていることに対して本当に優れています: MCP 越しに ComfyUI エンジンを
-公開し、Claude Code、Claude Desktop、Codex から OAuth でサインインでき、GPU を持たなくても
-Kling、Veo、Seedance、Flux、ElevenLabs のようなモデルへの管理されたアクセスを得られます。
+## 知っておきたいこと
 
-## このプロジェクトが提供するもの
+**AI プランにはそれぞれ上限があります。** パネルはサインインしたプランを使うため、作業した分はその上限に含まれます。
 
-`comfyui-mcp` は、**あなたの** ComfyUI インストール — ローカル、LAN、VPS、または RunPod — を
-操作する MCP サーバーとサイドバーエージェントです。37 の MCP ツール、39 のモデル固有スキル、
-自然言語でライブグラフを編集するパネルエージェント。
+**ローカルモデルにはメモリが必要です。** グラフィックカードを ComfyUI と共有します。小さなモデルは難しい依頼が苦手です。
 
-構造上の違いは **推論がどこから来るか** です。このプロジェクトはプロバイダー非依存です:
-同じツールと同じパネルが、すでに払っているサブスクリプションの Claude、ChatGPT、Gemini、
-Grok、Kimi で動き、任意の OpenAI 互換エンドポイントでも、Ollama、LM Studio、llama.cpp 経由の
-無料ローカルモデルでも動きます — アカウントも外向きのネットワークも一切不要です。
+**キャンバスを編集するのはパネルです。** 別の AI アプリを ComfyUI-MCP の MCP サーバーにつなぐと、ワークフローの実行と保存ができます。ほかの AI アプリ向けの接続では、[開いているキャンバスを見る](/docs/panel-observer)ことはできますが、編集はできません。
 
-## 並べて比較
+**両方を使うこともできます。** ComfyUI-MCP サーバーから [Comfy Cloud に処理を送る](/docs/ja/configuration)こともできます。
 
-| | Comfy Cloud（In-App Agent / Cloud MCP） | comfyui-mcp |
-|---|---|---|
-| 生成が走る場所 | Comfy Cloud の GPU | あなたの GPU（または VPS / RunPod ポッド） |
-| Comfy アカウントが必要 | はい | いいえ |
-| 完全にオフラインで動く | いいえ | はい、ローカルモデルなら |
-| 推論モデル | サービスが提供 | **あなたのもの** — 任意の LLM、無料のローカルも含む |
-| コストモデル | クラウドクレジット | 既存のサブスクリプション、または $0 のローカル |
-| 画像 / プロンプトがマシンを出る | はい | ホスト型 LLM を選んだときだけ |
-| カスタムノードとモデルファイルを管理 | 該当なし（管理された環境） | はい — ノードをインストールし、モデルをダウンロード |
-| 利用可否 | Cloud MCP はパブリックベータ。エージェントはプライベートアルファ | いま利用可能 |
-| ファーストパーティのサポート | はい | コミュニティプロジェクト |
+## ここから始める
 
-## Comfy Cloud を選ぶべき場合
-
-- GPU がない、または欲しいモデルには小さすぎる
-- セットアップも保守もなしで動かしたい
-- CUDA、VRAM、チェックポイントのダウンロードを管理するよりクレジットを買いたい
-- チームがすでに Comfy Cloud にいて、ベンダーも請求も 1 つにしたい
-- ComfyUI を作っている人たちからのファーストパーティサポートが欲しい
-
-これらは良い理由です。いくつか当てはまるなら、読むのをやめて
-[Comfy Cloud](https://comfy.org/) を使ってください — そちらのほうが楽です。
-
-## comfyui-mcp を選ぶべき場合
-
-- **すでに GPU を持っている。** 支払済みです。クラウドクレジットは、すでに持っている計算への
-  二度目の請求です。
-- **仕事がマシンの外に出てはいけない。** NDA 下のクライアント素材、ライセンス付き学習データ、
-  アップロードできないもの。ローカルモデルなら、何も出ません。
-- **すでに持っている LLM サブスクリプションを使いたい。** Claude や ChatGPT のプランは
-  すでに推論をカバーしています — エージェント用の二度目のメーターはありません。
-- **無料にしたい、またはオフラインにしたい。** Ollama、LM Studio、llama.cpp はアカウントも
-  ネットワークも不要で動きます。[ローカル LLM](/docs/ja/local-llms) を参照してください。
-- **インストールそのものが要点。** あなたのカスタムノード、LoRA、チェックポイントのコレクション。
-  エージェントは [ノードをインストールし、モデルをダウンロード](/docs/tools/models) して、
-  実際に使っているインストールへ入れます。
-- **モデルを選びたい。** LLM によって得意なことが違います。[LLM アリーナ](/docs/ja/arena) が
-  実際の ComfyUI タスクで採点するので、根拠で選べます。[バックエンド](/docs/ja/backends) を
-  参照してください。
-
-## 「公式のローカル MCP が出たら不要になるのでは？」
-
-妥当な質問です。ごまかさず正面から答えます。
-
-Comfy Local MCP は **ローカルインストール向けのファーストパーティドライバー** で、出荷されれば
-良いものになるでしょう。ただしこのプロジェクトとは層が違います: エージェントを ComfyUI に
-つなぐところまでで、`comfyui-mcp` はエージェントそのもの、11 のプロバイダーとローカルランタイムを
-横断するプロバイダー中立のバックエンド、サイドバー UI、モデル固有スキル、ノード / モデル管理も
-持ってきます。
-
-正直な読み方: 欲しいのが「Claude Code にローカルの ComfyUI と話させたい」だけなら、
-ファーストパーティのツールがいずれそれをカバーし、おそらくそれを使うべきです。
-自分のモデル — 無料のローカルも含む — を持ち込み、エージェントを ComfyUI の中に置き、
-インストール自体を管理させたいなら、それがこのプロジェクトが埋める隙間です。
-
-組み合わせることもできます。このプロジェクトは Comfy Cloud も対象にできます
-（`COMFYUI_API_KEY` を設定 — [クラウドデプロイ](/docs/ja/cloud-deployment) を参照）。
-1 つの設定でローカルインストール、LAN の箱、VPS、Comfy Cloud をカバーします。
-
-## はじめに
-
-<CardGroup cols={2}>
-  <Card title="クイックスタート" icon="rocket" href="/docs/ja/quickstart">
-    ローカルの ComfyUI に対して MCP サーバーを約 1 分で動かします。
-  </Card>
-  <Card title="ローカル LLM" icon="microchip" href="/docs/ja/local-llms">
-    Ollama、LM Studio、llama.cpp で完全オフライン — アカウント不要。
-  </Card>
-  <Card title="バックエンド" icon="shuffle" href="/docs/ja/backends">
-    Claude、ChatGPT、Gemini、Grok、Kimi、または任意の OpenAI 互換エンドポイント。
-  </Card>
-  <Card title="エージェントパネル" icon="window" href="/docs/ja/panel">
-    ライブグラフを操作するサイドバーエージェント。
-  </Card>
-</CardGroup>
+- [Agent Panel をセットアップする](/docs/ja/panel#セットアップ)
+- [AI を選ぶ](/docs/ja/backends)
+- [自分のコンピューター上のモデルを使う](/docs/ja/local-llms)
+- [Comfy のエージェントツール](https://docs.comfy.org/agent-tools)

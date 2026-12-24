@@ -17,6 +17,8 @@ mêmes chargements de workflow en une fois, le même garde-fou sur les coûts.
 L'[Arène des LLM](/docs/fr/arena) les note tous sur de vraies tâches
 ComfyUI.
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -57,17 +59,9 @@ suit le backend actif (« Demandez à Claude… » / « Demandez à Ollama… »
 - **Antigravity (abonnement Google)** — installez le CLI Antigravity
   officiel depuis [antigravity.google](https://antigravity.google), lancez
   `agy` une fois et terminez la connexion Google (forfaits AI Pro/Ultra et
-  gratuits). Le backend pilote `agy -p` par tour avec la continuité de
-  conversation `--continue`, lit le catalogue de modèles en direct depuis
-  `agy models`, et branche les outils MCP ComfyUI + panneau via un
-  `.agents/mcp_config.json` d'espace de travail sûr à fusionner. Capacités
-  réduites par conception (pas de flux d'événements machine-readable
-  documenté) : le texte de la réponse finale arrive en flux, mais il n'y a
-  pas de progression par outil ni d'entrée image. La continuité de
-  conversation utilise `agy --continue` (la dernière conversation du
-  compte), donc lancez UN seul onglet antigravity à la fois — un second
-  onglet, ou une session `agy` interactive dans un terminal, peut voler
-  le fil. `COMFYUI_MCP_ANTIGRAVITY_MODEL` épingle un modèle,
+  gratuits).
+  Le backend utilise `agy acp` et lit le catalogue de modèles en direct depuis `agy models`. Les réponses et le raisonnement arrivent en flux, vous voyez chaque outil pendant son exécution, vous pouvez arrêter un tour, et il peut voir les images. Une conversation reprend là où elle s'était arrêtée. Les outils ComfyUI et du panneau sont ajoutés au fichier de configuration d'Antigravity, `~/.gemini/config/mcp_config.json`, et vos autres entrées restent telles quelles. Tous les onglets Antigravity partagent ce fichier : utilisez-en UN SEUL à la fois. Avec deux onglets ouverts, les outils du panneau peuvent viser le mauvais.
+  `COMFYUI_MCP_ANTIGRAVITY_MODEL` épingle un modèle,
   `COMFYUI_MCP_ANTIGRAVITY_PATH` pointe vers une installation hors
   standard.
 - **Grok** — installez le CLI Grok (xAI / Grok Build) et lancez `grok` une

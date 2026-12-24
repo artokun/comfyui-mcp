@@ -136,7 +136,7 @@ lèvent une erreur `CLOUD_UNSUPPORTED` claire. Architecture et dispatcher
 [@picoSols](https://github.com/picoSols).
 
 <Note>
-  **Comfy-Org livre un [outillage agent officiel](https://docs.comfy.org/agent-tools)** — Comfy Cloud MCP (bêta publique) et le Comfy In-App Agent (alpha privée), tous deux maintenus par l'équipe Comfy et tous deux exécutés sur Comfy Cloud. Si vous ne ciblez que Comfy Cloud, c'est probablement le bon choix ; voir [Local vs. Comfy Cloud](/docs/fr/local-vs-comfy-cloud). Le mode cloud de `comfyui-mcp` ci-dessous convient le mieux quand vous voulez un seul MCP pour le local / le distant / le cloud, ou que vous en avez besoin aujourd'hui (il est MIT et se livre maintenant).
+  Comfy Org propose ses propres [outils pour agents](https://docs.comfy.org/agent-tools) : Comfy MCP et Comfy Agent. Les deux fonctionnent avec Comfy Cloud, et avec ComfyUI sur de nombreux ordinateurs. [Comparez-les avec ComfyUI-MCP](/docs/fr/local-vs-comfy-cloud). Utilisez le mode cloud de `comfyui-mcp` si vous voulez un seul serveur MCP pour le local, le distant et le cloud.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -151,8 +151,8 @@ lèvent une erreur `CLOUD_UNSUPPORTED` claire. Architecture et dispatcher
 ## Jetons
 
 Dans l'Agent Panel, enregistrez ces deux jetons dans la carte **API Keys** : ouvrez le
-menu de connexion du panel (cliquez sur l'indicateur d'état en haut du panel), puis
-**API Keys**. Ils sont stockés sur la machine qui exécute comfyui-mcp, prennent effet
+menu de connexion du panel (cliquez sur l'engrenage en haut du panel), puis
+**API Keys**. Ils sont stockés sur la machine qui exécute ComfyUI-MCP, prennent effet
 sans redémarrage et sont envoyés avec chaque téléchargement qui en a besoin, y compris
 ceux qu'un ComfyUI distant effectue via le pack du panel. Ils ne sont jamais écrits sur
 l'hôte ComfyUI. Les panels 0.15.189 et antérieurs ont aussi les boutons
@@ -240,7 +240,7 @@ d'environnement ci-dessous.
 ## Supervision des processus (installations locales)
 
 S'applique à `restart_comfyui` (actions `start` et `restart`) quand
-comfyui-mcp gère un processus ComfyUI local.
+ComfyUI-MCP gère un processus ComfyUI local.
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
   Secondes entre les sondes de disponibilité après le lancement de ComfyUI.
@@ -344,8 +344,7 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 Ouvrez ce lien une fois dans le navigateur que vous utilisez pour le pod. Le code se
 trouve dans le fragment de l'URL, que les navigateurs n'envoient jamais au serveur ; le
 panel l'enregistre pour ce pod et le retire de la barre d'adresse. Si vous avez ouvert
-le pod autrement, ouvrez le menu de connexion de l'Agent Panel (cliquez sur l'indicateur
-d'état en haut du panel) et collez le code, ou le lien entier, dans la carte d'appairage
+le pod autrement, ouvrez le menu de connexion de l'Agent Panel (cliquez sur l'engrenage en haut du panel) et collez le code, ou le lien entier, dans la carte d'appairage
 située en haut. Sur un pod en attente d'appairage, le menu s'ouvre de lui-même. Dans les
 panels 0.15.189 et antérieurs, le champ se trouve sous **Settings → Advanced → Pairing
 code**. La clé est stockée par pod dans `~/.comfyui-mcp/bridge-pairing.json` (mode 0600)
@@ -353,8 +352,8 @@ code**. La clé est stockée par pod dans `~/.comfyui-mcp/bridge-pairing.json` (
 réappairer.
 
 Tant que le panel n'est pas appairé, il refuse le pont annoncé, explique pourquoi et
-n'envoie jamais vos clés d'API par ce biais. Une annonce d'un comfyui-mcp plus ancien
-(sans preuve) est refusée aussi, avec un message demandant de mettre à jour comfyui-mcp.
+n'envoie jamais vos clés d'API par ce biais. Une annonce d'un ComfyUI-MCP plus ancien
+(sans preuve) est refusée aussi, avec un message demandant de mettre à jour ComfyUI-MCP.
 Une Bridge URL collée à la main (**Settings → Advanced → Bridge URL**) et les ponts
 locaux `ws://127.0.0.1` n'ont pas besoin d'appairage.
 
@@ -370,7 +369,7 @@ cloudflared signale un tunnel rapide comme créé avant que Cloudflare ait publi
 
 Laissez-le tourner. Une seconde ligne, `quick tunnel <name> is reachable now`, suit lorsque le nom d'hôte est publié ; un navigateur qui a demandé le nom trop tôt peut conserver sa réponse « introuvable » encore une ou deux minutes, après quoi le panneau se connecte. Ce n'est qu'après 10 minutes sans nom d'hôte que `connect` remplace le tunnel, deux fois au maximum. Si le troisième tunnel n'est pas publié non plus, le journal le dit une seule fois (`Cloudflare has still not published its hostname`) et le dernier tunnel reste ouvert et annoncé au cas où il finirait par apparaître. Un tunnel qui fonctionne est revérifié toutes les 30 secondes ; s'il disparaît, il est signalé une seule fois et remplacé.
 
-`connect` ne bascule jamais de lui-même vers le pont non sécurisé. Si vous préférez ne pas attendre, redémarrez avec `--insecure-bridge` (lorsque votre navigateur tourne sur la même machine que comfyui-mcp, ou l'atteint par une redirection de port) ou utilisez un relais que vous hébergez (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, voir [relais auto-hébergé](/docs/fr/self-hosted-relay)). Si comfyui-mcp ne peut joindre directement ni les serveurs de noms ni le tunnel (derrière un proxy obligatoire, par exemple), il ne peut pas trancher ; il journalise alors `could not confirm` et considère le tunnel comme utilisable.
+`connect` ne bascule jamais de lui-même vers le pont non sécurisé. Si vous préférez ne pas attendre, redémarrez avec `--insecure-bridge` (lorsque votre navigateur tourne sur la même machine que ComfyUI-MCP, ou l'atteint par une redirection de port) ou utilisez un relais que vous hébergez (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, voir [relais auto-hébergé](/docs/fr/self-hosted-relay)). Si ComfyUI-MCP ne peut joindre directement ni les serveurs de noms ni le tunnel (derrière un proxy obligatoire, par exemple), il ne peut pas trancher ; il journalise alors `could not confirm` et considère le tunnel comme utilisable.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forcer le pont loopback `ws://` en clair même en pilotant une cible https

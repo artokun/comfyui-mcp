@@ -110,7 +110,7 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 `cloud-client` 排程最初由 [@picoSols](https://github.com/picoSols) 貢獻。
 
 <Note>
-  **Comfy-Org 提供 [官方代理工具](https://docs.comfy.org/agent-tools)** —— Comfy Cloud MCP（公開測試版）和 Comfy In-App Agent（私有內測版），都由 Comfy 團隊維護，都跑在 Comfy Cloud 上。如果你只瞄準 Comfy Cloud，那多半是正確選擇；請看[本機 vs. Comfy Cloud](/docs/zh-TW/local-vs-comfy-cloud)。下面 `comfyui-mcp` 的雲端模式最適合你想用一個 MCP 覆寫本機 / 遠端 / 雲端，或你今天就需要它的時候（MIT，現在就在發貨）。
+  Comfy Org 有自己的[代理工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。兩者都能用於 Comfy Cloud，也能用於許多電腦上的 ComfyUI。[查看與 ComfyUI-MCP 的比較](/docs/zh-TW/local-vs-comfy-cloud)。如果你想用一個 MCP 伺服器同時涵蓋本機、遠端和雲端，請使用 `comfyui-mcp` 的雲端模式。
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -124,7 +124,7 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 ## 權杖
 
 在 Agent Panel 中，把這兩個權杖儲存到 **API Keys** 卡片裡：開啟面板的連線選單（點選面板頂端的
-狀態指示），然後點選 **API Keys**。權杖儲存在執行 comfyui-mcp 的機器上，無需重新啟動即可生效，
+齒輪圖示），然後點選 **API Keys**。權杖儲存在執行 ComfyUI-MCP 的機器上，無需重新啟動即可生效，
 並隨每一次需要它的下載一起傳送，包括遠端 ComfyUI 透過面板套件執行的下載。它們從不寫入 ComfyUI
 主機。0.15.189 及更早版本的面板在 ComfyUI 設定中還有 **Set CivitAI token…** 和
 **Set HuggingFace token…** 按鈕；較新的面板只有這張卡片。不使用面板時，請設定下面的環境變數。
@@ -192,7 +192,7 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 
 ## 行程監管（本機安裝）
 
-適用於 comfyui-mcp 管理本機 ComfyUI 行程時的 `restart_comfyui`（動作 `start` 和
+適用於 ComfyUI-MCP 管理本機 ComfyUI 行程時的 `restart_comfyui`（動作 `start` 和
 `restart`）。
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
@@ -239,7 +239,7 @@ npx -y comfyui-mcp@latest connect
 <ParamField path="COMFYUI_MCP_STALL_S" type="number" default="180">
   協調器佇列 / 算圖看門狗的算圖停滯門檻值（秒）：正在跑的任務如果節點 / 進度這麼久沒有
   推進，就會被標成停滯，並在代理下一輪前面預置一行 STALL/BACKLOG 說明。影片步驟
-  本來就慢，所以預設值偏高。夾在 **15–3600 秒**。面板的**算圖停滯警告（秒）**設定
+  本來就慢，所以預設值偏高。夾在 **15–3600 秒**。面板的<strong>算圖停滯警告（秒）</strong>設定
   （設定 → Comfy MCP Agent → General）會透過 `set_config` 橋接幀**即時**覆寫它 ——
   不用重新連線 —— 並優先於這個環境變數值。
 </ParamField>
@@ -270,14 +270,14 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 
 在你用來開啟該 pod 的瀏覽器中開啟這條連結一次。配對碼位於 URL 片段中，瀏覽器從不會把它
 送到伺服器；面板會為該 pod 儲存它，並從網址列移除。如果你是用其他方式開啟 pod 的，請開啟
-Agent Panel 的連線選單（點選面板頂端的狀態指示），把配對碼或整條連結貼到選單頂端的配對卡片中。
+Agent Panel 的連線選單（點選面板頂端的齒輪圖示），把配對碼或整條連結貼到選單頂端的配對卡片中。
 在等待配對的 pod 上，該選單會自動開啟。在 0.15.189 及更早版本的面板中，這個輸入欄位於
 **Settings → Advanced → Pairing code**。金鑰按 pod 儲存在
 `~/.comfyui-mcp/bridge-pairing.json`（權限 0600），重新啟動後同一連結依然有效；刪除該 pod
 的項目即可重新配對。
 
 在配對之前，面板會拒絕通告的橋接、說明原因，而且絕不會透過它送出你的 API 金鑰。來自舊版
-comfyui-mcp（沒有證明）的通告同樣會被拒絕，並提示你更新 comfyui-mcp。手動貼上的 Bridge URL
+ComfyUI-MCP（沒有證明）的通告同樣會被拒絕，並提示你更新 ComfyUI-MCP。手動貼上的 Bridge URL
 （**Settings → Advanced → Bridge URL**）和本機 `ws://127.0.0.1` 橋接不需要配對。
 
 #### 當 Cloudflare 遲遲未發布快速通道時
@@ -292,7 +292,7 @@ cloudflared 會在 Cloudflare 發布主機名稱之前就回報快速通道已�
 
 讓它繼續執行。主機名稱發布後會出現第二行 `quick tunnel <name> is reachable now`；過早查詢過該名稱的瀏覽器可能會把「找不到」的結果再保留一兩分鐘，之後面板即可連線。只有在 10 分鐘仍沒有主機名稱時，`connect` 才會更換通道，且最多更換兩次。如果第三條通道也未發布，記錄會提示一次（`Cloudflare has still not published its hostname`），最後一條通道會保持開啟並持續通告，以便它稍後出現時仍可使用。正常運作的通道每 30 秒複查一次；如果它消失，會回報一次並被替換。
 
-`connect` 絕不會自行切換到不安全的橋接。如果不想等待，可以使用 `--insecure-bridge` 重新啟動（當瀏覽器與 comfyui-mcp 在同一台機器上執行，或透過連接埠轉送連到它時），或使用自行架設的中繼（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，請參閱 [自架中繼](/docs/zh-TW/self-hosted-relay)）。如果 comfyui-mcp 既無法直接連到名稱伺服器，也無法直接連到通道（例如位於強制代理之後），它就無法判斷通道的狀態；這時它會在記錄中寫入 `could not confirm`，並將通道視為可用。
+`connect` 絕不會自行切換到不安全的橋接。如果不想等待，可以使用 `--insecure-bridge` 重新啟動（當瀏覽器與 ComfyUI-MCP 在同一台機器上執行，或透過連接埠轉送連到它時），或使用自行架設的中繼（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，請參閱 [自架中繼](/docs/zh-TW/self-hosted-relay)）。如果 ComfyUI-MCP 既無法直接連到名稱伺服器，也無法直接連到通道（例如位於強制代理之後），它就無法判斷通道的狀態；這時它會在記錄中寫入 `could not confirm`，並將通道視為可用。
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驅動遠端 https 目標時，也強制使用普通回送 `ws://` 橋接，而不是自動升級到安全

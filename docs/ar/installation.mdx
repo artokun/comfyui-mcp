@@ -15,9 +15,19 @@ icon: "download"
   </Card>
 </CardGroup>
 
+<Tip>
+  **هل تريد المحادثة داخل ComfyUI؟** [نزّل التطبيق](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) وافتحه. يثبّت ComfyUI-MCP ويضيف Agent Panel ويبقيه قيد التشغيل، لذا يمكنك تخطي بقية هذه الصفحة. تحتاج أولًا إلى وكيل ذكاء اصطناعي جاهز على هذا الحاسوب، مثل Claude Code بعد تسجيل الدخول إليه. [شاهد كل خطوة بالصور](/docs/ar/blog/desktop-app).
+
+  **على Windows:** التطبيق غير موقَّع بعد، لذا قد يعرض Windows تحذيرًا. اختر **More info** (مزيد من المعلومات) ثم **Run anyway** (التشغيل على أي حال). قد تحظر بعض برامج مكافحة الفيروسات التطبيق. إن حدث ذلك لديك، أو كنت تفضّل عدم تجاوز التحذير، [فاستخدم الطرفية بدلًا منه](/docs/ar/blog/desktop-app#إذا-كنت-تفضّل-الطرفية).
+
+  **Linux:** على Ubuntu أو Debian، اختر ملف `.deb`. على الأنظمة الأخرى، اختر AppImage، وافتح خصائص الملف، واسمح بتشغيله كبرنامج، ثم انقره نقرًا مزدوجًا. إن لم يحدث شيء، فثبّت حزمة `fuse3`.
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. إضافة خادم MCP
 
-يُنشر ComfyUI MCP على npm باسم `comfyui-mcp` ويعمل عبر `npx` — دون حاجة إلى تثبيت عام.
+يُنشر ComfyUI-MCP على npm باسم `comfyui-mcp` ويعمل عبر `npx` — دون حاجة إلى تثبيت عام.
 
 <Tabs>
   <Tab title="ComfyUI محلي">
@@ -88,7 +98,7 @@ icon: "download"
       للاطلاع على مصفوفة تكافؤ الميزات الكاملة.
     </Note>
     <Note>
-      **السحابة وحدها؟** [Comfy Cloud MCP من Comfy-Org](https://docs.comfy.org/agent-tools) (نسخة تجريبية عامة) هو الخيار المعياري — راجع [محلي مقابل Comfy Cloud](/docs/local-vs-comfy-cloud). استخدم وضع السحابة في `comfyui-mcp` إن أردت خادم MCP واحدًا يغطي المحلي والبعيد والسحابي، أو إن كنت تحتاج دعم السحابة اليوم.
+      لدى Comfy Org [أدوات وكلاء](https://docs.comfy.org/agent-tools) خاصة بها: Comfy MCP وComfy Agent. تعمل كلتاهما مع Comfy Cloud، ومع ComfyUI على كثير من الحواسيب. [قارنهما مع ComfyUI-MCP](/docs/ar/local-vs-comfy-cloud). استخدم وضع السحابة في `comfyui-mcp` إن أردت خادم MCP واحدًا للمحلي والبعيد والسحابة.
     </Note>
   </Tab>
   <Tab title="Claude Code المُدار / في المؤسسات">
@@ -154,8 +164,9 @@ icon: "download"
 مطلوب فقط من أجل **لوحة الشريط الجانبي**. تخطَّ هذه الخطوة إن كنت تشغّل ComfyUI من Claude
 Code أو من عميل MCP آخر — فذلك المسار يستخدم خادم MCP المضبوط أعلاه.
 
-اللوحة امتداد لـ ComfyUI يعمل في الواجهة الأمامية فقط: لا يمكنها بدء أي عملية على جهازك،
-لذا **تبدأ أنت المنسّق بنفسك** وتتصل به اللوحة.
+اللوحة امتداد لـ ComfyUI يعمل في الواجهة الأمامية فقط: لا يمكنها بدء أي عملية على جهازك.
+يشغّل [التطبيق](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) المنسّق ويُبقيه يعمل نيابةً عنك. وللقيام بذلك بنفسك، شغّل هذا الأمر
+فتتصل به اللوحة:
 
 ```bash
 npx -y comfyui-mcp@latest connect

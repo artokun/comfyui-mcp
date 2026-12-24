@@ -1,0 +1,67 @@
+---
+title: "Calliope: make a short film inside ComfyUI"
+description: "Calliope, Benji's story-to-video app, now opens beside the chat in ComfyUI. Your agent writes the story, script and shots, and you decide what gets rendered."
+---
+
+_by [artokun](https://github.com/artokun) · December 23, 2026_
+
+You can now make a short film inside ComfyUI. Calliope, a story-to-video app, opens beside the chat in [Agent Panel](../panel), the ComfyUI extension that puts an AI agent in the sidebar. The agent writes, and you decide what gets rendered.
+
+Here is an example. The request was for a short film called _The Last Lamp_: an old lighthouse keeper, Mara, finds a letter in a bottle dated tomorrow. The agent wrote three story beats (the main moments of the story), a two-scene script and a prompt for Mara's picture.
+
+The prompt covered her braid, her coat and the brass key around her neck. Neither the request nor the prompt said she was a woman. The agent's summary says that the prompt doesn't state a gender, and suggests adding one before generating. The picture was made without it, and it showed an old man.
+
+The agent then listed what didn't match, wrote a new prompt that says she is a woman, and added "woman" to her saved description.
+
+<Frame caption="Top: the new prompt. Bottom: the first picture, which showed a man.">
+  <img src="/images/blog/calliope-mara.webp" alt="The review window: the new prompt says the same woman in both views, and the attached first picture shows an old man in a navy coat" />
+</Frame>
+
+<Frame caption="Calliope over the canvas, with the agent beside it">
+  <img src="/images/blog/calliope-story.webp" alt="Calliope's Story page for The Last Lamp, with the ComfyUI-MCP agent in the panel on the left" />
+</Frame>
+
+## What Calliope is
+
+[Calliope](https://github.com/benjiyaya/Calliope) is a story-to-video app by Benji, who runs the [Benji's AI Playground](https://www.youtube.com/@benjisaiplayground) channel. A project moves through four stages: story, assets, script and video. It keeps your characters, locations and shots together, and renders them with ComfyUI workflows. When the clips are done, you can export them as one film.
+
+Calliope also runs as a separate app. With Agent Panel 1.2 or newer it opens over the canvas, and the panel's agent can work in it.
+
+## Who does what
+
+**The agent writes.** It can draft the story and script, set up characters and shots, add workflows, and look at finished pictures and clips to check them. You can also edit the story, script and shots yourself on Calliope's pages.
+
+**You render.** In Calliope, the agent can't start a render on its own. It fills in the prompt, and you get a window to read it, change it, and press **Generate** or **Cancel**.
+
+<Frame caption="The prompt is ready. Nothing renders until you press Generate.">
+  <img src="/images/blog/calliope-review.webp" alt="A window titled Review the prompt and the references, then generate, with Mara's prompt and the buttons Cancel and Generate" />
+</Frame>
+
+Read the prompt before you press **Generate**, above all for video, where a render can take a long time.
+
+**The agent also tells you what it would fix.** After the bottle scene rendered, the agent said Mara's face, braid and clothes stayed consistent across the frames. It also said the paper on the bottle looked like a wine label, which weakens the story if it's meant to be a message in a bottle. It suggested a line for the prompt: a rolled, handwritten letter sealed inside the glass, with no label on the bottle.
+
+<Frame caption="The agent's notes on the bottle shot. The film is still a draft.">
+  <img src="/images/blog/calliope-look.webp" alt="The agent's notes on a finished shot, next to Calliope's Projects page with The Last Lamp" />
+</Frame>
+
+## Try it
+
+You need the latest versions of [Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) and [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp), the program that connects the agent to ComfyUI. If you have neither, [the app](./desktop-app) sets up both. The agent runs on your Claude, ChatGPT or Gemini plan, or on a local model through Ollama.
+
+1. In ComfyUI, open **Settings**, choose **Comfy MCP Agent**, find **Features**, and turn on **Show Calliope**. It's off by default. If it isn't there, your panel is older than 1.2. Update it [in ComfyUI Manager](../panel#setup).
+2. Open **Calliope** from the row of tools in the panel and press **Install Calliope**. It shows each step, then opens.
+3. Calliope starts with no workflows. Ask the agent to add one of the examples that come with it, and to tell you which model files it needs. The examples use Krea 2 for pictures and MiniMax H3 for video. You can also add your own workflows.
+4. Ask for something small: "Make a short film about a lighthouse keeper, an old woman called Mara. Write three beats and a two-scene script, then get a picture of her ready for me to generate."
+
+To export the clips as one film, you also need [ffmpeg](https://ffmpeg.org/download.html) installed on the computer that runs Calliope.
+
+## Thank you, Benji
+
+Calliope is Benji's work, and it's open source. The version the panel installs is [a fork](https://github.com/artokun/Calliope/tree/panel-embed) with the parts that let it run beside the chat. Calliope's About page links to Benji's channel, Discord, X and GitHub. If something goes wrong with Calliope in the panel, [report it to the panel project](https://github.com/artokun/comfyui-mcp-panel/issues). If you make a film with it, show Benji.
+
+<Frame>
+  <img src="/images/blog/calliope-about.webp" alt="Calliope's About page, with links to Benji's YouTube, Discord, X and GitHub" />
+</Frame>
+
+Comfy has its own agent too. [See how they compare](../local-vs-comfy-cloud).

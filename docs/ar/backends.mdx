@@ -14,6 +14,8 @@ DeepSeek أو GLM أو MiMo أو vLLM أو LM Studio)، فيغطّي «أحضر 
 وحاجز التكلفة نفسه. وتقيّم [حلبة النماذج اللغوية](/docs/ar/arena) أيًا منها على
 مهام ComfyUI حقيقية.
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -47,14 +49,8 @@ OpenRouter / نقطة نهاية مخصّصة
   **Antigravity** أدناه.
 - **Antigravity (اشتراك Google)** — ثبّت واجهة Antigravity الرسمية من
   [antigravity.google](https://antigravity.google)، وشغّل `agy` مرة واحدة وأكمل
-  تسجيل الدخول بحساب Google (مستويات AI Pro/Ultra والمجانية). تقود الخلفية
-  `agy -p` لكل دور مع استمرارية محادثة `--continue`، وتقرأ كتالوج النماذج الحيّ
-  من `agy models`، وتوصل أدوات ComfyUI + MCP اللوحة عبر ملف
-  `.agents/mcp_config.json` في مساحة العمل آمن الدمج. قدرات مخفَّضة بالتصميم
-  (لا تدفّق أحداث مقروء آليًا موثَّق): يتدفّق نص الإجابة النهائية، لكن لا تقدّم
-  لكل أداة ولا إدخال صور. وتستخدم استمرارية المحادثة `agy --continue` (آخر
-  محادثة للحساب)، فاشغّل تبويب antigravity **واحدًا** في كل مرة — فتبويب ثانٍ،
-  أو جلسة `agy` تفاعلية في طرفية، يستطيع سرقة الخيط.
+  تسجيل الدخول بحساب Google (مستويات AI Pro/Ultra والمجانية).
+  تستخدم الخلفية `agy acp` وتقرأ كتالوج النماذج الحيّ من `agy models`. تصل الإجابات والتفكير تدفّقًا، وترى كل أداة أثناء عملها، ويمكنك إيقاف الدور، ويمكنها رؤية الصور. وتُستأنف المحادثة من حيث توقّفت. تُضاف أدوات ComfyUI واللوحة إلى ملف إعدادات Antigravity نفسه، `~/.gemini/config/mcp_config.json`، وتبقى مدخلاتك الأخرى كما هي. تتشارك كل تبويبات Antigravity هذا الملف، فاستخدم تبويبًا **واحدًا** في كل مرة: مع فتح اثنين قد تتّجه أدوات اللوحة إلى التبويب الخطأ.
   يثبّت `COMFYUI_MCP_ANTIGRAVITY_MODEL` نموذجًا،
   ويشير `COMFYUI_MCP_ANTIGRAVITY_PATH` إلى تثبيت غير قياسي.
 - **Grok** — ثبّت واجهة Grok (xAI / Grok Build) وشغّل `grok` مرة واحدة لتسجيل

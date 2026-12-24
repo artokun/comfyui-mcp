@@ -14,6 +14,8 @@ icon: "shuffle"
 ガードレールを共有します。[LLM アリーナ](/docs/ja/arena) がどれでも実際の ComfyUI タスクで
 採点します。
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -47,13 +49,8 @@ OpenRouter / カスタムエンドポイント
   アカウントが必要です。個人サブスクライバーは下の **Antigravity** を使ってください。
 - **Antigravity（Google サブスクリプション）** — [antigravity.google](https://antigravity.google)
   から公式 Antigravity CLI をインストールし、`agy` を一度実行して Google サインインを完了
-  します（AI Pro/Ultra と無料ティア）。バックエンドはターンごとに `agy -p` を `--continue`
-  の会話継続で駆動し、`agy models` からライブのモデルカタログを読み、ComfyUI + パネルの
-  MCP ツールをマージ安全なワークスペース `.agents/mcp_config.json` 経由で配線します。
-  機能は設計上縮小されています（文書化された機械可読イベントストリームなし）: 最終回答テキストは
-  ストリームされますが、ツールごとの進捗も画像入力もありません。会話継続は `agy --continue`
-  （アカウントの最新会話）を使うので、Antigravity タブは一度に 1 つだけ動かしてください —
-  2 つ目のタブ、またはターミナルの対話型 `agy` セッションがスレッドを奪えます。
+  します（AI Pro/Ultra と無料ティア）。
+  バックエンドは `agy acp` を使い、`agy models` からライブのモデルカタログを読みます。回答と思考はストリームで届き、実行中の各ツールが表示され、ターンを途中で止められ、画像も見られます。会話は前回の続きから再開します。ComfyUI とパネルのツールは Antigravity 自身の設定ファイル `~/.gemini/config/mcp_config.json` に追加され、ほかの項目はそのまま残ります。このファイルはすべての Antigravity タブで共有されるため、一度に使うタブは 1 つだけにしてください。2 つ開くと、パネルのツールが別のタブに向くことがあります。
   `COMFYUI_MCP_ANTIGRAVITY_MODEL` がモデルをピン留めし、
   `COMFYUI_MCP_ANTIGRAVITY_PATH` が標準外のインストールを指します。
 - **Grok** — Grok CLI（xAI / Grok Build）をインストールし、サインインのため `grok` を一度

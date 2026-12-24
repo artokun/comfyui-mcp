@@ -1,0 +1,67 @@
+---
+title: "Calliope: ComfyUI içinde kısa film yapın"
+description: "Benji'nin hikâyeyi videoya dönüştüren uygulaması Calliope artık ComfyUI'de sohbetin yanında açılıyor. Hikâyeyi, senaryoyu ve çekimleri ajanınız yazıyor, neyin işleneceğine siz karar veriyorsunuz."
+---
+
+_Yazan: [artokun](https://github.com/artokun) · 23 Aralık 2026_
+
+Artık ComfyUI içinde kısa film yapabilirsiniz. Hikâyeyi videoya dönüştüren bir uygulama olan Calliope, ComfyUI'nin kenar çubuğuna bir yapay zekâ ajanı yerleştiren [Agent Panel](/docs/tr/panel) eklentisinde, sohbetin yanında açılıyor. Ajan yazar, neyin işleneceğine siz karar verirsiniz.
+
+Bir örnek verelim. İstenen, _The Last Lamp_ adında bir kısa filmdi: Mara adında yaşlı bir deniz feneri bekçisi, bir şişenin içinde yarının tarihini taşıyan bir mektup bulur. Ajan üç beat (hikâyenin önemli anları), iki sahnelik bir senaryo ve Mara'nın görseli için bir istem yazdı.
+
+İstemde Mara'nın saç örgüsü, paltosu ve boynundaki pirinç anahtar anlatılıyordu. Ne istekte ne de istemde Mara'nın kadın olduğu yazıyordu. Ajan, özetinde istemin cinsiyet belirtmediğini söylüyor ve üretmeden önce eklenmesini öneriyor. Görsel bu ekleme yapılmadan üretildi ve ortaya yaşlı bir adam çıktı.
+
+Ajan bunun üzerine uyuşmayan noktaları sıraladı, Mara'nın kadın olduğunu belirten yeni bir istem yazdı ve kayıtlı açıklamasına "woman" (kadın) sözcüğünü ekledi.
+
+<Frame caption="Üstte: yeni istem. Altta: bir erkeği gösteren ilk görsel.">
+  <img src="/images/blog/calliope-mara.webp" alt="İnceleme penceresi: yeni istem iki görünümde de aynı kadını istiyor, ekteki ilk görselde ise lacivert paltolu yaşlı bir adam var" />
+</Frame>
+
+<Frame caption="Tuvalin üzerinde Calliope, yanında ajan">
+  <img src="/images/blog/calliope-story.webp" alt="Calliope'nin The Last Lamp için Story sayfası, solda panelde ComfyUI-MCP ajanı" />
+</Frame>
+
+## Calliope nedir?
+
+[Calliope](https://github.com/benjiyaya/Calliope), [Benji's AI Playground](https://www.youtube.com/@benjisaiplayground) kanalını yürüten Benji'nin hikâyeyi videoya dönüştüren uygulaması. Bir proje dört aşamadan geçer: hikâye, varlıklar, senaryo ve video. Calliope karakterlerinizi, mekânlarınızı ve çekimlerinizi bir arada tutar ve bunları ComfyUI iş akışlarıyla işler. Klipler hazır olduğunda hepsini tek bir film olarak dışa aktarabilirsiniz.
+
+Calliope ayrı bir uygulama olarak da çalışır. Agent Panel 1.2 veya daha yeni bir sürümle tuvalin üzerinde açılır ve paneldeki ajan Calliope'de çalışabilir.
+
+## Kim ne yapıyor
+
+**Ajan yazar.** Hikâyenin ve senaryonun taslağını çıkarabilir, karakterleri ve çekimleri hazırlayabilir, iş akışları ekleyebilir, biten görsellere ve kliplere bakıp onları denetleyebilir. Hikâyeyi, senaryoyu ve çekimleri Calliope'nin sayfalarında kendiniz de düzenleyebilirsiniz.
+
+**İşlemeyi siz başlatırsınız.** Calliope'de ajan kendi başına işleme başlatamaz. İstemi doldurur; karşınıza istemi okuyabileceğiniz, değiştirebileceğiniz ve **Generate** (üret) ya da **Cancel** (iptal) düğmesine basabileceğiniz bir pencere gelir.
+
+<Frame caption="İstem hazır. Siz Generate düğmesine basana kadar hiçbir şey işlenmez.">
+  <img src="/images/blog/calliope-review.webp" alt="“Review the prompt and the references, then generate” (istemi ve referansları inceleyin, sonra üretin) başlıklı pencere, Mara'nın istemi ve Cancel ile Generate düğmeleri" />
+</Frame>
+
+**Generate** düğmesine basmadan önce istemi okuyun, özellikle de videoda; çünkü video işlemek uzun sürebilir.
+
+**Ajan neyi düzelteceğini de söyler.** Şişe sahnesi işlendikten sonra ajan, Mara'nın yüzünün, saç örgüsünün ve kıyafetlerinin kareler boyunca tutarlı kaldığını söyledi. Şişedeki kâğıdın şarap etiketine benzediğini, şişede bir mesaj olması gerekiyorsa bunun hikâyeyi zayıflattığını da belirtti. İstem için bir satır önerdi: camın içinde kapalı duran, rulo yapılmış, el yazısıyla yazılmış bir mektup ve etiketsiz bir şişe.
+
+<Frame caption="Ajanın şişe çekimiyle ilgili notları. Film hâlâ taslak hâlinde.">
+  <img src="/images/blog/calliope-look.webp" alt="Ajanın bitmiş bir çekimle ilgili notları, yanında Calliope'nin The Last Lamp projesini gösteren Projects sayfası" />
+</Frame>
+
+## Deneyin
+
+[Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) ile ajanı ComfyUI'ye bağlayan program olan [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp) gerekir; ikisinin de en son sürümünü kullanın. İkisi de yoksa [uygulama](/docs/tr/blog/desktop-app) ikisini de kurar. Ajan; Claude, ChatGPT veya Gemini planınızla ya da Ollama üzerinden yerel bir modelle çalışır.
+
+1. ComfyUI'de **Ayarlar**'ı (Settings) açın, **Comfy MCP Agent**'ı seçin, **Özellikler** (Features) bölümünü bulun ve **Calliope'yi göster** (Show Calliope) seçeneğini açın. Varsayılan olarak kapalıdır. Orada yoksa paneliniz 1.2'den eskidir. [ComfyUI Manager'da](/docs/tr/panel#kurulum) güncelleyin.
+2. Paneldeki araç sırasından **Calliope**'yi açın ve **Calliope … sürümünü yükle** (Install Calliope) düğmesine basın. Her adım gösterilir, ardından Calliope açılır.
+3. Calliope hiç iş akışı olmadan başlar. Ajandan, Calliope ile gelen örneklerden birini eklemesini ve hangi model dosyalarının gerektiğini söylemesini isteyin. Örnekler görseller için Krea 2, video için MiniMax H3 kullanır. Kendi iş akışlarınızı da ekleyebilirsiniz.
+4. Küçük bir şey isteyin: "Bir deniz feneri bekçisi, Mara adında yaşlı bir kadın hakkında kısa film yap. Üç beat ve iki sahnelik bir senaryo yaz, sonra bekçinin bir görselini benim üretmem için hazırla."
+
+Klipleri tek bir film olarak dışa aktarmak için Calliope'nin çalıştığı bilgisayarda [ffmpeg](https://ffmpeg.org/download.html) de kurulu olmalıdır.
+
+## Teşekkürler Benji
+
+Calliope, Benji'nin eseri ve açık kaynak. Panelin kurduğu sürüm, sohbetin yanında çalışmasını sağlayan parçaları içeren [bir fork](https://github.com/artokun/Calliope/tree/panel-embed). Calliope'nin About (hakkında) sayfasında Benji'nin kanalına, Discord'una, X hesabına ve GitHub'ına bağlantılar var. Paneldeki Calliope'de bir sorun çıkarsa [panel projesine bildirin](https://github.com/artokun/comfyui-mcp-panel/issues). Calliope ile bir film yaparsanız Benji'ye gösterin.
+
+<Frame>
+  <img src="/images/blog/calliope-about.webp" alt="Calliope'nin About sayfası, Benji'nin YouTube, Discord, X ve GitHub bağlantılarıyla" />
+</Frame>
+
+Comfy'nin de kendi ajanı var. [Aralarındaki farklara bakın](/docs/tr/local-vs-comfy-cloud).

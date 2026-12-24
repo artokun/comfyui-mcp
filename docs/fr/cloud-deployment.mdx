@@ -1,6 +1,6 @@
 ---
 title: "Déploiement cloud (RunPod)"
-description: "Déployez, connectez, surveillez et arrêtez un pod GPU cloud pour ComfyUI sans quitter le panneau agent — déploiement en un geste, un commutateur d'hôte local⇄pod honnête, l'état coût/GPU en direct, et l'arrêt automatique à l'inactivité. Ou pilotez un pod existant en une commande."
+description: "Déployez, connectez, surveillez et arrêtez un pod GPU cloud pour ComfyUI sans quitter le panneau agent — déploiement par votre agent, un commutateur d'hôte local⇄pod honnête, l'état coût/GPU en direct, et l'arrêt automatique à l'inactivité. Ou pilotez un pod existant en une commande."
 icon: "cloud"
 ---
 
@@ -8,6 +8,8 @@ Vous n'avez pas de GPU local — ou vous en voulez un plus gros à la demande ?
 Déployez ComfyUI sur un **pod GPU cloud** et pilotez-le en langage naturel
 depuis l'agent qui tourne sur **votre** machine, sur votre propre abonnement
 Claude ou ChatGPT.
+
+{/* video: Runpod */}
 
 <Note>
 Le pod ne sert que **ComfyUI + Manager + l'UI du panneau agent**. Le cerveau
@@ -29,13 +31,20 @@ ComfyUI-Manager v2 sont intégrés, aucune configuration :
 1. Cliquez sur **Deploy on RunPod** et choisissez un GPU (une RTX 5090 /
    n'importe quelle carte Blackwell ou Ada marche — l'image livre torch
    cu128).
-2. Gardez les défauts du modèle : port HTTP **3000** exposé et un volume
-   réseau monté sur **`/workspace`**.
+2. Gardez les défauts du modèle : port HTTP **3000** exposé et le volume
+   monté sur **`/workspace`**.
+   Réglez le **disque du conteneur** sur au moins **30 Go**.
 3. Attendez que le pod soit prêt. Une page « ComfyUI is starting… » à
    rafraîchissement automatique sert jusqu'à ce qu'il soit prêt (~30–60 s
    d'init ComfyUI).
 
 Puis sautez à [Se connecter depuis votre machine](#se-connecter-depuis-votre-machine).
+
+<Warning>
+**Ce que vous gardez.** Les fichiers de `/workspace` survivent à l'arrêt et au redémarrage du pod.
+Supprimer le pod les supprime aussi, sauf si vous l'avez créé avec un [volume réseau](https://docs.runpod.io/storage/network-volumes).
+Quand un pod est arrêté, [son disque coûte toujours de l'argent](https://docs.runpod.io/pods/pricing).
+</Warning>
 
 ## Le déployer et le contrôler depuis le panneau agent (v0.44+)
 
@@ -51,23 +60,25 @@ l'[appli mobile](/docs/fr/mobile).
 2. **Ouvrez le panneau de contrôle RunPod** depuis le bouton d'hôte dans la
    barre d'outils du panneau (il affiche **🟢 Local · votre machine** au
    départ).
-3. **Déployez ou connectez.** Appuyez sur **Déployer** pour un pod en un
-   geste (il passe par le lien de déploiement du modèle et se rabat entre
-   types de GPU / COMMUNITY→SECURE quand la capacité est serrée), ou
-   choisissez un pod existant **par nom** dans le menu déroulant et
-   **Connecter**.
+3. **Déployez ou connectez.** Depuis le panneau 1.3.0, **Déployer un pod** et
+   **Démarrer** le demandent à votre agent. Il doit vous donner la carte et le prix par
+   heure, et vous demander avant de lancer quoi que ce soit. Si la capacité est serrée, un
+   nouveau pod essaie d'autres types de GPU, puis passe du cloud COMMUNITY à SECURE. Vous
+   pouvez aussi ouvrir la page de RunPod depuis cet endroit, ou choisir un pod existant
+   **par nom** et **Connecter**.
 4. **Surveillez-le en direct.** La carte d'état montre GPU / VRAM / temps de
-   fonctionnement / **$·h** et un compte à rebours d'**arrêt automatique à
+   fonctionnement / **\$·h** et un compte à rebours d'**arrêt automatique à
    l'inactivité**, et le bouton d'hôte bascule vers
-   **🔵 RunPod · `<pod>` · GPU · $/h** — donc où un rendu s'exécute n'est
+   **🔵 RunPod · `<pod>` · GPU · \$/h** — donc où un rendu s'exécute n'est
    jamais ambigu. L'agent installe vos nœuds personnalisés + LoRA et
    télécharge vos modèles sur le pod, pour que vous ayez une **parité
    exacte du canevas** avec votre machine locale.
-5. **Revenez en local et arrêtez.** **Utiliser local** redirige le rendu
-   vers votre propre machine instantanément ; **Arrêter** éteint le pod.
-   L'arrêt automatique à l'inactivité (`RUNPOD_IDLE_STOP_MINUTES`, défaut
-   15 ; ne compte que pendant que vous rendez vraiment sur le pod) est le
-   filet de sécurité des coûts si vous oubliez.
+5. **Revenez en local et arrêtez.** **Utiliser local** redirige le rendu vers votre
+   propre machine instantanément. Cela n'arrête pas le pod : il continue de tourner et de
+   coûter de l'argent jusqu'à ce que vous appuyiez sur **Arrêter**. L'arrêt automatique à
+   l'inactivité (`RUNPOD_IDLE_STOP_MINUTES`, défaut 15) est le filet de sécurité si vous
+   oubliez. Il ne compte que pour le pod utilisé et a besoin de votre clé RunPod.
+   Un pod ajouté par son adresse, sans clé RunPod enregistrée ici, ne s'arrête jamais tout seul.
 
 **Interrupteur homme mort (v0.47+).** L'arrêt automatique à l'inactivité
 vit dans le processus comfyui-mcp — si ce processus meurt (crash, laptop
@@ -204,6 +215,8 @@ relance juste ComfyUI.
 | **Nœuds personnalisés** (installations agent/Manager) | volume `/workspace/custom_nodes` (lien symbolique) | **Oui** |
 | Installation ComfyUI + venv + Manager | image `/opt/ComfyUI` | Re-tiré avec l'image |
 
+Supprimer le pod supprime aussi les lignes du volume, sauf si `/workspace` est un volume réseau.
+
 <Note>
 **Les nœuds personnalisés installés à l'exécution survivent à un
 redémarrage.** `custom_nodes` est lié symboliquement à
@@ -241,7 +254,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 
 Aucun GPU n'est nécessaire au moment de la construction. Créez ensuite un
 **modèle de pod** RunPod pointé vers votre image avec le **port HTTP 3000**
-exposé et un **volume réseau sur `/workspace`**.
+exposé et un **disque de volume sur `/workspace`**.
 
 Le [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)
 est la référence de construction complète — le Dockerfile multi-étapes, les

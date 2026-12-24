@@ -15,6 +15,8 @@ araçlarını, aynı model bilgisini, aynı tek seferlik iş akışı yüklemele
 aynı maliyet korumasını paylaşır. [LLM Arenası](/docs/tr/arena) bunlardan
 herhangi birini gerçek ComfyUI görevlerinde puanlar.
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -51,15 +53,8 @@ alanı yer tutucusu etkin arka ucu izler ("Ask Claude…" / "Ask Ollama…").
 - **Antigravity (Google aboneliği)** — resmî Antigravity CLI'yi
   [antigravity.google](https://antigravity.google) adresinden kurun, `agy`'yi
   bir kez çalıştırın ve Google Girişini tamamlayın (AI Pro/Ultra ve ücretsiz
-  katmanlar). Arka uç her turda `agy -p` sürer, `--continue` konuşma
-  sürekliliğiyle, canlı model kataloğunu `agy models`'tan okur ve ComfyUI +
-  panel MCP araçlarını birleştirmeye güvenli bir çalışma alanı
-  `.agents/mcp_config.json` dosyası üzerinden bağlar. Tasarım gereği azaltılmış
-  yetenekler (belgelenmiş makine okunabilir olay akışı yok): nihai yanıt metni
-  akar, ama araç başına ilerleme ve görsel girişi yoktur. Konuşma sürekliliği
-  `agy --continue` kullanır (hesabın en son konuşması); bu yüzden aynı anda
-  BİR antigravity sekmesi çalıştırın — ikinci bir sekme ya da bir terminaldeki
-  etkileşimli bir `agy` oturumu ipliği çalabilir.
+  katmanlar).
+  Arka uç `agy acp` kullanır ve canlı model kataloğunu `agy models`'tan okur. Yanıtlar ve düşünme akış hâlinde gelir, her aracı çalışırken görürsünüz, bir turu durdurabilirsiniz ve görsellere bakabilir. Konuşma kaldığı yerden sürer. ComfyUI ve panel araçları Antigravity'nin kendi ayar dosyasına, `~/.gemini/config/mcp_config.json` dosyasına eklenir; diğer kayıtlarınız olduğu gibi kalır. Bütün Antigravity sekmeleri bu dosyayı paylaşır, bu yüzden aynı anda BİR sekme kullanın: iki sekme açıkken panel araçları yanlış sekmeye yönelebilir.
   `COMFYUI_MCP_ANTIGRAVITY_MODEL` bir modeli sabitler,
   `COMFYUI_MCP_ANTIGRAVITY_PATH` standart olmayan bir kurulumu gösterir.
 - **Grok** — Grok CLI'yi (xAI / Grok Build) kurun ve giriş için `grok`'u bir

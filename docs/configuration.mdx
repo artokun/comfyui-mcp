@@ -132,7 +132,7 @@ error. Architecture and `cloud-client` dispatcher originally contributed by
 [@picoSols](https://github.com/picoSols).
 
 <Note>
-  **Comfy-Org ships [official agent tooling](https://docs.comfy.org/agent-tools)** — Comfy Cloud MCP (public beta) and the Comfy In-App Agent (private alpha), both maintained by the Comfy team and both running on Comfy Cloud. If you only target Comfy Cloud, that's likely the right choice; see [Local vs. Comfy Cloud](./local-vs-comfy-cloud). `comfyui-mcp`'s cloud-mode below is best when you want a single MCP across local / remote / cloud, or you need it today (it's MIT and shipping now).
+  Comfy Org makes its own [agent tools](https://docs.comfy.org/agent-tools): Comfy MCP and Comfy Agent. Both work with Comfy Cloud, and with ComfyUI on many computers. [Compare them with ComfyUI-MCP](./local-vs-comfy-cloud). Use `comfyui-mcp`'s cloud mode if you want one MCP server for local, remote and cloud.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -146,8 +146,8 @@ error. Architecture and `cloud-client` dispatcher originally contributed by
 ## Tokens
 
 In the Agent Panel, save these two tokens in the **API Keys** card: open the panel's
-connection menu (click the status pill at the top of the panel), then **API Keys**. They
-are stored on the machine that runs comfyui-mcp, take effect without a restart, and are
+connection menu (click the gear at the top of the panel), then **API Keys**. They
+are stored on the machine that runs ComfyUI-MCP, take effect without a restart, and are
 sent with each download that needs them — including one a remote ComfyUI performs
 through the panel pack. They are never written to the ComfyUI host. Panels 0.15.189 and
 older also have a **Set CivitAI token…** and a **Set HuggingFace token…** button in
@@ -247,7 +247,7 @@ For model-download proxy routing, set `COMFYUI_DOWNLOAD_PROXY` to an HTTP/HTTPS 
 
 ## Process supervision (local installs)
 
-Applies to `restart_comfyui` (actions `start` and `restart`) when comfyui-mcp manages a local ComfyUI process.
+Applies to `restart_comfyui` (actions `start` and `restart`) when ComfyUI-MCP manages a local ComfyUI process.
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
   Seconds between readiness probes after launching ComfyUI.
@@ -336,7 +336,7 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 Open that link once in the browser you use for the pod. The code sits in the URL
 fragment, which browsers never send to the server; the panel saves it for that pod and
 removes it from the address bar. If you opened the pod some other way, open the Agent
-Panel's connection menu (click the status pill at the top of the panel) and paste the
+Panel's connection menu (click the gear at the top of the panel) and paste the
 code, or the whole link, into the pairing card at the top. On a pod that is waiting to
 be paired, the menu opens by itself. Panels 0.15.189 and older have the field under
 **Settings → Advanced → Pairing code**. The key is stored per pod in
@@ -344,8 +344,8 @@ be paired, the menu opens by itself. Panels 0.15.189 and older have the field un
 restarts; delete the pod's entry to re-pair.
 
 Until the panel is paired it refuses the advertised bridge, says why, and never sends
-your API keys over it. An advertisement from an older comfyui-mcp (no proof) is refused
-too, with a message to update comfyui-mcp. A Bridge URL you paste by hand
+your API keys over it. An advertisement from an older ComfyUI-MCP (no proof) is refused
+too, with a message to update ComfyUI-MCP. A Bridge URL you paste by hand
 (**Settings → Advanced → Bridge URL**) and local `ws://127.0.0.1` bridges need no pairing.
 
 #### When Cloudflare is slow to publish the quick tunnel
@@ -377,9 +377,9 @@ once and replaced.
 
 `connect` never switches to the plain bridge on its own. If you would rather not wait,
 restart with `--insecure-bridge` (when your browser runs on the same machine as
-comfyui-mcp, or reaches it over a port-forward) or use a relay you host
+ComfyUI-MCP, or reaches it over a port-forward) or use a relay you host
 (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, see [Self-hosted relay](./self-hosted-relay)). If
-comfyui-mcp can reach neither the nameservers nor the tunnel directly (behind a
+ComfyUI-MCP can reach neither the nameservers nor the tunnel directly (behind a
 mandatory proxy, for example), it cannot tell either way; it then logs
 `could not confirm` and treats the tunnel as usable.
 

@@ -1,0 +1,61 @@
+---
+title: "Le nouvel Agent Panel : voyez ce qui a changé, et annulez-le"
+description: "Agent Panel 1.2 entoure les nœuds que l'agent a modifiés, permet d'annuler un tour entier et explique dans le chat pourquoi une exécution a échoué."
+---
+
+_par [artokun](https://github.com/artokun) · 23 décembre 2026_
+
+Agent Panel place un agent IA dans la barre latérale de ComfyUI, où il peut modifier le workflow que vous avez ouvert. Avec la version 1.2, vous voyez sur le canevas ce qu'il a changé, et un seul bouton suffit pour tout annuler.
+
+Ici, on a demandé à l'agent de passer l'image en 1280 par 720, d'utiliser 12 étapes et de ne pas exécuter le workflow.
+
+<Frame caption="Deux nœuds entourés, et les valeurs modifiées listées dans le chat">
+  <img src="/images/blog/panel-changes.webp" alt="Un workflow dont les nœuds KSampler et EmptySD3LatentImage sont entourés en bleu. Le chat liste width de 1024 à 1280, height de 1024 à 720 et steps de 8 à 12, avec les boutons Garder (Keep) et Revenir en arrière (Go back)" />
+</Frame>
+
+Les nœuds qu'il a touchés sont entourés, et le chat donne l'ancienne et la nouvelle valeur de chaque réglage modifié. Les nœuds ajoutés, supprimés et reconnectés y figurent aussi. Un nœud déplacé ou redimensionné, non. À partir de la version 1.3.0 du panneau, ces changements apparaissent sur une seule ligne : « Disposition modifiée ».
+
+**Garder** (Keep) accepte les modifications. **Revenir en arrière** (Go back) rétablit le graphe tel qu'il était avant ce tour. Un tour, c'est une demande et tout ce que l'agent a fait pour y répondre. À partir du panneau 1.3.0, **Revenir en arrière** demande d'abord confirmation si vous avez modifié le graphe depuis, car revenir en arrière supprime aussi vos propres modifications. La version 1.2 ne le demande pas après toutes les modifications, par exemple quand vous déplacez un nœud ou saisissez une seed. Seule la dernière série de modifications garde ces boutons.
+
+## Quand une exécution échoue
+
+Quand une exécution échoue ou ne peut pas démarrer, le chat dit maintenant pourquoi, avec un bouton pour que l'agent corrige le problème.
+
+<Frame>
+  <img src="/images/blog/panel-failed-run.webp" alt="Le chat affiche L'exécution n'a pas démarré (The run didn't start). Load VAE : ae.safetensors n'est pas disponible pour vae_name. En dessous, les boutons Corriger (Fix it) et Afficher le nœud (Show node)" />
+</Frame>
+
+Avec **Corriger** (Fix it), l'agent répare le workflow et le relance. Il a pour consigne de faire la plus petite modification qui fonctionne, et de demander avant tout ce qui coûte de l'argent. **Afficher le nœud** (Show node) amène le canevas sur le problème, pour que vous puissiez le corriger vous-même.
+
+## De quoi démarrer
+
+Un chat vide affichait toujours les quatre mêmes exemples. Désormais, le chat lit le workflow ouvert et fait des suggestions adaptées : créer quelque chose si le canevas est vide, trouver les nœuds manquants s'il y en a, ou exécuter et améliorer ce qui est déjà là.
+
+<Frame>
+  <img src="/images/blog/panel-start.webp" alt="Un chat vide intitulé Que voulez-vous créer ? (What should we make?), avec des suggestions comme Exécute-le et corrige ce qui échoue (Run it and fix anything that fails)" />
+</Frame>
+
+## Votre canevas reste visible
+
+Médias (Media), [CivitAI](/docs/blog/civitai-in-comfyui), [Apps](/docs/blog/micro-apps), [Entraînement](/docs/blog/lora-trainer-p1) (Training) et [Cloud](/docs/blog/runpod-comfyui) sont maintenant des boutons avec leur nom, à côté du chat, ou sur une ligne au-dessus quand le panneau est étroit. Chacun s'ouvre dans un volet à côté du panneau : vous voyez donc toujours le canevas et vos onglets de workflow. S'il vous faut plus de place, un bouton élargit le volet.
+
+<Frame>
+  <img src="/images/blog/panel-drawer.webp" alt="Le volet Apps ouvert entre le chat et le canevas" />
+</Frame>
+
+Vous pouvez ajouter un bouton de plus : [Calliope](/docs/fr/blog/calliope), une application de Benji qui transforme une histoire en vidéo. Dans ComfyUI, ouvrez les **Réglages** (Settings), choisissez **Comfy MCP Agent**, repérez **Fonctionnalités** (Features) et activez **Afficher Calliope** (Show Calliope).
+
+L'en-tête indique à quel agent et à quel modèle vous parlez. Un point vert signifie que vous êtes connecté. Une fois votre agent connecté, le panneau ne vous demande plus d'en choisir un.
+
+## Comment l'obtenir
+
+Si vous avez déjà le panneau :
+
+1. Mettez le panneau à jour vers la version 1.3.0 ou plus. Si le chat propose la mise à jour, cliquez sur **Install and restart** (Installer et redémarrer). S'il ne la propose pas ou si le bouton ne fonctionne pas, mettez le panneau à jour [dans ComfyUI Manager](/docs/fr/panel#mise-en-place) et redémarrez ComfyUI. Si vous l'avez installé avec Nocturne ou git, lancez plutôt `git pull` dans son dossier, puis redémarrez ComfyUI.
+2. Mettez à jour ComfyUI-MCP, le programme qui fait tourner l'agent. Si vous le lancez depuis un terminal, arrêtez-le et exécutez `npx -y comfyui-mcp@latest connect`. Si vous utilisez l'application, ouvrez ses **Settings** (réglages) et cliquez sur **Update** (mettre à jour) quand le bouton est proposé. Si ComfyUI tourne sur un autre ordinateur, il vous faut les deux mises à jour.
+
+Si vous débutez, [l'application](/docs/fr/blog/desktop-app) installe ComfyUI-MCP et ajoute le panneau pour vous.
+
+Le [journal des modifications complet](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md) détaille les corrections, dont les longs chats qui restent réactifs et les workflows qui restent modifiables après réouverture. Si l'agent change une valeur ou une connexion et que le chat ne la liste pas, [ouvrez une issue](https://github.com/artokun/comfyui-mcp-panel/issues) avec le plus petit workflow qui reproduit le problème.
+
+Comfy a aussi son propre agent. [Voyez ce qui les distingue](/docs/fr/local-vs-comfy-cloud).

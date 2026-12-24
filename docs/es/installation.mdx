@@ -15,9 +15,19 @@ icon: "download"
   </Card>
 </CardGroup>
 
+<Tip>
+  **¿Quieres el chat dentro de ComfyUI?** [Descarga la aplicación](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) y ábrela. Instala ComfyUI-MCP, añade el Agent Panel y lo mantiene en marcha, así que puedes saltarte el resto de esta página. Antes necesitas un agente de IA listo en este equipo, por ejemplo Claude Code con la sesión ya iniciada. [Mira cada paso con imágenes](/docs/es/blog/desktop-app).
+
+  **En Windows:** la aplicación aún no está firmada, así que Windows puede mostrar un aviso. Elige **Más información** (More info) y luego **Ejecutar de todas formas** (Run anyway). Algunos antivirus pueden bloquear la aplicación. Si el tuyo lo hace, o si prefieres no continuar tras el aviso, [usa la terminal](/docs/es/blog/desktop-app#si-prefieres-la-terminal).
+
+  **Linux:** en Ubuntu o Debian, elige el archivo `.deb`. En otros sistemas, elige el AppImage, abre las Propiedades del archivo, permite que se ejecute como programa y haz doble clic en él. Si no pasa nada, instala el paquete `fuse3`.
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. Añadir el servidor MCP
 
-ComfyUI MCP se publica en npm como `comfyui-mcp` y se ejecuta con `npx` — no hace falta instalarlo de forma global.
+ComfyUI-MCP se publica en npm como `comfyui-mcp` y se ejecuta con `npx` — no hace falta instalarlo de forma global.
 
 <Tabs>
   <Tab title="ComfyUI local">
@@ -90,7 +100,7 @@ ComfyUI MCP se publica en npm como `comfyui-mcp` y se ejecuta con `npx` — no h
       paridad de funciones.
     </Note>
     <Note>
-      **¿Solo nube?** El [Comfy Cloud MCP de Comfy-Org](https://docs.comfy.org/agent-tools) (beta pública) es la opción canónica — consulta [Local vs. Comfy Cloud](/docs/local-vs-comfy-cloud). Usa el modo nube de `comfyui-mcp` si quieres un único MCP para local / remoto / nube, o si necesitas soporte para la nube hoy mismo.
+      Comfy Org hace sus propias [herramientas para agentes](https://docs.comfy.org/agent-tools): Comfy MCP y Comfy Agent. Las dos funcionan con Comfy Cloud, y con ComfyUI en muchos ordenadores. [Compáralas con ComfyUI-MCP](/docs/es/local-vs-comfy-cloud). Usa el modo nube de `comfyui-mcp` si quieres un solo servidor MCP para local, remoto y nube.
     </Note>
   </Tab>
   <Tab title="Claude Code gestionado / de empresa">
@@ -163,7 +173,8 @@ Solo hace falta para el **panel de la barra lateral**. Sáltate este paso si man
 Claude Code o desde otro cliente MCP — esa vía usa el servidor MCP que has configurado arriba.
 
 El panel es una extensión de ComfyUI puramente de frontend: no puede iniciar ningún proceso en tu
-máquina, así que **el orquestador lo inicias tú** y el panel se conecta a él.
+máquina. [La aplicación](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) inicia el orquestador y lo mantiene en marcha por ti. Para hacerlo tú,
+ejecuta esto y el panel se conectará a él:
 
 ```bash
 npx -y comfyui-mcp@latest connect

@@ -118,7 +118,7 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 `cloud-client` ディスパッチャはもともと [@picoSols](https://github.com/picoSols) の貢献です。
 
 <Note>
-  **Comfy-Org は [公式のエージェントツール](https://docs.comfy.org/agent-tools) を出荷しています** — Comfy Cloud MCP（パブリックベータ）と Comfy In-App Agent（プライベートアルファ）。どちらも Comfy チームが保守し、どちらも Comfy Cloud 上で動きます。Comfy Cloud だけを対象にするなら、そちらが正しい選択でしょう。[ローカル vs. Comfy Cloud](/docs/ja/local-vs-comfy-cloud) を参照。下の `comfyui-mcp` のクラウドモードは、ローカル / リモート / クラウドを横断する 1 つの MCP が欲しいとき、または今日必要なら最適です（MIT で、いま出荷されています）。
+  Comfy Org は独自の[エージェントツール](https://docs.comfy.org/agent-tools)、Comfy MCP と Comfy Agent を提供しています。どちらも Comfy Cloud で使えるほか、多くのコンピューターの ComfyUI でも使えます。[ComfyUI-MCP との比較を見る](/docs/ja/local-vs-comfy-cloud)。ローカル、リモート、クラウドを 1 つの MCP サーバーで使いたい場合は、`comfyui-mcp` のクラウドモードを使ってください。
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -132,8 +132,8 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 ## トークン
 
 Agent Panel では、この 2 つのトークンを **API Keys** カードに保存します。パネルの
-接続メニューを開き（パネル上部のステータス表示をクリック）、**API Keys** を選んでください。
-トークンは comfyui-mcp を実行しているマシンに保存され、再起動なしで有効になり、必要な
+接続メニューを開き（パネル上部の歯車アイコンをクリック）、**API Keys** を選んでください。
+トークンは ComfyUI-MCP を実行しているマシンに保存され、再起動なしで有効になり、必要な
 ダウンロードごとに一緒に送られます。リモートの ComfyUI がパネルパック経由で行う
 ダウンロードも同じです。ComfyUI ホストに書き込まれることはありません。パネル 0.15.189
 以前には、ComfyUI の設定に **Set CivitAI token…** と **Set HuggingFace token…** の
@@ -206,7 +206,7 @@ Agent Panel では、この 2 つのトークンを **API Keys** カードに保
 
 ## プロセス監視（ローカルインストール）
 
-comfyui-mcp がローカルの ComfyUI プロセスを管理するときの `restart_comfyui`（アクション
+ComfyUI-MCP がローカルの ComfyUI プロセスを管理するときの `restart_comfyui`（アクション
 `start` と `restart`）に適用されます。
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
@@ -295,7 +295,7 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 このリンクを、ポッドで使うブラウザで 1 回開いてください。コードは URL のフラグメントに
 入っており、ブラウザはこれをサーバーに送りません。パネルはそのポッド用に保存し、アドレス
 バーから取り除きます。別の方法でポッドを開いた場合は、Agent Panel の
-接続メニューを開き（パネル上部のステータス表示をクリック）、いちばん上のペアリングカードに
+接続メニューを開き（パネル上部の歯車アイコンをクリック）、いちばん上のペアリングカードに
 コード、またはリンク全体を貼り付けてください。ペアリング待ちのポッドでは、このメニューが
 自動で開きます。パネル 0.15.189 以前では、この欄は
 **Settings → Advanced → Pairing code** にあります。キーはポッドごとに
@@ -303,7 +303,7 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 使えます。再ペアリングするにはそのポッドのエントリを削除します。
 
 ペアリングされるまで、パネルは通知されたブリッジを拒否し、理由を表示し、API キーを決して
-送りません。古い comfyui-mcp からの（証明のない）通知も拒否され、comfyui-mcp の更新を促す
+送りません。古い ComfyUI-MCP からの（証明のない）通知も拒否され、ComfyUI-MCP の更新を促す
 メッセージが出ます。手動で貼り付けた Bridge URL（**Settings → Advanced → Bridge URL**）と
 ローカルの `ws://127.0.0.1` ブリッジにはペアリングは不要です。
 
@@ -319,7 +319,7 @@ cloudflared は、Cloudflare がホスト名を公開する前に、クイック
 
 そのまま動かしておいてください。ホスト名が公開されると、2 行目の `quick tunnel <name> is reachable now` が続きます。早すぎるタイミングで名前を引いたブラウザーは「見つからない」という応答をさらに 1〜2 分保持することがあり、パネルはその後に接続します。`connect` がトンネルを置き換えるのは、ホスト名がないまま 10 分たった後だけで、最大 2 回までです。3 本目のトンネルも公開されなければ、ログに一度だけ出力され（`Cloudflare has still not published its hostname`）、最後のトンネルは後から現れる場合に備えて開いたまま通知され続けます。動作中のトンネルは 30 秒ごとに再確認され、消えた場合は一度だけ報告されて置き換えられます。
 
-`connect` が自動で安全でないブリッジに切り替えることはありません。待ちたくない場合は、`--insecure-bridge` を付けて再起動するか（ブラウザーが comfyui-mcp と同じマシンで動いている、またはポートフォワード経由で届く場合）、自分でホストするリレーを使ってください（`COMFYUI_MCP_TUNNEL_BACKEND=relay`、[セルフホストリレー](/docs/ja/self-hosted-relay) を参照）。comfyui-mcp がネームサーバーにもトンネルにも直接到達できない場合（必須のプロキシの内側など）、どちらとも判定できません。その場合は `could not confirm` とログに出力し、トンネルを使用可能として扱います。
+`connect` が自動で安全でないブリッジに切り替えることはありません。待ちたくない場合は、`--insecure-bridge` を付けて再起動するか（ブラウザーが ComfyUI-MCP と同じマシンで動いている、またはポートフォワード経由で届く場合）、自分でホストするリレーを使ってください（`COMFYUI_MCP_TUNNEL_BACKEND=relay`、[セルフホストリレー](/docs/ja/self-hosted-relay) を参照）。ComfyUI-MCP がネームサーバーにもトンネルにも直接到達できない場合（必須のプロキシの内側など）、どちらとも判定できません。その場合は `could not confirm` とログに出力し、トンネルを使用可能として扱います。
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   リモート https 対象でも、安全なトンネルへ自動アップグレードせず、素のループバック `ws://`

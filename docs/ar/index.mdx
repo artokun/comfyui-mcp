@@ -1,15 +1,14 @@
 ---
-title: "ComfyUI MCP"
+title: "ComfyUI-MCP"
 description: "مستوى التحكّم المحلي أولًا والمصمَّم أصلًا للوكلاء الخاص بـ ComfyUI — خادم MCP وإضافة لـ Claude Code تولّد الصور والفيديو والصوت، وتؤلّف مسارات سير العمل وتشغّلها، وتدير النماذج والعقد المخصّصة باللغة الطبيعية. محليًا أو عن بُعد أو على Comfy Cloud."
 icon: "house"
 ---
 
-**ComfyUI MCP** هو **مستوى التحكّم المحلي أولًا والمصمَّم أصلًا للوكلاء** الخاص بـ
-[ComfyUI](https://github.com/comfyanonymous/ComfyUI) — خادم [MCP](https://modelcontextprotocol.io)
-وإضافة لـ Claude Code. يربط مساعدك الذكي بنسخة ComfyUI قيد التشغيل — **محلية** أو **بعيدة** أو على
-**[Comfy Cloud](https://cloud.comfy.org)** — فتولّد الصور والفيديو والصوت، وتشغّل مسارات سير العمل
-وتؤلّفها، وتدير النماذج والعقد المخصّصة، وتتحكّم في الخادم، وكل ذلك باللغة الطبيعية. ليس جسرًا سطحيًا
-من الموجّه إلى الصورة — بل وكيل كامل يشغّل ComfyUI نيابةً عنك.
+استخدم الذكاء الاصطناعي الذي تختاره في ComfyUI: محادثة بجانب لوحة العمل تبني سير العمل المفتوح لديك وتغيّره، باستخدام خطتك في Claude أو ChatGPT أو Gemini، أو نموذج على حاسوبك.
+
+مشروع مستقل ومفتوح المصدر. ليس من صنع Comfy Org.
+
+{/* video: launch film */}
 
 <Frame caption="لوحة الوكيل تقود ComfyUI من البداية إلى النهاية — تقرأ ما هو مثبَّت محليًا، وتوصّل المخطط، وتحرّر ذاكرة VRAM، وتشغّل عملية التوليد">
   <video
@@ -23,6 +22,29 @@ icon: "house"
     src="../videos/comfyui-mcp-demo.mp4"
   />
 </Frame>
+
+## البدء
+
+يجب أن يكون [ComfyUI](https://www.comfy.org/download) قيد التشغيل أولًا، وأن يكون لديك وكيل ذكاء اصطناعي جاهز على هذا الحاسوب، مثل Claude Code بعد تسجيل الدخول إليه.
+
+<Steps>
+  <Step title="نزّل التطبيق">
+    [احصل على تطبيق ComfyUI MCP لنظام Mac أو Windows أو Linux](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) وافتحه.
+  </Step>
+  <Step title="افتح ComfyUI">
+    إذا لم يكن Agent Panel موجودًا بعد، فاضغط **Add and restart** (إضافة وإعادة تشغيل) في التطبيق. ثم اضغط **Open ComfyUI** (فتح ComfyUI)، وافتح اللوحة من الشريط الجانبي وقل ما تريد. عند أول تشغيل، يعرض ComfyUI نافذة **القوالب**. أغلقها بالضغط على X، وستجد لوحة الوكيل خلفها.
+  </Step>
+</Steps>
+
+[شاهد كل خطوة بالصور](/docs/ar/blog/desktop-app). هل تعمل في Claude Code أو عميل MCP آخر؟ ابدأ بدليل البدء السريع.
+
+**على Windows:** التطبيق غير موقَّع بعد، لذا قد يعرض Windows تحذيرًا. اختر **More info** (مزيد من المعلومات) ثم **Run anyway** (التشغيل على أي حال). قد تحظر بعض برامج مكافحة الفيروسات التطبيق. إن حدث ذلك لديك، أو كنت تفضّل عدم تجاوز التحذير، [فاستخدم الطرفية بدلًا منه](/docs/ar/blog/desktop-app#إذا-كنت-تفضّل-الطرفية).
+
+**ComfyUI-MCP** هو **مستوى التحكّم المحلي أولًا والمصمَّم أصلًا للوكلاء** الخاص بـ
+[ComfyUI](https://github.com/comfyanonymous/ComfyUI) — خادم [MCP](https://modelcontextprotocol.io)
+وإضافة لـ Claude Code. يربط مساعدك الذكي بنسخة ComfyUI قيد التشغيل — **محلية** أو **بعيدة** أو على
+**[Comfy Cloud](https://cloud.comfy.org)** — فتولّد الصور والفيديو والصوت، وتشغّل مسارات سير العمل
+وتؤلّفها، وتدير النماذج والعقد المخصّصة، وتتحكّم في الخادم، وكل ذلك باللغة الطبيعية.
 
 <CardGroup cols={2}>
   <Card title="البداية السريعة" icon="rocket" href="/docs/ar/quickstart">
@@ -38,6 +60,15 @@ icon: "house"
     متغيّرات البيئة، وآليات النقل، والرموز، والتوجيه إلى خادم بعيد.
   </Card>
 </CardGroup>
+
+## ما الذي يميّزه
+
+- **أنت تختار الذكاء الاصطناعي.** استخدم خطتك في Claude أو ChatGPT أو Gemini، أو مفتاح API، أو نموذجًا على حاسوبك.
+- **يعمل على سير العمل المفتوح لديك.** يضيف وكيلك العقد ويوصلها ويغيّرها على لوحة العمل أمام عينيك.
+- **أنت تقرّر ما يبقى.** بدءًا من الإصدار 1.2، ترى ما تغيّر بعد كل طلب. اضغط «احتفاظ» (Keep) أو «رجوع» (Go back).
+- **يمكن أن يكون ComfyUI في مكان آخر.** اتصل بنسخة على شبكتك، أو بحاسوب مستأجر مثل Pod على Runpod.
+
+تصنع Comfy أدوات وكلاء خاصة بها، وقد تناسبك أكثر. [قارن بينها](/docs/ar/local-vs-comfy-cloud).
 
 ## ما الذي يمكنك فعله
 
@@ -73,7 +104,7 @@ icon: "house"
 `comfyui-mcp` هو MCP المجتمعي لـ ComfyUI **المحلي** و**البعيد** — وهذا هو الهدف الأساسي (تثبيتات
 Mac/Linux/Windows، وRunPod، وخوادم VPS، والشبكة المحلية، وغيرها).
 
-لمستخدمي **Comfy Cloud**، تقدّم Comfy-Org [أدوات وكلاء رسمية](https://docs.comfy.org/agent-tools) — Comfy Cloud MCP (نسخة تجريبية عامة) وComfy In-App Agent (نسخة ألفا خاصة) — يصونها فريق Comfy وتعمل على Comfy Cloud. إن لم تكن لديك وحدة GPU أو أردت إعدادًا صفريًا، فاستخدمها ([مقارنة جنبًا إلى جنب](/docs/local-vs-comfy-cloud)). كما يتضمّن `comfyui-mcp` وضعًا سحابيًا مجتمعيًا (`COMFYUI_API_KEY`)، فيستطيع MCP واحد استهداف أشكال النشر الثلاثة كلها من إعداد واحد — اختر ما يناسب طريقة عملك.
+لدى Comfy Org [أدوات وكلاء](https://docs.comfy.org/agent-tools) خاصة بها: Comfy MCP وComfy Agent. تعمل كلتاهما مع Comfy Cloud، ومع ComfyUI على كثير من الحواسيب. [قارنهما مع ComfyUI-MCP](/docs/ar/local-vs-comfy-cloud). يمكن لـ `comfyui-mcp` أيضًا استخدام Comfy Cloud عبر `COMFYUI_API_KEY`.
 
 ---
 

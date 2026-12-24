@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **Comfy Registry で公開されました。** ComfyUI-Manager から **ComfyUI Agent Panel**
-  (`comfyui-agent-panel`) をインストールするか、最新ビルドが欲しい場合は git から
-  インストールしてください（下の [セットアップ](#セットアップ) を参照）。
+  **Comfy Registry で公開されました。** [アプリ](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) がパネルをインストールします。ComfyUI Manager または git を使って、自分で追加することもできます（下の [セットアップ](#セットアップ) を参照）。
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** は ComfyUI の
@@ -19,12 +17,14 @@ ComfyUI を相手に作業してその場で返答します。プロバイダー
 接続できます）。対応表は [バックエンド](/docs/backends) を、各モデルクラスが実際にどれだけ
 動くのかは [LLM アリーナ](/docs/arena) を参照してください。
 
+{/* video: episode 1 */}
+
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
 サブスクリプション型のプロバイダーでは **API キーもトークン単位の課金も不要** で、
-ローカルモデルなら完全に無料・オフラインで動きます。エージェントはディスク上のログイン
+ローカルモデルなら完全に無料で動きます。エージェントはディスク上のログイン
 情報で認証します（Ollama の場合はローカルのデーモンと通信するだけです）。1 つの
 オーケストレーターが 1 つのループバックブリッジポート（`ws://127.0.0.1:9199`）で
 すべてのプロバイダーを受け持ち、各パネルタブはハンドシェイク時に自分のプロバイダーを
@@ -39,6 +39,12 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 ## セットアップ
 
+いちばん早いのは、Mac、Windows、Linux 用の[アプリ](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)です。先に、このパソコンですぐに使える AI エージェント（サインイン済みの Claude Code など）が必要です。以下の残りの手順はアプリが代わりに行います。
+
+**Windows の場合:** アプリにはまだ署名がないため、Windows の警告が出ることがあります。**詳細情報**（More info）、**実行**（Run anyway）の順に選んでください。ウイルス対策ソフトによっては、アプリがブロックされることもあります。その場合や、警告を越えて進めたくない場合は、[代わりにターミナルを使ってください](/docs/ja/blog/desktop-app#ターミナルを使いたい場合)。
+
+手動で設定する場合：
+
 1. **パックをインストール** — ComfyUI-Manager で `comfyui-agent-panel` を検索するか、git から:
 
    ```bash
@@ -47,9 +53,9 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **ComfyUI Manager では、** パネルのカード (**ComfyUI MCP | Agent Panel**)にあるバージョン番号をクリックし、バージョン番号が最も大きい項目（1.2.2 以降）を選んで、**インストール** を押してください。**最新** という言葉ではなく、番号で選んでください。正しい項目の表示は、ComfyUI のバージョンによって **最新 (1.2.2)** または **1.2.2** だけになります。最初から選択されている項目は、古いバージョンの場合があります。選ぶ項目には警告の三角マークが付いています。レジストリの審査がまだ済んでいないためです。**ナイトリー** は、ComfyUI がこのコンピューターで動いている場合にだけ使えます。 そのあと **変更を適用** をクリックし、ComfyUI が再起動したら Ctrl+Shift+R（Mac では Cmd+Shift+R）でページを再読み込みしてください。Manager がインストールを許可しない場合は、上の git の手順を使ってください。
+   **ComfyUI Manager では、** パネルのカード (**ComfyUI MCP | Agent Panel**)にあるバージョン番号をクリックし、バージョン番号が最も大きい項目（1.3.0 以降）を選びます。そのリストを下までスクロールし、カードのボタンではなく、リストの中にある **インストール** ボタンを押してください。**最新** という言葉ではなく、番号で選んでください。正しい項目の表示は、ComfyUI のバージョンによって **最新 (1.3.0)** または **1.3.0** だけになります。最初から選択されている項目は、古いバージョンの場合があります。そのバージョンがまだ表示されない場合は、数分待ってください。Manager がまだリストを読み込んでいます。選ぶ項目には警告の三角マークが付いています。レジストリの審査がまだ済んでいないためです。**ナイトリー** は、ComfyUI がこのコンピューターで動いている場合にだけ使えます。 そのあと **変更を適用** をクリックし、ComfyUI が再起動したら Ctrl+Shift+R（Mac では Cmd+Shift+R）でページを再読み込みしてください。Manager がインストールを許可しない場合は、上の git の手順を使ってください。
 
-   すでに **ナイトリー** または git でパネルを入れている場合は、パネルのフォルダー `custom_nodes/comfyui-mcp-panel` で `git pull` を実行して更新し、ComfyUI を再起動してください。
+   すでにパネルを入れている場合は、[パネルの更新](#パネルの更新)を見てください。
    </Warning>
 
 2. バックグラウンドのエージェントがサブスクリプションを使えるように、**使いたいプロバイダーに
@@ -73,11 +79,14 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ブリッジに繋がります。リクエストを入力すればエージェントが応答します。**切断** すると
    リンクは解除されますが、オーケストレーターは自分で止めるまで動き続けます。
 
+   ComfyUI を初めて起動すると、**テンプレート** ウィンドウが表示されます。先に X で閉じてください。
+
 `claude mcp add` も API キーも不要です。パネルは純粋なフロントエンドの拡張機能であり、
-オーケストレーターを自分で起動することはできません。そのためオーケストレーターは常に
-ユーザーが起動するプロセスであり — パネルはすでに動いているブリッジに自動接続するだけです。
-前提条件は PATH に通った Node.js/`npx` と、上記のプロバイダーへのログインです。ブリッジ
-ポートは `COMFYUI_MCP_BRIDGE_PORT` で変更できます。
+オーケストレーターを自分で起動することはできません。起動はアプリが代わりに行います。
+ターミナルから自分で起動することもできます。すでに動いているオーケストレーターには、
+パネルが自動で接続します。手動でセットアップする場合は、PATH に通った Node.js/`npx` と、
+上記のプロバイダーへのログインが必要です。ブリッジポートは `COMFYUI_MCP_BRIDGE_PORT` で
+変更できます。
 
 <Note>
 **リモートの ComfyUI を操作する場合**（クラウド GPU のポッドや LAN 上の別のマシンなど）も
@@ -103,9 +112,30 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 外部のコーディングエージェントがグラフを編集、実行せずに現在のキャンバスを確認するには、[観察用エンドポイント](/docs/panel-observer) を使います。
 
+## パネルの更新
+
+パネルが 1.2.2 以前で、git で入れたもの（git clone または Manager の **ナイトリー**）の場合、チャットの更新ボタンではまだ更新できません。案内が「Restarting ComfyUI…」のまま止まることがありますが、何も壊れていません。次のどちらかの方法で一度だけ更新してください。1.3.0 以降は、git で入れたパネルでも **Install and restart** が使えます。
+
+**ComfyUI Manager で更新する:**
+
+1. ComfyUI の右上にある **拡張機能の管理** をクリックします。
+2. 左側で **すべてインストール済み** を選びます。更新があっても **アップデートあり** が空のことがあります。
+3. カード **ComfyUI MCP | Agent Panel** をクリックし、**アップデートを試す** をクリックします。
+4. ComfyUI の再起動を求めるメッセージが出たら、**変更を適用** をクリックします。
+
+ComfyUI の起動後、Manager が一覧を読み込むまで数分かかることがあります。
+
+**git で更新する:** `custom_nodes` にあるパネルのフォルダーで `git pull` を実行し、ComfyUI を再起動してページを再読み込みします。
+
+どちらの方法も、Manager 4.6 と、自分で変更していないパネルで確認しました。変更を加えたもの、ほかのブランチ、古い Manager、Manager 4.7 は確認していません。
+
+<Warning>
+更新は、手動でも自動でも、パネル自身のファイルを置き換えます。パネルのフォルダー内のファイルを変更した場合は、別の場所にコピーを残すか、自分の fork で作業してください。ComfyUI-MCP は、リモートの ComfyUI にある古いパネルを自動で更新することがあります。これを止めるには、ComfyUI-MCP を動かしている環境で `COMFYUI_MCP_PANEL_AUTOINSTALL=0` を設定してください。
+</Warning>
+
 ## できること
 
-エージェント（Claude *または* ChatGPT）は comfyui-mcp のモデルスキル（IDEOGRAM、WAN、
+エージェント（Claude *または* ChatGPT）は ComfyUI-MCP のモデルスキル（IDEOGRAM、WAN、
 LTX、Qwen など）を読み込むため、あなたが動かしているモデルをすでに把握しています —
 Claude はネイティブに、ChatGPT は同じ知識を MCP ツールとして公開した形で利用します
 （[知識のパリティ](/docs/tools/skills-knowledge)）。画像・動画・音声を生成し、ComfyUI を
@@ -336,10 +366,12 @@ ComfyUI のタブが **バックグラウンド** にあっても、ストリー
 ## RunPod のクラウド制御
 
 ツールバーの **ホストピル** には **🟢 ローカル · 自分のマシン** または
-**🔵 RunPod · `<pod>` · GPU · $/hr** が表示され、クリックすると **RunPod のコントロール
-パネル** が開きます: ライブのステータスカード（GPU / VRAM / 稼働時間 / $·hr / ComfyUI の
+**🔵 RunPod · `<pod>` · GPU · \$/hr** が表示され、クリックすると **RunPod のコントロール
+パネル** が開きます: ライブのステータスカード（GPU / VRAM / 稼働時間 / \$·hr / ComfyUI の
 URL / アイドル自動停止までのカウントダウン）、ポッドを **名前で** 一覧するドロップダウン、
-接続 / 開始 / 停止 / **ローカルを使用**、そして確認を挟む **デプロイ** です。API キーの
+接続 / 開始 / 停止 / **ローカルを使用**、そして **新しいポッドをデプロイ** です。
+パネル 1.3.0 以降、開始と新しいポッドをデプロイはエージェントに依頼し、エージェントは
+お金を使う前に確認するはずです。ローカルを使用はポッドを停止しません。API キーの
 カードで `RUNPOD_API_KEY` を一度設定しておけば、RunPod のコンソールに触れることなく、
 デプロイ・監視・ローカル⇄ポッドの切り替え・クラウド GPU の停止ができます —
 ホストピルは常に、次のレンダリングがどこで走るのかを教えてくれます。
@@ -363,4 +395,4 @@ URL / アイドル自動停止までのカウントダウン）、ポッドを *
 - [クラウドデプロイ](/docs/cloud-deployment) — リモートの ComfyUI ポッド（RunPod など）に対してパネルを使う
 - [セルフホストのリレー](/docs/self-hosted-relay) — ブリッジ用のトンネル基盤を自前で運用する
 - [Claude Code プラグイン](/docs/plugin) — モデルスキル、スラッシュコマンド、エージェント
-- [GitHub の comfyui-mcp](https://github.com/artokun/comfyui-mcp) · [GitHub の comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)
+- [GitHub の ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub の comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

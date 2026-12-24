@@ -1,120 +1,61 @@
 ---
-title: "本地 vs. Comfy Cloud 智能体"
-description: "Comfy-Org 的应用内智能体和 Comfy Cloud MCP 跑在 Comfy Cloud 上；comfyui-mcp 跑在你自己的 ComfyUI 安装上，用任意 LLM —— 用现有订阅跑 Claude 或 ChatGPT，或通过 Ollama 跑免费本地模型，无需账号也无需网络。一份诚实的对照：什么时候用哪个，也包括 Comfy Cloud 更合适的情况。"
+title: "ComfyUI-MCP 与 Comfy 自家的智能体工具"
+description: "ComfyUI-MCP 与 Comfy MCP、Comfy Agent 的对比：各自使用哪种 AI、能否在你打开的画布上工作、费用多少，以及什么时候更适合选 Comfy 自家的工具。"
 icon: "scale-balanced"
 ---
 
-如果你在 Comfy-Org 的官方智能体工具和本项目之间做选择，短版是：**它们解决的是不同
-问题** —— 对相当一部分人来说，官方选项才是正确选择。本页把两边都摊开，让你选一次
-就能往下走。
+ComfyUI 背后的公司 Comfy Org 推出了几款[智能体工具](https://docs.comfy.org/agent-tools)。本页对比其中两款。**Comfy MCP** 把你已经在用的 AI 应用连接到 ComfyUI。**Comfy Agent** 是 ComfyUI 里的对话。两者都能用于 Comfy Cloud，也能用于你自己电脑上的 ComfyUI，但 Comfy Agent 目前还不是每台电脑都能用。
+
+ComfyUI-MCP 把这两种思路合在一起：对话就在画布旁边，里面的 AI 由你自己选。
+
+ComfyUI-MCP 是独立的开源项目，不是 Comfy Org 的产品。
 
 <Note>
-Comfy-Org 出货很快，下面的状态截至 **2026 年 7 月**。把它当成定论之前，请先查
-[docs.comfy.org/agent-tools](https://docs.comfy.org/agent-tools) 的当前状态。
+本页核对于 2026 年 12 月 23 日。这些工具变化很快，请同时查看 [Comfy 的文档](https://docs.comfy.org/agent-tools)。
 </Note>
-
-## 一句话结论
-
-**没有本地 GPU，或者想要零配置？** 用 Comfy Cloud。它是官方产品，由构建 ComfyUI 的
-团队维护，你不用去想驱动、显存或模型下载。
-
-**已经在自己的机器上跑 ComfyUI？** 这就是本项目存在的理由。GPU 已经买过了，模型已经
-在磁盘上，Claude 或 ChatGPT 订阅已经覆盖了推理。
-
-## Comfy-Org 提供什么
-
-Comfy-Org 的 [Agent Tools](https://docs.comfy.org/agent-tools) 页面列出了三款相关
-产品：
-
-| 产品 | 它是什么 | 状态（2026 年 7 月） |
-|---|---|---|
-| **Comfy Cloud MCP** | 托管 MCP 服务器；生成跑在 Comfy Cloud GPU 上 | 公开测试版 |
-| **Comfy In-App Agent** | Comfy Cloud 里的聊天驱动智能体，构建并编辑你的节点图 | 私有内测版 |
-| **Comfy Local MCP** | 官方本地 MCP 服务器，驱动你自己的 ComfyUI 安装 | 私有测试；尚未公开提供 |
-
-Comfy Cloud MCP 在它擅长的事情上确实好：它通过 MCP 暴露 ComfyUI 引擎，从 Claude Code、
-Claude Desktop 和 Codex 用 OAuth 登录，并在你没有 GPU 的情况下托管访问 Kling、Veo、
-Seedance、Flux 和 ElevenLabs 这类模型。
-
-## 本项目提供什么
-
-`comfyui-mcp` 是一个 MCP 服务器加上一个侧边栏智能体，驱动的是**你的** ComfyUI 安装
-—— 本地、局域网、VPS 或 RunPod。37 个 MCP 工具、39 个针对具体模型的技能，以及一个
-用自然语言编辑实时节点图的面板智能体。
-
-结构上的差别是**推理从哪来**。本项目与服务商无关：同一套工具和同一块面板可以跑在
-Claude、ChatGPT、Gemini、Grok 或 Kimi 上，用你已经在付的订阅；也可以跑在任何兼容
-OpenAI 的端点上；或通过 Ollama、LM Studio、llama.cpp 跑免费本地模型 —— 无需账号，
-也完全不需要出站网络。
 
 ## 并列对比
 
-| | Comfy Cloud（In-App Agent / Cloud MCP） | comfyui-mcp |
-|---|---|---|
-| 生成跑在 | Comfy Cloud GPU | 你的 GPU（或你的 VPS / RunPod 实例） |
-| 需要 Comfy 账号 | 是 | 否 |
-| 可完全离线工作 | 否 | 是，配合本地模型 |
-| 推理模型 | 由服务提供 | **你的** —— 任意 LLM，包括免费本地 |
-| 成本模型 | 云端积分 | 你已有的订阅，或本地 $0 |
-| 图片 / 提示离开本机 | 是 | 只有你选择托管 LLM 时才会 |
-| 管理你的自定义节点和模型文件 | 不适用（托管环境） | 是 —— 安装节点、下载模型 |
-| 可用性 | Cloud MCP 公开测试；智能体私有内测 | 现在就能用 |
-| 官方支持 | 是 | 社区项目 |
+| | ComfyUI-MCP | Comfy MCP | Comfy Agent |
+|---|---|---|---|
+| 用哪种 AI | [你自己的](/docs/zh/backends)：Claude、ChatGPT 或 Gemini 套餐、API 密钥，或本地模型 | [你自己的](https://docs.comfy.org/agent-tools/mcp)：任何支持 MCP 的应用，MCP 是把 AI 应用连接到其他程序的标准 | [Comfy 提供的模型](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| 费用 | 按你的套餐或服务商收费。本地模型免费运行 | 按你的 AI 应用收费。在 Comfy Cloud 上生成图片还需要[订阅](https://docs.comfy.org/agent-tools/mcp)。新用户有 5 次免费运行。在你自己的电脑上免费，合作伙伴模型除外 | 对话需要 Comfy 账号和 [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs)。Comfy Cloud 起步时附带少量免费额度，本地安装没有。在 Comfy Cloud 上生成图片还需要[订阅](https://www.comfy.org/cloud/pricing)。新用户有 5 次免费运行。在你自己的电脑上免费，合作伙伴模型除外 |
+| 可用的电脑 | 适用于 Mac、Windows 和 Linux 的[应用](/docs/zh/blog/desktop-app)。还需要 ComfyUI 和一个 AI 智能体 | Comfy Cloud：除了你的 AI 应用，[无需安装任何东西](https://docs.comfy.org/agent-tools/mcp)。在你自己的电脑上：Python、comfy-cli 和 ComfyUI | Comfy Cloud：无需安装任何东西。Comfy Desktop：[Windows 和 Apple silicon Mac](https://docs.comfy.org/agent-tools/in-app-agent-installation)，有少数例外。Git 和便携版安装：需手动设置 |
+| 在你打开的画布上工作 | [可以，在面板里](/docs/zh/panel) | 不可以。本地服务器处理[工作流文件和模板](https://github.com/Comfy-Org/comfy-mcp)。云端连接可以给你[一个打开工作流的链接](https://docs.comfy.org/agent-tools/mcp)，在 Comfy Cloud 画布上打开 | [可以](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 在哪里生成图片 | 你的电脑、[另一台电脑](/docs/zh/cloud-deployment)或 [Comfy Cloud](/docs/zh/configuration) | [Comfy Cloud、你的电脑](https://docs.comfy.org/agent-tools/mcp)，或你连接的另一台电脑 | [Comfy Cloud 或你的电脑](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 另一台电脑上的 ComfyUI | [`http://` 或 `https://`](/docs/zh/configuration)，设置后可使用登录令牌 | 本地服务器支持[无需登录的 `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | 文档中没有说明 |
+| 你的消息发到哪里 | 发给你选择的 AI。如果模型和 ComfyUI 都在你的电脑上，对话本身就留在电脑里。搜索、下载和语音输入仍可能联网 | 发给你使用的 AI 应用。云端连接还会用到 Comfy Cloud | [经过 Comfy 的在线服务](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
+| 查看改动 | 从 1.2 版起：每次请求后列出改动过的值、节点和连线，可选择保留（Keep）或还原（Go back）。Ctrl+Z 也可用 | 本地：修改工作流设置时，默认返回一份改过的副本。云端：可以恢复已保存工作流的[早期版本](https://docs.comfy.org/agent-tools/mcp) | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts)。它会[在删除节点前询问](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions)，也可以在每次运行前询问 |
+| 开发者 | 独立项目 | Comfy Org | Comfy Org |
 
-## 在这些情况下选 Comfy Cloud
+## 这些情况请选 Comfy 自家的工具
 
-- 你没有 GPU，或现有的太小，跑不动想用的模型
-- 你希望零配置、零维护就能用
-- 你宁愿买积分，也不想管 CUDA、显存和 checkpoint 下载
-- 团队已经在 Comfy Cloud 上，你想要一个供应商、一张发票
-- 你想要构建 ComfyUI 的人提供的官方支持
+- 你希望得到 ComfyUI 开发团队的支持。
+- 你没有合适的显卡，也不想安装任何东西。Comfy Cloud 会替你运行，需要订阅。新用户有 5 次免费运行。
+- 你想在 Comfy Cloud 上用链接分享工作流，或一次启动大量生成任务。生成需要订阅。新用户有 5 次免费运行。
+- 你想要内置在 ComfyUI 里的智能体，也愿意用 Comfy Credits 付费。Comfy Agent 还能裁剪和拼接视频、在每次运行前询问，在本地安装中还能编写自定义节点。
+- 你主要想让 Claude Code、Cursor 或其他 AI 应用在本地 ComfyUI 里运行工作流。Comfy MCP 可以做到，还能替你安装 ComfyUI。
 
-这些都是好理由。如果好几条都符合，就别再往下读了，去用
-[Comfy Cloud](https://comfy.org/) —— 你会更省心。
+## 这些情况请选 ComfyUI-MCP
 
-## 在这些情况下选 comfyui-mcp
+- 你希望画布旁边的对话使用你已有的 AI 套餐。
+- 你希望它使用你自己电脑上的模型。[本地模型如何工作](/docs/zh/local-llms)。
+- 你想看到每次请求改了什么，再决定保留还是还原（从面板 1.2 版起）。
+- 你的 ComfyUI 运行在租用的电脑上，例如 [Runpod Pod](/docs/zh/cloud-deployment)，使用 `https://` 地址。设置后可以使用登录令牌。
 
-- **你已经有 GPU。** 钱已经付过了；云端积分是为你已经拥有的算力再开一张账单。
-- **你的工作不能离开这台机器。** NDA 下的客户素材、有授权的训练数据、任何你不能上传
-  的东西。配合本地模型，什么都不会出去。
-- **你想用已经在付的 LLM 订阅。** Claude 或 ChatGPT 套餐已经覆盖推理 —— 智能体不用
-  再开第二个计量表。
-- **你想免费，或想离线。** Ollama、LM Studio 和 llama.cpp 无需账号、无需网络就能跑。
-  见 [本地 LLM](/docs/zh/local-llms)。
-- **你的安装本身就是重点。** 你的自定义节点、你的 LoRA、你的 checkpoint 收藏。智能体
-  会[安装节点并下载模型](/docs/tools/models)到你真正在用的那份安装里。
-- **你想自己选模型。** 不同 LLM 擅长不同事情；[LLM 竞技场](/docs/zh/arena) 用真实
-  ComfyUI 任务给它们打分，让你凭证据选。见 [后端](/docs/zh/backends)。
+## 须知
 
-## 「官方本地 MCP 会不会让这个项目多余？」
+**你的 AI 套餐有自己的额度限制。** 面板使用你登录的套餐，所以你的操作会计入其中。
 
-问得公平，值得正面回答，而不是假装没这回事。
+**本地模型需要显存。** 它与 ComfyUI 共用显卡，小模型处理较难的请求会吃力。
 
-Comfy Local MCP 是**面向本地安装的官方驱动**，它发布时会是个好驱动。但它和本项目处在
-不同一层：它把一个智能体接到 ComfyUI，而 `comfyui-mcp` 还带上智能体本身、能在十一个
-服务商和本地运行时上跑的中立后端、侧边栏 UI、针对具体模型的技能，以及节点 / 模型管理。
+**编辑画布的是面板。** 如果把其他 AI 应用连接到我们的 MCP 服务器，它可以运行和保存工作流。我们提供给其他 AI 应用的连接可以[查看打开的画布](/docs/panel-observer)，但不能编辑。
 
-诚实的读法：如果你只想要「让 Claude Code 和我的本地 ComfyUI 说话」，官方工具最终会覆盖
-这一点，你大概就该用它。如果你想带上自己的模型 —— 包括免费本地模型 —— 并让智能体住在
-ComfyUI 里面、自己管理这份安装，这才是本项目要填的缺口。
+**两者可以同时使用。** ComfyUI-MCP 服务器也可以[把任务发送到 Comfy Cloud](/docs/zh/configuration)。
 
-它们也可以组合。本项目也能指向 Comfy Cloud（设置 `COMFYUI_API_KEY` —— 见
-[云端部署](/docs/zh/cloud-deployment)），所以一份配置就能覆盖本地安装、局域网机器、
-VPS 和 Comfy Cloud。
+## 从这里开始
 
-## 开始使用
-
-<CardGroup cols={2}>
-  <Card title="快速开始" icon="rocket" href="/docs/zh/quickstart">
-    大约一分钟，对着本地 ComfyUI 跑起 MCP 服务器。
-  </Card>
-  <Card title="本地 LLM" icon="microchip" href="/docs/zh/local-llms">
-    在 Ollama、LM Studio 或 llama.cpp 上完全离线 —— 无需账号。
-  </Card>
-  <Card title="后端" icon="shuffle" href="/docs/zh/backends">
-    Claude、ChatGPT、Gemini、Grok、Kimi，或任何兼容 OpenAI 的端点。
-  </Card>
-  <Card title="智能体面板" icon="window" href="/docs/zh/panel">
-    驱动你实时节点图的侧边栏智能体。
-  </Card>
-</CardGroup>
+- [设置 Agent Panel](/docs/zh/panel#设置)
+- [选择你的 AI](/docs/zh/backends)
+- [使用自己电脑上的模型](/docs/zh/local-llms)
+- [Comfy 的智能体工具](https://docs.comfy.org/agent-tools)

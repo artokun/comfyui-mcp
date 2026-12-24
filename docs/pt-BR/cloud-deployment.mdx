@@ -1,6 +1,6 @@
 ---
 title: "Implantação na nuvem (RunPod)"
-description: "Implante, conecte, monitore e pare um pod de GPU na nuvem para o ComfyUI sem sair do Painel do Agente — deploy num toque, um seletor honesto local⇄pod, status ao vivo de custo/GPU, e parada automática por ociosidade. Ou conduza um pod existente com um comando."
+description: "Implante, conecte, monitore e pare um pod de GPU na nuvem para o ComfyUI sem sair do Painel do Agente — deploy pelo seu agente, um seletor honesto local⇄pod, status ao vivo de custo/GPU, e parada automática por ociosidade. Ou conduza um pod existente com um comando."
 icon: "cloud"
 ---
 
@@ -8,6 +8,8 @@ Não tem uma GPU local — ou quer uma maior sob demanda? Implante o ComfyUI
 num **pod de GPU na nuvem** e conduza-o em linguagem natural a partir do
 agente rodando na **sua** máquina, na sua própria assinatura do Claude ou
 do ChatGPT.
+
+{/* video: Runpod */}
 
 <Note>
 O pod só serve **ComfyUI + Manager + a UI do Painel do Agente**. O cérebro
@@ -28,12 +30,19 @@ ComfyUI-Manager v2 vêm embutidos, sem configuração:
 
 1. Clique em **Deploy on RunPod** e escolha uma GPU (uma RTX 5090 / qualquer
    placa Blackwell ou Ada funciona — a imagem traz torch cu128).
-2. Mantenha os padrões do template: porta HTTP **3000** exposta e um volume
-   de rede montado em **`/workspace`**.
+2. Mantenha os padrões do template: porta HTTP **3000** exposta e o volume
+   montado em **`/workspace`**.
+   Defina o **disco do contêiner** com pelo menos **30 GB**.
 3. Espere o pod subir. Uma página auto-atualizável "ComfyUI is starting…"
    atende até ficar pronto (~30–60s de init do ComfyUI).
 
 Depois salte para [Conecte a partir da sua máquina](#conecte-a-partir-da-sua-máquina).
+
+<Warning>
+**O que fica guardado.** Os arquivos em `/workspace` sobrevivem a parar e reiniciar o pod.
+Excluir o pod também os exclui, a menos que você o tenha criado com um [volume de rede](https://docs.runpod.io/storage/network-volumes).
+Com o pod parado, [o disco dele continua custando dinheiro](https://docs.runpod.io/pods/pricing).
+</Warning>
 
 ## Implante e controle pelo Painel do Agente (v0.44+)
 
@@ -49,22 +58,24 @@ para um pod para você, e a mesma folha de controle vem no
 2. **Abra o painel de controle do RunPod** a partir do selo de host na
    barra de ferramentas do painel (ele lê **🟢 Local · a sua máquina** no
    começo).
-3. **Implante ou conecte.** Aperte **Deploy** para um pod num toque (ele
-   roteia pelo link de deploy do template e cai entre tipos de GPU /
-   COMMUNITY→SECURE quando a capacidade está apertada), ou escolha um pod
-   existente **pelo nome** no dropdown e **Conectar**.
+3. **Implante ou conecte.** A partir do painel 1.3.0, **Criar novo pod** e **Iniciar**
+   pedem isso ao seu agente. Ele deve informar a placa e o preço por hora, e perguntar
+   antes de ligar qualquer coisa. Se a capacidade estiver apertada, um pod novo tenta
+   outros tipos de GPU e passa da nuvem COMMUNITY para a SECURE. Você também pode abrir a
+   página do RunPod por ali, ou escolher um pod existente **pelo nome** e **Conectar**.
 4. **Acompanhe ao vivo.** O cartão de status mostra GPU / VRAM / tempo ativo
-   / **$·hr** e uma contagem regressiva de **parada automática por
+   / **\$·hr** e uma contagem regressiva de **parada automática por
    ociosidade**, e o selo de host vira **🔵 RunPod · `<pod>` ·
-   GPU · $/hr** — então onde uma renderização roda nunca fica ambíguo. O
+   GPU · \$/hr** — então onde uma renderização roda nunca fica ambíguo. O
    agente instala os seus nós personalizados + LoRAs e baixa os seus
    modelos no pod, então você ganha **paridade exata de canvas** com a
    sua máquina local.
-5. **Volte e pare.** **Usar local** retargeta a renderização para a sua
-   própria máquina na hora; **Parar** desliga o pod. A parada automática
-   por ociosidade (`RUNPOD_IDLE_STOP_MINUTES`, padrão 15; só conta enquanto
-   você está de fato renderizando no pod) é o travão de custo se você
-   esquecer.
+5. **Volte e pare.** **Usar local** leva a renderização de volta para a sua máquina na
+   hora. Isso não para o pod, que continua rodando e custando dinheiro até você apertar
+   **Parar**. A parada automática por ociosidade (`RUNPOD_IDLE_STOP_MINUTES`, padrão 15)
+   é a proteção se você esquecer. Ela só conta para o pod em uso e precisa da sua chave do
+   RunPod.
+   Um pod adicionado pelo endereço, sem uma chave do RunPod salva aqui, nunca para sozinho.
 
 **Interruptor homem-morto (v0.47+).** A parada automática por ociosidade
 vive no processo do comfyui-mcp — se esse processo morre (crash, notebook
@@ -197,6 +208,8 @@ ComfyUI.
 | **Nós personalizados** (instalações do agente/Manager) | volume `/workspace/custom_nodes` (symlink) | **Sim** |
 | Instalação do ComfyUI + venv + Manager | imagem `/opt/ComfyUI` | Baixado de novo com a imagem |
 
+Excluir o pod também exclui as linhas do volume, a menos que `/workspace` seja um volume de rede.
+
 <Note>
 **Nós personalizados instalados em runtime sobrevivem a um reinício.**
 `custom_nodes` é um symlink para `/workspace/custom_nodes`; a cada boot os
@@ -232,7 +245,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 
 Nenhuma GPU é necessária na hora do build. Depois crie um **Pod template**
 do RunPod apontado para a sua imagem com a **porta HTTP 3000** exposta e
-um **volume de rede em `/workspace`**.
+um **disco de volume em `/workspace`**.
 
 O [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)
 é a referência completa de build — o Dockerfile multi-stage, as flags

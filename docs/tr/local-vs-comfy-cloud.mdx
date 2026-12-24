@@ -1,137 +1,61 @@
 ---
-title: "Yerel ile Comfy Cloud ajanı"
-description: "Comfy-Org'un In-App Agent'ı ve Comfy Cloud MCP'si Comfy Cloud üzerinde çalışır; comfyui-mcp sizin kendi ComfyUI kurulumunuzda, herhangi bir LLM ile çalışır — mevcut aboneliğinizdeki Claude ya da ChatGPT veya Ollama üzerinden hesapsız, ağsız ücretsiz bir yerel model. Hangisini ne zaman kullanacağınıza dair dürüst bir karşılaştırma; Comfy Cloud'un daha iyi yanıt olduğu durumlar dahil."
+title: "ComfyUI-MCP ve Comfy'nin kendi ajan araçları"
+description: "ComfyUI-MCP'nin Comfy MCP ve Comfy Agent ile karşılaştırması: her biri hangi yapay zekâyı kullanıyor, açık tuvalinizde çalışıyor mu, ne kadara mal oluyor ve ne zaman Comfy'nin araçları daha iyi seçim."
 icon: "scale-balanced"
 ---
 
-Comfy-Org'un resmî ajan araçları ile bu proje arasında karar veriyorsanız kısa
-yanıt, **farklı sorunları çözdükleri**dir — ve hatırı sayılır sayıda insan için
-resmî seçenek doğru karardır. Bu sayfa ikisini de dürüstçe ortaya koyar; bir
-kez seçip devam edebilesiniz.
+ComfyUI'nin arkasındaki şirket olan Comfy Org, birkaç [ajan aracı](https://docs.comfy.org/agent-tools) geliştiriyor. Bu sayfa ikisini karşılaştırır. **Comfy MCP**, zaten kullandığınız bir yapay zekâ uygulamasını ComfyUI'ye bağlar. **Comfy Agent**, ComfyUI içindeki bir sohbettir. İkisi de Comfy Cloud ile çalışır. Kendi bilgisayarınızdaki ComfyUI ile de çalışırlar, ancak Comfy Agent henüz her bilgisayarda kullanılamıyor.
+
+ComfyUI-MCP iki fikri birleştirir: sohbet tuvalinizin yanındadır ve içindeki yapay zekâ sizindir.
+
+ComfyUI-MCP bağımsız, açık kaynaklı bir projedir. Comfy Org tarafından yapılmamıştır.
 
 <Note>
-Comfy-Org hızlı yayımlar ve aşağıdaki durumlar **Temmuz 2026** itibarıyladır.
-Bunlardan herhangi birini kesin saymadan önce güncel durum için
-[docs.comfy.org/agent-tools](https://docs.comfy.org/agent-tools) adresine bakın.
+Bu sayfayı 23 Aralık 2026'da kontrol ettik. Bu araçlar hızla değişiyor, bu yüzden [Comfy'nin belgelerine](https://docs.comfy.org/agent-tools) de bakın.
 </Note>
-
-## Tek satırlık yanıt
-
-**Yerel GPU yok ya da sıfır kurulum mu istiyorsunuz?** Comfy Cloud kullanın.
-Birinci taraf, ComfyUI'yi yapan ekip tarafından sürdürülüyor ve sürücüler,
-VRAM ya da model indirmeleri hakkında düşünmeniz gerekmiyor.
-
-**ComfyUI zaten kendi makinenizde mi çalışıyor?** Bu projenin konusu budur.
-GPU'nuz zaten ödenmiş, modelleriniz zaten diskte ve Claude ya da ChatGPT
-aboneliğiniz akıl yürütmeyi zaten karşılıyor.
-
-## Comfy-Org ne sunuyor
-
-Comfy-Org'un [Agent Tools](https://docs.comfy.org/agent-tools) sayfası üç ilgili
-ürün listeler:
-
-| Ürün | Nedir | Durum (Tem 2026) |
-|---|---|---|
-| **Comfy Cloud MCP** | Barındırılan MCP sunucusu; üretim Comfy Cloud GPU'larında çalışır | herkese açık beta |
-| **Comfy In-App Agent** | Comfy Cloud içinde sohbetle grafiğinizi kuran ve düzenleyen ajan | özel alfa |
-| **Comfy Local MCP** | Kendi ComfyUI kurulumunuzu süren birinci taraf yerel MCP sunucusu | özel test; henüz herkese açık değil |
-
-Comfy Cloud MCP yaptığı işte gerçekten iyidir: ComfyUI motorunu MCP üzerinden
-dışa açar, Claude Code, Claude Desktop ve Codex'ten OAuth ile giriş yapar ve
-Kling, Veo, Seedance, Flux ve ElevenLabs gibi modellere, bir GPU'ya sahip
-olmadan yönetilen erişim verir.
-
-## Bu proje ne sunuyor
-
-`comfyui-mcp` bir MCP sunucusu artı **sizin** ComfyUI kurulumunuzu — yerel,
-LAN, VPS ya da RunPod — süren bir kenar çubuğu ajanıdır. 37 MCP aracı, 39
-modele özel beceri ve canlı grafiğinizi doğal dille düzenleyen bir panel ajanı.
-
-Yapısal fark **akıl yürütmenin nereden geldiğidir**. Bu proje sağlayıcıdan
-bağımsızdır: aynı araçlar ve aynı panel Claude, ChatGPT, Gemini, Grok ya da
-Kimi üzerinde zaten ödediğiniz bir abonelikle, herhangi bir OpenAI uyumlu uç
-noktada ya da Ollama, LM Studio veya llama.cpp üzerinden ücretsiz bir yerel
-modelde çalışır — hiç hesap ve hiç giden ağ olmadan.
 
 ## Yan yana
 
-| | Comfy Cloud (In-App Agent / Cloud MCP) | comfyui-mcp |
-|---|---|---|
-| Üretim şurada çalışır | Comfy Cloud GPU'ları | Sizin GPU'nuz (ya da VPS / RunPod podunuz) |
-| Comfy hesabı gerektirir | Evet | Hayır |
-| Tamamen çevrimdışı çalışır | Hayır | Evet, yerel bir modelle |
-| Akıl yürütme modeli | Hizmet tarafından sağlanır | **Sizin** — herhangi bir LLM, ücretsiz yerel dahil |
-| Maliyet modeli | Bulut kredileri | Mevcut aboneliğiniz ya da 0 $ yerel |
-| Görselleriniz/istemleriniz makineden çıkar | Evet | Yalnızca barındırılan bir LLM seçerseniz |
-| Özel düğümlerinizi ve model dosyalarınızı yönetir | Yok (yönetilen ortam) | Evet — düğüm kurar, model indirir |
-| Kullanılabilirlik | Cloud MCP herkese açık beta; ajan özel alfa | Şimdi kullanılabilir |
-| Birinci taraf destek | Evet | Topluluk projesi |
+| | ComfyUI-MCP | Comfy MCP | Comfy Agent |
+|---|---|---|---|
+| Hangi yapay zekâ | [Sizinki](/docs/tr/backends): Claude, ChatGPT veya Gemini planı, API anahtarı ya da yerel model | [Sizinki](https://docs.comfy.org/agent-tools/mcp): yapay zekâ uygulamalarını başka programlara bağlayan standart olan MCP'yi destekleyen herhangi bir uygulama | [Comfy'nin sunduğu modeller](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| Ne kadara mal olur | Planınızın veya sağlayıcınızın ücreti kadar. Yerel modeller ücretsiz çalışır | Yapay zekâ uygulamanızın ücreti kadar. Comfy Cloud'da görsel üretmek için [abonelik](https://docs.comfy.org/agent-tools/mcp) de gerekir. Yeni kullanıcılara 5 ücretsiz çalıştırma verilir. Kendi bilgisayarınızda ücretsizdir, iş ortağı modelleri hariç | Sohbet için bir Comfy hesabıyla [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs). Comfy Cloud başlangıç için biraz ücretsiz kredi içerir; yerel kurulum içermez. Comfy Cloud'da görsel üretmek için [abonelik](https://www.comfy.org/cloud/pricing) de gerekir. Yeni kullanıcılara 5 ücretsiz çalıştırma verilir. Kendi bilgisayarınızda ücretsizdir, iş ortağı modelleri hariç |
+| Bilgisayarlar | Mac, Windows ve Linux için [bir uygulama](/docs/tr/blog/desktop-app). Ayrıca ComfyUI ve bir yapay zekâ ajanı gerekir | Comfy Cloud: yapay zekâ uygulamanız dışında [kurulacak bir şey yok](https://docs.comfy.org/agent-tools/mcp). Kendi bilgisayarınızda: Python, comfy-cli ve ComfyUI | Comfy Cloud: kurulacak bir şey yok. Comfy Desktop: birkaç istisna dışında [Windows ve Apple silicon Mac'ler](https://docs.comfy.org/agent-tools/in-app-agent-installation). Git ve taşınabilir kurulumlar: elle ayarlanır |
+| Açık olan tuvalinizde çalışır mı | [Evet, panelde](/docs/tr/panel) | Hayır. Yerel sunucu [iş akışı dosyaları ve şablonlarla](https://github.com/Comfy-Org/comfy-mcp) çalışır. Bulut bağlantısı size Comfy Cloud tuvalinde [bir iş akışını açan bağlantı](https://docs.comfy.org/agent-tools/mcp) verebilir | [Evet](https://docs.comfy.org/agent-tools/in-app-agent) |
+| Görseller nerede üretilir | Bilgisayarınızda, [başka bir bilgisayarda](/docs/tr/cloud-deployment) veya [Comfy Cloud'da](/docs/tr/configuration) | [Comfy Cloud'da, bilgisayarınızda](https://docs.comfy.org/agent-tools/mcp) veya bağlandığınız başka bir bilgisayarda | [Comfy Cloud'da veya bilgisayarınızda](https://docs.comfy.org/agent-tools/in-app-agent) |
+| Başka bir bilgisayardaki ComfyUI | [`http://` veya `https://`](/docs/tr/configuration), ayarlarsanız bir erişim belirteciyle | Yerel sunucu [oturum açmadan `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) kabul eder | Belgelerinde yer almıyor |
+| Mesajlarınız nereye gider | Seçtiğiniz yapay zekâya. Model de ComfyUI de bilgisayarınızdaysa sohbetin kendisi orada kalır. Aramalar, indirmeler ve sesli giriş yine de internete çıkabilir | Kullandığınız yapay zekâ uygulamasına. Bulut bağlantısı Comfy Cloud'u da kullanır | [Comfy'nin çevrimiçi hizmeti üzerinden](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
+| Değişiklikleri gözden geçirme | 1.2 sürümünden itibaren: her istekten sonra değişen değerlerin, düğümlerin ve bağlantıların listesi, Koru (Keep) ve Geri dön (Go back) düğmeleriyle. Ctrl+Z de çalışır | Yerel: bir iş akışının ayarlarını değiştirmek varsayılan olarak değiştirilmiş bir kopya döndürür. Bulut: kayıtlı bir iş akışının [önceki sürümleri](https://docs.comfy.org/agent-tools/mcp) kurtarılabilir | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts). [Düğümleri silmeden önce sorar](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions) ve her çalıştırmadan önce sorabilir |
+| Yapan | Bağımsız bir proje | Comfy Org | Comfy Org |
 
-## Comfy Cloud'u seçin eğer…
+## Şu durumlarda Comfy'nin araçlarını seçin
 
-- GPU'nuz yoksa ya da istediğiniz modeller için çok küçükse
-- Kurulumsuz ve bakımsız çalışmasını istiyorsanız
-- CUDA, VRAM ve checkpoint indirmelerini yönetmektense kredi satın almayı
-  yeğliyorsanız
-- Ekibiniz zaten Comfy Cloud'daysa ve tek satıcı, tek fatura istiyorsanız
-- ComfyUI'yi yapanlardan birinci taraf destek istiyorsanız
+- ComfyUI'yi yapanlardan destek istiyorsanız.
+- Uygun bir ekran kartınız yoksa ve hiçbir şey kurmak istemiyorsanız. Comfy Cloud, abonelikle bunu sizin için çalıştırır. Yeni kullanıcılara 5 ücretsiz çalıştırma verilir.
+- Comfy Cloud'da iş akışlarını bağlantıyla paylaşmak veya tek seferde çok sayıda üretim başlatmak istiyorsanız. Üretim abonelik gerektirir. Yeni kullanıcılara 5 ücretsiz çalıştırma verilir.
+- ComfyUI'ye yerleşik bir ajan istiyorsanız ve Comfy Credits ile ödemek size uyuyorsa. Comfy Agent ayrıca video kırpıp birleştirebilir, her çalıştırmadan önce sorabilir ve yerel kurulumda özel düğümler yazabilir.
+- Asıl istediğiniz Claude Code, Cursor veya başka bir yapay zekâ uygulamasının yerel ComfyUI'nizde iş akışları çalıştırmasıysa. Comfy MCP bunu yapar ve ComfyUI'yi sizin için kurabilir.
 
-Bunlar iyi nedenlerdir. Birkaçı size uyuyorsa okumayı bırakın ve
-[Comfy Cloud](https://comfy.org/) kullanın — daha iyi vakit geçirirsiniz.
+## Şu durumlarda ComfyUI-MCP'yi seçin
 
-## comfyui-mcp'yi seçin eğer…
+- Tuvalinizin yanındaki sohbetin zaten sahip olduğunuz bir yapay zekâ planını kullanmasını istiyorsanız.
+- Kendi bilgisayarınızdaki bir modeli kullanmasını istiyorsanız. [Yerel modeller nasıl çalışır](/docs/tr/local-llms).
+- Her isteğin neyi değiştirdiğini görüp korumak veya geri dönmek istiyorsanız (panelin 1.2 sürümünden itibaren).
+- ComfyUI'niz [Runpod pod'u](/docs/tr/cloud-deployment) gibi kiralık bir bilgisayarda `https://` adresiyle çalışıyorsa. Ayarlarsanız bir erişim belirteci kullanabilir.
 
-- **Zaten bir GPU'nuz var.** Onu ödediniz; bulut kredileri zaten sahip
-  olduğunuz hesaplama için ikinci bir faturadır.
-- **İşiniz makineden çıkamaz.** NDA altındaki müşteri malzemesi, lisanslı
-  eğitim verisi, yükleyemeyeceğiniz her şey. Yerel bir modelle hiçbir şey
-  çıkmaz.
-- **Zaten sahip olduğunuz LLM aboneliğini kullanmak istiyorsunuz.** Claude ya
-  da ChatGPT planınız akıl yürütmeyi zaten karşılıyor — ajan için ikinci bir
-  sayaç yok.
-- **Ücretsiz ya da çevrimdışı istiyorsunuz.** Ollama, LM Studio ve llama.cpp
-  hesapsız ve ağsız çalışır. Bkz. [Yerel LLM'ler](/docs/tr/local-llms).
-- **Kurulumunuz asıl noktadır.** Özel düğümleriniz, LoRA'larınız, checkpoint
-  koleksiyonunuz. Ajan [düğüm kurar ve modelleri indirir](/docs/tools/models)
-  — gerçekten kullandığınız kuruluma.
-- **Modeli siz seçmek istiyorsunuz.** Farklı LLM'ler farklı işlerde daha
-  iyidir; [LLM Arenası](/docs/tr/arena) onları gerçek ComfyUI görevlerinde
-  puanlar, böylece kanıta göre seçebilirsiniz. Bkz. [Arka uçlar](/docs/tr/backends).
+## Bilmekte fayda var
 
-## "Resmî yerel MCP bunu gereksiz kılmaz mı?"
+**Yapay zekâ planınızın kendi sınırları var.** Panel, oturum açtığınız planı kullanır; yaptıklarınız o sınırlardan düşer.
 
-Adil bir soru ve aksini varsaymak yerine doğrudan yanıtlamaya değer.
+**Yerel model bellek ister.** Ekran kartınızı ComfyUI ile paylaşır ve küçük modeller zor isteklerde zorlanır.
 
-Comfy Local MCP bir **yerel kurulum için birinci taraf sürücüdür** ve
-yayımlanınca iyi bir sürücü olacaktır. Ama bu projeden farklı bir katmandır:
-bir ajanı ComfyUI'ye bağlar; `comfyui-mcp` ise ajanı, onu on bir sağlayıcı ve
-yerel çalışma zamanı boyunca çalıştıran sağlayıcı-yansız arka ucu, kenar
-çubuğu arayüzünü, modele özel becerileri ve düğüm/model yönetimini de getirir.
+**Tuvali panel düzenler.** MCP sunucumuza başka bir yapay zekâ uygulaması bağlarsanız iş akışlarını çalıştırıp kaydedebilir. Diğer yapay zekâ uygulamalarına sunduğumuz bağlantı [açık tuvale bakabilir](/docs/panel-observer), ama onu düzenleyemez.
 
-Dürüst okuma: istediğiniz tek şey "Claude Code'un yerel ComfyUI'mle konuşmasına
-izin ver" ise, birinci taraf araçlar bunu zamanla kapsayacaktır ve muhtemelen
-onu kullanmalısınız. Kendi modelinizi — ücretsiz yerel bir model dahil —
-getirmek, ajanın ComfyUI'nin içinde yaşamasını ve kurulumu kendisinin
-yönetmesini istiyorsanız, bu projenin doldurduğu boşluk budur.
+**İkisini birden kullanabilirsiniz.** ComfyUI-MCP sunucusu da [Comfy Cloud'a iş gönderebilir](/docs/tr/configuration).
 
-Ayrıca birleşirler. Bu proje Comfy Cloud'u da hedefleyebilir (`COMFYUI_API_KEY`
-ayarla — bkz. [Bulut dağıtımı](/docs/tr/cloud-deployment)); böylece tek bir
-yapılandırma yerel bir kurulumu, bir LAN kutusunu, bir VPS'i ve Comfy Cloud'u
-kapsar.
+## Buradan başlayın
 
-## Başlarken
-
-<CardGroup cols={2}>
-  <Card title="Hızlı başlangıç" icon="rocket" href="/docs/tr/quickstart">
-    Yerel ComfyUI'nize karşı çalışan MCP sunucusu, yaklaşık bir dakikada.
-  </Card>
-  <Card title="Yerel LLM'ler" icon="microchip" href="/docs/tr/local-llms">
-    Ollama, LM Studio ya da llama.cpp üzerinde tamamen çevrimdışı — hesap yok.
-  </Card>
-  <Card title="Arka uçlar" icon="shuffle" href="/docs/tr/backends">
-    Claude, ChatGPT, Gemini, Grok, Kimi ya da herhangi bir OpenAI uyumlu uç nokta.
-  </Card>
-  <Card title="Ajan paneli" icon="window" href="/docs/tr/panel">
-    Canlı grafiğinizi süren kenar çubuğu ajanı.
-  </Card>
-</CardGroup>
+- [Agent Panel'i kurun](/docs/tr/panel#kurulum)
+- [Yapay zekânızı seçin](/docs/tr/backends)
+- [Kendi bilgisayarınızdaki bir modeli kullanın](/docs/tr/local-llms)
+- [Comfy'nin ajan araçları](https://docs.comfy.org/agent-tools)

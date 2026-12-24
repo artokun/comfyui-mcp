@@ -1,0 +1,61 @@
+---
+title: "Yeni Agent Panel: neyin değiştiğini görün ve geri alın"
+description: "Agent Panel 1.2, ajanın değiştirdiği düğümleri çerçeveler, bütün bir turu geri almanızı sağlar ve bir çalıştırmanın neden başarısız olduğunu sohbette söyler."
+---
+
+_Yazan: [artokun](https://github.com/artokun) · 23 Aralık 2026_
+
+Agent Panel, ComfyUI'nin kenar çubuğuna bir yapay zekâ ajanı yerleştirir; ajan, açık olan iş akışınızı orada düzenleyebilir. 1.2 sürümünde neyi değiştirdiğini tuvalde görebilir ve hepsini tek düğmeyle geri alabilirsiniz.
+
+Bu örnekte ajandan görseli 1280'e 720 yapması, 12 adım kullanması ve iş akışını çalıştırmaması istendi.
+
+<Frame caption="İki düğüm çerçevelenmiş, değişen değerler sohbette listelenmiş">
+  <img src="/images/blog/panel-changes.webp" alt="KSampler ve EmptySD3LatentImage düğümleri mavi çerçeveyle gösterilen bir iş akışı. Sohbette width 1024'ten 1280'e, height 1024'ten 720'ye ve steps 8'den 12'ye değişmiş olarak listeleniyor; altında Koru (Keep) ve Geri dön (Go back) düğmeleri var" />
+</Frame>
+
+Ajanın dokunduğu düğümler çerçevelenir, sohbette de her değişikliğin eski ve yeni değeri listelenir. Eklenen, kaldırılan ve yeniden bağlanan düğümler de listede yer alır. Bir düğümün taşınması veya yeniden boyutlandırılması ise listelenmez. Panelin 1.3.0 sürümünden itibaren bu değişiklikler tek satırda görünür: "Yerleşim değişti".
+
+**Koru** (Keep) değişiklikleri kabul eder. **Geri dön** (Go back) grafiği o turdan önceki hâline getirir. Bir tur, tek bir istek ile ajanın ona yanıt olarak yaptığı her şeydir. Panel 1.3.0 sürümünden itibaren, o zamandan beri grafiği düzenlediyseniz **Geri dön** önce size sorar, çünkü geri dönmek sizin düzenlemelerinizi de kaldırır. 1.2 sürümü her tür düzenlemeden sonra sormaz; örneğin bir düğümü taşıdığınızda veya bir seed yazdığınızda sormaz. Düğmeler yalnızca en son değişikliklerde görünür.
+
+## Bir çalıştırma başarısız olduğunda
+
+Bir çalıştırma başarısız olduğunda veya başlayamadığında sohbet artık nedenini söylüyor ve sorunu ajana düzelttirmeniz için bir düğme gösteriyor.
+
+<Frame>
+  <img src="/images/blog/panel-failed-run.webp" alt="Sohbette Çalıştırma başlamadı (The run didn't start) yazıyor. Load VAE: ae.safetensors, vae_name için kullanılamıyor. Altında Düzelt (Fix it) ve Düğümü göster (Show node) düğmeleri var" />
+</Frame>
+
+**Düzelt** (Fix it) dediğinizde ajan iş akışını onarır ve yeniden çalıştırır. Ajana, işe yarayan en küçük değişikliği yapması ve para harcatacak her şeyden önce sorması söylenir. **Düğümü göster** (Show node) tuvali sorunun olduğu yere götürür; böylece kendiniz düzeltebilirsiniz.
+
+## Başlamak için bir fikir
+
+Boş bir sohbet eskiden her seferinde aynı dört örneği gösterirdi. Artık açık iş akışını okuyup ona uygun öneriler sunuyor: tuval boşsa bir şey oluşturmak, eksik düğüm varsa onları bulmak ya da var olanı çalıştırıp geliştirmek.
+
+<Frame>
+  <img src="/images/blog/panel-start.webp" alt="Ne yapalım? (What should we make?) başlıklı boş bir sohbet ve Çalıştır ve hata veren her şeyi düzelt (Run it and fix anything that fails) gibi öneriler" />
+</Frame>
+
+## Tuvaliniz göz önünde kalır
+
+Medya (Media), [CivitAI](/docs/blog/civitai-in-comfyui), [Uygulamalar](/docs/blog/micro-apps) (Apps), [Eğitim](/docs/blog/lora-trainer-p1) (Training) ve [Bulut](/docs/blog/runpod-comfyui) (Cloud) artık sohbetin yanında, panel darsa üstünde bir sırada duran, adları yazılı düğmeler. Her biri panelin yanındaki bir çekmecede açılır; böylece tuvali ve iş akışı sekmelerinizi görmeye devam edersiniz. Daha fazla yer gerekirse bir düğme çekmeceyi genişletir.
+
+<Frame>
+  <img src="/images/blog/panel-drawer.webp" alt="Sohbet ile tuval arasında açık duran Uygulamalar (Apps) çekmecesi" />
+</Frame>
+
+Bir düğme daha ekleyebilirsiniz: Benji'nin hikâyeden video yapan uygulaması [Calliope](/docs/tr/blog/calliope). ComfyUI'de **Ayarlar**'ı (Settings) açın, **Comfy MCP Agent**'ı seçin, **Özellikler** (Features) bölümünü bulun ve **Calliope'yi göster** (Show Calliope) seçeneğini açın.
+
+Üst kısımda hangi ajan ve modelle konuştuğunuz görünür. Yeşil nokta bağlı olduğunuz anlamına gelir. Ajanınız bağlandıktan sonra panel artık bir ajan seçmenizi istemez.
+
+## Edinin
+
+Panel sizde zaten varsa:
+
+1. Paneli 1.3.0 veya üzeri bir sürüme güncelleyin. Sohbet güncellemeyi önerirse **Install and restart** (Kur ve yeniden başlat) düğmesine basın. Öneri yoksa veya düğme çalışmazsa paneli [ComfyUI Manager'da](/docs/tr/panel#kurulum) güncelleyin ve ComfyUI'yi yeniden başlatın. Gecelik ile ya da git ile kurduysanız bunun yerine klasöründe `git pull` çalıştırın ve ComfyUI'yi yeniden başlatın.
+2. Ajanı çalıştıran program olan ComfyUI-MCP'yi güncelleyin. Terminalden başlatıyorsanız durdurun ve `npx -y comfyui-mcp@latest connect` komutunu çalıştırın. Uygulamayı kullanıyorsanız **Settings** (ayarlar) bölümünü açın ve sunulduğunda **Update** (güncelle) düğmesine basın. ComfyUI başka bir bilgisayarda çalışıyorsa iki güncelleme de gerekir.
+
+Yeni başlıyorsanız [uygulama](/docs/tr/blog/desktop-app) ComfyUI-MCP'yi kurar ve paneli sizin için ekler.
+
+[Tam değişiklik günlüğünde](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md) düzeltmeler yer alıyor; uzun sohbetlerin akıcı kalması ve iş akışlarının yeniden açıldıktan sonra da düzenlenebilmesi bunlar arasında. Ajan bir değeri veya bağlantıyı değiştirir de sohbet bunu listelemezse, soruna yol açan en küçük iş akışıyla [bir issue açın](https://github.com/artokun/comfyui-mcp-panel/issues).
+
+Comfy'nin de kendi ajanı var. [Aralarındaki farklara bakın](/docs/tr/local-vs-comfy-cloud).
