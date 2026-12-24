@@ -46,7 +46,7 @@ type Pod = { id: string; name: string; status: string; cost?: number; runtime?: 
 type Hook = (n: number, body: any) => Response | "drop" | "land-then-drop" | undefined;
 
 /** A mock account. `hooks` replace single answers; everything else behaves. */
-function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; proxy?: (path: string, url: string) => Response | undefined; exec?: (command: string[]) => string | undefined; stuckLogs?: boolean; logLine?: string } = {}) {
+function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; proxy?: (path: string, url: string) => Response | undefined; exec?: (command: string[]) => string | undefined; stuckLogs?: boolean; logLine?: string; template?: any } = {}) {
   let time = 1_000_000;
   const pods: Pod[] = [{ ...FRIEND }];
   const calls: { method: string; path: string; body: any; url: string; headers: Record<string, string> }[] = [];
@@ -61,13 +61,13 @@ function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; prox
     const drop = () => { throw new TypeError("fetch failed"); };
     if (u.pathname.endsWith("/logs") && hooks.stuckLogs) return new Response(new ReadableStream({}));
     if (u.pathname.endsWith("/logs")) return new Response(`data: ${hooks.logLine ?? "hello"}\n\n`);
-    if (u.pathname.startsWith("/v2/templates/")) return json({ id: "bnqtkvcer3", disk: 20, env: { JUPYTER_PASSWORD: "template-secret" }, ports: ["3000/http", "8000/http"] });
+    if (u.pathname.startsWith("/v2/templates/")) return hooks.template ? json(hooks.template) : json({ id: "bnqtkvcer3", disk: 20, env: { JUPYTER_PASSWORD: "template-secret" }, ports: ["3000/http", "8000/http"] });
     if (u.pathname === "/v2/catalog/gpus") return json({ gpus: [gpu("Pricey", 0.9), gpu("Cheap", 0.5)] });
     if (u.pathname === "/v2/pods" && init.method === "POST") {
       const h = hook("create", body);
       if (h === "drop") drop();
       if (h instanceof Response) return h;
-      const pod = { id: `new${pods.length}`, name: body.name, status: "RUNNING", cost: 0.5, runtime: {}, gpu: body.gpu, env: { ...body.env, X: "template-secret" } };
+      const pod = { id: `new${pods.length}`, name: body.name, status: "RUNNING", cost: 0.5, runtime: {}, gpu: body.gpu, ...(body.templateId ? hooks.template?.gives : {}), env: { ...body.env, X: "template-secret" } };
       const same = pods.find((p) => p.name === body.name); // Idempotency-Key replay
       if (!same) pods.push(pod);
       if (h === "land-then-drop") drop();
@@ -448,6 +448,77 @@ describe("the idle test", () => {
     const x = world({ proxy: own() });
     await runPodTest({ ...x.options, tag: "1.16" }, x.deps);
     expect(x.creates()[0].body.env.IDLE_STOP_MINUTES).toBe("10");
+  });
+});
+
+describe("the template test", () => {
+  const settings = {
+    image: "artokun/comfyui-mcp-runpod:1.17", disk: 50, mounts: { persistent: { path: "/workspace", size: 100 } },
+    ports: ["3000/http", "8888/http", "8083/http", "8081/http", "8000/http"],
+  };
+  const PW = ["a1a1a1a1a1a1", "b2b2b2b2b2b2", "c3c3c3c3c3c3"];
+  function templateWorld({ live = {}, gives = {}, minutes = 10, stopsAfter = 600_000, passwords = PW, panel = true } = {}) {
+    let used = Infinity;
+    const w: ReturnType<typeof world> = world({
+      template: { id: "bnqtkvcer3", ...settings, env: { IDLE_STOP_MINUTES: "10" }, ...live, gives: { ...settings, ...gives } },
+      proxy: (path, url) => {
+        if (path === "/comfyui-mcp/pod.json") return new Response(JSON.stringify({ idle_stop: { idle_seconds: Math.round((w.deps.now() - used) / 1000) } }));
+        used = w.deps.now();
+        if (path === "/extensions" && !panel) return new Response("[]");
+        return own()(path, url);
+      },
+      exec: (command) => {
+        used = w.deps.now();
+        const line = command.join(" ");
+        if (line.includes("pod-passwords")) return passwords.map((x) => `x  password: ${x}`).join("\r\n");
+        return line === "idle-stop status" ? JSON.stringify({ state: "idle", idle_stop_minutes: minutes }) : "";
+      },
+      pod: () => {
+        const pod = w.pods.find((x) => x.name.startsWith("comfyui-mcp-image-test-"));
+        if (pod && w.deps.now() - used >= stopsAfter) pod.status = "EXITED";
+        return undefined;
+      },
+    });
+    Object.assign(w.options, { tag: "1.17", kind: "template", maxCost: 1 });
+    (w.deps as any).browser = { page: () => { throw new Error("nobody may open a page"); },
+      // Its tab stays open for a minute, which is not use.
+      vscode: async () => { await w.deps.pause(60_000); return { opened: 2, dropped: 0 }; } };
+    return w;
+  }
+
+  it("takes everything from the template, waits for the real stop, deletes the pod, leaves no receipt", async () => {
+    const w = templateWorld();
+    expect(await runPodTest(w.options, w.deps)).toMatchObject({ passed: true, kind: "template", idleMinutes: 10 });
+    expect(w.creates()).toHaveLength(1);
+    const { name, stopAt, ...body } = w.creates()[0].body;
+    expect(name && stopAt).toBeTruthy();
+    expect(body).toEqual({ templateId: "bnqtkvcer3", cloud: "SECURE", gpu: { id: "Cheap", count: 1 } });
+    expect(w.calls.some((c) => JSON.stringify(c.body ?? "").includes('"idle-stop","set"'))).toBe(false);
+    expect(w.pods).toEqual([FRIEND]);
+    expect(readdirSync(dir).filter((f) => f.startsWith("pod-test-"))).toEqual([]);
+    for (const secret of PW) expect(w.lines.join("\n")).not.toContain(secret);
+  });
+
+  it.each([
+    ["another volume", { gives: { mounts: { persistent: { path: "/workspace", size: 20 } } } }, /does not match its template: volume is 20, not 100/],
+    ["another limit", { minutes: 30 }, /shows 30 minutes, not 10/],
+    ["no panel", { panel: false }, /panel's main script/],
+    ["shared passwords", { passwords: [PW[0], PW[0], PW[1]] }, /3 passwords, 2 different/],
+    ["a stop that comes too early", { stopsAfter: 300_000 }, /before its idle limit/],
+    ["a stop that never comes", { stopsAfter: Infinity }, /did not stop itself within 10 minutes/],
+  ])("fails on %s, and still deletes the pod", async (_what, change, message) => {
+    const w = templateWorld(change as any);
+    await expect(runPodTest(w.options, w.deps)).rejects.toThrow(message);
+    expect(w.creates()).toHaveLength(1);
+    expect(w.pods).toEqual([FRIEND]);
+  });
+
+  it("creates nothing when the live template is not the expected one", async () => {
+    for (const live of [{ image: "artokun/comfyui-mcp-runpod:1.14" }, { env: {} }]) {
+      const w = templateWorld({ live });
+      await expect(runPodTest(w.options, w.deps)).rejects.toThrow(/live template is not as expected/);
+      expect(w.creates()).toHaveLength(0);
+    }
   });
 });
 

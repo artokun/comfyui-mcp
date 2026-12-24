@@ -62,8 +62,10 @@ export const DEFAULTS = {
 const PORT_MS = 2 * 60_000;
 const MANAGER_LIST_MS = 5 * 60_000;
 /** Most of a small-disk run is the image download, which RunPod bills too. */
-export const KIND_DEFAULTS = { full: {}, idle: { maxMinutes: 75 }, "small-disk": { maxMinutes: 20, bootMinutes: 6, maxCost: 0.5 } };
+export const KIND_DEFAULTS = { full: {}, idle: { maxMinutes: 75 }, "small-disk": { maxMinutes: 20, bootMinutes: 6, maxCost: 0.5 }, template: { maxMinutes: 45, maxCost: 0.25, volumeGb: 100 } };
 const IDLE_TEST_MINUTES = 2;
+/** What the live template promises its users. */
+const TEMPLATE_IDLE_MINUTES = 10;
 // Manager loads its catalogue after every start, and that traffic counts as use.
 const CATALOGUE_MS = 5 * 60_000;
 const STOPPED_USD_PER_GB_HOUR = 0.2 / 730;
@@ -179,9 +181,16 @@ export async function deleteOwnPods({ api, name, before, ids, ambiguous, log, sl
   }
 }
 
+/** How a template or pod differs from what the live template should give a user. */
+function unlike(want, got) {
+  const has = { image: got.image, disk: got.disk, volume: got.mounts?.persistent?.size, path: got.mounts?.persistent?.path, ports: [...(got.ports ?? [])].sort().join() };
+  return Object.entries({ ...want, ports: [...want.ports].sort().join() })
+    .filter(([k, v]) => has[k] !== v).map(([k, v]) => `${k} is ${has[k]}, not ${v}`);
+}
+
 /** Run the whole test. Everything that touches the outside world is injectable. */
 export async function runPodTest(options, deps) {
-  if (!KIND_DEFAULTS[options.kind ?? "full"]) throw new Error("--test must be full, idle or small-disk");
+  if (!KIND_DEFAULTS[options.kind ?? "full"]) throw new Error("--test must be full, idle, small-disk or template");
   const o = { ...DEFAULTS, ...KIND_DEFAULTS[options.kind ?? "full"], gpus: [], ...options };
   const {
     api, digestOf = registryDigest, verify = verifyRemote, proxyFetch = fetch, log = console.log, now = Date.now,
@@ -210,9 +219,9 @@ export async function runPodTest(options, deps) {
   if (o.visit !== undefined && (o.kind !== "idle" || !(o.visit > 0))) throw new Error("--visit is for the idle test, in minutes");
   if (o.pageOnly && (o.kind !== "idle" || o.short || o.keep || o.visit)) throw new Error("--page-only is for the idle test, on its own");
   if (o.short && o.kind !== "idle") throw new Error("--short is for the idle test");
-  if (o.kind === "idle" && !hasIdleStop(o.tag)) throw new Error(`image ${o.tag} has no idle stop to test`);
+  if (["idle", "template"].includes(o.kind) && !hasIdleStop(o.tag)) throw new Error(`image ${o.tag} has no idle stop to test`);
   // Before anything is paid for: fails when there is no browser.
-  const browser = o.kind === "idle" && !o.plan ? deps.browser ?? realBrowser() : null;
+  const browser = ["idle", "template"].includes(o.kind) && !o.plan ? deps.browser ?? realBrowser() : null;
   await browser?.ready?.();
   const left = TOTAL_USD - spentUsd();
   if (left < 0.2) throw new Error(`blocked: the pod tests on this machine have used $${spentUsd().toFixed(2)} of $${TOTAL_USD}`);
@@ -227,6 +236,12 @@ export async function runPodTest(options, deps) {
     verify(o.tag);
   }
   const template = await api.get(`/v2/templates/${TEMPLATE_ID}`);
+  const live = { image, disk: o.diskGb, volume: o.volumeGb, path: "/workspace", ports: portsFor(o.tag, template.ports) };
+  if (o.kind === "template") {
+    const wrong = unlike(live, template);
+    if (template.env?.[IDLE.env] !== String(TEMPLATE_IDLE_MINUTES)) wrong.push(`${IDLE.env} is not ${TEMPLATE_IDLE_MINUTES}`);
+    if (wrong.length) throw new Error(`the live template is not as expected: ${wrong.join("; ")}`);
+  }
   const pods = await api.listPods();
   const before = new Map(pods.map((p) => [p.id, p.status]));
   const { gpus } = await api.get("/v2/catalog/gpus?include=AVAILABILITY&product=POD");
@@ -247,10 +262,14 @@ export async function runPodTest(options, deps) {
   const t0 = now();
   // A little after our own limit, so it only ever acts when this process is dead.
   const stopAt = new Date(t0 + (o.maxMinutes + 5) * 60_000).toISOString();
-  const env = envFor(o.tag, template.env, o.kind === "idle" ? IDLE_TEST_MINUTES : undefined);
+  const env = o.kind === "template" ? template.env : envFor(o.tag, template.env, o.kind === "idle" ? IDLE_TEST_MINUTES : undefined);
   // Without templateId: RunPod would merge the live template's env into the pod's,
   // and with it settings that the new template no longer has.
-  const bodyFor = (c) => ({
+  // The template test is the exception: like a user, it takes everything from the
+  // template, and stopAt is only our safety net.
+  const bodyFor = (c) => o.kind === "template" ? {
+    name, templateId: TEMPLATE_ID, cloud: c.cloud, gpu: { id: c.id, count: 1 }, stopAt,
+  } : ({
     name,
     image,
     ...(template.args ? { args: template.args } : {}),
@@ -468,10 +487,9 @@ export async function runPodTest(options, deps) {
   };
 
   /** The real stop, and unless it was a short test, with an open page that nobody touches. */
-  const untilStopped = async (proof, limit, { restart }) => {
-    const idleFrom = now();
+  const untilStopped = async (proof, limit, { restart, alone = o.short, graceMs = 5 * 60_000, idleFrom = now() }) => {
     // An open page that nobody touches must not keep the pod: leave one open for the real stop.
-    const openPage = o.short ? null : browser.page(proxyUrl(pod.id), "tab", signal).catch((err) => ({ ok: false, out: err.message }));
+    const openPage = alone ? null : browser.page(proxyUrl(pod.id), "tab", signal).catch((err) => ({ ok: false, out: err.message }));
     // From here on, nothing may use the pod. Reading pod.json is not use (idle_watch.py).
     for (;;) {
       // Near the limit, follow the log: a stopped pod may no longer show its last lines.
@@ -486,7 +504,7 @@ export async function runPodTest(options, deps) {
         const page = await openPage;
         if (page && !page.ok) throw new Error(`the pod stopped, but the open, untouched page did not see it as it should: ${page.out}`);
         if (page) mark("with an open page that nobody touched, which showed the message first");
-        const stopped = { idleMinutes: IDLE_TEST_MINUTES, stoppedAfterSeconds: Math.round(idle / 1000) };
+        const stopped = { idleMinutes: limit / 60_000, stoppedAfterSeconds: Math.round(idle / 1000) };
         if (!restart) return stopped;
         await proof.afterStop({ boot, stopAt, keepAnswer });
         await saveLogs("-restart");
@@ -501,7 +519,7 @@ export async function runPodTest(options, deps) {
         return stopped;
       }
       if (s && s !== "RUNNING") throw new Error(`the idle pod went to ${s}`);
-      if (idle > limit + 5 * 60_000) throw new Error("the idle pod did not stop itself within 5 minutes of its limit");
+      if (idle > limit + graceMs) throw new Error(`the idle pod did not stop itself within ${graceMs / 60_000} minutes of its limit`);
     }
   };
 
@@ -565,8 +583,7 @@ export async function runPodTest(options, deps) {
     mark("Jupyter, VS Code and File Browser refuse visitors without a password");
   };
 
-  const testImage = async () => {
-    const versions = await boot();
+  const checkPanel = async () => {
     const listed = await probeJson("/extensions");
     if (!listed.includes(PANEL_MAIN)) throw new Error("ComfyUI does not list the panel's main script");
     const files = listed.filter((f) => /^\/extensions\/comfyui-mcp-panel\/js\/[^/]+\.js$/.test(f));
@@ -578,6 +595,37 @@ export async function runPodTest(options, deps) {
       }
     }
     mark(`panel served (${files.length} scripts)`);
+  };
+
+  /** One pod as a user gets it from the template, left alone until it stops itself. */
+  const testTemplate = async () => {
+    const versions = await boot();
+    const { body } = await api.rest("GET", `/v2/pods/${pod.id}`);
+    const wrong = unlike(live, body);
+    if (wrong.length) throw new Error(`the pod does not match its template: ${wrong.join("; ")}`);
+    mark(`the pod took over image, ports, ${body.disk} GB disk and ${body.mounts.persistent.size} GB volume from the template`);
+    await checkPanel();
+    await checkLocks();
+    const limit = TEMPLATE_IDLE_MINUTES * 60_000;
+    const proof = idleProof({ api, pod, mark, wait, now, probeJson, podStatus, limitMs: limit, url: (port) => proxyUrl(pod.id, port), signal }, browser);
+    hide = proof.hide;
+    const { idle_stop_minutes: minutes } = await proof.idleStatus();
+    if (minutes !== TEMPLATE_IDLE_MINUTES) throw new Error(`idle-stop status shows ${minutes} minutes, not ${TEMPLATE_IDLE_MINUTES}`);
+    mark(`idle-stop status shows ${minutes} minutes`);
+    const lastSteps = now();
+    await proof.start();
+    // The pod counts from the last real use. An open, untouched VS Code tab is none, so
+    // its clock may already run, but not from before these last steps.
+    const idleSeconds = (await probeJson("/comfyui-mcp/pod.json")).idle_stop?.idle_seconds ?? 0;
+    const idleFrom = Math.max(lastSteps, now() - idleSeconds * 1000);
+    mark(`left alone from here; the pod counts ${idleSeconds}s without use so far`);
+    // Manager's list may still be loading, and that counts as use.
+    return { ...versions, ...(await untilStopped(proof, limit, { restart: false, alone: true, graceMs: 2 * CATALOGUE_MS, idleFrom })) };
+  };
+
+  const testImage = async () => {
+    const versions = await boot();
+    await checkPanel();
     const pack = await installPack();
 
     const info = await probeJson("/object_info/CheckpointLoaderSimple");
@@ -695,7 +743,7 @@ export async function runPodTest(options, deps) {
     const hung = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error("a step hung past the time limit")), deps.hungMs ?? Math.max(0, deadline - now()) + 60_000);
     });
-    const test = { full: testImage, idle: testIdle, "small-disk": testSmallDisk }[o.kind];
+    const test = { full: testImage, idle: testIdle, "small-disk": testSmallDisk, template: testTemplate }[o.kind];
     const all = async () => {
       const passed = await test();
       if (o.hold) await holdPod();
@@ -735,9 +783,9 @@ export async function runPodTest(options, deps) {
 
   const served = await digestOf(o.tag);
   if (served !== digest) throw new Error(`the tag moved during the test (${digest} -> ${served}); run it again`);
-  if (o.pageOnly) {
-    log(`PASS (open page only, no receipt): ${image} (${digest})`);
-    return { passed: true, pageOnly: true, digest, cost, timings, ...result };
+  if (o.pageOnly || o.kind === "template") {
+    log(`PASS (${o.pageOnly ? "open page only" : `template ${TEMPLATE_ID}`}, no receipt): ${image} (${digest})`);
+    return { passed: true, ...(o.pageOnly ? { pageOnly: true } : { kind: o.kind }), digest, cost, timings, ...result };
   }
   const receipt = { passed: true, kind: o.kind, tag: o.tag, digest, at: new Date(now()).toISOString(), gpu: pod.gpu?.id, cudaVersions: o.cudaVersions, disk: o.diskGb, cost, timings, ...result };
   log(`PASS (${o.kind}): ${image} (${digest})`);
@@ -762,7 +810,7 @@ export async function cleanupOldRuns({ api, log = console.log, now = Date.now, s
   if (!open) log("no unfinished pod-test runs on this machine");
 }
 
-const USAGE = `usage: node scripts/runpod-pod-test.mjs <X.Y> --cuda-versions 13.0,13.1,... [--test full|idle|small-disk] [--keep] [--short] [--hold <minutes, full only>] [--visit <minutes, idle only>] [--page-only] [--disk-gb <GB, small-disk only>] [--plan] [--gpu <id>]... [--cloud SECURE|COMMUNITY|ANY]
+const USAGE = `usage: node scripts/runpod-pod-test.mjs <X.Y> --cuda-versions 13.0,13.1,... [--test full|idle|small-disk|template] [--keep] [--short] [--hold <minutes, full only>] [--visit <minutes, idle only>] [--page-only] [--disk-gb <GB, small-disk only>] [--plan] [--gpu <id>]... [--cloud SECURE|COMMUNITY|ANY]
          [--max-minutes 45] [--max-cost 1] [--boot-minutes 15] [--volume-gb 20]
          [--expect-comfyui <version>] [--expect-torch <version>] [--env-file <path>]
        node scripts/runpod-pod-test.mjs cleanup [--env-file <path>]`;
