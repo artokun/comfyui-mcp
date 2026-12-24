@@ -1738,6 +1738,7 @@ describe("UiBridge (multi-tab)", () => {
         new RegExp(literal.slice(1, literal.lastIndexOf("/")), literal.slice(literal.lastIndexOf("/") + 1));
       const positive = toRe(positiveSrc);
       const negative = toRe(negativeSrc);
+      expect(bridge.noPanelGuidance()).toMatch(/Click the version number on its card, choose 1\.2\.2 or newer \(go by the number\), scroll down in that list and press the Install button there/);
       for (const msg of [bridge.status(), bridge.noPanelGuidance()]) {
         expect(positive.test(msg), `not recognised as a no-tab state: ${msg}`).toBe(true);
         expect(negative.test(msg), `wrongly reads as an ambiguous multi-tab state: ${msg}`).toBe(false);

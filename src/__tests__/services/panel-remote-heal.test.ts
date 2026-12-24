@@ -1,5 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import type { Locale } from "../../i18n/index.js";
+import { PROOF_PANEL_VERSION } from "../../services/bridge-pairing.js";
 import { PackNotResolvedError } from "../../services/node-management.js";
+import { updateInManager } from "../../services/panel-version-step.js";
 import { createPanelHealer, readUpdateResult, type PanelHealDeps, type Refusal, type UpdateAnswer } from "../../services/panel-remote-heal.js";
 
 const BASE = "https://pod.example";
@@ -301,7 +305,7 @@ describe("createPanelHealer", () => {
     await heal(p);
     expect(calls).toEqual(["update", "restart", expect.stringMatching(/still the old version/)]);
     expect(p.reload).not.toHaveBeenCalled();
-    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/reinstall "comfyui-agent-panel" in version 1\.2\.2/));
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/could not be updated automatically\. In ComfyUI-Manager, search for "comfyui-agent-panel".*choose 1\.2\.2 or newer/));
     // The same tab hears it once, a new one hears it too, and neither hears the reason.
     await heal(p);
     advance(31 * 60_000);
@@ -363,9 +367,9 @@ describe("createPanelHealer", () => {
   });
 
   it.each([
-    ["at once when Manager knows its packs and the panel is not one", false, 1, /automatically: not in the list\./],
-    ["after 15 minutes when Manager never gets that far", true, 46, /did not accept the update: not in the list\./],
-  ])("gives up %s, and says why", async (_name, notYet, asked, message) => {
+    ["at once when Manager knows its packs and the panel is not one", false, 1, /not in the list\. Move the panel's folder out of custom_nodes/, /didn't install this copy.*Move the panel's folder out of custom_nodes/],
+    ["after 15 minutes when Manager never gets that far", true, 46, /did not accept the update: not in the list\./, /could not be updated automatically/],
+  ])("gives up %s, and says why", async (_name, notYet, asked, message, line) => {
     const update = vi.fn(async () => {
       throw new PackNotResolvedError("not in the list", notYet);
     });
@@ -376,7 +380,7 @@ describe("createPanelHealer", () => {
     expect(calls).toEqual([expect.stringMatching(message)]);
     expect(p.say.mock.calls.map(([line]) => line)).toEqual([
       ...(notYet ? [expect.stringMatching(/^Updating the Agent panel/)] : []),
-      expect.stringMatching(/could not be updated automatically/),
+      expect.stringMatching(line),
     ]);
   });
 
@@ -389,12 +393,12 @@ describe("createPanelHealer", () => {
     });
     const p = page();
     await heal(p);
-    expect(calls).toEqual([expect.stringMatching(/modified copy, so it was left alone.*remove it from custom_nodes before installing/)]);
+    expect(calls).toEqual([expect.stringMatching(/modified copy, so it was left alone.*Move the panel's folder out of custom_nodes.*search for "comfyui-agent-panel"/)]);
     expect(p.say).toHaveBeenCalledOnce();
     const line = p.say.mock.calls[0]![0];
     expect(line).toMatch(/It is a modified copy, so it was left alone\. Bring your copy up to panel version 1\.2\.2/);
     expect(line).not.toMatch(/reinstall/);
-    expect(line.indexOf("remove your copy")).toBeLessThan(line.indexOf('install "comfyui-agent-panel"'));
+    expect(line.indexOf("Move the panel's folder")).toBeLessThan(line.indexOf('search for "comfyui-agent-panel"'));
   });
 
   it("tells a page that opens during the wait too, in its own language", async () => {
@@ -423,7 +427,7 @@ describe("createPanelHealer", () => {
   });
 
   it.each<[Refusal, RegExp]>([
-    ["checkout", /Move that folder out of custom_nodes to another place/],
+    ["checkout", /its own changes\. If you use git, leave the folder where it is.*run `git stash` first\. If you don't use git: Read these steps to the end.*Move the panel's folder out of custom_nodes to another place/],
     ["manual", /didn't install this copy or the copy is damaged/],
   ])("says what to do at once, without waiting, for a %s refusal", async (why, line) => {
     const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why, said: "no" }));
@@ -448,6 +452,41 @@ describe("createPanelHealer", () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(at).toBeLessThanOrEqual(10_000);
     expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(line));
+  });
+
+  // Manager's plain Install can offer an old version, so every text names the version step.
+  it.each(["checkout", "manual", "blocked", "download", "other", "forked"] as const)(
+    "says how to choose the version, in every language and in the log, for %s",
+    async (why) => {
+      const moves = why === "checkout" || why === "manual" || why === "forked";
+      for (const locale of readdirSync(new URL("../../../locales", import.meta.url)) as Locale[]) {
+        const { heal, calls, page } = setup({
+          update: async () => ({ ok: false, why: why === "forked" ? "other" : why, said: "no" }),
+          forked: async () => why === "forked",
+        });
+        const p = { ...page(), locale };
+        await heal(p);
+        const line = p.say.mock.calls.at(-1)![0];
+        const steps = JSON.parse(readFileSync(new URL(`../../../locales/${locale}/main.json`, import.meta.url), "utf8")).say.panel_heal;
+        const install = steps.install.replace("{pack}", "comfyui-agent-panel").replace("{version}", PROOF_PANEL_VERSION);
+        // The steps would be refused by the same security level.
+        if (why === "blocked") expect(line).not.toContain(install);
+        else expect(line).toContain(moves ? steps.move.replace("{install}", install) : install);
+        if (why === "checkout") expect(line.indexOf("git stash")).toBeLessThan(line.indexOf(install));
+        expect(line).not.toMatch(/[{}]|&quot;/);
+        if (why === "blocked") expect(calls.at(-1)).not.toMatch(/Click the version number/);
+        else expect(calls.at(-1)).toMatch(/Click the version number on its card, choose 1\.2\.2 or newer \(go by the number\), scroll down in that list and press the Install button there/);
+        expect(/Move the panel's folder out.*Moving the folder back restores/.test(calls.at(-1)!)).toBe(moves);
+      }
+    },
+  );
+
+  it("names the newest version the registry has offered", async () => {
+    const { heal, page } = setup({ availableVersion: async () => "1.4.0", update: async () => ({ ok: false, why: "download", said: "no" }) });
+    const p = page();
+    await heal(p);
+    expect(p.say.mock.calls.at(-1)![0]).toContain("choose 1.4.0 or newer");
+    expect(updateInManager("0.9.1")).toContain("choose 0.9.1 or newer");
   });
 
   it("keeps trying the plain update when only the exact version is forbidden", async () => {

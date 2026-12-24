@@ -14,15 +14,13 @@ import { comfyuiFetch } from "../comfyui/fetch.js";
 import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
 import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
-import { pairingFilePath, podOrigin } from "./bridge-pairing.js";
+import { pairingFilePath, podOrigin, PROOF_PANEL_VERSION } from "./bridge-pairing.js";
 import { errorStatus, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isPanelFork, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
+import { chooseVersionStep, newestPanel, noteNewestPanel } from "./panel-version-step.js";
 import { isNewer } from "./self-update.js";
 import type { WaitingPage } from "./ui-bridge.js";
-
-/** The first panel that sends a proof. */
-export const PROOF_PANEL_VERSION = "1.2.2";
 
 const RETRY_AFTER_MS = 30 * 60_000;
 const POLL_MS = 5_000;
@@ -187,6 +185,10 @@ const defaultDeps: PanelHealDeps = {
 
 const NO_ANSWER = "no answer";
 
+/** The same steps as in the chat, for the log. */
+const installSteps = () =>
+  `In ComfyUI-Manager there, search for "${PANEL_REGISTRY_ID}". ${chooseVersionStep()} and restart ComfyUI.`;
+
 /** "unknown" when nothing was learned: no answer, or another ComfyUI is in use now. */
 type Outcome = "current" | "failed" | "unknown";
 
@@ -201,49 +203,65 @@ interface Job {
 }
 
 /** What the page is told: what is wrong with this copy of the panel, and what to do. */
-function refusalLine(locale: Parameters<typeof trFor>[0], why: Refusal | "forked" | undefined, vars: Record<string, string>): string {
+function refusalLine(locale: Parameters<typeof trFor>[0], why: Refusal | "forked" | undefined): string {
+  const version = PROOF_PANEL_VERSION;
+  // Manager's plain Install takes the version the registry calls the latest. That can be an old
+  // one, so the version is always chosen by hand. ComfyUI's versions differ in which entry they
+  // call "Latest".
+  const install = trFor(
+    locale,
+    "say.panel_heal.install",
+    "In ComfyUI-Manager, search for \"{pack}\". Click the version number on its card, choose {version} or newer (go by the number), scroll down in that list and press the Install button there. Then restart ComfyUI.",
+    { pack: PANEL_REGISTRY_ID, version: newestPanel() },
+  );
+  const move = trFor(
+    locale,
+    "say.panel_heal.move",
+    "Read these steps to the end before you start, because this chat is not available while the panel is moved away. Move the panel's folder out of custom_nodes to another place. Renaming it inside custom_nodes is not enough. Restart ComfyUI. {install} If the new version can't be installed, move the folder back and restart ComfyUI: that restores the old state.",
+    { install },
+  );
   switch (why) {
     case "forked":
       return trFor(
         locale,
         "say.panel_heal.forked",
-        "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel, remove your copy from the custom_nodes folder first, so that there are never two, then install \"{pack}\" in ComfyUI-Manager and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-        vars,
+        "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel: {move} Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        { version, move },
       );
     case "checkout":
       return trFor(
         locale,
         "say.panel_heal.checkout",
-        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because its folder is a git checkout with its own branch or its own changes. Move that folder out of custom_nodes to another place, so that nothing in it is lost. Renaming it inside custom_nodes is not enough. Restart ComfyUI, install \"{pack}\" in ComfyUI-Manager and restart ComfyUI again. Or, if you use git, leave the folder where it is, switch it to the main branch, pull and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-        vars,
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because its folder is a git checkout with its own branch or its own changes. If you use git, leave the folder where it is, switch it to the main branch, pull and restart ComfyUI. If git says you have local changes, run `git stash` first. If you don't use git: {move} Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        { move },
       );
     case "manual":
       return trFor(
         locale,
         "say.panel_heal.manual",
-        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because it didn't install this copy or the copy is damaged. Move its folder out of custom_nodes to another place. Renaming it inside custom_nodes is not enough. Restart ComfyUI, install \"{pack}\" in ComfyUI-Manager and restart ComfyUI again. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-        vars,
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because it didn't install this copy or the copy is damaged. {move} Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        { move },
       );
     case "blocked":
       return trFor(
         locale,
         "say.panel_heal.blocked",
         "⚠️ This panel is too old to connect securely, and the security level of ComfyUI Manager doesn't allow updating it from here. Whoever runs this ComfyUI needs to update \"{pack}\" to version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-        vars,
+        { pack: PANEL_REGISTRY_ID, version },
       );
     case "download":
       return trFor(
         locale,
         "say.panel_heal.download",
-        "⚠️ This panel is too old to connect securely, and ComfyUI Manager couldn't download the new version. Check that the computer ComfyUI runs on can reach the internet. Then update \"{pack}\" in ComfyUI-Manager to version {version} or newer, restart ComfyUI and reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-        vars,
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager couldn't download the new version. Check that the computer ComfyUI runs on can reach the internet. {install} Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        { install },
       );
     default:
       return trFor(
         locale,
         "say.panel_heal.failed",
-        "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-        vars,
+        "⚠️ This panel is too old to connect securely, and it could not be updated automatically. {install} Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        { install },
       );
   }
 }
@@ -268,9 +286,8 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   /** One line per tab in the panel's own chat. The reason stays in the log. */
   function tellPage(page: WaitingPage, base: string): void {
     if (told.has(page.tabId)) return;
-    const vars = { pack: PANEL_REGISTRY_ID, version: PROOF_PANEL_VERSION };
     const locale = page.locale ?? "en";
-    const line = refusalLine(locale, forks.has(base) ? "forked" : refusals.get(base), vars);
+    const line = refusalLine(locale, forks.has(base) ? "forked" : refusals.get(base));
     if (!page.say(line)) return;
     if (told.size > 500) told.clear();
     told.add(page.tabId);
@@ -310,6 +327,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     if (new URL(base).protocol !== "https:") return "a ComfyUI at an http address is not restarted without asking";
     if (deps.disabled()) return "automatic panel updates are turned off (COMFYUI_MCP_PANEL_AUTOINSTALL)";
     const version = await deps.availableVersion();
+    if (version) noteNewestPanel(version);
     if (!version || !current(version)) return `the Comfy Registry does not offer panel ${PROOF_PANEL_VERSION} yet`;
     if (deps.restartedFor(base) === version) return "an earlier update and restart did not change the panel's version";
     const moved = "another ComfyUI was chosen before the update finished";
@@ -327,9 +345,11 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       try {
         answer = await deps.update(target, (exact = !exact) ? version : undefined);
       } catch (err) {
-        // Manager knows a git checkout for the panel only once its catalogue is in.
-        if (!(err instanceof PackNotResolvedError && err.notYet)) throw err;
-        answer = { ok: false, why: "loading", said: err.message };
+        if (!(err instanceof PackNotResolvedError)) throw err;
+        // Manager knows a git checkout for the panel only once its catalogue is in. One it does
+        // not list after that, such as a copy without a remote, is not its own: an install
+        // would leave two active panels.
+        answer = { ok: false, why: err.notYet ? "loading" : "manual", said: err.message };
       }
       if (answer.ok && answer.gitCheckout) {
         // A pull changes the files at once. If they are still old, a restart is no help:
@@ -400,14 +420,22 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     failedAt.set(target.base, deps.now());
     const forked = await isFork(target.base);
     if (forked) forks.add(target.base);
+    const refusal = refusals.get(target.base);
+    const steps =
+      forked || refusal === "checkout" || refusal === "manual"
+        ? `Move the panel's folder out of custom_nodes to another place, restart ComfyUI, then: ${installSteps()} ` +
+          `Moving the folder back restores the old state if the new version can't be installed.`
+        : refusal === "blocked"
+          ? `ComfyUI Manager's security level there doesn't allow it, so whoever runs that ComfyUI needs to update ` +
+            `"${PANEL_REGISTRY_ID}" to version ${PROOF_PANEL_VERSION} or newer.`
+          : installSteps();
     deps.tell(
       forked
         ? `[panel-heal] The panel on ${target.base} is too old to connect securely. It is a modified copy, ` +
-            `so it was left alone. Bring that copy up to panel ${PROOF_PANEL_VERSION} or newer, or remove it ` +
-            `from custom_nodes before installing "${PANEL_REGISTRY_ID}" in ComfyUI-Manager. Then restart ComfyUI.`
+            `so it was left alone. Bring that copy up to panel ${PROOF_PANEL_VERSION} or newer and restart ` +
+            `ComfyUI. Or, to use the original panel: ${steps}`
         : `[panel-heal] The panel on ${target.base} is too old to connect securely and could not be updated ` +
-            `automatically: ${why}. Update "${PANEL_REGISTRY_ID}" to ${PROOF_PANEL_VERSION} or newer in ` +
-            `ComfyUI-Manager there, then restart ComfyUI.`,
+            `automatically: ${why}. ${steps}`,
     );
     return "failed";
   }

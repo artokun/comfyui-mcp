@@ -89,7 +89,7 @@ describe("the panel update against Manager 4.7", () => {
     expect(tasks.map((t) => t.kind)).toEqual(["update"]);
     expect(tookMs).toBeLessThan(10_000);
     expect(restart).not.toHaveBeenCalled();
-    expect(said).toEqual([expect.stringMatching(/Move that folder out of custom_nodes to another place.*Or, if you use git/)]);
+    expect(said).toEqual([expect.stringMatching(/If you use git, leave the folder.*Move the panel's folder out of custom_nodes to another place/)]);
     expect(said[0]).not.toMatch(/reinstall|my-work/);
     expect(log).toEqual([expect.stringMatching(/Not updatable branch: my-work/)]);
   });
