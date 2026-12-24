@@ -28,14 +28,14 @@ import {
   inheritWorkflowListReadiness,
   readWorkflowListReadiness,
 } from "./panel-workflow-readiness.js";
-import { chooseVersionStep } from "./panel-version-step.js";
+import { chooseVersionStep, newestPanel, updateInManager } from "./panel-version-step.js";
 import { midCommandDisconnectMessage } from "./mid-command-remedy.js";
 import {
   describePanelUpdateRecovery,
   type PanelBundleSkew,
 } from "./panel-recovery.js";
 import { primePanelBase, verifiedPanelDiskVersion } from "./panel-workspace.js";
-import { compareSemver, detectInstallMode } from "./self-update.js";
+import { compareSemver, detectInstallMode, isNewer } from "./self-update.js";
 import { SHARED_SESSION_SCOPE, isScopeAddress } from "./session-scope.js";
 import type { ScopeRepinOutcome, ScopeRepinRequest } from "../orchestrator/turn-origins.js";
 import {
@@ -1196,9 +1196,9 @@ function buildPanelTooOldError(
   // nothing actionable is lost by declining to guess the cause.
   const provenOld =
     !!min && !!reading.version && SEMVER_RE.test(min.trim()) && compareSemver(reading.version, min) < 0;
-  const remedy = min
-    ? `update the ComfyUI-MCP panel to ≥${min} (ComfyUI Manager → update comfyui-mcp panel), then reconnect.`
-    : `update the ComfyUI-MCP panel to the latest release (ComfyUI Manager → update comfyui-mcp panel), then reconnect.`;
+  const remedy =
+    `${min ? `it needs panel ≥${min}. To update, ` : ""}` +
+    `${updateInManager(min && isNewer(min, newestPanel()) ? min : undefined)}. Then restart ComfyUI and reload the page.`;
   const e = new Error(
     provenOld
       ? `This ComfyUI-MCP panel is too old for "${cmd}"${detected} — ${remedy}`
