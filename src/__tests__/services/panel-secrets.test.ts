@@ -133,7 +133,7 @@ describe("panel-secrets (canonical .env store)", () => {
     } finally {
       vi.unstubAllEnvs();
     }
-    const source = readFileSync(join(import.meta.dirname, "../../orchestrator/index.ts"), "utf-8");
+    const source = readFileSync(join(import.meta.dirname, "../../orchestrator/index.ts"), "utf-8").replace(/\r\n/g, "\n");
     const servers = source.match(/^ *comfyui: \{\n[^]*?^ *env: .*$/gm) ?? [];
     expect(servers.length).toBeGreaterThanOrEqual(2);
     for (const s of servers) expect(s).toContain("env: buildComfyuiMcpEnv({");

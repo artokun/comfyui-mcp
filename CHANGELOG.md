@@ -9,7 +9,7 @@ All notable changes to this project are documented here. This project adheres to
 ### MCP
 
 #### Fixed
-- You can keep chatting while an update is being installed. An agent that starts at that moment waits for up to a minute, and the chat says why. Your message is kept. Before, the agent could fail to start, and the bridge stopped.
+- You can keep chatting while an update is being installed. An agent that starts at that moment waits for up to a minute, and the chat says why. Your message is kept. Before, the agent could fail to start, and the bridge stopped. (#3180)
 - An agent that can't start no longer stops the bridge. The chat says what went wrong, and your message is sent together with your next one.
 - The bridge installs an update only when no agent is working. "Update now" also waits for that, and the chat says so.
 - The bridge looks for an update two minutes after it starts, then every hour.
