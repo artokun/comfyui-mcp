@@ -653,6 +653,23 @@ describe("runPanelAction", () => {
     expect(r.message).toMatch(/0\.11\.28.*0\.11\.32/);
   });
 
+  it.each([[true, true], [false, false]])("says where edits are only for a git copy (%s)", async (gitCheckout, said) => {
+    const dir = join(CUSTOM_NODES, "comfyui-mcp-panel");
+    const pyPath = join(dir, "pyproject.toml");
+    const h = makeDeps({
+      comfyuiPath: COMFY,
+      files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.28") },
+      updateDetails: { total_count: 1, done_count: 1, is_processing: false },
+      onUpdate: ({ files }) => {
+        files[pyPath] = pyproject(PANEL_REGISTRY_ID, "0.11.32");
+      },
+    });
+    const update = h.deps.update;
+    const r = await runPanelAction("update", { ...h.deps, update: async (o) => ({ ...(await update(o)), gitCheckout }) });
+    expect(r.message.includes("git stash list")).toBe(said);
+    expect(r.result.gitCheckout).toBe(gitCheckout);
+  });
+
   it("#639: git-HEAD advances WITHOUT a version bump (nightly) → updated + restart", async () => {
     const dir = join(CUSTOM_NODES, "comfyui-mcp-panel");
     const pyPath = join(dir, "pyproject.toml");

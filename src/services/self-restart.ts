@@ -198,7 +198,10 @@ export interface SelfRestartDeps {
     from?: string;
     to?: string;
     note?: string;
+    gitCopy?: boolean;
   } | void>;
+  /** The panel that was just updated is a git copy: tell every tab where its edits are. */
+  announceGitCopy?: () => void;
   /** Broadcast a chat line to every panel tab. */
   announce: (text: string) => void;
   /** Clean teardown (close bridge/listeners, stop agents) — NO process.exit. */
@@ -604,6 +607,7 @@ export class SelfRestarter {
       this.noteDeferred("panel", panelRes.from, panelRes.to);
     } else if (panelRes?.action === "updated" && panelRes.note) {
       this.deps.announce(`⬆️ ${panelRes.note}`);
+      if (panelRes.gitCopy) this.deps.announceGitCopy?.();
     }
   }
 

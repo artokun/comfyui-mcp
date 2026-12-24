@@ -225,6 +225,7 @@
       "download": "⚠️ 此面板版本過舊，無法安全連線，而且 ComfyUI Manager 未能下載新版本。請檢查執行 ComfyUI 的電腦能否連上網際網路。{install}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
       "failed": "⚠️ 此面板版本過舊，無法安全連線，也未能自動更新。{install}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
       "forked": "⚠️ 此面板版本過舊，無法安全連線。它是修改過的副本，因此未作更動。請將您的副本更新到面板版本 {version} 或更新版本，然後重新啟動 ComfyUI。若想使用原版面板：{move}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
+      "git_copy": "此面板的資料夾是 git 副本。如果您改過其中的檔案，ComfyUI Manager 可能已將您的變更另外存放。如果資料夾裡找不到這些變更，請查看 `git stash list`、名稱以 `backup_` 開頭的分支，以及 `git reflog`。",
       "install": "在 ComfyUI-Manager 中搜尋「{pack}」。點擊卡片上的版本號，選擇 {version} 或更新版本（以版本號為準），在該清單中向下捲動，再按下那裡的「安裝」按鈕。然後重新啟動 ComfyUI。",
       "manual": "⚠️ 此面板版本過舊，無法安全連線。這個副本不是由 ComfyUI Manager 安裝的，或者已經損毀，因此 ComfyUI Manager 無法更新它。{move}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
       "move": "請先把以下步驟讀完再開始，因為面板移走期間無法使用此聊天。將面板的資料夾移到 custom_nodes 之外的其他位置。只在 custom_nodes 中重新命名是不夠的。重新啟動 ComfyUI。{install}如果無法安裝新版本，請將資料夾移回原處並重新啟動 ComfyUI，即可恢復原來的狀態。",

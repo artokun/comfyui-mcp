@@ -50,6 +50,7 @@ import {
 } from "../services/frontend-virtual-types.js";
 import { bridgeProofOk } from "../services/bridge-pairing.js";
 import { createPanelHealer } from "../services/panel-remote-heal.js";
+import { gitCopyNote } from "../services/git-copy-note.js";
 import { setupSecureBridge, resolveComfyuiPathForTarget, type SecureBridge } from "../services/secure-bridge.js";
 import { createLocalAdvertiser } from "../services/local-advertise.js";
 import {
@@ -1628,7 +1629,17 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   };
   // What pods are given instead of the token; see UiBridge.useTicket.
   const bridgeTicket = randomBytes(24).toString("hex");
-  const healPanel = createPanelHealer();
+  /** The ComfyUI whose git copy of the panel was updated, until its new panel has heard about it. */
+  let gitCopyUpdatedOn: string | undefined;
+  const sayGitCopy = (tab: string): void => {
+    bridge.push({ type: "say", text: gitCopyNote(bridge.tabLocale(tab)) }, tab);
+  };
+  /** A tab can be open on another ComfyUI than the one in use. Phones have no such folder. */
+  const showsGitCopyOf = (tab: string, base: string): boolean => {
+    const at = bridge.tabOrigin(tab);
+    return !headlessTabs.has(tab) && (!at || !URL.canParse(at) || new URL(at).origin === new URL(base).origin);
+  };
+  const healPanel = createPanelHealer({ gitCopyUpdated: (base) => (gitCopyUpdatedOn = base) });
   bridge.useTicket({
     value: bridgeTicket,
     proves: (proof) => bridgeProofOk(bridgeTicket, proof),
@@ -4367,6 +4378,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           manager.modelOverrideFor(agentKeyFor(panelTabId)) ?? currentModelFor(backend),
           backend,
         );
+        // After the models frame, on which a panel may clear its chat.
+        if (gitCopyUpdatedOn === getComfyUIBaseUrl() && showsGitCopyOf(panelTabId, gitCopyUpdatedOn)) {
+          gitCopyUpdatedOn = undefined;
+          sayGitCopy(panelTabId);
+        }
         sayUnanswered(panelTabId);
       })
       .catch(() => {
@@ -7852,6 +7868,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     applyAllowed: applyAutoUpdateAllowed,
     panelTick: async ({ apply }) => tickPanelAutoUpdate({ apply }),
     announce: (text) => void bridge.push({ type: "say", text }),
+    announceGitCopy: () => {
+      for (const { tab_id } of bridge.tabs()) if (showsGitCopyOf(tab_id, getComfyUIBaseUrl())) sayGitCopy(tab_id);
+    },
     teardown: teardownCore,
   });
   if (stopAdmission) {

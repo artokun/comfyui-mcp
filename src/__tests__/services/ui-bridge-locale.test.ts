@@ -468,6 +468,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     why: "sayUnanswered: unansweredSay() in start-failure-notice.ts is a trFor call in the tab's language",
   },
   {
+    file: "orchestrator/index.ts",
+    fragment: `text: gitCopyNote(bridge.tabLocale(tab))`,
+    why: "gitCopyNote() in services/git-copy-note.ts is a trFor call in the tab's language",
+  },
+  {
     file: "services/ui-bridge.ts",
     fragment: `say: (text) => send({ type: "say", text })`,
     why: "WaitingPage.say only carries the line; its one caller, tellPage() in panel-remote-heal.ts, trFor's it in page.locale",

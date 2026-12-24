@@ -33,6 +33,7 @@ function setup(over: Partial<PanelHealDeps> = {}) {
     sleep: async (ms) => void (clock += ms),
     now: () => clock,
     tell: (m) => void calls.push(`tell: ${m}`),
+    gitCopyUpdated: (base) => void calls.push(`git copy: ${base}`),
     ...over,
   };
   const page = (tabId = "t", panelVersion: string | undefined = "1.2.1") => ({
@@ -441,7 +442,6 @@ describe("createPanelHealer", () => {
 
   it.each<[Refusal, RegExp]>([
     ["blocked", /security level of ComfyUI Manager/],
-    ["download", /couldn't download the new version/],
     ["other", /could not be updated automatically/],
   ])("tries once more, and never says it waits, for a %s refusal", async (why, line) => {
     let at = 0;
@@ -530,8 +530,133 @@ describe("createPanelHealer", () => {
     });
     const p = page();
     await heal(p);
-    expect(calls).toEqual(["restart"]);
+    // Told once the new panel connects; this page is about to reload.
+    expect(calls).toEqual(["restart", `git copy: ${BASE}`]);
+    expect(p.say).not.toHaveBeenCalled();
     expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  const SKIP: UpdateAnswer = { ok: false, why: "checkout", said: "skip", gitCheckout: true };
+  const NOTE = /This panel's folder is a git copy.*`git stash list`.*`backup_`.*`git reflog`/;
+
+  it("restarts after a skip that did bring the new files: a detached copy went back to its main branch", async () => {
+    let version = "1.2.1";
+    const { heal, calls, page } = setup({
+      installedVersion: async () => version,
+      update: async () => ((version = "1.2.2"), SKIP),
+    });
+    const p = page();
+    await heal(p);
+    // Commits of one's own on the detached copy are left behind.
+    expect(calls).toEqual(["restart", `git copy: ${BASE}`]);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a quiet ComfyUI after such a skip too", async () => {
+    let version = "1.2.1";
+    const { heal, calls, page } = setup({
+      installedVersion: async () => version,
+      update: async () => ((version = "1.2.2"), SKIP),
+      idle: async () => false,
+    });
+    await heal(page());
+    expect(calls).toEqual([expect.stringMatching(/stayed busy/)]);
+  });
+
+  it.each([["old", "1.2.1"], ["unreadable", undefined], ["not told", null]])(
+    "refuses after a skip when the version is %s",
+    async (_name, after) => {
+      let version: string | null | undefined = "1.2.1";
+      const { heal, calls, page } = setup({
+        installedVersion: async () => version,
+        update: async () => ((version = after), SKIP),
+      });
+      const p = page();
+      await heal(p);
+      expect(calls).toEqual([expect.stringMatching(/did not accept the update: skip/)]);
+      expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/its own branch or its own changes/));
+      expect(p.say.mock.calls[0]![0]).not.toMatch(NOTE);
+    },
+  );
+
+  it("says where edits are when a pull failed for good, in the page's language", async () => {
+    let at = 0;
+    const { heal, page } = setup({
+      update: async () => ({ ok: false, why: "unclear", gitCheckout: true }),
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+    });
+    const en = page("en");
+    const fr = { ...page("fr"), locale: "fr" as const };
+    await Promise.all([heal(en), heal(fr)]);
+    expect(en.say.mock.calls.at(-1)![0]).toMatch(NOTE);
+    expect(fr.say.mock.calls.at(-1)![0]).toMatch(/copie git.*`git stash list`.*`backup_`/);
+  });
+
+  it("remembers a pull from an earlier try, and one whose restart came later", async () => {
+    let version = "1.2.1";
+    let tries = 0;
+    const { heal, calls, page, advance } = setup({
+      installedVersion: async () => version,
+      update: async () =>
+        ++tries === 1 ? { ok: false, why: "unclear", gitCheckout: true } : ((version = "1.2.2"), SKIP),
+      idle: async () => false,
+    });
+    await heal(page());
+    expect(calls).toEqual([expect.stringMatching(/stayed busy/)]);
+    advance(31 * 60_000); // the user has restarted ComfyUI by now
+    await heal(page());
+    await heal(page());
+    expect(calls.filter((c) => c.startsWith("git copy"))).toHaveLength(1);
+  });
+
+  it("never mentions git for a registry copy", async () => {
+    const { heal, calls, page } = setup({ update: async () => ({ ok: false, why: "other" }) });
+    const p = page();
+    await heal(p);
+    expect(p.say.mock.calls[0]![0]).not.toMatch(NOTE);
+    expect(calls).not.toContain(`git copy: ${BASE}`);
+  });
+
+  it("tries a failed download again for five minutes, also after a long wait for Manager", async () => {
+    let at = 0;
+    const { heal, page } = setup({
+      update: async () => ({ ok: false, why: at < 6 * 60_000 ? "loading" : "download" }),
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+    });
+    const p = page();
+    await heal(p);
+    expect(at).toBe(11 * 60_000);
+    expect(p.say.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(/^Updating the Agent panel/),
+      expect.stringMatching(/couldn't download the new version/),
+    ]);
+  });
+
+  it("updates when the second download works", async () => {
+    let tries = 0;
+    const { heal, calls, page } = setup({ update: async () => (++tries === 1 ? { ok: false, why: "download" } : OK) });
+    await heal(page());
+    expect(calls).toEqual(["restart"]);
+  });
+
+  it.each<[Refusal, RegExp]>([
+    ["blocked", /security level/],
+    ["download", /couldn't download/],
+  ])("doesn't give the %s reason of the first try when the second one breaks off", async (why, stale) => {
+    let tries = 0;
+    const { heal, page } = setup({
+      update: async () => {
+        if (++tries === 1) return { ok: false, why };
+        throw new Error("socket hang up");
+      },
+    });
+    const p = page();
+    await heal(p);
+    const line = p.say.mock.calls.at(-1)![0];
+    expect(line).toMatch(/could not be updated automatically/);
+    expect(line).not.toMatch(stale);
   });
 });
 

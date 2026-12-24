@@ -15,6 +15,7 @@ import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
 import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin, PROOF_PANEL_VERSION } from "./bridge-pairing.js";
+import { gitCopyNote } from "./git-copy-note.js";
 import { errorStatus, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isPanelFork, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
@@ -35,13 +36,15 @@ const UPDATE_RETRY_MS = 20_000;
 /** "An error occurred while updating" says nothing. A Manager that is still loading answers
  *  a git checkout with it, and so does one that never updates it, before 4.4 for any reason. */
 const NO_REASON_LIMIT_MS = 5 * 60_000;
+/** A download that failed may work a moment later. */
+const DOWNLOAD_LIMIT_MS = 5 * 60_000;
 const MAX_RELOADS_PER_TAB = 2;
 const MAX_PAGES = 32;
 
 /**
- * Why Manager turned an update down. "loading" passes by itself, and "unclear" may. The
- * others stay: a "checkout" that is on a branch of its own or has no remote, a "manual" copy
- * that Manager did not install, its security level, or a "download" that failed.
+ * Why Manager turned an update down. "loading" passes by itself, and "unclear" or a
+ * "download" that failed may. The others stay: a "checkout" that is on a branch of its own or has
+ * no remote, a "manual" copy that Manager did not install, or its security level.
  */
 export type Refusal = "loading" | "unclear" | "checkout" | "manual" | "blocked" | "download" | "other";
 
@@ -52,7 +55,7 @@ export function readUpdateResult(result: string | undefined, gitCheckout = false
   // Before 4.0 Manager keeps no result, so `said` stays empty.
   if (result === undefined || result === "success") return { ok: true, said: result, gitCheckout };
   const why: Refusal =
-    // Up to date with its own branch, and that branch is too old.
+    // Up to date with its own branch. The caller looks whether that branch is new enough.
     result === "skip" ? (gitCheckout ? "checkout" : "other")
     : /^(Not updatable branch|Failed to switch to default branch|Failed to get remote)/.test(result) ? "checkout"
     : /^(Cannot update '|Not a git repository|Path not found)/.test(result) ? "manual"
@@ -62,6 +65,11 @@ export function readUpdateResult(result: string | undefined, gitCheckout = false
     : /^An error occurred while updating/.test(result) ? (gitCheckout ? "unclear" : "loading")
     : "other";
   return { ok: false, why, said: result, gitCheckout };
+}
+
+/** Manager may have pulled: it said so, or it failed at a point that doesn't rule it out. */
+function mayHavePulled({ ok, why, said, gitCheckout }: UpdateAnswer): boolean {
+  return gitCheckout === true && said !== "skip" && (ok || why === "unclear" || why === "other");
 }
 
 /** The ComfyUI in use when a job started. */
@@ -95,6 +103,9 @@ export interface PanelHealDeps {
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   tell: (message: string) => void;
+  /** Manager updated a git copy of the panel there. The user is told once the new panel connects:
+   *  the old page is about to reload. */
+  gitCopyUpdated: (base: string) => void;
 }
 
 async function getJson(url: string): Promise<Record<string, unknown> | undefined> {
@@ -181,6 +192,7 @@ const defaultDeps: PanelHealDeps = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: () => Date.now(),
   tell: (message) => logger.warn(message),
+  gitCopyUpdated: () => {},
 };
 
 const NO_ANSWER = "no answer";
@@ -282,12 +294,15 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const forks = new Set<string>();
   /** Why Manager turned the last update down. */
   const refusals = new Map<string, Refusal>();
+  /** Git copies that Manager may have pulled, until the user has been told about it. */
+  const pulled = new Set<string>();
 
   /** One line per tab in the panel's own chat. The reason stays in the log. */
   function tellPage(page: WaitingPage, base: string): void {
     if (told.has(page.tabId)) return;
     const locale = page.locale ?? "en";
-    const line = refusalLine(locale, forks.has(base) ? "forked" : refusals.get(base));
+    const refusal = refusalLine(locale, forks.has(base) ? "forked" : refusals.get(base));
+    const line = pulled.has(base) ? `${refusal}\n\n${gitCopyNote(locale)}` : refusal;
     if (!page.say(line)) return;
     if (told.size > 500) told.clear();
     told.add(page.tabId);
@@ -340,18 +355,28 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     const noReasonUntil = deps.now() + NO_REASON_LIMIT_MS;
     let exact = false;
     let refusedBefore = false;
+    let downloadUntil: number | undefined;
     let answer: UpdateAnswer;
     for (;;) {
       try {
         answer = await deps.update(target, (exact = !exact) ? version : undefined);
       } catch (err) {
-        if (!(err instanceof PackNotResolvedError)) throw err;
+        if (!(err instanceof PackNotResolvedError)) {
+          refusals.delete(base); // that was the answer to an earlier try
+          throw err;
+        }
         // Manager knows a git checkout for the panel only once its catalogue is in. One it does
         // not list after that, such as a copy without a remote, is not its own: an install
         // would leave two active panels.
         answer = { ok: false, why: err.notYet ? "loading" : "manual", said: err.message };
       }
-      if (answer.ok && answer.gitCheckout) {
+      if (mayHavePulled(answer)) pulled.add(base);
+      // On a detached copy, Manager first switches to the main branch. If that one is already new,
+      // there is nothing left to pull and it says "skip", but the files did change.
+      if (answer.gitCheckout && answer.said === "skip" && current(await deps.installedVersion(base))) {
+        pulled.add(base); // commits of one's own on that detached copy are only in the reflog now
+        answer = { ok: true, gitCheckout: true };
+      } else if (answer.ok && answer.gitCheckout) {
         // A pull changes the files at once. If they are still old, a restart is no help:
         // the branch is old too, or, when Manager keeps no result, it may have done nothing.
         const now = await deps.installedVersion(base);
@@ -366,11 +391,13 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       refusals.set(base, why === "unclear" ? "checkout" : why);
       // Waiting changes nothing for a modified copy, or one that Manager cannot update.
       if (why === "checkout" || why === "manual" || (await isFork(base))) return refused;
-      const waits = why === "loading" || why === "unclear";
-      // The other way to update gets its turn, then a refusal that is not about loading is final.
+      const waits = why === "loading" || why === "unclear" || why === "download";
+      if (why === "download") downloadUntil ??= deps.now() + DOWNLOAD_LIMIT_MS;
+      // The other way to update gets its turn, then a refusal that can't pass by itself is final.
       if (!waits && refusedBefore) return refused;
       refusedBefore = !waits;
-      if (deps.now() >= (why === "unclear" ? noReasonUntil : giveUpAt)) return refused;
+      const until = why === "unclear" ? noReasonUntil : why === "download" ? downloadUntil! : giveUpAt;
+      if (deps.now() >= until) return refused;
       if (waits) slow();
       await deps.sleep(waits ? UPDATE_RETRY_MS : POLL_MS);
       if (!target.holds()) return moved;
@@ -411,7 +438,10 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     } catch (err) {
       why = err instanceof Error ? err.message : String(err);
     }
-    if (why === undefined) return "current";
+    if (why === undefined) {
+      if (pulled.delete(target.base)) deps.gitCopyUpdated(target.base);
+      return "current";
+    }
     if (why === NO_ANSWER) {
       logger.info(`[panel-heal] ${target.base} did not answer; its panel is checked again when a page next connects`);
       return "unknown";

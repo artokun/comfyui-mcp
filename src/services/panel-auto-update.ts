@@ -46,13 +46,15 @@ export interface PanelAutoUpdateResult {
   from?: string;
   to?: string;
   note?: string;
+  /** ComfyUI Manager pulled a git copy; see gitCopyNote(). */
+  gitCopy?: boolean;
 }
 
 export interface PanelAutoUpdateDeps {
   env: () => NodeJS.ProcessEnv;
   panelStatus: () => Promise<PanelStatus>;
   latestVersion: () => Promise<string | undefined>;
-  updatePanel: () => Promise<{ installedVersion?: string }>;
+  updatePanel: () => Promise<{ installedVersion?: string; gitCopy?: boolean }>;
 }
 
 async function defaultLatestVersion(): Promise<string | undefined> {
@@ -64,9 +66,9 @@ const defaultDeps: PanelAutoUpdateDeps = {
   panelStatus: () => panelStatus(),
   latestVersion: defaultLatestVersion,
   updatePanel: async () => {
-    await runPanelAction("update");
+    const { result } = await runPanelAction("update");
     const after = await panelStatus();
-    return { installedVersion: after.installedVersion };
+    return { installedVersion: after.installedVersion, gitCopy: result.gitCheckout };
   },
 };
 
@@ -173,6 +175,7 @@ export async function tickPanelAutoUpdate(
       note:
         `Updated ComfyUI-MCP panel ${current} → ${after.installedVersion ?? latest}. ` +
         `Restart ComfyUI to load it.`,
+      ...(after.gitCopy ? { gitCopy: true } : {}),
     };
   } catch (err) {
     logger.debug(

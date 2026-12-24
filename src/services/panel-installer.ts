@@ -64,6 +64,7 @@ import {
   describePanelUpdateRecovery,
   PANEL_REPO_URL,
 } from "./panel-recovery.js";
+import { gitCopyNote } from "./git-copy-note.js";
 import { compareSemver } from "./self-update.js";
 import { SEMVER_RE } from "./ui-bridge.js";
 import {
@@ -2851,7 +2852,8 @@ function finalizeUpdate(
       restartRequired: true,
       message:
         `Panel updated (${from} → ${to}) via ComfyUI-Manager (${PANEL_VERSION}). ` +
-        `RESTART ComfyUI to load the updated panel node.`,
+        `RESTART ComfyUI to load the updated panel node.` +
+        (result.gitCheckout ? ` ${gitCopyNote()}` : ""),
       previousVersion,
       installedVersion,
     };
@@ -2874,7 +2876,8 @@ function finalizeUpdate(
       `version number, so whether this moved FORWARD or BACKWARD could NOT be ` +
       `established — this is not being reported as an upgrade. RESTART ComfyUI to load ` +
       `what is now on disk, then check the version with ` +
-      `${describeInstallPanelAction("status", "a re-check on the ComfyUI host")}.`;
+      `${describeInstallPanelAction("status", "a re-check on the ComfyUI host")}.` +
+      (result.gitCheckout ? ` ${gitCopyNote()}` : "");
     return {
       action: "update",
       result: { ...result, message },
