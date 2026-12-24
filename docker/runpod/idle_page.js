@@ -3,12 +3,15 @@
 // Moving nodes and chatting with the agent never reach the pod by themselves, so
 // this tells it "someone is here": on real mouse, keyboard, wheel or touch input,
 // and while the agent works in this page. At most once a minute, and never WHAT
-// was typed or clicked. A tab nobody touches sends nothing.
+// was typed or clicked. Switching back to this tab counts once, like input. A tab
+// nobody touches sends nothing, also when it stays visible on the screen.
 //
-// It also shows the pod's warning before a stop. Works without the Agent Panel.
+// It also shows the pod's warning before a stop: in the page, or in the tab's title
+// while the tab is in the background. Works without the Agent Panel.
 
 const POD = "/comfyui-mcp/pod.json";
 const IN_USE = "/comfyui-mcp/in-use";
+const UNREACHED = "Could not reach the pod. Trying again.";
 // The panel shows these only while the agent works on a turn.
 const AGENT = ".cmcp-thinking:not(.reconnecting), .cmcp-tab-spinner";
 
@@ -16,7 +19,11 @@ let gap = 60000;          // shortest time between two signals
 let every = 30000;        // how often to look at the pod's state
 let lastSent = -Infinity;
 let owed = null;          // use that the pod has not been told about yet
+let sending = false;
+let failed = false;       // the last signal did not reach the pod
+let delivered = 0;
 let timer = 0;
+let next = 0;             // the next look()
 let warning = false;
 let graph = null;
 let mouse = null;
@@ -28,18 +35,23 @@ async function send() {
   const why = owed;
   if (!why) return;
   owed = null;
+  sending = true;
   lastSent = performance.now();
   try {
     // The header keeps other websites out: a browser asks permission before
     // sending it across sites, and the pod never gives it.
-    const r = await fetch(IN_USE, { method: "POST", headers: { "x-cmcp-in-use": why }, cache: "no-store" });
+    const r = await fetch(IN_USE, { method: "POST", headers: { "x-cmcp-in-use": why }, cache: "no-store", signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error(String(r.status));
-    warning = false;
+    delivered++;
+    failed = warning = false;
     show(null);
   } catch {
     owed = owed || why;   // not delivered: try again soon
+    failed = true;
     if (!timer) timer = setTimeout(send, 5000);
-    if (warning) note("Could not reach the pod. Trying again.");
+    if (warning) note(UNREACHED);
+  } finally {
+    sending = false;
   }
 }
 
@@ -104,16 +116,40 @@ function note(text) {
   if (box) box.querySelector("[data-note]").textContent = text;
 }
 
+// The tab's title during a warning. ComfyUI sets the title itself and the panel reads the
+// workflow's name from it, so both keep working with ComfyUI's own title meanwhile.
+let ours = null;
+let theirs = "";
+function tabTitle(text) {
+  if (text === ours) return;
+  if (ours === null) {
+    theirs = document.title;
+    Object.defineProperty(document, "title", { configurable: true, get: () => theirs, set: (t) => { theirs = String(t); } });
+  }
+  ours = text;
+  if (text === null) {
+    delete document.title;
+    document.title = theirs;
+  } else {
+    (document.querySelector("title") || document.head.appendChild(document.createElement("title"))).textContent = text;
+  }
+}
+
 function show(s) {
-  if (!s) {
+  const left = s && Math.ceil(s.seconds_left / 60 - 0.25);
+  tabTitle(!s || !document.hidden ? null
+    : (s.state === "stopping" ? "Stopping" : s.state === "stop_failed" ? "Stop failed"
+      : s.seconds_left < 45 ? "Stops in <1 min" : `Stops in ${left} min`) + " \u00b7 ComfyUI");
+  // Nobody sees the box in a background tab, and it must not flash up on the way back.
+  if (!s || document.hidden) {
     box?.remove();
     box = null;
     return;
   }
-  const min = Math.ceil(s.seconds_left / 60 - 0.25);
   const title = s.state === "stopping" ? "This pod is stopping"
+    : s.state === "stop_failed" ? "This pod could not stop itself and still costs money"
     : s.seconds_left < 45 ? "This pod stops in less than a minute because nobody is using it"
-    : `This pod stops in ${min} minute${min === 1 ? "" : "s"} because nobody is using it`;
+    : `This pod stops in ${left} minute${left === 1 ? "" : "s"} because nobody is using it`;
   if (!box) {
     box = document.createElement("div");
     box.id = "cmcp-idle-stop";
@@ -143,24 +179,42 @@ function show(s) {
 }
 
 async function look() {
+  clearTimeout(next);
   listen(window);
   for (const f of document.querySelectorAll("iframe")) if (f.contentWindow) listen(f.contentWindow);
   if (agentWorking()) inUse("agent");
+  const before = delivered;
   try {
     // The header tells the pod that this page can report input.
-    const r = await fetch(POD, { headers: { "x-cmcp-page": "1" }, cache: "no-store" });
+    const r = await fetch(POD, { headers: { "x-cmcp-page": "1" }, cache: "no-store", signal: AbortSignal.timeout(15000) });
     const s = (await r.json()).idle_stop;
     if (s.minutes > 0) {                          // short limits need a shorter rhythm
       gap = Math.min(60000, s.minutes * 60000 / 5);
       every = Math.max(2000, Math.min(30000, s.minutes * 60000 / 10));
     }
-    warning = Boolean(s.warning) && !owed;
-    show(warning ? s : null);
+    if (!sending && before === delivered) {       // else this answer is older than the signal
+      warning = Boolean(s.warning) && (!owed || failed);
+      show(warning ? s : null);
+      if (warning && failed) note(UNREACHED);
+    }
   } catch {
     // starting, restarting, or not a Runpod pod
   }
-  setTimeout(look, every);
+  clearTimeout(next);
+  // Chrome slows a background tab down to one timer a minute after 5 minutes, but only
+  // timers that start each other directly: the request in between keeps this one on time.
+  next = setTimeout(look, every);
 }
+
+document.addEventListener("visibilitychange", async () => {
+  // Someone switched to this tab: that is use, before they even move the mouse. The pod
+  // hears it first, so a running warning ends instead of showing up for a moment.
+  if (!document.hidden) {
+    tabTitle(null);
+    await inUse("input");
+  }
+  look();
+});
 
 listen(window);
 look();

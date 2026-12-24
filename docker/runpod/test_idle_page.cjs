@@ -17,6 +17,14 @@
 //   website  another website open in the browser sends everything it can to the
 //            pod, over and over: all refused, and the pod must stop anyway
 //
+// These three hide the tab behind another one. Playwright shows every tab as visible,
+// so they drive the browser themselves (Chrome or Firefox, no window):
+//
+//   hidden   untouched in the background: the tab's title warns, then it stops
+//   back     switching back during the warning: one signal, title and pod as before,
+//            the message never flashes up; left visible but untouched, it stops
+//   hidden-agent   an agent turn in a background tab with slowed timers: must stay (12 minutes)
+//
 // "Stay" and "stop" are read from the pod's own pod.json. Needs playwright.
 const { chromium } = require("playwright");
 const [url, what, executablePath] = process.argv.slice(2);
@@ -90,6 +98,131 @@ async function website() {
   server.close();
   process.exit(ok ? 0 : 1);
 }
+/** Tabs that really get hidden: Chrome's and Firefox's own protocols, without Playwright. */
+async function openBrowser(path) {
+  const { spawn } = require("child_process");
+  const firefox = /firefox/i.test(path);
+  const dir = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "idle-page-"));
+  const proc = spawn(path, firefox
+    ? ["--headless", "--no-remote", "--profile", dir, "--remote-debugging-port", "0", "about:blank"]
+    : ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir, "--no-first-run", "--use-mock-keychain", "--window-size=1400,900", "about:blank"]);
+  process.on("exit", () => {
+    proc.kill("SIGKILL");
+    try { require("fs").rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* still in use: the system clears it */ }
+  });
+  const address = await new Promise((done, no) => {
+    let out = "";
+    const read = (d) => { out += d; const m = out.match(/ws:\S+/); if (m) done(m[0]); };
+    proc.stderr.on("data", read); proc.stdout.on("data", read);
+    setTimeout(() => no(new Error("the browser did not start: " + out.slice(0, 300))), 30000).unref();
+  });
+  const ws = new WebSocket(address + (firefox ? "/session" : ""));
+  await new Promise((done, no) => { ws.onopen = done; ws.onerror = () => no(new Error("no connection to the browser")); });
+  let n = 0;
+  const open = new Map();
+  ws.onmessage = (e) => {
+    const d = JSON.parse(e.data), p = open.get(d.id);
+    open.delete(d.id);
+    if (p) d.error ? p[1](new Error(JSON.stringify(d))) : p[0](d.result);
+  };
+  const call = (method, params = {}, more = {}) => new Promise((...p) => { open.set(++n, p); ws.send(JSON.stringify({ id: n, method, params, ...more })); });
+  if (firefox) await call("session.new", { capabilities: {} });
+  return async (address) => {
+    if (firefox) {
+      const { context } = await call("browsingContext.create", { type: "tab" });
+      await call("browsingContext.navigate", { context, url: address, wait: "complete" });
+      return {
+        front: () => call("browsingContext.activate", { context }),
+        run: async (code) => {
+          const r = await call("script.evaluate", { expression: `(async () => JSON.stringify((await (${code})) ?? null))()`, target: { context }, awaitPromise: true });
+          if (r.type !== "success") throw new Error(JSON.stringify(r).slice(0, 400));
+          return JSON.parse(r.result.value);
+        },
+      };
+    }
+    const { targetId } = await call("Target.createTarget", { url: address });
+    const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
+    return {
+      front: () => call("Target.activateTarget", { targetId }),
+      run: async (code) => {
+        const r = await call("Runtime.evaluate", { expression: code, awaitPromise: true, returnByValue: true }, { sessionId });
+        if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400));
+        return r.result.value;
+      },
+    };
+  };
+}
+async function background(limit) {
+  const tab = await openBrowser(executablePath);
+  const page = await tab(url);
+  await page.front();
+  for (let i = 0; !(await page.run("Boolean(window.app?.graph?._nodes)")); i++) {
+    if (i > 90) throw new Error("ComfyUI did not load");
+    await sleep(1000);
+  }
+  await sleep(8000);
+  await page.run(`(() => {
+    const t = window.idleTest = { signals: [], boxes: 0, titles: [], turns: [] }, real = window.fetch;
+    window.fetch = (u, o) => { if (String(u).endsWith("/comfyui-mcp/in-use")) t.signals.push(o.headers["x-cmcp-in-use"]); return real(u, o); };
+    document.addEventListener("visibilitychange", () => t.turns.push(document.visibilityState));
+    new MutationObserver(() => { if (document.getElementById("cmcp-idle-stop")) t.boxes++; }).observe(document.body, { childList: true });
+    new MutationObserver(() => t.titles.push(document.querySelector("title").textContent)).observe(document.head, { childList: true, subtree: true, characterData: true });
+  })()`);
+  const other = await tab("about:blank");
+  const test = () => page.run("({ ...idleTest, bar: document.querySelector('title').textContent, title: document.title, now: document.visibilityState })");
+  const states = new Set(), problems = [];
+  const must = (yes, text) => { if (!yes) problems.push(text); };
+  const until = async (ms, done) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(1000)) {
+      const s = await pod();
+      states.add(s.state);
+      if (await done(s)) return true;
+    }
+    return false;
+  };
+  const title = (await test()).title;
+  if (what === "hidden-agent") await page.run(`document.body.append(Object.assign(document.createElement("div"), { className: "cmcp-thinking" }))`);
+  await other.front();
+  await sleep(1000);
+  must((await test()).now === "hidden", "the tab was not hidden, so this proves nothing");
+
+  if (what === "hidden-agent") {
+    await until(330000 + limit * 3, ended);       // Chrome slows the timers down after 5 minutes
+    must(![...states].some((s) => s !== "active" && s !== "idle"), "the agent's work in a background tab was missed");
+  } else {
+    must(await until(limit * 1.6 + 180000, async (s) => s.warning && /^Stops in/.test((await test()).bar)), "the title did not warn");
+    must((await test()).title === title, "scripts in the page see the warning as ComfyUI's title");
+  }
+  if (what === "hidden") {
+    await page.run(`void (document.title = "renamed - ComfyUI")`);
+    const t = await test();
+    must(t.title === "renamed - ComfyUI" && /^Stop/.test(t.bar), "a title set by ComfyUI got lost or replaced the warning");
+    must(await until(limit * 1.6 + 180000, ended), "did not stop");
+    must((await test()).signals.length === 0, "a background tab reported use");
+    must((await test()).boxes === 0, "the message was put into a hidden page");
+  } else if (what === "back") {
+    await page.front();
+    await sleep(1500);
+    let t = await test();
+    const s = await pod();
+    must(!s.warning && s.idle_seconds < 10, "coming back did not cancel the stop");
+    must(t.bar === title && t.title === title, `the title is not back: ${t.bar}`);
+    must(t.signals.join() === "input", "coming back must send one signal, sent: " + t.signals.join());
+    for (let i = 0; i < 5; i++) { await other.front(); await sleep(500); await page.front(); await sleep(500); }
+    t = await test();
+    must(t.turns.length >= 12, "the quick switches did not happen");
+    must(t.signals.length === 1, "quick switching sent more signals than input would");
+    must(t.boxes === 0, "the message flashed up");
+    must(await until(limit * 3 + 180000, ended), "a visible, untouched tab kept the pod running");
+    t = await test();
+    must(t.signals.length <= 2, "a visible, untouched tab reported use");
+    must(t.boxes > 0 && t.bar === title, "with the tab visible, the message belongs in the page and not in the title");
+  }
+  const t = await test();
+  console.log("  titles:", [...new Set(t.titles)].join(" | "), " signals:", t.signals.join() || "none");
+  console.log(problems.length ? "FAIL " : "ok   ", what, "states:", [...states].join(" "), problems.join("; "));
+  process.exit(problems.length ? 1 : 0);
+}
 const ended = (s) => ["stopping", "gone"].includes(s.state);
 
 (async () => {
@@ -97,6 +230,7 @@ const ended = (s) => ["stopping", "gone"].includes(s.state);
   if (!(start.minutes > 0) || !start.armed) throw new Error("the pod is not armed: " + JSON.stringify(start));
   if (what === "website") return website();
   const limit = start.minutes * 60000;
+  if (["hidden", "back", "hidden-agent"].includes(what)) return background(limit);
   const browser = await chromium.launch({ executablePath });
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const signals = [];

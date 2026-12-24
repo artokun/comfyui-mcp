@@ -51,6 +51,7 @@ This design **inverts** that:
 |---------|----------------|---------------------|
 | ComfyUI install + venv | **image** `/opt/ComfyUI` (immutable) | n/a (re-pulled with the image) |
 | `custom_nodes` (Agent Panel + your installs) | **volume** `/workspace/custom_nodes` (symlinked; image nodes seeded each boot) | **Yes** |
+| Node pack folders the start had to replace | **volume** `/workspace/node-pack-backups` (`<pack>-previous` is the last replaced copy of a pack and is overwritten at its next update; the folders with a date are never cleaned up, so delete what you no longer need) | **Yes** |
 | ComfyUI-Manager | **image** venv (pip package) | n/a (in the image) |
 | Custom-node pip cache | **volume** `/workspace/.cache/pip` | **Yes** |
 | Other caches (HF / torch / npm) | **container** ephemeral disk | **No** — ephemeral |
@@ -63,6 +64,9 @@ This design **inverts** that:
 data **and your custom nodes** live on the volume. A restart is `mkdir -p` the
 user-data dirs, symlink + seed `custom_nodes`, reinstall node deps from the
 persistent cache, and launch from the baked venv. No full install/sync/seed.
+
+Use a volume with one pod at a time: two pods starting on the same volume can disturb
+each other's node pack updates.
 
 ### Custom nodes persist on the volume
 
@@ -492,6 +496,12 @@ If you work that way, raise the limit or run `idle-stop keep`.
 Three minutes before the stop (halfway through, for limits under 6 minutes) the
 ComfyUI page shows a message with a "Keep it running" button, and the pod log says it
 too. Any input in the page cancels the stop. All checks run once more immediately before the stop.
+While the ComfyUI tab is in the background, its title shows the countdown instead, and
+switching back to the tab counts as use; a tab that just stays visible does not.
+A program that switches tabs by itself, or a screen that wakes up with the ComfyUI tab
+in front, counts as use too, so the pod can stay on longer than you expect.
+With a limit under 5 minutes, the pod can stop while an agent works in a background
+tab, because browsers slow such tabs down.
 
 If a check cannot be read, the pod stops 2 hours after the last use that the other
 checks see, with the same message before the stop. The log says at once which check it
@@ -613,7 +623,7 @@ Create a **Pod template** (or fill these on a one-off GPU pod):
 | `COMFY_EXTRA_ARGS` | *(empty)* | extra ComfyUI flags appended verbatim by the entrypoint |
 | `COMFY_HOME` | `/opt/ComfyUI` | baked ComfyUI path (rarely overridden) |
 | `WORKSPACE` | `/workspace` | network-volume mount (rarely overridden) |
-| `PANEL_AUTO_UPDATE` | `1` | fast-forward the Agent Panel to its latest release on every boot (git fetch + reset --hard, before ComfyUI launches) — reaches pods without a new image build. Automatically a no-op on a `PANEL_REF`-pinned build (detached HEAD). Set `0` to disable. |
+| `PANEL_AUTO_UPDATE` | `1` | fast-forward the Agent Panel to its latest release on every boot (in the image's own copy, before it goes onto the volume and ComfyUI launches) — reaches pods without a new image build. Automatically a no-op on a `PANEL_REF`-pinned build (detached HEAD). Set `0` to disable. If the check fails or is switched off, a newer version on the volume stays. Packs you changed yourself (files changed, added or committed, or your own fork) are not updated; the log names the reason. To update one by hand, move its folder out of `custom_nodes` and restart the pod: the start then installs the current version. A pack you only updated, for example through ComfyUI-Manager, is still updated. If the panel is already on the volume in another folder, the image's copy is not added. |
 | `HF_TOKEN` (or `HUGGINGFACE_TOKEN`) | *(unset)* | HuggingFace token for gated model downloads (exported to ComfyUI + Manager) |
 | `ARIA2_DISABLE` | `0` | set `1` to skip the aria2 download sidecar (Manager then uses its slow built-in downloader) |
 | `ARIA2_RPC_PORT` | `6800` | loopback port for the aria2 RPC daemon |
@@ -665,10 +675,10 @@ verifying `hf_transfer` imports** (with the flag set and the package missing,
 import for the same reason). Both are plain pod env opt-outs (`=0`); flip
 `HF_HUB_ENABLE_HF_TRANSFER=0` first when debugging a failing HF download.
 
-> **First boot vs warm restart:** both are fast. First boot additionally creates
-> the volume data dirs and copies the spotcheck model (if baked); warm restart
-> skips even those. Watch the pod log / the "starting" page; ComfyUI init is
-> ~30-60s either way.
+> **First boot vs warm restart:** the first boot can take several minutes on a slow
+> volume, because it copies the spotcheck model (if baked) and the image's node packs.
+> A warm restart copies only files that changed. The "starting" page and the pod log
+> show the current step.
 
 ---
 
@@ -850,6 +860,7 @@ Draft pins/assumptions — confirm before building/publishing:
 |------|---------|
 | `Dockerfile` | Multi-stage: lean `runpod/base` final stage; `aitrepreneur` donor stage for service artifacts; ARG-gated SDXL spotcheck stage. **Bakes** ComfyUI + cu130 venv + Manager v2 + Agent Panel into `/opt/ComfyUI` (run from there; never synced to the volume). |
 | `post_start.sh` | Boot hook (installed as `/post_start.sh`): `mkdir` the `/workspace` data dirs, first-boot spotcheck-model copy, Manager-gate write, ancillary services, and ComfyUI launch from the baked venv with the per-dir flags. |
+| `test_node_packs.sh` | Test, not shipped: how the start updates the image's node packs and puts them on the volume. Linux with git, rsync and python3; no container. |
 | `idle_watch.py` | Idle shutdown: stops a pod nobody uses (`IDLE_STOP_MINUTES`), serves its status, and is the `idle-stop` command. |
 | `idle_page.js`, `idle_page_init.py` | The part of the idle shutdown in the ComfyUI page: reports input, shows the warning. |
 | `pod_passwords.sh` | The `pod-passwords` command: makes and shows this pod's passwords. |
@@ -858,6 +869,6 @@ Draft pins/assumptions — confirm before building/publishing:
 | `test_image.sh`, `test_idle_harness.py`, `test_idle_page.cjs`, `test_deadman_harness.py` | Tests; not shipped in the image. |
 | `extra_model_paths.yaml` | Maps every model category to `/workspace/models/<cat>` with `is_default: true` (volume is the primary/download location). No `custom_nodes:` key (nodes stay in the image). |
 | `nginx.conf` | Self-contained reverse proxy (`:3000 → :3001`, websocket-aware, "starting" fallback) + code-server / app-manager fronts. Installed over the base's. |
-| `starting.html` | The auto-refreshing "ComfyUI is starting…" page nginx serves until upstreams are up. |
+| `starting.html` | The auto-refreshing "This pod is starting…" page nginx serves until upstreams are up. `post_start.sh` writes the current step into it. |
 | `config.ini` | Manager v2 gate template (`network_mode = personal_cloud`, `security_level = normal-`), copied to the volume user dir at boot. |
 | `README.md` | This document. |

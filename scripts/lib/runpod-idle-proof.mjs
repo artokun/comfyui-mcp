@@ -130,6 +130,8 @@ export function idleProof(t, browser) {
 
   return {
     hide,
+    idleStatus: async () => JSON.parse(await must(["idle-stop", "status"])),
+
     async start() {
       await must(["sh", "-c", `echo ${pod.id} > ${MARKER}`]);
       const own = await readPasswords();

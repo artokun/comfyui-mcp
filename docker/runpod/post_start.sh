@@ -39,6 +39,11 @@ set -uo pipefail   # NOT -e: services are best-effort; we must stay alive.
 
 log() { echo "[comfyui-mcp/post_start] $*"; }
 
+# What the pod is doing right now, on the page nginx shows until a service answers
+# (starting.html). Best-effort: the page must never keep the pod from booting.
+STARTING_PAGE="${STARTING_PAGE:-/usr/share/nginx/html/readme.html}"
+step() { sed -i "s|<!--step-->.*<!--/step-->|<!--step-->$1<!--/step-->|" "${STARTING_PAGE}" 2>/dev/null || true; }
+
 # ---- Config (override via pod Environment) ----------------------------------
 COMFY_HOME="${COMFY_HOME:-/opt/ComfyUI}"               # BAKED ComfyUI (image)
 SEED_MODELS="${SEED_MODELS:-/opt/ComfyUI-seed-models}" # baked spotcheck model(s)
@@ -53,8 +58,8 @@ COMFY_NETWORK_MODE="${COMFY_NETWORK_MODE:-personal_cloud}"
 COMFY_SECURITY_LEVEL="${COMFY_SECURITY_LEVEL:-weak}"
 COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS:-}"              # extra ComfyUI flags
 EXTRA_MODEL_PATHS="${EXTRA_MODEL_PATHS:-${COMFY_HOME}/extra_model_paths.yaml}"
-# Pull the latest Agent Panel release on every boot (git fetch + reset --hard,
-# BEFORE ComfyUI launches — see §4.5b) instead of waiting for a new pod image.
+# Pull the latest Agent Panel release on every boot (git fetch + reset --hard in the
+# image's own copy, BEFORE it goes onto the volume — see §0.5) instead of waiting for a new pod image.
 # Automatically a no-op for a PANEL_REF-pinned build (detached HEAD — pinning
 # means the user wants reproducibility, not drift). Set to 0 to disable outright.
 PANEL_AUTO_UPDATE="${PANEL_AUTO_UPDATE:-1}"
@@ -109,6 +114,30 @@ else
   log "WARNING: idle_watch.py is missing: this pod will NOT stop itself when idle"
 fi
 
+# ---- The one line a user needs to drive this pod's Agent Panel ---------------
+#
+# The panel already builds this command itself (its connectCommand() appends the
+# page's own origin whenever the page is served over https), but only INSIDE the
+# sidebar's setup card. A user who has not opened that card - or who is looking at
+# the "starting" page because ComfyUI is still booting - never sees it, and the
+# panel's Bridge URL field reads ws://127.0.0.1:9199, which looks like the pod is
+# misconfigured. It is not: the orchestrator runs on the USER's machine and tunnels
+# back to the panel, so this proxy URL is the only part they cannot guess.
+POD_URL=""
+[ -n "${RUNPOD_POD_ID:-}" ] && POD_URL="https://${RUNPOD_POD_ID}-3000.proxy.runpod.net"
+POD_URL_LOG="${POD_URL:-https://<pod-id>-3000.proxy.runpod.net}"
+
+# Stamp it into the "This pod is starting…" page (nginx serves that whenever :3001
+# is not reachable yet) - the FIRST thing anyone sees on a cold pod. Best-effort:
+# a missing or already-substituted page must never keep the pod from booting.
+if [ -f "${STARTING_PAGE}" ]; then
+  if sed -i "s|__POD_URL__|${POD_URL:-https://&lt;pod-id&gt;-3000.proxy.runpod.net}|g" "${STARTING_PAGE}" 2>/dev/null; then
+    log "starting page stamped with the connect command (${STARTING_PAGE})"
+  else
+    log "WARN: could not stamp ${STARTING_PAGE} — the starting page keeps its placeholder"
+  fi
+fi
+
 # -----------------------------------------------------------------------------
 # 0. GPU DRIVER PREFLIGHT. The host NVIDIA driver is NOT upgradable from inside the
 #    container, so a too-old driver (common when the scheduler drops a new GPU on a
@@ -123,6 +152,8 @@ if [ "${MIN_DRIVER}" != "0" ] && command -v nvidia-smi >/dev/null 2>&1; then
   log "GPU: ${GPU_NAME:-unknown} | driver: ${DRV:-unknown} (this image needs driver >= ${MIN_DRIVER})"
   if [ -n "${DRV_MAJOR}" ] && [ "${DRV_MAJOR}" -lt "${MIN_DRIVER}" ] 2>/dev/null; then
     pod problem "this machine's NVIDIA driver is too old for this image, deploy on another one"
+    step "This machine's NVIDIA driver is too old. Terminate this pod and deploy on another machine."
+    sed -i 's|This pod is starting…|This pod cannot start|; /class="spin"/d; /<!--wait-->/d; /class="sep"/,/Agent sidebar/d' "${STARTING_PAGE}" 2>/dev/null || true
     log "============================================================================"
     log "FATAL: host NVIDIA driver ${DRV} is TOO OLD for this image (needs >= ${MIN_DRIVER})."
     log "  The torch in this image is built for CUDA 13.0, which needs a newer driver, and the"
@@ -137,6 +168,60 @@ if [ "${MIN_DRIVER}" != "0" ] && command -v nvidia-smi >/dev/null 2>&1; then
 else
   [ "${MIN_DRIVER}" = "0" ] && log "driver preflight disabled (MIN_DRIVER=0)." \
     || log "WARNING: nvidia-smi not found — skipping GPU driver preflight."
+fi
+
+# -----------------------------------------------------------------------------
+# 0.5 NODE PACK UPDATES, in the image's own copy (CN_SEED, the pod's local disk) and in
+#     the background while the steps below run. Section 4.5(b) waits for this and copies
+#     the result onto the volume once. Doing it on the volume wrote every file twice,
+#     which took more than a minute on pods with a slow volume.
+#
+#     This decouples "get the latest Agent Panel / Crystools" from "wait for a new pod
+#     image". Every baked node is a plain git clone (see the Dockerfile).
+#     Per-node skip rules:
+#       * detached HEAD (a build pinned PANEL_REF/CRYSTOOLS_REF for
+#         reproducibility) — never silently overridden;
+#       * PANEL_AUTO_UPDATE!=1 disables the lot (same knob as before).
+#     Best-effort: any failure (offline pod, rate limit, force-pushed history)
+#     logs a warning; 4.5(b) then keeps a newer version on the volume.
+# -----------------------------------------------------------------------------
+CN_SEED="${COMFY_HOME}/custom_nodes_seed"
+NODE_UPDATE_TIMEOUT_S=30
+NODE_CHECKED="$(mktemp -d)"     # one empty file per pack whose check succeeded
+ff_baked_node() {  # $1 = dir under custom_nodes, $2 = display name
+  local dir="${CN_SEED}/$1" label="$2" branch rc=0
+  [ -d "${dir}/.git" ] || return 0
+  branch="$(git -C "${dir}" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  if [ -z "${branch}" ]; then
+    log "${label} checkout is pinned (detached HEAD) — skipping auto-update, as intended"
+    return 0
+  fi
+  log "checking for a newer ${label} (branch: ${branch})…"
+  # Only the download has a time limit: git cleans up after itself when it is asked to
+  # end, and the checkout is not touched until the download is complete.
+  timeout "${NODE_UPDATE_TIMEOUT_S}" git -C "${dir}" fetch --depth 1 origin "${branch}" \
+    >>"${LOG_DIR}/panel-update.log" 2>&1 || rc=$?
+  # The refresh tells git that the image's files are unchanged. Without it the reset
+  # rewrites all of them, and the copy onto the volume would have to do so too.
+  git -C "${dir}" update-index -q --refresh >/dev/null 2>&1 || true
+  if [ "${rc}" = 124 ]; then
+    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — no update this time; the next start checks again"
+  elif [ "${rc}" = 0 ] \
+     && git -C "${dir}" reset --hard "origin/${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1; then
+    : >"${NODE_CHECKED}/$1"
+    log "${label} up to date: $(git -C "${dir}" rev-parse --short HEAD 2>/dev/null)"
+  else
+    log "WARN: ${label} update check failed — no update this time (see panel-update.log)"
+  fi
+}
+NODE_UPDATE_PID=""
+if [ "${PANEL_AUTO_UPDATE}" = "1" ]; then
+  ( ff_baked_node "comfyui-mcp-panel" "Agent Panel" &
+    ff_baked_node "ComfyUI-Crystools" "Crystools" &
+    wait ) &
+  NODE_UPDATE_PID=$!
+else
+  log "baked-node auto-update disabled (PANEL_AUTO_UPDATE=${PANEL_AUTO_UPDATE})"
 fi
 
 # -----------------------------------------------------------------------------
@@ -191,6 +276,7 @@ if [ ! -f "${MODELS_DIR}/checkpoints/sd_xl_base_1.0.safetensors" ] \
      && [ "${WS_FREE_MB}" -lt "$((SEED_MODELS_MB + 2048))" ] 2>/dev/null; then
     log "SKIP spotcheck model: needs ~${SEED_MODELS_MB} MB (+2 GB headroom) but only ${WS_FREE_MB} MB free on ${WORKSPACE}."
   else
+    step "Copying the test model"
     log "first boot: copying baked spotcheck model(s) into models/checkpoints…"
     cp -n "${SEED_MODELS}"/*.safetensors "${MODELS_DIR}/checkpoints/" \
       && log "spotcheck model in place." \
@@ -273,6 +359,7 @@ MGR_PIP="${COMFY_HOME}/venv/bin/pip"
 MGR_PY="${COMFY_HOME}/venv/bin/python"
 mgr_ver() { "${MGR_PY}" -c "import importlib.metadata as m; print(m.version('comfyui-manager'))" 2>/dev/null || echo unknown; }
 if [ -x "${MGR_PIP}" ] && [ "${COMFY_AUTOUPDATE_MANAGER}" != "0" ]; then
+  step "Updating ComfyUI Manager"
   MGR_BEFORE="$(mgr_ver)"
   case "${COMFY_AUTOUPDATE_MANAGER}" in
     nightly) MGR_SPEC="git+https://github.com/Comfy-Org/ComfyUI-Manager.git@main" ;;
@@ -319,7 +406,7 @@ if [ -z "${JUPYTER_PASSWORD:-}" ] && [ "${JUPYTER_DISABLE_AUTH:-}" != "true" ] &
   if [[ "${RUNPOD_POD_ID:-}" =~ ^[A-Za-z0-9]+$ ]]; then
     JUPYTER_ORIGIN=("--ServerApp.allow_origin_pat=https://${RUNPOD_POD_ID,,}-8888\.(dev-)?proxy\.runpod\.net$")
   fi
-  log "starting JupyterLab on :8888…"
+  log "starting JupyterLab on :8888 with this pod's own password (the base image's line about skipping it does not apply)…"
   ( cd / && JUPYTER_TOKEN="${JUPYTER_PW}" exec nohup python -m jupyter lab --allow-root --no-browser --port=8888 \
       --ServerApp.port_retries=0 "--ip=*" --FileContentsManager.delete_to_trash=False \
       "--ServerApp.terminado_settings={\"shell_command\":[\"/bin/bash\"]}" \
@@ -507,9 +594,8 @@ fi
 #           ComfyUI AND Manager read/write the volume with zero path changes;
 #       (b) seed/refresh the image's baked nodes (panel + ComfyUI builtins) into it
 #           every boot — image upgrades push a fresh panel while USER nodes persist;
-#       (b.1) fast-forward the Agent Panel specifically to its latest release via
-#           git, independent of the baked image (see below) — so a panel release
-#           reaches pods without waiting for a new image build;
+#           Section 0.5 has updated them to their latest release by then, so a panel
+#           release reaches pods without waiting for a new image build;
 #       (c) reinstall each node's Python deps into the (ephemeral, image) venv from
 #           a PERSISTENT pip cache on the volume — required because the venv is in
 #           the image: node CODE persists on the volume, its DEPS must be
@@ -517,7 +603,6 @@ fi
 # -----------------------------------------------------------------------------
 CN_VOL="${WORKSPACE}/custom_nodes"
 CN_LINK="${COMFY_HOME}/custom_nodes"
-CN_SEED="${COMFY_HOME}/custom_nodes_seed"
 export PIP_CACHE_DIR="${WORKSPACE}/.cache/pip"
 # Pack install scripts resolve their OWN download dir from $COMFYUI_MODEL_PATH and
 # fall back to the IMAGE's models dir when it is unset. extra_model_paths.yaml cannot
@@ -540,87 +625,281 @@ if [ ! -L "${CN_LINK}" ] || [ "$(readlink -f "${CN_LINK}")" != "$(readlink -f "$
   log "custom_nodes -> ${CN_VOL} (symlinked; installs now persist on the volume)"
 fi
 
-# (b) Seed/refresh the baked nodes (panel + builtins) onto the volume. cp -rf
-#     overwrites the image-owned copies (keeps them current on an image upgrade)
-#     but never deletes the user's OWN nodes already on the volume. Errors go to
-#     a LOG, not /dev/null — a swallowed ENOSPC here once shipped a panel whose
-#     every file existed with 0 bytes, and nothing in the console said why.
+# (b) Put the image's nodes (panel, Crystools, builtins) onto the volume, after the
+#     updates of 0.5. A pack that is already there is only replaced if nothing in it is a
+#     person's own: it is from the pack's repository, at the commit this script installed
+#     (cmcp.installed in its .git/config) or at one on the official main, with nothing
+#     changed, staged, added or committed. Otherwise it stays, and the log says why; a git
+#     check that fails counts as "changed". Of the packs that may be replaced:
+#       * after a successful check, or with a pinned image, the volume follows the
+#         image's copy, also to an older version, so a bad release can be withdrawn;
+#       * without an answer (check failed, timed out or switched off) a newer version on
+#         the volume stays.
+#     A new copy is always made completely beside custom_nodes, checked, and then swapped
+#     in; an unfinished one is thrown away at the next start. The replaced folder stays in
+#     node-pack-backups/<pack>-previous until the next replacement. Damaged ones, and the
+#     first one of a volume from image 1.17 or older, get a folder of their own that is
+#     never deleted: 1.17 copied its .git over the volume's at each start, so commits can be
+#     in there that no branch or log names any more. Errors go to a LOG, not /dev/null — a swallowed ENOSPC here once
+#     shipped a panel whose every file existed with 0 bytes, and nothing in the console
+#     said why.
+if [ -n "${NODE_UPDATE_PID}" ]; then
+  step "Checking for updates"
+  wait "${NODE_UPDATE_PID}"
+fi
+NODE_WORK="${WORKSPACE}/.cache/comfyui-mcp"      # new/<pack> and old/<pack>, ours alone
+panel_ok() {  # $1 = panel dir: its three load-bearing files
+  [ -s "$1/__init__.py" ] && [ -s "$1/pyproject.toml" ] \
+    && [ -s "$1/web/js/comfyui-mcp-panel.js" ]
+}
+pack_ok() {  # $1 = pack dir: can ComfyUI load it at all?
+  case "$1" in */comfyui-mcp-panel) panel_ok "$1" ;; *) [ -s "$1/__init__.py" ] ;; esac
+}
+# Reads a pack's git without changing anything in it. --git-dir instead of -C: git refuses
+# -C when a network volume shows another owner. The settings compare files by size and
+# time first: the rest differs between volumes.
+vol_git() {
+  local d="$1"; shift
+  GIT_OPTIONAL_LOCKS=0 git --git-dir="$d/.git" --work-tree="$d" --literal-pathspecs \
+    -c core.checkStat=minimal -c core.trustctime=false -c core.fileMode=false -c core.fsmonitor=false "$@"
+}
+# With these, git reads each file whose time of change it did not see itself, so an edit
+# that keeps a file's size and date is found too. Slower: only before a pack is replaced.
+EXACT=(-c core.checkStat=default -c core.trustctime=true)
+describe() { vol_git "$1" log -1 --format='%h of %cs' 2>/dev/null || echo "unknown version"; }
+pack_name() { sed -n 's/^name *= *["'\'']\([^"'\'']*\).*/\1/p' "$1/pyproject.toml" 2>/dev/null | head -1 | tr 'A-Z_' 'a-z-'; }
+# $1 = the image's pack folder. Prints another active folder on the volume with the same
+# pack, for example one that Manager installed under its own name.
+other_copy() {
+  local want d; want="$(pack_name "${CN_SEED}/$1")"
+  [ "$1" != comfyui-mcp-panel ] || want=comfyui-agent-panel
+  [ -n "${want}" ] || return 1
+  for d in "${CN_VOL}"/*/; do
+    d="${d%/}"
+    [ "${d##*/}" != "$1" ] && [[ "${d}" != *.disabled ]] && [ -s "${d}/__init__.py" ] \
+      && [ "$(pack_name "${d}")" = "${want}" ] && { echo "${d##*/}"; return 0; }
+  done
+  return 1
+}
+# owner/repo of a pack's origin, however the address is written, and never its login data.
+origin_of() { git --git-dir="$1/.git" config remote.origin.url 2>/dev/null | tr 'A-Z' 'a-z' | sed -E 's#^[a-z+]+://##; s#^[^/]*@##; s#[?\#].*##; s#/*$##; s#\.git$##; s#.*[/:]([^/:]+/[^/:]+)$#\1#'; }
+# The commit this script installed. A start of image 1.17 overwrites .git/config, and with it this note.
+installed() { vol_git "$1" config --local --get cmcp.installed 2>/dev/null; }
+note_installed() { vol_git "$1" config --local cmcp.installed "$(vol_git "$1" rev-parse HEAD)"; }
+# Is commit $2 on the main branch of the pack's repository, as far as this folder knows?
+on_main() {
+  grep -qE "^$2 refs/remotes/origin/main$" "$1/.git/packed-refs" 2>/dev/null \
+    || vol_git "$1" merge-base --is-ancestor "$2" refs/remotes/origin/main 2>/dev/null
+}
+# Tracked files of $1 that are missing or empty but should not be, one per NUL.
+damaged_files() {
+  local meta f
+  while IFS= read -r -d '' meta; do
+    f="${meta#*$'\t'}"
+    [ -s "$1/${f}" ] || [ -L "$1/${f}" ] || [[ "${meta}" == *" e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 "* ]] || printf '%s\0' "${f}"
+  done < <(vol_git "$1" ls-files -s -z)
+}
+# A git question whose answer counts only if git had nothing to complain about: $1 = file
+# for the answer, $2 = pack dir, then the git command.
+ask() { local out="$1"; shift; vol_git "$@" >"${out}" 2>"${out}.err" && [ ! -s "${out}.err" ]; }
+# Is file $2 of pack dir $1 left over from another published version? $3 = work folder.
+# Image 1.17 left such files when its update failed after copying the built-in version
+# back. It wrote down each version it fetched in the log of origin/main.
+published_file() {
+  local commit hash
+  if [ ! -e "$3/published" ]; then
+    { cut -d' ' -f2 "$1/.git/logs/refs/remotes/origin/main"; sed -n 's# refs/remotes/origin/main$##p' "$1/.git/packed-refs"
+      vol_git "$1" rev-parse refs/remotes/origin/main; } 2>/dev/null | sort -u >"$3/commits"
+    while read -r commit; do vol_git "$1" ls-tree -r -z "${commit}" 2>/dev/null; done <"$3/commits" | sort -zu >"$3/published"
+  fi
+  [ -f "$1/$2" ] && [ ! -L "$1/$2" ] && hash="$(git hash-object --no-filters -- "$1/$2")" || return 1
+  grep -zqxF -e "100644 blob ${hash}"$'\t'"$2" -e "100755 blob ${hash}"$'\t'"$2" "$3/published"
+}
+# Why pack $1 may not be replaced; nothing if no person's work is in it. Files that are
+# missing or empty are damage, not a person's change.
+not_ours() {
+  local tmp; tmp="$(mktemp -d)" || { echo "it could not be checked"; return; }
+  look_for_work "$1" "${tmp}"
+  rm -rf "${tmp}"
+}
+look_for_work() {
+  local dir="${CN_VOL}/$1" tmp="$2" failed="git reports an error in it" head note at from ref entry f n=0 first=""
+  local -A damaged=()
+  head="$(vol_git "${dir}" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" && ask "${tmp}/files" "${dir}" ls-files -s -z \
+    || { echo "its git data is missing or cannot be read"; return; }
+  from="$(origin_of "${dir}")"
+  [ "${from}" = "$(origin_of "${CN_SEED}/$1")" ] || { echo "it comes from another repository (${from:-none})"; return; }
+  ask "${tmp}/remotes" "${dir}" remote || { echo "${failed}"; return; }
+  [ "$(cat "${tmp}/remotes")" = origin ] || { echo "it has another git remote"; return; }
+  note="$(installed "${dir}")"
+  [ "${head}" = "${note}" ] || on_main "${dir}" "${head}" || { echo "its commit is not on the repository's main branch"; return; }
+  ask "${tmp}/refs" "${dir}" for-each-ref --format='%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end) %(refname)' \
+    || { echo "${failed}"; return; }
+  while read -r at ref; do
+    [[ "${ref}" != refs/remotes/origin/* ]] && [ "${at}" != "${head}" ] && [ "${at}" != "${note}" ] || continue
+    [ "${ref}" != refs/stash ] && on_main "${dir}" "${at}" || { echo "it has commits of its own (${ref#refs/})"; return; }
+  done <"${tmp}/refs"
+  while read -r at; do
+    [ "${at}" = "${note}" ] || on_main "${dir}" "${at}" || { echo "commits were made in it"; return; }
+  done < <(grep -sE $'\t(commit|cherry-pick|rebase|am|merge|pull|revert)\\b' "${dir}/.git/logs/HEAD" | cut -d' ' -f2 | sort -u)
+  [ ! -d "${dir}/.git/worktrees" ] || { echo "it has other work folders (git worktree)"; return; }
+  ask "${tmp}/flags" "${dir}" ls-files -v || { echo "${failed}"; return; }
+  ! grep -qv '^H ' "${tmp}/flags" || { echo "files in it are hidden from git's check"; return; }
+  while IFS= read -r -d '' f; do damaged["${f}"]=1; done < <(damaged_files "${dir}")
+  ask "${tmp}/status" "${dir}" "${EXACT[@]}" status --porcelain -z --no-renames --untracked-files=all --ignored=traditional \
+    || { echo "${failed}"; return; }
+  while IFS= read -r -d '' entry; do
+    f="${entry:3}"
+    [[ "/${f}/" != */__pycache__/* ]] || continue
+    [[ "${entry}" != " "* ]] || [ -z "${damaged["${f}"]:-}" ] || continue
+    [[ "${entry}" != "?? "* ]] || [ -n "${note}" ] || ! published_file "${dir}" "${f}" "${tmp}" || continue
+    n=$((n + 1)); first="${first:-${f}}"
+  done <"${tmp}/status"
+  [ "${n}" = 0 ] || echo "${n} file(s) in it were changed or added (${first})$([ "${#damaged[@]}" = 0 ] || echo ", and ${#damaged[@]} are missing or empty")"
+}
+# A complete new copy in NODE_WORK/new: of the image's version, or ("own") of the version
+# that is on the volume. It counts only after git has compared every file's content.
+prepare_pack() { make_copy "$@" || { rm -rf "${NODE_WORK}/new/$1"; return 1; }; }
+make_copy() {  # $1 = pack, $2 = image or own
+  local new="${NODE_WORK}/new/$1" from="${CN_SEED}/$1" need have want
+  rm -rf "${new}"; mkdir -p "${new}" || return 1
+  [ "$2" = image ] || from="${CN_VOL}/$1"
+  # The folder that is replaced is only moved, so this is all that is needed on top.
+  need=$(($(du -sm "${from}" | cut -f1) + 100)); have="$(free_mb "${WORKSPACE}")"
+  if [ -n "${have}" ] && [ "${have}" -lt "${need}" ]; then
+    log "WARN: $1: a new copy needs ${need} MB free on the volume, there are ${have} MB" >&3
+    return 1
+  fi
+  want="$(git --git-dir="${from}/.git" rev-parse HEAD)" || return 1
+  if [ "$2" = image ]; then
+    rsync -rlt --stats "${from}/" "${new}/" || return 1
+  else
+    rsync -rlt --exclude='*.lock' "${from}/.git" "${new}/" && rm -f "${new}/.git/index" \
+      && vol_git "${new}" reset -q --hard HEAD || return 1
+  fi
+  note_installed "${new}" && pack_ok "${new}" && [ -z "$(damaged_files "${new}" | tr '\0' '\n')" ] \
+    && [ "$(vol_git "${new}" rev-parse HEAD)" = "${want}" ] \
+    && [ -z "$(vol_git "${new}" "${EXACT[@]}" status --porcelain 2>&1)" ] && return 0
+  echo "$1: the new copy is not complete" >&2
+  return 1
+}
+# Swaps the new copy in; if that fails, the old folder comes back. $2 = previous: the old
+# folder takes the place of the last replaced one; keep: it gets a folder of its own.
+swap_pack() { move_in "$@" || { rm -rf "${NODE_WORK}/new/$1"; return 1; }; }
+move_in() {
+  local dir="${CN_VOL}/$1" old="${NODE_WORK}/old/$1"
+  if [ -d "${dir}" ]; then
+    [ "$2" = previous ] || old="${WORKSPACE}/node-pack-backups/$1-$(date -u +%Y%m%d-%H%M%S)-$$"
+    mkdir -p "${old%/*}" && mv -T "${dir}" "${old}" || return 1
+    if ! mv -T "${NODE_WORK}/new/$1" "${dir}"; then
+      mv -T "${old}" "${dir}"
+      return 1
+    fi
+    if [ "$2" = previous ]; then keep_previous "$1"; else log "$1: the folder that was there is kept in ${old}"; fi
+  else
+    mv -T "${NODE_WORK}/new/$1" "${dir}"
+  fi
+}
+keep_previous() {  # the new copy is in place: old/<pack> becomes the safety copy
+  local to="${WORKSPACE}/node-pack-backups/$1-previous"
+  mkdir -p "${to%/*}" && rm -rf "${to}" && mv -T "${NODE_WORK}/old/$1" "${to}"
+}
+update_pack() {  # $1 = pack; log lines go to fd 3
+  local dir="${CN_VOL}/$1" seed="${CN_SEED}/$1" old="${NODE_WORK}/old/$1" other head to follow="" newer="" why broken="" old_to=previous
+  if other="$(other_copy "$1")"; then
+    [ -d "${dir}" ] && log "WARN: $1 is on the volume twice, in $1 and ${other}. Neither is changed; remove one of them" >&3 \
+      || log "$1: ${other} on the volume has this pack already — the image's copy is not added" >&3
+    return 0
+  fi
+  if [ -L "${dir}" ] || [ -f "${dir}/.git" ]; then
+    log "$1: the folder on the volume is a link — leaving it as it is" >&3
+    return 0
+  fi
+  if [ -d "${old}" ]; then                        # a start ended in the middle of a swap
+    if [ -e "${dir}" ]; then keep_previous "$1"; else mv -T "${old}" "${dir}" || return 1; fi
+  fi
+  if [ ! -e "${dir}" ]; then
+    prepare_pack "$1" image && swap_pack "$1" previous >&3
+    return
+  fi
+  to="$(git -C "${seed}" rev-parse HEAD)" || return 1
+  git -C "${seed}" symbolic-ref -q HEAD >/dev/null || follow=1             # pinned
+  [ ! -e "${NODE_CHECKED}/$1" ] || follow=1
+  head="$(vol_git "${dir}" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)"
+  [ -z "${head}" ] || [ -n "${follow}" ] || [ "$(vol_git "${dir}" log -1 --format=%ct)" -le "$(git -C "${seed}" log -1 --format=%ct)" ] || newer=1
+  pack_ok "${dir}" || broken=1
+
+  if [ -z "${broken}" ] && [ -n "${head}" ] && [ -z "$(damaged_files "${dir}" 2>/dev/null | tr '\0' '\n')" ]; then
+    [ "${head}" != "${to}" ] || return 0
+    if [ -n "${newer}" ]; then
+      log "$1: keeping the volume's newer version $(describe "${dir}"); the image has $(describe "${seed}")" >&3
+      return 0
+    fi
+    why="$(not_ours "$1")"
+    if [ -z "${why}" ]; then
+      prepare_pack "$1" image || return 1
+      why="$(not_ours "$1")"                      # VS Code and JupyterLab already run
+      [ -z "${why}" ] || rm -rf "${NODE_WORK}/new/$1"
+      [ -n "$(installed "${dir}")" ] || old_to=keep
+      [ -n "${why}" ] || { swap_pack "$1" "${old_to}" >&3 && log "$1 on the volume is now $(describe "${dir}")" >&3; return; }
+    fi
+  else
+    why="$(not_ours "$1")"
+    if [ -n "${broken}" ] || [ -z "${why}" ]; then
+      log "WARN: $1 on the volume is damaged (missing or empty files) — replacing it" >&3
+      { [ -n "${newer}" ] && [ -z "${why}" ] && prepare_pack "$1" own; } || prepare_pack "$1" image || return 1
+      swap_pack "$1" keep >&3
+      return
+    fi
+  fi
+  log "$1 is NOT updated and stays at $(describe "${dir}") (the image has $(describe "${seed}")): ${why}. To update it, move ${dir} out of custom_nodes and restart the pod" >&3
+}
+seed_nodes() {
+  local git_dir pack rc=0 skip=()
+  rm -rf "${NODE_WORK}/new"                       # left by a start that was cut off
+  for git_dir in "${CN_SEED}"/*/.git; do
+    [ -d "${git_dir}" ] || continue
+    pack="$(basename "$(dirname "${git_dir}")")"
+    skip+=(--exclude="/${pack}")
+    update_pack "${pack}" || { rc=1; echo "${pack}: not complete, the old state stays" >&2; }
+  done
+  # The rest is the image's own. No owner or permissions (-a would set them): network
+  # volumes may refuse that.
+  rsync -rltO --stats "${skip[@]}" "${CN_SEED}/" "${CN_VOL}/" || rc=1
+  return "${rc}"
+}
 if [ -d "${CN_SEED}" ]; then
-  if cp -rf "${CN_SEED}/." "${CN_VOL}/" 2>>"${LOG_DIR}/custom-nodes-seed.log"; then
-    log "seeded/refreshed baked custom_nodes (panel + builtins) onto the volume"
+  step "Copying node packs"
+  if seed_nodes 3>&1 >"${LOG_DIR}/custom-nodes-seed.log" 2>"${LOG_DIR}/custom-nodes-seed.err"; then
+    log "seeded/refreshed baked custom_nodes (panel + builtins) onto the volume: $(awk -F': ' '/files transferred/ {gsub(",", "", $2); n += $2} END {print n + 0}' "${LOG_DIR}/custom-nodes-seed.log") files written"
   else
     log "WARN: custom_nodes seed refresh had errors — first lines:"
-    head -3 "${LOG_DIR}/custom-nodes-seed.log" 2>/dev/null | while IFS= read -r l; do log "  cp: ${l}"; done
-    log "  (full log: ${LOG_DIR}/custom-nodes-seed.log; free space: $(free_mb "${WORKSPACE}") MB)"
+    head -3 "${LOG_DIR}/custom-nodes-seed.err" 2>/dev/null | while IFS= read -r l; do log "  ${l}"; done
+    log "  (full log: ${LOG_DIR}/custom-nodes-seed.err; free space: $(free_mb "${WORKSPACE}") MB)"
   fi
 fi
 
-# (b.1) BAKED-NODE AUTO-UPDATE — decouples "get the latest Agent Panel /
-#     Crystools" from "wait for a new pod image". (a)+(b) above only refresh the
-#     volume from what THIS IMAGE baked at build time — which also means (b)
-#     REVERTS any newer version a user pulled via Manager back to the baked one
-#     on every boot. Every baked node is a plain git clone (see the Dockerfile),
-#     so fast-forward each in place before ComfyUI launches (no extra restart
-#     needed, unlike Manager's update API which applies on the NEXT launch).
-#
-#     Per-node skip rules:
-#       * detached HEAD (a build pinned PANEL_REF/CRYSTOOLS_REF for
-#         reproducibility) — never silently overridden;
-#       * PANEL_AUTO_UPDATE!=1 disables the lot (same knob as before).
-#     Best-effort: any failure (offline pod, rate limit, force-pushed history)
-#     logs a warning and keeps the existing checkout.
-ff_baked_node() {  # $1 = dir under custom_nodes, $2 = display name
-  local dir="${CN_VOL}/$1" label="$2" branch
-  [ -d "${dir}/.git" ] || return 0
-  branch="$(git -C "${dir}" symbolic-ref -q --short HEAD 2>/dev/null || true)"
-  if [ -z "${branch}" ]; then
-    log "${label} checkout is pinned (detached HEAD) — skipping auto-update, as intended"
-    return 0
-  fi
-  log "checking for a newer ${label} (branch: ${branch})…"
-  # Only the download has a time limit: git cleans up after itself when it is asked to
-  # end, and the checkout is not touched until the download is complete. An up-to-date
-  # check took 6 s on one RunPod pod and 42 s on another.
-  local rc=0
-  timeout "${NODE_UPDATE_TIMEOUT_S}" git -C "${dir}" fetch --depth 1 origin "${branch}" \
-    >>"${LOG_DIR}/panel-update.log" 2>&1 || rc=$?
-  if [ "${rc}" = 124 ]; then
-    log "WARN: ${label} update check took longer than ${NODE_UPDATE_TIMEOUT_S} s — keeping the existing copy; the next start checks again"
-  elif [ "${rc}" = 0 ] \
-     && git -C "${dir}" reset --hard "origin/${branch}" >>"${LOG_DIR}/panel-update.log" 2>&1; then
-    log "${label} up to date: $(git -C "${dir}" rev-parse --short HEAD 2>/dev/null)"
-  else
-    log "WARN: ${label} update check failed — keeping the existing copy (see panel-update.log)"
-  fi
-}
-NODE_UPDATE_TIMEOUT_S=60
 PANEL_DIR="${CN_VOL}/comfyui-mcp-panel"
-if [ "${PANEL_AUTO_UPDATE}" = "1" ]; then
-  ff_baked_node "comfyui-mcp-panel" "Agent Panel"
-  ff_baked_node "ComfyUI-Crystools" "Crystools"
-else
-  log "baked-node auto-update disabled (PANEL_AUTO_UPDATE=${PANEL_AUTO_UPDATE})"
-fi
 
 # (b.2) PANEL INTEGRITY CHECK + SELF-HEAL. A past ENOSPC (or any interrupted
 #     copy) can leave the panel on the volume as a full file tree of 0-BYTE
 #     files — ComfyUI then lists the node but the panel tab never loads, and
 #     because the volume PERSISTS, every later redeploy looks just as broken.
-#     Verify the three load-bearing files; on failure re-clone from scratch.
-panel_ok() {  # $1 = panel dir
-  [ -s "$1/__init__.py" ] && [ -s "$1/pyproject.toml" ] \
-    && [ -s "$1/web/js/comfyui-mcp-panel.js" ]
-}
-if ! panel_ok "${PANEL_DIR}"; then
+#     Verify the three load-bearing files; on failure re-clone from scratch and keep
+#     the damaged folder in node-pack-backups.
+if panel_ok "${PANEL_DIR}" || [ -L "${PANEL_DIR}" ] || other_copy comfyui-mcp-panel >/dev/null; then
+  :
+else
   log "Agent Panel on the volume is BROKEN (missing/0-byte files) — self-healing…"
-  rm -rf "${PANEL_DIR}"
-  if git clone --depth 1 ${PANEL_REF:+--branch "${PANEL_REF}"} "${PANEL_REPO}" "${PANEL_DIR}" \
-       >>"${LOG_DIR}/panel-update.log" 2>&1 && panel_ok "${PANEL_DIR}"; then
+  PANEL_NEW="${NODE_WORK}/new/comfyui-mcp-panel"
+  rm -rf "${PANEL_NEW}"; mkdir -p "${PANEL_NEW%/*}"
+  if git clone --depth 1 ${PANEL_REF:+--branch "${PANEL_REF}"} "${PANEL_REPO}" "${PANEL_NEW}" \
+       >>"${LOG_DIR}/panel-update.log" 2>&1 && panel_ok "${PANEL_NEW}" && note_installed "${PANEL_NEW}" && swap_pack comfyui-mcp-panel keep; then
     log "Agent Panel re-cloned OK: $(git -C "${PANEL_DIR}" rev-parse --short HEAD 2>/dev/null)"
   elif [ -d "${CN_SEED}/comfyui-mcp-panel" ] \
-       && rm -rf "${PANEL_DIR}" \
-       && cp -rf "${CN_SEED}/comfyui-mcp-panel" "${PANEL_DIR}" 2>>"${LOG_DIR}/panel-update.log" \
-       && panel_ok "${PANEL_DIR}"; then
+       && rm -rf "${PANEL_NEW}" \
+       && cp -rf "${CN_SEED}/comfyui-mcp-panel" "${PANEL_NEW}" 2>>"${LOG_DIR}/panel-update.log" \
+       && panel_ok "${PANEL_NEW}" && note_installed "${PANEL_NEW}" && swap_pack comfyui-mcp-panel keep; then
     log "Agent Panel restored from the image seed (offline fallback)."
   else
     log "============================================================================"
@@ -678,6 +957,7 @@ if [ -x "${VPIP}" ]; then
     return "${rc}"
   }
 
+  step "Installing packages"
   cn_count=0
   for req in "${CN_VOL}"/*/requirements.txt; do
     [ -f "${req}" ] || continue          # literal glob when no matches → skip
@@ -751,33 +1031,9 @@ ARGS=(--listen 0.0.0.0 --port "${COMFY_PORT}"
 # shellcheck disable=SC2206
 [ -n "${COMFY_EXTRA_ARGS}" ] && ARGS+=(${COMFY_EXTRA_ARGS})
 
-# ---- The one line a user needs to drive this pod's Agent Panel ---------------
-#
-# The panel already builds this command itself (its connectCommand() appends the
-# page's own origin whenever the page is served over https), but only INSIDE the
-# sidebar's setup card. A user who has not opened that card - or who is looking at
-# the "starting" page because ComfyUI is still booting - never sees it, and the
-# panel's Bridge URL field reads ws://127.0.0.1:9199, which looks like the pod is
-# misconfigured. It is not: the orchestrator runs on the USER's machine and tunnels
-# back to the panel, so this proxy URL is the only part they cannot guess.
-POD_URL=""
-[ -n "${RUNPOD_POD_ID:-}" ] && POD_URL="https://${RUNPOD_POD_ID}-3000.proxy.runpod.net"
-POD_URL_LOG="${POD_URL:-https://<pod-id>-3000.proxy.runpod.net}"
-
-# Stamp it into the "ComfyUI is starting…" page (nginx serves that whenever :3001
-# is not reachable yet) - the FIRST thing anyone sees on a cold pod. Best-effort:
-# a missing or already-substituted page must never keep the pod from booting.
-STARTING_PAGE="${STARTING_PAGE:-/usr/share/nginx/html/readme.html}"
-if [ -f "${STARTING_PAGE}" ]; then
-  if sed -i "s|__POD_URL__|${POD_URL:-https://&lt;pod-id&gt;-3000.proxy.runpod.net}|g" "${STARTING_PAGE}" 2>/dev/null; then
-    log "starting page stamped with the connect command (${STARTING_PAGE})"
-  else
-    log "WARN: could not stamp ${STARTING_PAGE} — the starting page keeps its placeholder"
-  fi
-fi
-
 cd "${COMFY_HOME}"
 pod launching "ComfyUI is starting"
+step "Starting ComfyUI"
 log "launching ComfyUI: ${VPY} main.py ${ARGS[*]}"
 log "  software   : ${COMFY_HOME}        (image; immutable, fast local import)"
 log "  user dir   : ${USER_DIR}          (volume; workflows + settings)"
