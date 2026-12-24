@@ -1603,6 +1603,12 @@ export class CodexBackend implements AgentBackend {
         }
       }
       this.client = client;
+      // A program that has ended answers nothing more. Without it run() returns, and the
+      // agent's restart starts a new one that resumes the thread.
+      void client.exitPromise.then(() => {
+        void this.beginClientClose(client, "ended app-server teardown failed");
+        if (this.client === client) this.client = null;
+      });
       logger.info("[codex-backend] app-server ready (logged in)");
     } finally {
       // Either we published it onto this.client, or an error/abort path already
