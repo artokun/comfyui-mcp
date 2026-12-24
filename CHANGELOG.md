@@ -4,14 +4,12 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-<<<<<<< HEAD
 ## Unreleased
 
 ### MCP
 
 #### Added
 - The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version is signed, but Windows may still warn about it while it is new. (#3171)
-=======
 ## [1.2.6] - 2026-12-23
 
 ### MCP
@@ -31,7 +29,6 @@ All notable changes to this project are documented here. This project adheres to
 - RunPod image 1.17, now used by our template: a pod stops itself after 10 minutes without use (`IDLE_STOP_MINUTES`, `0` turns that off), and each pod makes its own passwords for JupyterLab, VS Code and File Browser. Pods that already exist keep the image they were started with. (#3179)
 - RunPod: after "Use Local", or when the RunPod key is missing, the answer says that a running pod still costs money and how to stop it, even without a key. It also says where to add the key in the Agent Panel, not only in a file.
 - On Windows, the programs that the bridge runs in the background, such as `git` and PowerShell, are started with a hidden window.
->>>>>>> origin/main
 
 ## [1.2.5] - 2026-12-23
 
