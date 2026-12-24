@@ -217,8 +217,12 @@
     "openrouter_no_key": "OpenRouter에 API 키가 없습니다 — 이대로 연결하면 첫 메시지에서 실패합니다. 설정 → OpenRouter → “API 키 설정…”에서 지정하거나 (마스킹되어 오케스트레이터가 저장하며 즉시 적용되고 다시 연결할 필요가 없습니다), OPENROUTER_API_KEY 환경 변수를 설정하고 오케스트레이터를 다시 시작하세요. 키 발급: https://openrouter.ai/keys",
     "options_change_failed": "모델/추론 강도를 바꾸지 못했습니다: {message}",
     "panel_heal": {
+      "blocked": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없으며, ComfyUI Manager의 보안 수준 때문에 여기에서 업데이트할 수 없습니다. 이 ComfyUI를 관리하는 사람이 \"{pack}\"을(를) {version} 이상 버전으로 업데이트하고 ComfyUI를 재시작해야 합니다. 그런 다음 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
+      "checkout": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없습니다. 폴더가 자체 브랜치나 자체 변경 사항이 있는 git 사본이라서 ComfyUI Manager가 업데이트할 수 없습니다. git을 사용한다면 custom_nodes에 있는 이 폴더를 main 브랜치로 전환하고 pull 하세요. 그렇지 않다면 내용이 사라지지 않도록 폴더를 custom_nodes 밖으로 옮기고 ComfyUI를 재시작한 다음 ComfyUI-Manager에서 \"{pack}\"을(를) 설치하세요. 그런 다음 ComfyUI를 재시작하고 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
+      "download": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없으며, ComfyUI Manager가 새 버전을 다운로드하지 못했습니다. ComfyUI가 실행되는 컴퓨터가 인터넷에 연결되는지 확인하세요. 그런 다음 ComfyUI-Manager에서 \"{pack}\"을(를) {version} 이상 버전으로 업데이트하고 ComfyUI를 재시작한 후 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
       "failed": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없으며 자동으로 업데이트하지도 못했습니다. ComfyUI-Manager에서 \"{pack}\" {version} 이상 버전을 다시 설치하고 ComfyUI를 재시작하세요. 그런 다음 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
       "forked": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없습니다. 수정된 사본이므로 그대로 두었습니다. 사용 중인 사본을 패널 버전 {version} 이상으로 업데이트하고 ComfyUI를 재시작하세요. 원본 패널을 사용하려면 패널이 두 개가 되지 않도록 먼저 custom_nodes 폴더에서 사본을 제거한 다음 ComfyUI-Manager에서 \"{pack}\"을(를) 설치하고 ComfyUI를 재시작하세요. 그런 다음 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
+      "manual": "⚠️ 이 패널은 너무 오래되어 안전하게 연결할 수 없습니다. ComfyUI Manager가 설치한 사본이 아니거나 사본이 손상되어 ComfyUI Manager가 업데이트할 수 없습니다. 폴더를 custom_nodes 밖으로 옮기고 ComfyUI를 재시작한 다음 ComfyUI-Manager에서 \"{pack}\"을(를) 설치하세요. 그런 다음 ComfyUI를 재시작하고 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 이 페이지를 새로고침하세요.",
       "waiting": "Agent 패널을 업데이트하고 있습니다. ComfyUI Manager를 기다리는 중이며 3분 정도 걸릴 수 있습니다."
     },
     "pi_no_credential": "pi에 사용할 수 있는 제공자 자격 증명이 없습니다 — 연결은 준비 완료로 인사하지만 첫 메시지에서 실패합니다. 제공자를 설정하세요: 제공자 API 키를 설정하고 (예: OPENAI_API_KEY / CEREBRAS_API_KEY) 오케스트레이터를 다시 시작하거나, `pi` 를 한 번 실행해 `/login` 하세요 (~/.pi/agent/auth.json 에 저장됩니다). 그런 다음 연결 해제 → 연결하세요. 이미 하셨다면 항목이 완전한지 확인하세요 — `key` 가 없는 ~/.pi/agent/auth.json 기록, `apiKey` 가 없는 models.json 제공자, 존재하지 않는 파일을 가리키는 GOOGLE_APPLICATION_CREDENTIALS 는 인증할 수 없습니다. https://pi.dev",

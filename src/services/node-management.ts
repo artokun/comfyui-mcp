@@ -190,6 +190,8 @@ export interface NodeOpResult {
    * enqueued a single correlatable task.
    */
   taskUiId?: string;
+  /** What a single-pack update found installed. A git checkout has no registry version. */
+  gitCheckout?: boolean;
 }
 
 export interface ParsedGitUrl {
@@ -482,7 +484,7 @@ function sleep(ms: number): Promise<void> {
 
 /** The HTTP status carried on a NodeManagementError from a non-2xx Manager
  *  response (managerFetch stores { url, status, body } in `details`). */
-function errorStatus(err: unknown): number | undefined {
+export function errorStatus(err: unknown): number | undefined {
   if (err instanceof NodeManagementError && err.details && typeof err.details === "object") {
     const s = (err.details as { status?: unknown }).status;
     return typeof s === "number" ? s : undefined;
@@ -5789,6 +5791,7 @@ async function updateCustomNodeImpl(
    *  never resolve in queue history and handing it out would invite a lookup
    *  that answers "no such task" about a task that really ran. */
   let taskUiId: string | undefined;
+  let gitCheckout: boolean | undefined;
   // Freeze the target BEFORE the first await (queueManagerTask does the same):
   // a mid-op retarget must not split the enqueue and the post-op verification
   // across two servers. The base travels back on the result so callers (the
@@ -5816,8 +5819,10 @@ async function updateCustomNodeImpl(
     // an update that names the folder.
     const tracked = await resolveTrackedForOp(id, "update", base, presenceCtx);
     // Single-pack update → unified task; UpdatePackParams uses node_name/node_ver.
+    const registryVersion = /^\d+\.\d+/.test(tracked.version ?? "");
+    gitCheckout = tracked.version !== undefined && !registryVersion;
     const queued =
-      opts.version && tracked.cnrId && /^\d+\.\d+/.test(tracked.version ?? "")
+      opts.version && tracked.cnrId && registryVersion
         ? await queueManagerTaskTracked(
             "install",
             { id: tracked.cnrId, version: opts.version, selected_version: opts.version, channel, mode },
@@ -5839,6 +5844,7 @@ async function updateCustomNodeImpl(
     details: status,
     managerBase: base,
     taskUiId,
+    gitCheckout,
   };
 }
 

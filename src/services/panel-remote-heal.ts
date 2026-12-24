@@ -15,7 +15,7 @@ import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
 import { trFor } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath, podOrigin } from "./bridge-pairing.js";
-import { fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isPanelFork, PackNotResolvedError, updateCustomNode } from "./node-management.js";
+import { errorStatus, fetchManagerQueueCounts, fetchManagerTaskHistoryEntry, isPanelFork, PackNotResolvedError, updateCustomNode } from "./node-management.js";
 import { isPanelAutoInstallDisabled, PANEL_REGISTRY_ID } from "./panel-installer.js";
 import { captureComfyUITargetFence, restartComfyUI, targetFenceMatchesCurrent, type ComfyUITargetFence } from "./process-control.js";
 import { isNewer } from "./self-update.js";
@@ -34,8 +34,37 @@ const RESTART_LIMIT_MS = 5 * 60_000;
 /** Manager turns updates down until its catalogue is in, minutes after ComfyUI starts. */
 const UPDATE_LIMIT_MS = 15 * 60_000;
 const UPDATE_RETRY_MS = 20_000;
+/** "An error occurred while updating" says nothing. A Manager that is still loading answers
+ *  a git checkout with it, and so does one that never updates it, before 4.4 for any reason. */
+const NO_REASON_LIMIT_MS = 5 * 60_000;
 const MAX_RELOADS_PER_TAB = 2;
 const MAX_PAGES = 32;
+
+/**
+ * Why Manager turned an update down. "loading" passes by itself, and "unclear" may. The
+ * others stay: a "checkout" that is on a branch of its own or has no remote, a "manual" copy
+ * that Manager did not install, its security level, or a "download" that failed.
+ */
+export type Refusal = "loading" | "unclear" | "checkout" | "manual" | "blocked" | "download" | "other";
+
+export type UpdateAnswer = { ok: boolean; why?: Refusal; said?: string; gitCheckout?: boolean };
+
+/** Reads the result of Manager's update or install task. The texts are those of 4.0 to 4.7. */
+export function readUpdateResult(result: string | undefined, gitCheckout = false): UpdateAnswer {
+  // Before 4.0 Manager keeps no result, so `said` stays empty.
+  if (result === undefined || result === "success") return { ok: true, said: result, gitCheckout };
+  const why: Refusal =
+    // Up to date with its own branch, and that branch is too old.
+    result === "skip" ? (gitCheckout ? "checkout" : "other")
+    : /^(Not updatable branch|Failed to switch to default branch|Failed to get remote)/.test(result) ? "checkout"
+    : /^(Cannot update '|Not a git repository|Path not found)/.test(result) ? "manual"
+    : result === "failed" || /security (configuration|level)/i.test(result) ? "blocked"
+    : /^(Failed to fetch|not available node|Failed to extract|Empty archive|Installation failed)/.test(result) ? "download"
+    : /^(Update not available|Cannot resolve install target)/.test(result) ? "loading"
+    : /^An error occurred while updating/.test(result) ? (gitCheckout ? "unclear" : "loading")
+    : "other";
+  return { ok: false, why, said: result, gitCheckout };
+}
 
 /** The ComfyUI in use when a job started. */
 export interface HealTarget {
@@ -53,8 +82,8 @@ export interface PanelHealDeps {
   installedVersion: (base: string) => Promise<string | null | undefined>;
   /** The newest version the registry would install. */
   availableVersion: () => Promise<string | undefined>;
-  /** Queue the update, to exactly `version` when given. False when Manager says it did not take. */
-  update: (target: HealTarget, version?: string) => Promise<boolean>;
+  /** Queue the update, to exactly `version` when given. */
+  update: (target: HealTarget, version?: string) => Promise<UpdateAnswer>;
   /** True when the panel there is someone's modified copy. */
   forked: (base: string) => Promise<boolean>;
   /** True when nothing is running, queued, downloading or installing on the pod. */
@@ -118,13 +147,17 @@ const defaultDeps: PanelHealDeps = {
     }
   },
   update: async ({ base }, version) => {
-    const done = await updateCustomNode({ id: PANEL_REGISTRY_ID, onlyOn: base, version });
+    let done;
+    try {
+      done = await updateCustomNode({ id: PANEL_REGISTRY_ID, onlyOn: base, version });
+    } catch (err) {
+      if (errorStatus(err) !== 403) throw err;
+      return { ok: false, why: "blocked", said: err instanceof Error ? err.message : String(err) };
+    }
     const entry = done.taskUiId
       ? await fetchManagerTaskHistoryEntry(done.taskUiId, done.managerBase)
       : undefined;
-    const result = (entry as { result?: unknown } | null | undefined)?.result;
-    // Older Managers keep no result. The restart then decides, and there is only one.
-    return typeof result !== "string" || result === "success";
+    return readUpdateResult(entry?.result, done.gitCheckout);
   },
   forked: isPanelFork,
   idle: async (base) => {
@@ -167,6 +200,54 @@ interface Job {
   pages: Map<string, WaitingPage>;
 }
 
+/** What the page is told: what is wrong with this copy of the panel, and what to do. */
+function refusalLine(locale: Parameters<typeof trFor>[0], why: Refusal | "forked" | undefined, vars: Record<string, string>): string {
+  switch (why) {
+    case "forked":
+      return trFor(
+        locale,
+        "say.panel_heal.forked",
+        "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel, remove your copy from the custom_nodes folder first, so that there are never two, then install \"{pack}\" in ComfyUI-Manager and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        vars,
+      );
+    case "checkout":
+      return trFor(
+        locale,
+        "say.panel_heal.checkout",
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because its folder is a git checkout with its own branch or its own changes. If you use git, switch that folder in custom_nodes to the main branch and pull. Otherwise move it out of custom_nodes, so that nothing in it is lost, restart ComfyUI and install \"{pack}\" in ComfyUI-Manager. Then restart ComfyUI and reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        vars,
+      );
+    case "manual":
+      return trFor(
+        locale,
+        "say.panel_heal.manual",
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager can't update it, because it didn't install this copy or the copy is damaged. Move its folder out of custom_nodes, restart ComfyUI and install \"{pack}\" in ComfyUI-Manager. Then restart ComfyUI and reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        vars,
+      );
+    case "blocked":
+      return trFor(
+        locale,
+        "say.panel_heal.blocked",
+        "⚠️ This panel is too old to connect securely, and the security level of ComfyUI Manager doesn't allow updating it from here. Whoever runs this ComfyUI needs to update \"{pack}\" to version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        vars,
+      );
+    case "download":
+      return trFor(
+        locale,
+        "say.panel_heal.download",
+        "⚠️ This panel is too old to connect securely, and ComfyUI Manager couldn't download the new version. Check that the computer ComfyUI runs on can reach the internet. Then update \"{pack}\" in ComfyUI-Manager to version {version} or newer, restart ComfyUI and reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        vars,
+      );
+    default:
+      return trFor(
+        locale,
+        "say.panel_heal.failed",
+        "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
+        vars,
+      );
+  }
+}
+
 /** Returns the UiBridge.useTicket `onWaiting` handler. */
 export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page: WaitingPage) => Promise<void> {
   const deps = { ...defaultDeps, ...overrides };
@@ -181,25 +262,15 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   const isFork = (base: string): Promise<boolean> => deps.forked(base).catch(() => false);
   /** Where the last failure was on a modified copy of the panel. */
   const forks = new Set<string>();
+  /** Why Manager turned the last update down. */
+  const refusals = new Map<string, Refusal>();
 
   /** One line per tab in the panel's own chat. The reason stays in the log. */
   function tellPage(page: WaitingPage, base: string): void {
     if (told.has(page.tabId)) return;
     const vars = { pack: PANEL_REGISTRY_ID, version: PROOF_PANEL_VERSION };
     const locale = page.locale ?? "en";
-    const line = forks.has(base)
-      ? trFor(
-          locale,
-          "say.panel_heal.forked",
-          "⚠️ This panel is too old to connect securely. It is a modified copy, so it was left alone. Bring your copy up to panel version {version} or newer and restart ComfyUI. Or, to use the original panel, remove your copy from the custom_nodes folder first, so that there are never two, then install \"{pack}\" in ComfyUI-Manager and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-          vars,
-        )
-      : trFor(
-          locale,
-          "say.panel_heal.failed",
-          "⚠️ This panel is too old to connect securely, and it could not be updated automatically. In ComfyUI-Manager, reinstall \"{pack}\" in version {version} or newer and restart ComfyUI. Then reload this page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).",
-          vars,
-        );
+    const line = refusalLine(locale, forks.has(base) ? "forked" : refusals.get(base), vars);
     if (!page.say(line)) return;
     if (told.size > 500) told.clear();
     told.add(page.tabId);
@@ -247,25 +318,44 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     logger.info(`[panel-heal] updating the panel on ${base}`);
     // By turns: the exact version needs no catalogue, but an older Manager on an open
     // address may refuse to install one and still allow a plain update.
+    const giveUpAt = deps.now() + UPDATE_LIMIT_MS;
+    const noReasonUntil = deps.now() + NO_REASON_LIMIT_MS;
     let exact = false;
-    let unresolved = "";
-    const attempt = async (): Promise<boolean> => {
-      unresolved = "";
-      let done = false;
+    let refusedBefore = false;
+    let answer: UpdateAnswer;
+    for (;;) {
       try {
-        done = await deps.update(target, (exact = !exact) ? version : undefined);
+        answer = await deps.update(target, (exact = !exact) ? version : undefined);
       } catch (err) {
         // Manager knows a git checkout for the panel only once its catalogue is in.
         if (!(err instanceof PackNotResolvedError && err.notYet)) throw err;
-        unresolved = `: ${err.message}`;
+        answer = { ok: false, why: "loading", said: err.message };
       }
-      // A modified copy is left alone, so nothing there is being updated.
-      if (!done && !(await isFork(base))) slow();
-      return done;
-    };
-    if (!(await waitFor(attempt, UPDATE_LIMIT_MS, 1, UPDATE_RETRY_MS))) {
-      return `ComfyUI-Manager did not accept the update${unresolved}`;
+      if (answer.ok && answer.gitCheckout) {
+        // A pull changes the files at once. If they are still old, a restart is no help:
+        // the branch is old too, or, when Manager keeps no result, it may have done nothing.
+        const now = await deps.installedVersion(base);
+        if (now && !current(now)) {
+          answer = { ok: false, why: answer.said ? "checkout" : "unclear", said: `the git checkout is still at ${now}` };
+        }
+      }
+      if (answer.ok) break;
+      const { why = "other", said } = answer;
+      const refused = `ComfyUI-Manager did not accept the update${said ? `: ${said}` : ""}`;
+      logger.info(`[panel-heal] ${base}: ${refused} (${why})`);
+      refusals.set(base, why === "unclear" ? "checkout" : why);
+      // Waiting changes nothing for a modified copy, or one that Manager cannot update.
+      if (why === "checkout" || why === "manual" || (await isFork(base))) return refused;
+      const waits = why === "loading" || why === "unclear";
+      // The other way to update gets its turn, then a refusal that is not about loading is final.
+      if (!waits && refusedBefore) return refused;
+      refusedBefore = !waits;
+      if (deps.now() >= (why === "unclear" ? noReasonUntil : giveUpAt)) return refused;
+      if (waits) slow();
+      await deps.sleep(waits ? UPDATE_RETRY_MS : POLL_MS);
+      if (!target.holds()) return moved;
     }
+    refusals.delete(base);
     const before = deps.restartedFor(base) ?? "";
     const busyUntil = deps.now() + IDLE_LIMIT_MS;
     let refused: string | undefined;
@@ -295,6 +385,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
   async function run(target: HealTarget, started: () => void, slow: () => void): Promise<Outcome> {
     let why: string | undefined;
     forks.delete(target.base);
+    refusals.delete(target.base);
     try {
       why = await bringUpToDate(target, started, slow);
     } catch (err) {

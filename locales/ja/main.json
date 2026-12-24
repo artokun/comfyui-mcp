@@ -217,8 +217,12 @@
     "openrouter_no_key": "OpenRouter の API キーがありません — このまま接続しても最初のメッセージで失敗します。設定 → OpenRouter →「API キーを設定…」で指定するか（マスクされ、オーケストレーターが保存します。すぐに反映され、接続し直す必要はありません）、OPENROUTER_API_KEY 環境変数を設定してオーケストレーターを再起動してください。キーの取得: https://openrouter.ai/keys",
     "options_change_failed": "モデル / 推論の強さを変更できませんでした: {message}",
     "panel_heal": {
+      "blocked": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager のセキュリティレベルにより、ここからは更新できません。この ComfyUI の管理者が「{pack}」をバージョン {version} 以降に更新し、ComfyUI を再起動する必要があります。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "checkout": "⚠️ このパネルは古いため安全に接続できません。フォルダーが独自のブランチまたは独自の変更を含む git のコピーのため、ComfyUI Manager では更新できません。git をお使いの場合は、custom_nodes 内のそのフォルダーを main ブランチに切り替えて pull してください。それ以外の場合は、中身を失わないようにフォルダーを custom_nodes の外へ移動し、ComfyUI を再起動してから、ComfyUI-Manager で「{pack}」をインストールしてください。その後、ComfyUI を再起動し、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "download": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager は新しいバージョンをダウンロードできませんでした。ComfyUI を実行しているコンピューターがインターネットに接続できるか確認してください。その後、ComfyUI-Manager で「{pack}」をバージョン {version} 以降に更新し、ComfyUI を再起動してから、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
       "failed": "⚠️ このパネルは古いため安全に接続できず、自動更新もできませんでした。ComfyUI-Manager で「{pack}」のバージョン {version} 以降を再インストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
       "forked": "⚠️ このパネルは古いため安全に接続できません。改変されたコピーのため、変更せずそのままにしてあります。お使いのコピーをパネルのバージョン {version} 以降に更新し、ComfyUI を再起動してください。元のパネルを使う場合は、パネルが 2 つにならないよう、先に custom_nodes フォルダーからそのコピーを削除してから、ComfyUI-Manager で「{pack}」をインストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "manual": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager がインストールしたコピーではないか、コピーが壊れているため、ComfyUI Manager では更新できません。フォルダーを custom_nodes の外へ移動し、ComfyUI を再起動してから、ComfyUI-Manager で「{pack}」をインストールしてください。その後、ComfyUI を再起動し、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
       "waiting": "Agent パネルを更新しています。ComfyUI Manager の準備を待っています。3 分ほどかかることがあります。"
     },
     "pi_no_credential": "pi に使えるプロバイダーの資格情報がありません — 接続は準備完了と挨拶しますが、最初のメッセージで失敗します。プロバイダーを設定してください: プロバイダーの API キーを設定して（例: OPENAI_API_KEY / CEREBRAS_API_KEY ）オーケストレーターを再起動するか、`pi` を一度実行して `/login` してください（~/.pi/agent/auth.json に保存されます）。そのあと切断 → 接続してください。すでに行っている場合は、項目が完全か確認してください — `key` のない ~/.pi/agent/auth.json のレコード、`apiKey` のない models.json のプロバイダー、存在しないファイルを指す GOOGLE_APPLICATION_CREDENTIALS では認証できません。https://pi.dev",

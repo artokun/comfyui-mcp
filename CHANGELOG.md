@@ -17,6 +17,7 @@ All notable changes to this project are documented here. This project adheres to
 - Two checks for updates at the same time no longer install the same update twice.
 - On Windows, an update that has to wait until the bridge stops is tried again if the first wait runs out.
 - If an installation is incomplete, the bridge says so instead of calling it up to date, and tells you what to do. If an update is being installed at that moment, waiting a minute is enough.
+- If ComfyUI Manager can't update an old panel on a remote ComfyUI, the chat now says why and what to do, usually within seconds. Before, it could show "Waiting for ComfyUI Manager" for up to 15 minutes, for example when the panel's folder was a git checkout on its own branch.
 - Ollama: after a render, the model comes back with the settings your chat uses, so your next message no longer loads it a second time.
 - Ollama: a model you switch to just as a render starts is also unloaded for the next render.
 - RunPod: after "Use Local", or when the RunPod key is missing, the answer says that a running pod still costs money and how to stop it, even without a key.
