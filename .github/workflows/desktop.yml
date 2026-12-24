@@ -385,6 +385,8 @@ jobs:
           **AppImage:** if you move the file, open it once from its new place, so the panel's Connect button can find it again.
 
           **Windows:** the app and its installer are signed. Windows may still warn you while this version is new, because it also goes by how many people have downloaded a file. If it does, choose **More info**, then **Run anyway**. Download it only from this page.
+
+          **If you share the app's log:** it can contain the address of your Runpod pod. Take that out first, because the address is private.
           EOF
       # --latest=false: "Latest release" on the repo stays the comfyui-mcp one.
       # Running this job again after it failed halfway picks up where it stopped.
