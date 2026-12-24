@@ -105,7 +105,7 @@ async function defaultOpenBrowser(url: string): Promise<void> {
   const cmd = process.platform === "win32" ? "cmd" : process.platform === "darwin" ? "open" : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   try {
-    spawn(cmd, args, { detached: true, stdio: "ignore" }).unref();
+    spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
   } catch {
     logger.warn(`[oauth] could not open a browser automatically — visit: ${url}`);
   }

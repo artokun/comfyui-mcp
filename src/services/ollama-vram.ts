@@ -64,10 +64,19 @@ const tagged = (model: string): string => (/:[^/]*$/.test(model) ? model : `${mo
  *  keeps the previous one loaded for minutes. */
 const usedModels = new Map<string, Set<string>>();
 
-/** Our chat is about to load this model. */
-export function noteOllamaModelUsed(address: string, model: string): void {
+function addUsed(host: string, model: string): void {
+  usedModels.set(host, (usedModels.get(host) ?? new Set()).add(tagged(model)));
+}
+
+/** The context size of our chat's last request, per Ollama and model. 0: it sent none. */
+const chatContext = new Map<string, number>();
+const contextKey = (host: string, model: string): string => `${host} ${tagged(model)}`;
+
+/** Our chat is about to ask this model, with this `num_ctx` (0 when it sends none). */
+export function noteOllamaChat(address: string, model: string, numCtx: number): void {
   const h = nativeApi(address);
-  usedModels.set(h, (usedModels.get(h) ?? new Set()).add(tagged(model)));
+  addUsed(h, model);
+  chatContext.set(contextKey(h, model), numCtx);
 }
 
 /** Unload the models our chat has used, and no others, so a render gets their VRAM. True
@@ -75,16 +84,20 @@ export function noteOllamaModelUsed(address: string, model: string): void {
 export async function unloadOllamaForRender(handoff: OllamaHandoff): Promise<boolean> {
   if (!handoff.model || !sharesGpu(handoff)) return false;
   const h = nativeApi(handoff.address);
-  const loaded = await loadedModels(h);
-  if (!loaded) return false;
+  // Start a new list before asking. A model that isn't loaded any more drops off it: if it
+  // comes back, someone else loaded it. One our chat asks for in the meantime stays on it.
   const used = usedModels.get(h) ?? new Set<string>();
+  usedModels.delete(h);
+  const loaded = await loadedModels(h);
+  if (!loaded) {
+    for (const model of used) addUsed(h, model);
+    return false;
+  }
   const ours = new Set([...used, tagged(handoff.model)]);
-  // What is gone by now is no longer ours: if it comes back, someone else loaded it.
-  used.clear();
   const unloaded = await Promise.all(
     loaded.filter((model) => ours.has(tagged(model))).map(async (model) => {
       const ok = await unload(h, model);
-      if (!ok) noteOllamaModelUsed(h, model); // try again at the next render
+      if (!ok) addUsed(h, model); // try again at the next render
       return ok;
     }),
   );
@@ -115,12 +128,14 @@ export async function warmOllama(handoff: OllamaHandoff, keepAlive: string = "10
   const { model } = handoff;
   if (!model || !sharesGpu(handoff)) return false;
   const h = nativeApi(handoff.address);
-  noteOllamaModelUsed(h, model);
+  addUsed(h, model);
+  // Ollama loads a model anew when the context size differs, so ask for the chat's.
+  const numCtx = chatContext.get(contextKey(h, model));
   try {
     const res = await fetch(`${h}/api/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, keep_alive: keepAlive }),
+      body: JSON.stringify({ model, keep_alive: keepAlive, ...(numCtx ? { options: { num_ctx: numCtx } } : {}) }),
       signal: AbortSignal.timeout(120000), // a cold load of a big model can take a while
     });
     if (res.ok) {

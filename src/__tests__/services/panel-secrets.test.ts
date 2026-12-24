@@ -118,6 +118,27 @@ describe("panel-secrets (canonical .env store)", () => {
     expect((base as Record<string, string>).CIVITAI_API_TOKEN).toBeUndefined();
   });
 
+  // Read by selfUpdateOnLoad() in boot.ts.
+  it("tells the agents' own tool server that the bridge does the updates", () => {
+    expect(buildComfyuiMcpEnv({}).COMFYUI_MCP_UPDATED_BY_BRIDGE).toBe("1");
+  });
+
+  // Every agent gets its tool server from this map: Claude from makeClaudeMcpServers, all others
+  // from makeHttpBackendMcpServers. Codex passes on nothing else.
+  it("passes the settings that turn updates off on to every agent's tool server", () => {
+    vi.stubEnv("COMFYUI_MCP_AUTO_UPDATE_DISABLE", "1");
+    vi.stubEnv("COMFYUI_MCP_AUTOUPDATE", "0");
+    try {
+      expect(buildComfyuiMcpEnv({})).toMatchObject({ COMFYUI_MCP_AUTO_UPDATE_DISABLE: "1", COMFYUI_MCP_AUTOUPDATE: "0" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const source = readFileSync(join(import.meta.dirname, "../../orchestrator/index.ts"), "utf-8").replace(/\r\n/g, "\n");
+    const servers = source.match(/^ *comfyui: \{\n[^]*?^ *env: .*$/gm) ?? [];
+    expect(servers.length).toBeGreaterThanOrEqual(2);
+    for (const s of servers) expect(s).toContain("env: buildComfyuiMcpEnv({");
+  });
+
   it("forwards COMFYUI_CODE_PATH to every panel-spawned comfyui MCP child", () => {
     const previous = process.env.COMFYUI_CODE_PATH;
     try {

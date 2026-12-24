@@ -64,7 +64,7 @@ class ResumeMissBackend implements AgentBackend {
 }
 
 function makeManager(backend: AgentBackend) {
-  const fatals: string[] = [];
+  const failures: string[] = [];
   const manager = new PanelAgentManager({
     mcpServers: {},
     systemAppend: "",
@@ -72,9 +72,9 @@ function makeManager(backend: AgentBackend) {
     onSay: () => {},
     onTurn: () => {},
     makeBackend: () => backend,
-    onAgentFatal: (_tab, reason) => fatals.push(reason),
+    onStartFailure: (_tab: string, message: string) => failures.push(message),
   } as never);
-  return { manager, fatals };
+  return { manager, failures };
 }
 
 async function waitFor(cond: () => boolean, timeoutMs = 4000): Promise<void> {
@@ -107,13 +107,13 @@ describe("resume-miss self-heal (#277)", () => {
     });
   }
 
-  it("Codex active-writer resume conflict drops the resume and starts fresh without a fatal exit", async () => {
+  it("Codex active-writer resume conflict drops the resume and starts fresh without giving up", async () => {
     const backend = new ResumeMissBackend(
       "stream error: thread dead-sess already has an active writer",
       false,
       "codex",
     );
-    const { manager, fatals } = makeManager(backend);
+    const { manager, failures } = makeManager(backend);
     const tab = "tab-codex-active-writer";
 
     manager.setResume(tab, "dead-sess");
@@ -125,7 +125,7 @@ describe("resume-miss self-heal (#277)", () => {
     expect(backend.resumes[1]).toBeUndefined();
     expect(backend.runCount).toBeLessThanOrEqual(3);
     expect(manager.hasLiveAgent(tab)).toBe(true);
-    expect(fatals).toHaveLength(0);
+    expect(failures).toHaveLength(0);
 
     await manager.stopAll();
   });

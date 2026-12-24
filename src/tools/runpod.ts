@@ -504,7 +504,7 @@ export function registerRunpodTools(server: McpServer): void {
                       : r.applied
                         ? `✅ comfyui-mcp is switching back to the local ComfyUI — the orchestrator resolves its remembered target and un-watches the pod.`
                         : `⚠️ The local switch was skipped — the active target changed in the meantime (check runpod_status / the host pill).`) +
-                    (was ? ` Pod \`${was}\` is still running — stop it with runpod action:"stop" to end billing, or reconnect with runpod action:"connect".` : ""),
+                    (was ? ` Pod \`${was}\` is still running and still costs money. To stop it, press **Stop** in the panel, or open https://console.runpod.io/pods, choose the pod and press Stop; that also works without an API key. (For agents: runpod action:"stop" stops it, action:"connect" goes back to it.)` : ""),
                 },
               ],
             };

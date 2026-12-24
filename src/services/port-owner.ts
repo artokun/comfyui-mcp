@@ -873,6 +873,8 @@ export function probePortOwner(port: number, host?: string): PortOwnerProbe {
       const out = execSync(`netstat -ano -p TCP`, {
         encoding: "utf-8",
         timeout: 5000,
+        // A bridge that restarted itself has no console, so Windows would open one here.
+        windowsHide: true,
       });
       ranSomething = true;
       const pid = parseListenerPidFromNetstat(out, port, host);
@@ -883,7 +885,7 @@ export function probePortOwner(port: number, host?: string): PortOwnerProbe {
     try {
       const out = execSync(
         `powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { \\"$($_.LocalAddress) $($_.OwningProcess)\\" }"`,
-        { encoding: "utf-8", timeout: 8000 },
+        { encoding: "utf-8", timeout: 8000, windowsHide: true },
       );
       ranSomething = true;
       for (const raw of out.split(/\r?\n/)) {

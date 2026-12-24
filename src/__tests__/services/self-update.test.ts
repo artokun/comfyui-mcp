@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { join, posix as posixPath, win32 as winPath } from "node:path";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import {
@@ -10,6 +10,7 @@ import {
   compareSemver,
   detectInstallMode,
   currentNpmLauncher,
+  deferredHelperPending,
   deferredUpdateScriptFor,
   isNewer,
   resolveNpmLauncher,
@@ -691,6 +692,37 @@ describe("#912 — status says up front that Windows applies via the deferred he
   });
 });
 
+describe("a helper that has given up makes room for the next, and there are never two", () => {
+  it("counts a helper as long as its script exists, and removes old leftovers", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cmcp-helper-pending-"));
+    try {
+      expect(deferredHelperPending(dir)).toBe(false);
+      const script = join(dir, `comfyui-mcp-self-update-${process.pid}-1.ps1`);
+      writeFileSync(script, "");
+      expect(deferredHelperPending(dir)).toBe(true);
+      rmSync(script); // the helper's last step
+      expect(deferredHelperPending(dir)).toBe(false);
+      writeFileSync(script, "");
+      const old = Date.now() / 1000 - 8 * 3600;
+      utimesSync(script, old, old);
+      expect(deferredHelperPending(dir)).toBe(false);
+      expect(existsSync(script)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("an install without a readable package.json", () => {
+  it("is reported as incomplete, never as up to date", async () => {
+    const h = makeDeps({ packageDir: GLOBAL_DIR, latest: "0.20.0" });
+    for (const res of [await checkAndSelfUpdate({ deps: h.deps }), await runSelfUpdate(h.deps)]) {
+      expect(res).toMatchObject({ action: "unavailable", reason: "incomplete", note: expect.stringContaining("npm i -g comfyui-mcp@latest") });
+    }
+    expect(h.npmCalls).toEqual([]);
+  });
+});
+
 describe("#912 — the deferred helper script itself", () => {
   const LOG = "C:\\Temp\\comfyui-mcp-self-update.log";
 
@@ -771,19 +803,17 @@ describe("runSelfUpdate", () => {
     expect(h.npmCalls).toEqual([]);
   });
 
-  it("ignores the opt-out env (explicit request) and updates global", async () => {
-    const h = makeDeps({
-      packageDir: GLOBAL_DIR,
-      currentVersion: "0.19.1",
-      latest: "0.20.0",
-      env: { COMFYUI_MCP_AUTOUPDATE: "0" },
-    });
-    const res = await runSelfUpdate(h.deps);
-    expect(res.action).toBe("updated");
-    expect(h.npmCalls).toEqual([
-      { args: ["i", "-g", `${PACKAGE_NAME}@latest`, "--no-audit", "--no-fund"], cwd: undefined },
-    ]);
-  });
+  it.each([{ COMFYUI_MCP_AUTOUPDATE: "0" }, { COMFYUI_MCP_AUTO_UPDATE_DISABLE: "1" }])(
+    "refuses when updates are turned off (%o), and is right with and without the app",
+    async (env) => {
+      const h = makeDeps({ packageDir: GLOBAL_DIR, currentVersion: "0.19.1", latest: "0.20.0", env });
+      const refusal = await runSelfUpdate(h.deps).catch((err: Error) => err);
+      expect(refusal).toBeInstanceOf(SelfUpdateError);
+      expect((refusal as Error).message).toMatch(/ComfyUI-MCP app, the app installs them.*turned them off yourself/);
+      expect(h.npmCalls).toEqual([]);
+      expect((await selfUpdateStatus(h.deps)).note).toMatch(/0\.20\.0 available.*Updates are turned off/);
+    },
+  );
 
   it("up-to-date is a no-op", async () => {
     const h = makeDeps({ packageDir: GLOBAL_DIR, currentVersion: "0.20.0", latest: "0.20.0" });

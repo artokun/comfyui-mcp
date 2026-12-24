@@ -417,7 +417,10 @@ describe("runpod actions call the same services with the same arguments", () => 
     expect(setComfyuiTargetMock).toHaveBeenCalledWith("http://127.0.0.1:3000");
     expect(resetClientMock).toHaveBeenCalled();
     expect(t).toContain("local ComfyUI");
-    expect(t).toContain("still running"); // reminds you the pod bills until stopped
+    // Says how a person stops it, and which tool does it for an agent.
+    expect(t).toContain("still running and still costs money");
+    expect(t).toContain("https://console.runpod.io/pods");
+    expect(t).toContain('runpod action:"stop"');
   });
 
   it('action:"connect" retargets comfyui-mcp when the pod is healthy', async () => {

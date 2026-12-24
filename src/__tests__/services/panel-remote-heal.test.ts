@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { PackNotResolvedError } from "../../services/node-management.js";
-import { createPanelHealer, type PanelHealDeps } from "../../services/panel-remote-heal.js";
+import { createPanelHealer, readUpdateResult, type PanelHealDeps, type Refusal, type UpdateAnswer } from "../../services/panel-remote-heal.js";
 
 const BASE = "https://pod.example";
+const OK: UpdateAnswer = { ok: true, said: "success" };
+const LOADING: UpdateAnswer = { ok: false, why: "loading" };
 
 function setup(over: Partial<PanelHealDeps> = {}) {
   let version = "1.2.1";
@@ -16,7 +18,7 @@ function setup(over: Partial<PanelHealDeps> = {}) {
     disabled: () => false,
     installedVersion: async () => version,
     availableVersion: async () => "1.2.2",
-    update: async () => (calls.push("update"), true),
+    update: async () => (calls.push("update"), OK),
     forked: async () => false,
     idle: async () => true,
     restart: async () => {
@@ -87,7 +89,7 @@ describe("createPanelHealer", () => {
   it("asks for the version it read, and keeps asking while Manager is still loading", async () => {
     const asked: Array<string | undefined> = [];
     const { heal, calls, page } = setup({
-      update: async (_target, version) => asked.push(version) === 4,
+      update: async (_target, version) => (asked.push(version) === 4 ? OK : LOADING),
     });
     const p = page();
     await heal(p);
@@ -98,7 +100,7 @@ describe("createPanelHealer", () => {
 
   it.each<[string, Partial<PanelHealDeps>, RegExp]>([
     ["ComfyUI never goes idle", { idle: async () => false }, /stayed busy/],
-    ["Manager turns the update down", { update: async () => false }, /did not accept/],
+    ["Manager turns the update down", { update: async () => LOADING }, /did not accept/],
     ["the registry has no new version", { availableVersion: async () => "1.2.1" }, /does not offer/],
     ["updates are turned off", { disabled: () => true }, /turned off/],
     ["the panel is pinned", { update: async () => { throw new Error("pinned"); } }, /pinned/],
@@ -277,7 +279,7 @@ describe("createPanelHealer", () => {
     const { heal, calls, page } = setup({
       now: () => at,
       sleep: async (ms) => void (at += ms),
-      update: async () => at >= 10 * 60_000,
+      update: async () => (at >= 10 * 60_000 ? OK : LOADING),
     });
     await heal(page());
     expect(calls).toEqual(["restart"]);
@@ -322,7 +324,7 @@ describe("createPanelHealer", () => {
   });
 
   it("speaks the panel's language, and tries again when the line did not arrive", async () => {
-    const { heal, page } = setup({ update: async () => false });
+    const { heal, page } = setup({ update: async () => LOADING });
     const gone = { ...page(), say: vi.fn((_line: string) => false) };
     await heal(gone);
     const p = { ...page(), locale: "fr" as const };
@@ -349,7 +351,7 @@ describe("createPanelHealer", () => {
       sleep: async (ms) => void (at += ms),
       update: async () => {
         if (at < 145_000) throw new PackNotResolvedError("not in the installed-pack list", true);
-        return true;
+        return OK;
       },
     });
     const p = page();
@@ -406,7 +408,7 @@ describe("createPanelHealer", () => {
         late.opened = true;
         void heal({ ...late.page!, locale: "fr" as const });
       },
-      update: async () => at >= 145_000,
+      update: async () => (at >= 145_000 ? OK : LOADING),
     });
     late.page = page("late");
     await heal(page());
@@ -414,9 +416,110 @@ describe("createPanelHealer", () => {
   });
 
   it("never says it is updating a modified copy", async () => {
-    const { heal, page } = setup({ update: async () => false, forked: async () => true });
+    const { heal, page } = setup({ update: async () => LOADING, forked: async () => true });
     const p = page();
     await heal(p);
     expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/It is a modified copy/));
+  });
+
+  it.each<[Refusal, RegExp]>([
+    ["checkout", /Move that folder out of custom_nodes to another place/],
+    ["manual", /didn't install this copy or the copy is damaged/],
+  ])("says what to do at once, without waiting, for a %s refusal", async (why, line) => {
+    const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why, said: "no" }));
+    const { heal, calls, page } = setup({ update });
+    const p = page();
+    await heal(p);
+    expect(update).toHaveBeenCalledOnce();
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(line));
+    expect(calls).toEqual([expect.stringMatching(/did not accept the update: no/)]);
+  });
+
+  it.each<[Refusal, RegExp]>([
+    ["blocked", /security level of ComfyUI Manager/],
+    ["download", /couldn't download the new version/],
+    ["other", /could not be updated automatically/],
+  ])("tries once more, and never says it waits, for a %s refusal", async (why, line) => {
+    let at = 0;
+    const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why }));
+    const { heal, page } = setup({ update, now: () => at, sleep: async (ms) => void (at += ms) });
+    const p = page();
+    await heal(p);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(at).toBeLessThanOrEqual(10_000);
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(line));
+  });
+
+  it("keeps trying the plain update when only the exact version is forbidden", async () => {
+    let tries = 0;
+    const { heal, calls, page } = setup({
+      update: async (_target, version) => (version ? { ok: false, why: "blocked" } : ++tries === 4 ? OK : LOADING),
+    });
+    await heal(page());
+    expect(calls).toEqual(["restart"]);
+  });
+
+  it("stops after five minutes when Manager never gives a reason for a git checkout", async () => {
+    let at = 0;
+    const { heal, page } = setup({
+      update: async () => ({ ok: false, why: "unclear" }),
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+    });
+    const p = page();
+    await heal(p);
+    expect(at).toBe(5 * 60_000);
+    expect(p.say.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(/^Updating the Agent panel/),
+      expect.stringMatching(/its own branch or its own changes/),
+    ]);
+  });
+
+  it("does not restart for a git checkout whose files stayed old", async () => {
+    const { heal, calls, page } = setup({ update: async () => ({ ...OK, gitCheckout: true }) });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual([expect.stringMatching(/the git checkout is still at 1\.2\.1/)]);
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/its own branch or its own changes/));
+  });
+
+  it("restarts for a git checkout once its files are new", async () => {
+    let version = "1.2.1";
+    const { heal, calls, page } = setup({
+      installedVersion: async () => version,
+      update: async () => ((version = "1.2.2"), { ...OK, gitCheckout: true }),
+    });
+    const p = page();
+    await heal(p);
+    expect(calls).toEqual(["restart"]);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("readUpdateResult", () => {
+  it.each<[string | undefined, boolean, Refusal | "ok"]>([
+    ["success", false, "ok"],
+    [undefined, false, "ok"],
+    ["skip", true, "checkout"],
+    ["Not updatable branch: my-work", true, "checkout"],
+    ["Failed to switch to default branch: /c/custom_nodes/p", true, "checkout"],
+    ["Failed to get remote when installing: /c/custom_nodes/p", true, "checkout"],
+    ["Cannot update 'p': this nodepack was not installed through ComfyUI-Manager, or its installation is damaged", true, "manual"],
+    ["Not a git repository: /c/custom_nodes/p", true, "manual"],
+    ["Path not found: /c/custom_nodes/p", true, "manual"],
+    ["failed", false, "blocked"],
+    ["This action is not allowed by the current security configuration. See the terminal for details.", false, "blocked"],
+    ["Failed to fetch: /c/custom_nodes/p / could not resolve host", true, "download"],
+    ["not available node: p@1.2.2", false, "download"],
+    ["Failed to extract archive: p@1.2.2: bad zip", false, "download"],
+    ["Installation failed", false, "download"],
+    ["Update not available: p@None", false, "loading"],
+    ["Cannot resolve install target: 'p@latest'", false, "loading"],
+    ["An error occurred while updating 'p'.", false, "loading"],
+    ["An error occurred while updating 'p'.", true, "unclear"],
+    ["Failed to execute install script: p@1.2.2", false, "other"],
+  ])("reads %j (git checkout: %s) as %s", (result, git, why) => {
+    const answer = readUpdateResult(result, git);
+    expect(answer.ok ? "ok" : answer.why).toBe(why);
   });
 });

@@ -105,6 +105,7 @@ export function pidListeningOnPort(port: number): number | null {
   try {
     if (process.platform === "win32") {
       const out = execFileSync("netstat", ["-ano", "-p", "tcp"], {
+        windowsHide: true,
         encoding: "utf8",
         timeout: PORT_PROBE_TIMEOUT_MS,
       });
@@ -129,6 +130,7 @@ export function processNameOf(pid: number): string {
   try {
     if (process.platform === "win32") {
       const out = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], {
+        windowsHide: true,
         encoding: "utf8",
         timeout: PORT_PROBE_TIMEOUT_MS,
       });
@@ -156,7 +158,7 @@ export function readOrchestratorLock(lockPath: string): OrchestratorLock | null 
 
 export function killProcessTreeCrossPlatform(pid: number, mode: "term" | "kill"): void {
   if (process.platform === "win32") {
-    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
     return;
   }
   const sig = mode === "term" ? "SIGTERM" : "SIGKILL";

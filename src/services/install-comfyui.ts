@@ -84,6 +84,7 @@ export interface InstallDeps {
 
 function defaultRun(cmd: string, args: string[], cwd?: string): string {
   const result = spawnSync(cmd, args, {
+    windowsHide: true,
     cwd,
     encoding: "utf-8",
     // Merge: capture both streams; surface them on failure.
@@ -113,7 +114,7 @@ function defaultRun(cmd: string, args: string[], cwd?: string): string {
 function defaultHasCommand(cmd: string): boolean {
   try {
     const probe = IS_WIN ? `where ${cmd}` : `command -v ${cmd}`;
-    execSync(probe, { stdio: "ignore", timeout: 5000 });
+    execSync(probe, { stdio: "ignore", timeout: 5000, windowsHide: true });
     return true;
   } catch {
     return false;
