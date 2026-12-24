@@ -49,7 +49,7 @@ function choice(group, name, current, pick) {
   radio.name = group;
   radio.checked = current;
   radio.onchange = pick;
-  label.append(radio, name);
+  label.append(radio, make("span", "", name));
   li.append(label);
   return li;
 }
@@ -100,7 +100,7 @@ function place({ url, name, current, pod, details }) {
     x.onclick = () => invoke("forget", { url });
     li.append(x);
   }
-  if (url && pod) li.title = url;
+  if (url) li.title = url; // a long address is cut
   if (pod) podRow(li, pod, details);
   else if (details) {
     li.classList.add("pod");
@@ -127,6 +127,7 @@ function otherPod({ id, name, about, no }) {
 let allPods = false;
 function pods(p) {
   $("#pods").hidden = !p?.key;
+  $("#other-pods").hidden = !p?.others?.length || p.key === "none";
   if (!p?.key) return;
   const saved = p.key !== "none", form = !$("#key-view").hidden;
   $("#no-key").hidden = saved;
@@ -138,7 +139,6 @@ function pods(p) {
   text($("#key-error"), form ? note : "");
   $("#key-error").classList.toggle("bad", !p.checking);
   $("#key-form .main").disabled = $("#remove-key").disabled = p.checking;
-  $("#other-pods").hidden = !saved || !p.others.length;
   const shown = allPods ? p.others : p.others.slice(0, 2);
   $("#all-pods").hidden = shown.length === p.others.length;
   text($("#all-pods"), `Show all ${p.others.length}`);
