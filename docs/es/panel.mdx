@@ -54,6 +54,8 @@ JavaScript arbitrario).
    Para actualizar, sigue los mismos pasos y elige la entrada con el número de versión más alto, no **Última estable**. No uses los botones **Actualizar** ni **Actualizar Todos** de Manager para el panel: pueden instalar una versión anterior. Si ya ha pasado, repite los pasos. Tus chats, ajustes, apps y claves se conservan. Manager 3.x tiene otra ventana: pulsa allí **Switch Ver** y elige el número.
 
    Si ya tienes el panel instalado con **Nocturna** o con git, actualízalo ejecutando `git pull` en su carpeta, `custom_nodes/comfyui-mcp-panel`, y reinicia ComfyUI.
+
+   Si `git pull` dice que se sobrescribirían archivos, cierra ComfyUI, mueve la carpeta `comfyui-mcp-panel` fuera de `custom_nodes` y vuelve a ejecutar `git clone https://github.com/artokun/comfyui-mcp-panel` dentro de `custom_nodes`. Después inicia ComfyUI. Conserva la carpeta antigua hasta que la nueva funcione, por si habías cambiado archivos en ella. Si la carpeta es un enlace, no la muevas: cámbiale el nombre a `comfyui-mcp-panel.disabled`, como se explica en la página de [instalación](/docs/es/installation), en «Dos copias del panel».
    </Warning>
 
 2. **Inicia sesión una vez en el proveedor que quieras**, para que el agente en segundo

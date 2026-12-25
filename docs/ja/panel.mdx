@@ -52,6 +52,8 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    更新するときも同じ手順で、**最新の安定版** ではなく、バージョン番号が最も大きい項目を選んでください。パネルには Manager の **更新** ボタンと **すべて更新** ボタンを使わないでください。古いバージョンがインストールされることがあります。そうなった場合は、同じ手順をもう一度行ってください。チャット、設定、アプリ、キーはそのまま残ります。Manager 3.x では画面が異なります。**Switch Ver** を押して、番号を選んでください。
 
    すでに **ナイトリー** または git でパネルを入れている場合は、パネルのフォルダー `custom_nodes/comfyui-mcp-panel` で `git pull` を実行して更新し、ComfyUI を再起動してください。
+
+   `git pull` でファイルが上書きされると表示された場合は、ComfyUI を終了し、フォルダー `comfyui-mcp-panel` を `custom_nodes` の外に移動してから、`custom_nodes` の中でもう一度 `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。古いフォルダーでファイルを変更していた場合に備えて、新しいほうが動くまで残しておいてください。そのフォルダーがリンクの場合は移動せず、[インストール](/docs/ja/installation)ページの「パネルが 2 つある場合」のとおり、名前を `comfyui-mcp-panel.disabled` に変えてください。
    </Warning>
 
 2. バックグラウンドのエージェントがサブスクリプションを使えるように、**使いたいプロバイダーに

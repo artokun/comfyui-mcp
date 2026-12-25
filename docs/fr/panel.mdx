@@ -57,6 +57,8 @@ d'autorisation fixe** de commandes de graphe (pas de JavaScript arbitraire).
    Pour mettre à jour, suivez les mêmes étapes et choisissez l'entrée dont le numéro de version est le plus élevé, pas **Dernière version stable**. N'utilisez pas les boutons **Mettre à jour** ni **Tout mettre à jour** de Manager pour le panneau : ils peuvent installer une version plus ancienne. Si c'est arrivé, refaites les étapes. Vos conversations, réglages, applications et clés sont conservés. Manager 3.x a une fenêtre différente : cliquez-y sur **Switch Ver** et choisissez le numéro.
 
    Si vous avez déjà installé le panneau avec **Nocturne** ou avec git, mettez-le à jour en lançant `git pull` dans son dossier, `custom_nodes/comfyui-mcp-panel`, puis redémarrez ComfyUI.
+
+   Si `git pull` indique que des fichiers seraient écrasés, fermez ComfyUI, déplacez le dossier `comfyui-mcp-panel` hors de `custom_nodes` et relancez `git clone https://github.com/artokun/comfyui-mcp-panel` dans `custom_nodes`. Redémarrez ensuite ComfyUI. Gardez l'ancien dossier jusqu'à ce que le nouveau fonctionne, au cas où vous y auriez modifié des fichiers. Si le dossier est un lien, ne le déplacez pas : renommez-le en `comfyui-mcp-panel.disabled`, comme expliqué sur la page [Installation](/docs/fr/installation), sous « Deux copies du panneau ».
    </Warning>
 
 2. **Connectez-vous une fois au fournisseur de votre choix**, pour que l'agent en

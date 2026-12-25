@@ -52,6 +52,8 @@ JavaScript).
    To update, follow the same steps and choose the entry with the highest version number, not **Latest stable**. Don't use Manager's **Update** or **Update All** buttons for the panel: they can install an older version. If that happened, follow the steps again. Your chats, settings, apps and keys are kept. Manager 3.x has a different window: press **Switch Ver** there and pick the number.
 
    If you already have the panel from **Nightly** or git, update it by running `git pull` in its folder, `custom_nodes/comfyui-mcp-panel`, then restart ComfyUI.
+
+   If `git pull` says files would be overwritten, close ComfyUI, move the folder `comfyui-mcp-panel` out of `custom_nodes` and run `git clone https://github.com/artokun/comfyui-mcp-panel` there again. Then start ComfyUI. Keep the old folder until the new one works, in case you had changed files in it. If the folder is a link, don't move it: rename it to `comfyui-mcp-panel.disabled`, as described on the [Installation](/docs/installation#two-copies-of-the-panel) page under “Two copies of the panel”.
    </Warning>
 
 2. **Sign in to the provider you want** once, so the background agent can use your

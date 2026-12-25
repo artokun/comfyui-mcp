@@ -48,6 +48,8 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    更新时，请按同样的步骤选择版本号最大的那一项，不要选择**最新稳定版**。不要对面板使用 Manager 的**更新**或**全部更新**按钮：它们可能会安装更旧的版本。如果已经发生，请重新按这些步骤操作。您的聊天、设置、应用和密钥都会保留。Manager 3.x 的窗口不同：请在那里点击 **Switch Ver**，再选择版本号。
 
    如果你已经用**每夜**或 git 安装了面板，请在它的文件夹 `custom_nodes/comfyui-mcp-panel` 里运行 `git pull` 来更新，然后重启 ComfyUI。
+
+   如果 `git pull` 提示文件会被覆盖，请关闭 ComfyUI，把文件夹 `comfyui-mcp-panel` 移出 `custom_nodes`，在 `custom_nodes` 里重新运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，然后启动 ComfyUI。你可能在旧文件夹里改过文件，请保留它，直到新的可以正常使用。如果该文件夹是链接，请不要移动，而是按照[安装](/docs/zh/installation)页面“面板有两个副本”一节，将它重命名为 `comfyui-mcp-panel.disabled`。
    </Warning>
 
 2. **在你想用的服务商那里登录一次**，让后台智能体可以使用你的订阅：

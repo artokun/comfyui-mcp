@@ -53,6 +53,8 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
    Para atualizar, siga os mesmos passos e escolha a entrada com o número de versão mais alto, não **Estável mais recente**. Não use os botões **Atualizar** nem **Atualizar Todos** do Manager para o painel: eles podem instalar uma versão mais antiga. Se isso aconteceu, repita os passos. Suas conversas, configurações, apps e chaves são mantidos. O Manager 3.x tem outra janela: clique em **Switch Ver** e escolha o número.
 
    Se você já instalou o painel pela opção **Noturna** ou com git, atualize-o rodando `git pull` na pasta dele, `custom_nodes/comfyui-mcp-panel`, e reinicie o ComfyUI.
+
+   Se o `git pull` disser que arquivos seriam sobrescritos, feche o ComfyUI, mova a pasta `comfyui-mcp-panel` para fora de `custom_nodes` e rode `git clone https://github.com/artokun/comfyui-mcp-panel` de novo dentro de `custom_nodes`. Depois abra o ComfyUI. Guarde a pasta antiga até a nova funcionar, caso você tenha alterado arquivos nela. Se a pasta for um link, não a mova: renomeie-a para `comfyui-mcp-panel.disabled`, como explicado na página de [instalação](/docs/pt-BR/installation), em “Duas cópias do painel”.
    </Warning>
 
 2. **Faça login uma vez no provedor que você quer**, para que o agente em segundo
