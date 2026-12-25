@@ -62,7 +62,7 @@ There are two surfaces, and they exist because they answer different questions.
 
 <CardGroup cols={2}>
   <Card title="The sidebar panel" icon="window-maximize">
-    Lives **inside ComfyUI**, in the **ComfyUI-MCP** tab. Its tools (`panel_*`) act on the
+    Lives **inside ComfyUI**, in the Agent tab. Its tools (`panel_*`) act on the
     graph you are looking at right now — the actual canvas, with your unsaved
     changes on it.
   </Card>
@@ -257,9 +257,9 @@ The fix is three steps, and **the third is the one people skip**:
 
 Different problem, similar-looking message. This means the outside agent cannot find your ComfyUI browser tab. Nearly always it is one of:
 
-- ComfyUI is not open in a browser at all — open it and look at the **ComfyUI-MCP** tab in the sidebar.
+- ComfyUI is not open in a browser at all — open it and look at the Agent tab in the sidebar.
 - ComfyUI was just restarted, or you reloaded the tab. That drops the connection. **Reload the ComfyUI tab** and it comes straight back.
-- The **ComfyUI-MCP** tab is open but has never been connected. The panel attaches when you pick a provider and click **Connect**, never on load, so a freshly opened tab showing nothing is the ordinary state rather than a fault.
+- The Agent tab is open but has never been connected. The panel attaches when you pick a provider and click **Connect**, never on load, so a freshly opened tab showing nothing is the ordinary state rather than a fault.
 - The panel is not installed yet. See [the panel guide](/panel).
 
 The message splits these into two groups for you — it distinguishes "connected earlier and dropped" from "nothing has connected yet". It does not go further than that, and it says so rather than picking a cause it has no way to observe. A tab that connected earlier proves the panel is installed and was working, so reloading the ComfyUI tab is the first thing to try and usually the only thing; if the reload does not bring it back, treat it as the second group and work down the checks above.
