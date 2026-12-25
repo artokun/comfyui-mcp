@@ -13,13 +13,9 @@ import { comfyuiFetch } from "../comfyui/fetch.js";
 import { trFor, type Locale } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 import { pairingFilePath } from "./bridge-pairing.js";
+import { readOfferedPanel, type OfferedPanel } from "./panel-offer.js";
 import { installSteps } from "./panel-version-step.js";
-
-/** What the Comfy Registry gives Manager for a plain update. */
-export interface OfferedPanel {
-  version: string;
-  flagged: boolean;
-}
+import { isNewer } from "./self-update.js";
 
 export interface PanelPlace {
   dir: string | undefined;
@@ -31,15 +27,20 @@ export interface PanelPlace {
 
 /**
  * What came of an update: Manager didn't allow it ("refused"), it installs it when ComfyUI starts
- * next ("prepared"), or ComfyUI did start and the update still isn't there ("missed").
+ * next ("prepared"), or ComfyUI did start and the update still isn't there ("missed"), or it put an
+ * older version in place ("older").
  */
-export type PanelOutcome = "refused" | "prepared" | "missed";
+export type PanelOutcome = "refused" | "prepared" | "missed" | "older";
 
 export interface PreparedPanel {
   /** Unknown when Manager's note doesn't say it. */
   version?: string;
   /** The version on disk until then. */
   from?: string;
+}
+
+export interface AfterStart extends PreparedPanel {
+  outcome: "missed" | "older";
 }
 
 interface Entry extends PreparedPanel {
@@ -55,30 +56,20 @@ export interface PanelRefusals {
   /** Manager 3.x and the legacy interface of 4.x tell only their log that they turned a flagged
    *  version down. True when they do that with the version offered now. */
   turnsDownFlagged: (base: string | undefined, comfyPath: string | undefined) => Promise<boolean>;
-  note: (place: PanelPlace, missed?: PreparedPanel) => Promise<void>;
-  /** The refused or missed update that still holds for this panel. */
-  held: (place: PanelPlace) => Promise<{ outcome: PanelOutcome; version?: string } | undefined>;
+  note: (place: PanelPlace, after?: AfterStart) => Promise<void>;
+  /** What still holds for the panel that is `installed`, so that Manager isn't asked again. */
+  held: (place: PanelPlace, installed?: string) => Promise<{ outcome: PanelOutcome; version?: string } | undefined>;
   /** Remembers a prepared update. True when the person has already been told about it. */
   notePrepared: (place: PanelPlace, prepared: PreparedPanel) => boolean;
   toldPrepared: (place: PanelPlace) => void;
-  /** The update that was prepared while `installed` was on disk, unless there is another by now.
-   *  Only for a panel that has nothing waiting any more: then ComfyUI has started since. */
-  missed: (place: PanelPlace, installed: string | undefined) => Promise<PreparedPanel | undefined>;
+  /** What a prepared update came to: it is still not there, unless another is on offer by now, or
+   *  it was an older version. Only for a panel that has nothing waiting any more: then ComfyUI has
+   *  started since. */
+  afterStart: (place: PanelPlace, installed: string | undefined) => Promise<AfterStart | undefined>;
   clear: (place: PanelPlace) => void;
 }
 
 const MAX_ENTRIES = 50;
-
-async function readOffered(): Promise<OfferedPanel | undefined> {
-  try {
-    const res = await fetch("https://api.comfy.org/nodes/comfyui-agent-panel/install", { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return undefined;
-    const { version, status } = (await res.json()) as { version?: unknown; status?: unknown };
-    return typeof version === "string" ? { version, flagged: status === "NodeVersionStatusFlagged" } : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** What ComfyUI was started with. */
 async function readArgv(base: string | undefined): Promise<unknown> {
@@ -126,7 +117,7 @@ export function createPanelRefusals(
   over: Partial<{ file: () => string; offered: () => Promise<OfferedPanel | undefined>; argv: (base: string | undefined) => Promise<unknown> }> = {},
 ): PanelRefusals {
   const file = over.file ?? (() => join(dirname(pairingFilePath()), "panel-refused.json"));
-  const offered = over.offered ?? readOffered;
+  const offered = over.offered ?? readOfferedPanel;
   const argv = over.argv ?? readArgv;
   /** Holds what could not be written, too. */
   let memory: Entry[] = [];
@@ -164,12 +155,16 @@ export function createPanelRefusals(
   return {
     turnsDownFlagged: async (base, comfyPath) =>
       !flaggedAllowed(comfyPath) && listensToOthers(await argv(base)) && !!(await offered())?.flagged,
-    note: async (place, missed) =>
-      put(place, { ...missed, outcome: missed ? "missed" : "refused", offered: await offered() }),
-    held: async (place) => {
+    note: async (place, after) => put(place, { outcome: "refused", ...after, offered: await offered() }),
+    held: async (place, installed) => {
       const entry = find(place);
       if (!entry || entry.outcome === "prepared") return undefined;
       const now = await offered();
+      if (entry.outcome === "older") {
+        const { version } = entry;
+        if (!version || (installed && installed !== version) || (now && isNewer(now.version, version))) return undefined;
+        return { outcome: "older", version };
+      }
       // Only something known to be different is worth asking Manager about once more.
       if (now && entry.offered && (now.version !== entry.offered.version || (entry.offered.flagged && !now.flagged))) return undefined;
       return { outcome: entry.outcome ?? "refused", version: entry.version };
@@ -184,11 +179,14 @@ export function createPanelRefusals(
       const entry = find(place);
       if (entry?.outcome === "prepared") put(place, { ...entry, told: true });
     },
-    missed: async (place, installed) => {
+    afterStart: async (place, installed) => {
       const entry = find(place);
-      if (entry?.outcome !== "prepared" || !installed || entry.from !== installed || entry.version === installed) return undefined;
+      if (entry?.outcome !== "prepared" || !installed) return undefined;
+      const { version, from } = entry;
+      if (from && isNewer(from, installed) && (!version || version === installed)) return { outcome: "older", version: installed, from };
+      if (from !== installed || version === installed) return undefined;
       const now = await offered();
-      return now && entry.version && now.version !== entry.version ? undefined : { version: entry.version, from: entry.from };
+      return now && version && now.version !== version ? undefined : { outcome: "missed", version, from };
     },
     clear: (place) => {
       const all = read();
@@ -220,6 +218,10 @@ export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version }: Pan
   if (outcome === "missed") {
     const what = trFor(l, "say.panel_update.missed", "A newer panel is available, but ComfyUI Manager didn't install it.");
     return `${what} ${gitCopy ? pull() : installSteps(l, version)}`;
+  }
+  if (outcome === "older") {
+    const what = trFor(l, "say.panel_update.older", "ComfyUI Manager installed an older version of the panel: {version}.", { version: version ?? "?" });
+    return `${what} ${cloneSteps(l, folder)}`;
   }
   const what = trFor(
     l,

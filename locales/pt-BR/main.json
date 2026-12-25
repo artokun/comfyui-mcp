@@ -265,7 +265,8 @@
     },
     "panel_update": {
       "prepared": "Uma atualização do painel está pronta. Reinicie o ComfyUI para concluí-la e depois recarregue esta página.",
-      "missed": "Há um painel mais novo, mas o ComfyUI Manager não o instalou."
+      "missed": "Há um painel mais novo, mas o ComfyUI Manager não o instalou.",
+      "older": "O ComfyUI Manager instalou uma versão mais antiga do painel: {version}."
     }
   }
 }

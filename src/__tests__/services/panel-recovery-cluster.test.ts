@@ -114,6 +114,7 @@ import {
   type PanelInstallerDeps,
 } from "../../services/panel-installer.js";
 import { NodeManagementError } from "../../services/node-management.js";
+import { OlderPanelOfferedError } from "../../services/panel-offer.js";
 import { createPanelRefusals } from "../../services/panel-refusals.js";
 import {
   describePanelManagementRedirect,
@@ -910,10 +911,10 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       const scripts = join(root, "user", "__manager", "startup-scripts");
       mkdirSync(scripts, { recursive: true });
       const note = join(scripts, "install-scripts.txt");
-      const state = { asked: 0, offered: "1.2.2", manager: "present" as "present" | "absent" };
+      const state = { asked: 0, offered: "1.2.2", known: true, published: undefined as string | undefined, manager: "present" as "present" | "absent" };
       const deps = () => {
         const h = makeDeps({ cloneVersion: "1.2.2" });
-        h.deps.refusals = createPanelRefusals({ file: () => join(root, "refused.json"), offered: async () => ({ version: state.offered, flagged: false }), argv: async () => ["main.py"] });
+        h.deps.refusals = createPanelRefusals({ file: () => join(root, "refused.json"), offered: async () => (state.known ? { version: state.offered, flagged: false } : undefined), argv: async () => ["main.py"] });
         h.deps.managerBase = () => "http://127.0.0.1:8188";
         h.deps.fetchLiveQueueCounts = async () => undefined;
         h.deps.probeManagerQueueAvailability = async () => state.manager;
@@ -936,7 +937,7 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
           apply: true,
           deps: {
             env: () => ({}),
-            latestVersion: async () => state.offered,
+            latestVersion: async () => state.published ?? state.offered,
             panelStatus: async () => ({ applicable: true, installed: true, installedVersion: installed, shadows: [] }) as never,
             updatePanel: async () => runPanelActionInner("update", deps(), { automatic: true }),
           },
@@ -978,6 +979,31 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       restart();
       state.offered = "1.3.0";
       expect(await check()).toMatchObject({ action: "prepared", news: { version: "1.3.0" } });
+    });
+
+    it("is said once, and not ordered again, when it turns out to be an older version", async () => {
+      const { state, restart, check } = setup();
+      Object.assign(state, { offered: "0.15.188", known: false, published: "1.3.0" });
+      // Nobody is asked to restart for that.
+      expect(await check()).toMatchObject({ action: "prepared", news: { told: true } });
+      restart("0.15.188");
+      const older = { action: "refused", news: { outcome: "older", version: "0.15.188" } };
+      expect(await check()).toMatchObject(older);
+      state.known = true;
+      expect(await check()).toMatchObject(older);
+      expect(state.asked).toBe(1);
+      state.offered = "1.3.0";
+      expect(await check()).toMatchObject({ action: "prepared", news: { version: "1.3.0", told: false } });
+    });
+
+    it("isn't replaced by a clone when the registry offers an older version", async () => {
+      const { deps } = setup();
+      const d = deps();
+      d.update = async ({ installed }) => {
+        throw new OlderPanelOfferedError("0.15.188", installed!);
+      };
+      await expect(runPanelActionInner("update", d)).rejects.toThrow("0.15.188 at the moment, and the installed version 1.0.1 is newer");
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
     });
 
     it("doesn't count when there is no Manager left to install it", async () => {

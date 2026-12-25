@@ -265,7 +265,8 @@
     },
     "panel_update": {
       "prepared": "Bir panel güncellemesi hazır. Tamamlamak için ComfyUI'yi yeniden başlatın, ardından bu sayfayı yenileyin.",
-      "missed": "Daha yeni bir panel var, ancak ComfyUI Manager onu kurmadı."
+      "missed": "Daha yeni bir panel var, ancak ComfyUI Manager onu kurmadı.",
+      "older": "ComfyUI Manager, panelin daha eski bir sürümünü kurdu: {version}."
     }
   }
 }

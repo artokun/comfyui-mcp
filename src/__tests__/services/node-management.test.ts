@@ -5207,6 +5207,28 @@ describe("node-management service", () => {
       });
     });
 
+    // [installed, offered, on disk as the caller read it, ordered]
+    it.each([
+      ["1.2.2", "0.15.188", undefined, false],
+      ["1.2.2", "1.2.2", undefined, true],
+      ["1.2.2", "1.3.0", undefined, true],
+      ["1.2.2", undefined, undefined, true],
+      ["3cfbd14a", "0.15.188", undefined, false], // a git copy: 3.x puts the registry's version there, too
+      ["3cfbd14a", "1.3.0", undefined, true],
+      ["3cfbd14a", "1.2.2", "1.3.0", false],
+    ])("the panel at %s, with %s on offer (%s on disk): ordered %s", async (ver, version, installed, ordered) => {
+      const { calls } = stubLegacyFetch({ installedBody: { "comfyui-agent-panel": { ver, cnr_id: "comfyui-agent-panel", enabled: true } } });
+      const manager = globalThis.fetch;
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (String(url) === "https://api.comfy.org/nodes/comfyui-agent-panel/install") return version ? jsonResponse({ version }) : new Response("", { status: 503 });
+        if (String(url).endsWith("/comfyui_mcp_panel/version")) return jsonResponse({ version: "1.2.2" });
+        return manager(url, init);
+      });
+      const done = await updateCustomNode({ id: "comfyui-agent-panel", installed }).then(() => true, (e: Error) => e.name);
+      expect(done).toBe(ordered || "OlderPanelOfferedError");
+      expect(!!legacyCallTo(calls, "/manager/queue/update")).toBe(ordered);
+    });
+
     it("update all posts {mode} in the JSON body (legacy reads body, not query)", async () => {
       const { calls } = stubLegacyFetch();
       await updateCustomNode({ id: "all", mode: "remote" });

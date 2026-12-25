@@ -265,7 +265,8 @@
     },
     "panel_update": {
       "prepared": "パネルの更新の準備ができました。ComfyUI を再起動して更新を完了し、その後このページを再読み込みしてください。",
-      "missed": "新しいパネルがありますが、ComfyUI Manager はそれをインストールしませんでした。"
+      "missed": "新しいパネルがありますが、ComfyUI Manager はそれをインストールしませんでした。",
+      "older": "ComfyUI Manager が古いバージョンのパネルをインストールしました: {version}。"
     }
   }
 }

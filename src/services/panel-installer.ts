@@ -76,7 +76,8 @@ import {
   PANEL_REPO_URL,
 } from "./panel-recovery.js";
 import { gitCopyNote } from "./git-copy-note.js";
-import { compareSemver } from "./self-update.js";
+import { OlderPanelOfferedError } from "./panel-offer.js";
+import { compareSemver, isNewer } from "./self-update.js";
 import { SEMVER_RE } from "./ui-bridge.js";
 import {
   clearPanelDiskObservation,
@@ -124,15 +125,15 @@ export class PanelInstallError extends Error {
 
 const realRefusals = createPanelRefusals();
 
-/** ComfyUI-Manager doesn't allow the update, or didn't install one that it had prepared. Final: nothing here may then replace the panel's
- *  files in another way. */
+/** ComfyUI-Manager doesn't allow the update, or didn't install one that it had prepared, or installed
+ *  an older version. Final: nothing here may then replace the panel's files in another way. */
 export class PanelUpdateRefusedError extends PanelInstallError {
   constructor(
     readonly news: PanelNews,
     said: string,
   ) {
     super(
-      (news.outcome === "missed"
+      (news.outcome !== "refused"
         ? `Panel update NOT done: ${said}. Nothing else was tried. Tell the user: `
         : `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
           `neither with a clone nor by changing Manager's settings. Tell the user: `) + panelNewsText("en", news),
@@ -356,7 +357,7 @@ export interface PanelInstallerDeps {
   /** Is the target ComfyUI reachable right now? Never throws. */
   isReachable: () => Promise<boolean>;
   install: (opts: { id: string; version?: string }) => Promise<NodeOpResult>;
-  update: (opts: { id: string }) => Promise<NodeOpResult>;
+  update: (opts: { id: string; installed?: string }) => Promise<NodeOpResult>;
   reinstall: (opts: { id: string; version?: string }) => Promise<NodeOpResult>;
 }
 
@@ -6049,7 +6050,8 @@ async function runPanelActionCore(
           dir: detection.dir,
           gitCopy: !!previousRev,
           version,
-          told: refusals?.notePrepared(place, { version, from: onDisk }),
+          // Someone else's order, or one placed while the registry didn't answer. It isn't announced.
+          told: refusals?.notePrepared(place, { version, from: onDisk }) || (!!version && !!onDisk && isNewer(onDisk, version)),
           holds: () => readManagerReservation(comfyPath, PANEL_REGISTRY_ID, deps) === "reserved",
           onTold: () => refusals?.toldPrepared(place),
         },
@@ -6066,13 +6068,19 @@ async function runPanelActionCore(
         assertSameTarget("before reporting a staged panel update");
         if (!queue || !("managerAbsent" in queue)) return prepared(waiting.version, previousVersion);
       }
-      const held = await refusals?.held(place);
+      const held = await refusals?.held(place, previousVersion);
       if (held) throw refused("it said so earlier, and was not asked again", held.outcome, held.version);
       // Read the version again: ComfyUI may have been starting while it was read above.
-      const missed = waiting.state === "absent" ? await refusals?.missed(place, (await detectPanelInstall(deps)).version) : undefined;
-      if (missed) {
-        await refusals?.note(place, missed);
-        throw refused("ComfyUI has restarted, but ComfyUI-Manager didn't install the update it had prepared", "missed", missed.version);
+      const after = waiting.state === "absent" ? await refusals?.afterStart(place, (await detectPanelInstall(deps)).version) : undefined;
+      if (after) {
+        await refusals?.note(place, after);
+        throw refused(
+          after.outcome === "older"
+            ? "ComfyUI has restarted, and ComfyUI-Manager installed an older version than before"
+            : "ComfyUI has restarted, but ComfyUI-Manager didn't install the update it had prepared",
+          after.outcome,
+          after.version,
+        );
       }
       assertSameTarget("before the ComfyUI-Manager update");
     }
@@ -6080,8 +6088,9 @@ async function runPanelActionCore(
     let result: NodeOpResult | undefined;
     let managerFailure: string | undefined;
     try {
-      result = await deps.update({ id: PANEL_REGISTRY_ID });
+      result = await deps.update({ id: PANEL_REGISTRY_ID, installed: previousVersion });
     } catch (err) {
+      if (err instanceof OlderPanelOfferedError) throw err;
       // Propagate only when the DISK agrees the pack is absent — and only when
       // that reading is trustworthy. A failed custom_nodes enumeration also
       // yields `installed: false` (scanReliable === false), which is "we could

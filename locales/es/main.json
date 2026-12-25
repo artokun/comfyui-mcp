@@ -265,7 +265,8 @@
     },
     "panel_update": {
       "prepared": "Hay una actualización del panel lista. Reinicia ComfyUI para completarla y después recarga esta página.",
-      "missed": "Hay un panel más reciente, pero ComfyUI Manager no lo ha instalado."
+      "missed": "Hay un panel más reciente, pero ComfyUI Manager no lo ha instalado.",
+      "older": "ComfyUI Manager ha instalado una versión más antigua del panel: {version}."
     }
   }
 }

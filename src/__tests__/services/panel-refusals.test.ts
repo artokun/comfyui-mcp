@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES } from "../../i18n/index.js";
-import { createPanelRefusals, createPanelNotice, panelNewsText, type OfferedPanel, type PanelNews } from "../../services/panel-refusals.js";
+import { createPanelRefusals, createPanelNotice, panelNewsText, type PanelNews } from "../../services/panel-refusals.js";
+import type { OfferedPanel } from "../../services/panel-offer.js";
 
 const BASE = "http://127.0.0.1:8188";
 let home: string;
@@ -131,6 +132,11 @@ describe("the message about it", () => {
       expect(line).toContain("`git pull`");
       expect(line).toContain(dir);
       expect(line).not.toContain(version);
+    }
+    for (const line of texts({ outcome: "older", gitCopy: false, dir, version })) {
+      expect(line).toContain(version);
+      expect(line).toContain("git clone");
+      expect(line).not.toMatch(/[{}]|say\./);
     }
     expect(prepared).toContain("A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
   });

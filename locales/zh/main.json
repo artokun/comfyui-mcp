@@ -265,7 +265,8 @@
     },
     "panel_update": {
       "prepared": "面板更新已准备就绪。请重启 ComfyUI 以完成更新，然后重新加载此页面。",
-      "missed": "有较新的面板，但 ComfyUI Manager 没有安装它。"
+      "missed": "有较新的面板，但 ComfyUI Manager 没有安装它。",
+      "older": "ComfyUI Manager 安装了较旧的面板版本：{version}。"
     }
   }
 }

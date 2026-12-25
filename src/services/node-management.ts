@@ -45,6 +45,7 @@ import {
   resolveComfyCliExecutable,
   runComfyCliSync,
 } from "./comfy-cli.js";
+import { assertNotOlder, readOfferedPanel } from "./panel-offer.js";
 import { withPanelMutationLock, withPanelPinGuard, targetsPanelPackExactly } from "./panel-pin-guard.js";
 import {
   ambiguousBareNameRefusal,
@@ -5621,6 +5622,8 @@ export interface UpdateOptions {
    *  ComfyUI starts. An install task for a version needs no catalogue. A git checkout
    *  has no registry version to move to, so it is updated as usual. */
   version?: string;
+  /** The panel's version on disk, where the caller has read it. */
+  installed?: string;
 }
 
 /** Does this update target refer to ComfyUI-Manager itself (any spelling)? */
@@ -5801,6 +5804,17 @@ export async function updateCustomNode(opts: UpdateOptions): Promise<NodeOpResul
   );
 }
 
+/** The version that the panel on this ComfyUI names itself. */
+async function servedPanelVersion(base: string): Promise<string | undefined> {
+  try {
+    const res = await comfyuiFetch(`${base}/comfyui_mcp_panel/version`, { signal: AbortSignal.timeout(10_000) });
+    const { version } = res.ok ? ((await res.json()) as { version?: unknown }) : {};
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function updateCustomNodeImpl(
   opts: UpdateOptions,
 ): Promise<NodeOpResult> {
@@ -5862,6 +5876,13 @@ async function updateCustomNodeImpl(
     // Single-pack update → unified task; UpdatePackParams uses node_name/node_ver.
     const registryVersion = /^\d+\.\d+/.test(tracked.version ?? "");
     gitCheckout = tracked.version !== undefined && !registryVersion;
+    // Manager installs whatever the registry offers. It pulls a git copy, except up to 3.x.
+    if (targetsPanelPackExactly(tracked.cnrId ?? "") && (registryVersion || (await detectManagerApi(base)) === "legacy")) {
+      assertNotOlder(
+        opts.version ?? (await readOfferedPanel())?.version,
+        opts.installed ?? (registryVersion ? tracked.version : await servedPanelVersion(base)),
+      );
+    }
     const queued =
       opts.version && tracked.cnrId && registryVersion
         ? await queueManagerTaskTracked(

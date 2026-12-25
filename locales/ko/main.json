@@ -265,7 +265,8 @@
     },
     "panel_update": {
       "prepared": "패널 업데이트가 준비되었습니다. ComfyUI를 재시작하여 완료한 다음 이 페이지를 새로고침하세요.",
-      "missed": "새 패널이 있지만 ComfyUI Manager가 설치하지 않았습니다."
+      "missed": "새 패널이 있지만 ComfyUI Manager가 설치하지 않았습니다.",
+      "older": "ComfyUI Manager가 더 오래된 버전의 패널을 설치했습니다: {version}."
     }
   }
 }

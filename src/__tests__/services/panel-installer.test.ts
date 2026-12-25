@@ -646,7 +646,7 @@ describe("runPanelAction", () => {
     });
     const r = await runPanelAction("update", h.deps);
     expect(r.action).toBe("update");
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(r.previousVersion).toBe("0.11.28");
     expect(r.installedVersion).toBe("0.11.32");
     expect(r.restartRequired).toBe(true);
@@ -714,7 +714,7 @@ describe("runPanelAction", () => {
       PanelInstallError,
     );
     // The update was actually attempted (not short-circuited).
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     // And the diagnostic names the stale-Manager cause + the still-installed version.
     await expect(runPanelAction("update", h.deps)).rejects.toThrow(
       /did NOT apply|stale ComfyUI-Manager|0\.11\.28/,
@@ -1090,7 +1090,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
       },
     });
     const r = await runPanelAction("update", h.deps);
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.installedVersion).toBe("0.11.35");
   });
@@ -1126,7 +1126,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     expect(String(err?.message ?? err)).toMatch(/did NOT apply/);
     expect(String(err?.message ?? err)).toMatch(/v2/);
     // On a non-legacy host an empty queue is an outage/failed enqueue: no git mutation.
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([]);
   });
 
@@ -1197,7 +1197,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
       },
     });
     const r = await runPanelAction("update", h.deps);
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.previousVersion).toBe("0.11.32");
     expect(r.installedVersion).toBe("0.11.35");
@@ -1993,7 +1993,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     });
     const r = await runPanelAction("update", h.deps);
     // The Manager path was tried first, then the fallback ran on the panel dir.
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.action).toBe("update");
     expect(r.previousVersion).toBe("0.11.32");
@@ -2033,7 +2033,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     await expect(runPanelAction("update", h.deps)).rejects.toBeInstanceOf(
       PanelInstallError,
     );
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     await expect(runPanelAction("update", h.deps)).rejects.toThrow(
       /did NOT apply|git fallback.*failed|0\.11\.32/,
@@ -2053,7 +2053,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     expect(err).toBeInstanceOf(PanelInstallError);
     expect(String(err?.message ?? err)).toMatch(/worktree root|DIFFERENT checkout|REFUSED/);
     // The Manager was tried, but the fallback never fired a mutation anywhere.
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([]);
   });
 
