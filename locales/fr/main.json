@@ -20,7 +20,8 @@
       "moonshot": "🟢 Agent comfyui-mcp prêt — {label} sur votre clé API de la plateforme Moonshot (Kimi K3). Posez vos questions.",
       "ollama": "🟢 Agent comfyui-mcp prêt — {label} en local via Ollama (sans compte ni clé API). Les petits modèles locaux sont plus lents et plus simples que les modèles de pointe — attendez-vous à moins de fioritures. Posez vos questions.",
       "openrouter": "🟢 Agent comfyui-mcp prêt — {label} via OpenRouter (API hébergée, votre OPENROUTER_API_KEY). Posez vos questions.",
-      "pi": "🟢 Agent comfyui-mcp prêt — {label} via le CLI pi avec vos propres identifiants de fournisseur (trouvés sur cette machine ; pi les vérifie à votre premier message). Remarque : pi n'a aucun outil ComfyUI (pas de MCP) — il travaille avec ses propres outils de développement dans l'espace de travail local, pas sur le canevas du panneau. Posez vos questions."
+      "pi": "🟢 Agent comfyui-mcp prêt — {label} via le CLI pi avec vos propres identifiants de fournisseur (trouvés sur cette machine ; pi les vérifie à votre premier message). Remarque : pi n'a aucun outil ComfyUI (pas de MCP) — il travaille avec ses propres outils de développement dans l'espace de travail local, pas sur le canevas du panneau. Posez vos questions.",
+      "trustedrouter": "🟢 Agent comfyui-mcp prêt : {label} via TrustedRouter. Posez vos questions."
     }
   },
   "cli": {
@@ -197,7 +198,8 @@
       "ollama": "L'agent d'arrière-plan ne répond pas — Ollama est injoignable. Lancez-le avec `ollama serve` et récupérez notre modèle affiné (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 entraîné sur la suite d'outils comfyui-mcp, le meilleur modèle local de l'arène ; `:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
       "ollama_no_model": "Ollama est lancé, mais n'a encore aucun modèle. Exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal (`:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
       "pi": "L'agent d'arrière-plan ne répond pas — le CLI pi n'a pas pu exécuter `pi --list-models`. Installez-le depuis https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configurez un fournisseur (définissez une clé API de fournisseur ou lancez `pi` une fois puis `/login`), puis Déconnecter → Connecter pour réessayer.",
-      "qwen": "L'agent d'arrière-plan ne répond pas — le CLI Qwen Code n'a pas pu démarrer. Assurez-vous que Qwen Code est installé (npm i -g @qwen-code/qwen-code) et connecté (lancez `qwen` une fois et terminez /auth, ou définissez DASHSCOPE_API_KEY), puis Déconnecter → Connecter pour réessayer."
+      "qwen": "L'agent d'arrière-plan ne répond pas — le CLI Qwen Code n'a pas pu démarrer. Assurez-vous que Qwen Code est installé (npm i -g @qwen-code/qwen-code) et connecté (lancez `qwen` une fois et terminez /auth, ou définissez DASHSCOPE_API_KEY), puis Déconnecter → Connecter pour réessayer.",
+      "trustedrouter": "L'agent d'arrière-plan ne répond pas. TrustedRouter n'a pas pu démarrer. Définissez TRUSTEDROUTER_API_KEY depuis trustedrouter.com/console/api-keys, puis Déconnecter → Connecter pour réessayer."
     },
     "dsh_file_references": "DSH utilisera des références de fichiers pour les pièces jointes sans aperçu ({count}).",
     "llamacpp_no_jinja": "Votre llama-server tourne SANS `--jinja`, donc l'appel d'outils est désactivé — toute action de l'agent échouerait. Relancez-le avec la prise en charge des outils : `llama-server -m <model>.gguf --jinja -c 16384` (les builds récents activent jinja par défaut, les plus anciens ont besoin de l'option), puis Déconnecter → Connecter.",

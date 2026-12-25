@@ -20,7 +20,8 @@
       "moonshot": "🟢 comfyui-mcp agent ready — {label} on your Moonshot platform (Kimi K3) API key. Ask away.",
       "ollama": "🟢 comfyui-mcp agent ready — {label} running locally via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
       "openrouter": "🟢 comfyui-mcp agent ready — {label} via OpenRouter (hosted API, your OPENROUTER_API_KEY). Ask away.",
-      "pi": "🟢 comfyui-mcp agent ready — {label} via the pi CLI on your own provider credential (found on this machine; pi checks it on your first message). Note: pi has no ComfyUI tools (no MCP) — it works with its own coding tools on the local workspace, not the panel canvas. Ask away."
+      "pi": "🟢 comfyui-mcp agent ready — {label} via the pi CLI on your own provider credential (found on this machine; pi checks it on your first message). Note: pi has no ComfyUI tools (no MCP) — it works with its own coding tools on the local workspace, not the panel canvas. Ask away.",
+      "trustedrouter": "🟢 comfyui-mcp agent ready: {label} via TrustedRouter. Ask away."
     }
   },
   "cli": {
@@ -197,7 +198,8 @@
       "ollama": "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.",
       "ollama_no_model": "Ollama is running, but it has no model yet. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal (`:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.",
       "pi": "The background agent isn't responding — the pi CLI couldn't run `pi --list-models`. Install it from https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configure a provider (set a provider API key or run `pi` once and `/login`), then Disconnect → Connect to retry.",
-      "qwen": "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry."
+      "qwen": "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry.",
+      "trustedrouter": "The background agent isn't responding. TrustedRouter couldn't start. Set TRUSTEDROUTER_API_KEY from trustedrouter.com/console/api-keys, then Disconnect → Connect to retry."
     },
     "dsh_file_references": "DSH will use file references for attachments without previews ({count}).",
     "llamacpp_no_jinja": "Your llama-server is running WITHOUT `--jinja`, so tool calling is disabled — every agent action would fail. Restart it with tool support: `llama-server -m <model>.gguf --jinja -c 16384` (current builds enable jinja by default; older ones need the flag), then Disconnect → Connect.",

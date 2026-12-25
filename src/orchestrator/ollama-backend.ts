@@ -92,6 +92,8 @@ export interface OllamaBackendDeps {
   api?: "ollama" | "openai";
   /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
   apiKey?: string;
+  /** Fixed extra headers for the "openai" dialect, e.g. an app title. */
+  headers?: Record<string, string>;
   comfyuiUrl?: string;
   /** Re-read before every attempt, including a retry that waited on a rate limit. */
   isBlind?: () => boolean;
@@ -985,6 +987,7 @@ export class OllamaBackend implements AgentBackend {
   /** Wire dialect (see OllamaBackendDeps.api). */
   protected api: "ollama" | "openai";
   protected apiKey: string | undefined;
+  private readonly extraHeaders: Record<string, string>;
   /** The tool-mode decision the comfyui child was ACTUALLY spawned with (#788),
    *  kept so the active mode and its REASON are visible rather than inferred.
    *  Never updated speculatively: it must always describe the live surface, so a
@@ -1000,6 +1003,7 @@ export class OllamaBackend implements AgentBackend {
     this.id = deps.backendId ?? "ollama";
     this.api = deps.api ?? "ollama";
     this.apiKey = deps.apiKey;
+    this.extraHeaders = deps.headers ?? {};
     this.host = (deps.host ?? ollamaAddress()).replace(/\/$/, "");
     this.model = deps.model ?? DEFAULT_MODEL;
   }
@@ -1011,7 +1015,10 @@ export class OllamaBackend implements AgentBackend {
   }
 
   protected authHeaders(): Record<string, string> {
-    return this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {};
+    return {
+      ...this.extraHeaders,
+      ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
+    };
   }
 
   /**
@@ -3076,8 +3083,15 @@ export class OllamaBackend implements AgentBackend {
           signal: AbortSignal.timeout(8000),
         });
         if (!res.ok) return fallback;
-        const data = (await res.json()) as { data?: Array<{ id?: string }> };
-        const ids = (data.data ?? []).map((m) => m.id).filter((n): n is string => !!n);
+        const data = (await res.json()) as {
+          data?: Array<{ id?: string; trustedrouter?: { supports_chat?: boolean } }>;
+        };
+        // TrustedRouter's list also has embedding, image and audio models. Drop them
+        // here: they can't chat, and they push the list past the cap below.
+        const ids = (data.data ?? [])
+          .filter((m) => m.trustedrouter?.supports_chat !== false)
+          .map((m) => m.id)
+          .filter((n): n is string => !!n);
         const available = new Set(ids);
         // Official native choices first, then curated gateway models actually
         // served by the endpoint, the configured model, and a bounded slice
