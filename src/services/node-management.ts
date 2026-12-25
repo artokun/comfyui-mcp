@@ -3438,7 +3438,10 @@ export async function resolvePackPresence(
     listFailure = err;
   }
   if (installed) {
-    const node = findInstalledNode(id, installed);
+    // A second copy of the panel that is switched off is not the one in use.
+    const node =
+      (targetsPanelPackExactly(id) ? findInstalledNode(id, installed.filter((n) => n.enabled !== false)) : undefined) ??
+      findInstalledNode(id, installed);
     if (node) return { state: "manager-listed", node };
   }
 

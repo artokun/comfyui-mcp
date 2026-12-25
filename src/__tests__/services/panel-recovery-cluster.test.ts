@@ -107,6 +107,8 @@ vi.mock("../../services/workspace-env.js", () => ({
 
 import {
   defaultDeps,
+  detectPanelInstall,
+  ensurePanelInstalled,
   PanelInstallError,
   pinPanelBase,
   PANEL_REGISTRY_ID,
@@ -1030,6 +1032,56 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       state.manager = "absent";
       await check();
       expect(state.asked).toBe(2);
+    });
+  });
+
+  // ComfyUI loads nothing whose name ends in ".disabled", so such a copy is not in the way.
+  describe("a copy of the panel that is switched off", () => {
+    const off = () => join(root, "custom_nodes", "comfyui-mcp-panel.disabled");
+    const kinds: Array<[string, () => void]> = [
+      ["a folder", () => writePanelPack(off(), "1.0.0")],
+      ["a link", () => {
+        writePanelPack(join(root, "elsewhere"), "1.0.0");
+        symlinkSync(join(root, "elsewhere"), off(), "junction");
+      }],
+      ["a dead link", () => symlinkSync(join(root, "gone"), off(), "junction")],
+      ["in the .disabled folder", () => writePanelPack(join(root, "custom_nodes", ".disabled", "comfyui-mcp-panel"), "1.0.0")],
+    ];
+    const updating = () => {
+      const h = makeDeps({});
+      h.deps.update = async () => {
+        writePanelPack(PANEL_DIR(), "1.2.2");
+        return { mechanism: "manager-http", message: "" };
+      };
+      return h.deps;
+    };
+
+    it.skipIf(!canMakeDanglingLink()).each(kinds.flatMap(([kind, put]) => [true, false].map((automatic) => [kind, automatic, put] as const)))(
+      "%s doesn't stop an update (automatic: %s)",
+      async (_kind, automatic, put) => {
+        writePanelPack(PANEL_DIR(), "1.0.1");
+        put();
+        expect((await runPanelActionInner("update", updating(), { automatic })).installedVersion).toBe("1.2.2");
+      },
+    );
+
+    it("isn't the installed panel, and no other one is installed over it unasked", async () => {
+      writePanelPack(off(), "1.0.0");
+      const deps = updating();
+      let installs = 0;
+      deps.install = async () => {
+        installs++;
+        return { mechanism: "manager-http", message: "" };
+      };
+      expect(await detectPanelInstall(deps)).toMatchObject({ installed: false, switchedOff: off() });
+      expect(await ensurePanelInstalled({ deps })).toMatchObject({ action: "skipped", dir: off() });
+      expect(installs).toBe(0);
+    });
+
+    it.each([".comfyui-mcp-panel.bak", "comfyui-mcp-panel.DISABLED"])("%s still counts as a second copy", async (name) => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      writePanelPack(join(root, "custom_nodes", name), "1.0.0");
+      await expect(runPanelActionInner("update", updating())).rejects.toThrow(/SHADOW copy/);
     });
   });
 

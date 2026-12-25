@@ -2626,6 +2626,17 @@ describe("node-management service", () => {
       expect(sent.map((b) => b?.params?.node_name)).toEqual([cnrId, cnrId]);
     });
 
+    it("goes by the panel in use, not by a copy that is switched off", async () => {
+      const { calls } = stubFetch({
+        installedBody: {
+          "comfyui-mcp-panel": { ver: "1.0.1", cnr_id: "comfyui-agent-panel", enabled: false },
+          "comfyui-agent-panel": { ver: "0471ecd867e66b8efb0caaac2dd12af08211baca", cnr_id: "comfyui-agent-panel", enabled: true },
+        },
+      });
+      expect((await updateCustomNode({ id: "comfyui-agent-panel" })).gitCheckout).toBe(true);
+      expect(calls.some((c) => (c.body as { kind?: string } | undefined)?.kind === "update")).toBe(true);
+    });
+
     it.each([
       // As Manager 4.6 and 4.7 list the panel's checkout until their catalogue is in.
       ["not yet", "the panel's checkout is not matched to the registry yet", "artokun/comfyui-mcp-panel", true],

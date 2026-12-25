@@ -1160,6 +1160,14 @@ export interface PanelDetection {
    * fresh-install (absent→present) baseline — that would fabricate success.
    */
   scanReliable?: boolean;
+  /** No panel is installed, but this folder holds one that someone switched off. */
+  switchedOff?: string;
+}
+
+/** ComfyUI loads and serves no folder with this ending, nor `.disabled` itself. Its check
+ *  (nodes.py) is case-sensitive as well. */
+function isSwitchedOff(name: string): boolean {
+  return name.endsWith(".disabled");
 }
 
 /**
@@ -1233,6 +1241,7 @@ export async function detectPanelInstall(
     }
   }
 
+  let switchedOff: string | undefined;
   for (const dir of candidates) {
     // Never resolve a backup/copy-shaped dir (e.g. ".comfyui-agent-panel.bak-*")
     // as the canonical install — it is a shadow, handled by findPanelShadows
@@ -1250,6 +1259,7 @@ export async function detectPanelInstall(
     try {
       parsed = parsePyproject(deps.readFile(pyproject));
     } catch {
+      if (isSwitchedOff(basename(dir))) continue;
       // A candidate pyproject EXISTS but could not be read/parsed — this dir
       // MIGHT be the panel we failed to read. A resulting "not installed" verdict
       // is therefore NOT conclusive: mark the scan unreliable so callers don't
@@ -1259,6 +1269,10 @@ export async function detectPanelInstall(
       continue;
     }
     if (parsed.projectName === PANEL_REGISTRY_ID) {
+      if (isSwitchedOff(basename(dir))) {
+        switchedOff ??= dir;
+        continue;
+      }
       return {
         applicable: true,
         installed: true,
@@ -1271,7 +1285,7 @@ export async function detectPanelInstall(
     }
   }
 
-  return { applicable: true, installed: false, isDevSymlink: false, scanReliable };
+  return { applicable: true, installed: false, isDevSymlink: false, scanReliable, switchedOff };
 }
 
 // ---------------------------------------------------------------------------
@@ -1461,6 +1475,7 @@ export function findPanelShadows(
 
   const shadows: PanelShadow[] = [];
   for (const name of entries) {
+    if (isSwitchedOff(name)) continue;
     const dir = join(customNodes, name);
     // ComfyUI serves DIRECTORIES as web extensions — a regular FILE that happens
     // to share the name is not served and must not block actions. Skip ONLY on a
@@ -1727,6 +1742,10 @@ async function ensureInner(deps: PanelInstallerDeps): Promise<EnsureResult> {
           "Could not enumerate custom_nodes to confirm the panel is missing; " +
           "skipping auto-install to avoid a duplicate/unverified install.",
       };
+    }
+    // Someone switched the panel off. Installing another one would undo that.
+    if (detection.switchedOff) {
+      return { action: "skipped", reason: "the panel is switched off", dir: detection.switchedOff };
     }
     // #766/#820 — and the same caution about WHICH TREE we looked in. An
     // unattended install into a root the running server never named would land
