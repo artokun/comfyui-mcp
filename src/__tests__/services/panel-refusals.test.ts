@@ -100,9 +100,22 @@ describe("the message about it", () => {
       expect(line).toContain("/c/custom_nodes/p");
       // Nobody is told to open up ComfyUI Manager.
       expect(line).not.toMatch(/security|flagged|config\.ini/i);
-      expect(line.includes("git clone https://github.com/artokun/comfyui-mcp-panel`")).toBe(!panel.gitCopy);
+      expect(line).toContain("`git clone https://github.com/artokun/comfyui-mcp-panel`");
+      // The way out when git refuses to pull.
       expect(line.includes("`git pull`")).toBe(panel.gitCopy);
-      expect(/\bGit(?!Hub)/.test(line)).toBe(!panel.gitCopy);
+      expect(line.includes(".disabled")).toBe(panel.gitCopy);
+      if (!panel.gitCopy) expect(line).toMatch(/\bGit(?!Hub)/);
+    }
+  });
+
+  it.each([undefined, "/c/custom_nodes/.disabled/p@1"])("says in every language how to get a panel back that is gone, switched off: %s", (switchedOff) => {
+    const lines = LOCALES.map((l) => panelNewsText(l, { outcome: "gone", dir: "/c/custom_nodes/p", gitCopy: false, switchedOff }));
+    expect(new Set(lines).size).toBe(LOCALES.length);
+    for (const line of lines) {
+      expect(line).not.toMatch(/[{}]|say\./);
+      expect(line).toContain("/c/custom_nodes/p");
+      expect(line).toContain(switchedOff ?? "`git clone https://github.com/artokun/comfyui-mcp-panel`");
+      expect(line.includes("git clone")).toBe(!switchedOff);
     }
   });
 
