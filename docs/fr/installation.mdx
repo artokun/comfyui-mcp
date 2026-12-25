@@ -33,6 +33,20 @@ ComfyUI MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx
       }
     }
     ```
+
+    Si ComfyUI tourne dans Docker et que son dossier a le même chemin hors du conteneur, définissez `COMFYUI_PATH` pour comfyui-mcp. C'est une variable d'environnement du programme qui lance comfyui-mcp, avec le dossier de ComfyUI comme valeur :
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="ComfyUI distant">
     Pointez vers n'importe quelle instance accessible avec `--comfyui-url`. Aucune installation
@@ -193,6 +207,24 @@ Certains outils utilisent des jetons d'API. Définissez-les dans le bloc `env` d
 - `HUGGINGFACE_TOKEN` — limites de débit HuggingFace plus élevées
 - `GITHUB_TOKEN` — génération de skills / récupération des métadonnées de nœuds
 - `COMFY_API_KEY` — nœuds API hébergés de comfy.org
+
+## Deux copies du panneau
+
+Le panneau peut se trouver deux fois dans `custom_nodes`, par exemple sous `comfyui-agent-panel` depuis ComfyUI-Manager et sous `comfyui-mcp-panel` depuis git. ComfyUI charge alors les deux, et un message indique la copie à garder et celle à renommer :
+
+1. Fermez ComfyUI.
+2. Dans `custom_nodes`, ajoutez `.disabled` à la fin du nom que le message demande de changer, par exemple `comfyui-mcp-panel.disabled`. ComfyUI ignore les noms qui se terminent ainsi, et les fichiers restent tels quels.
+3. Relancez ComfyUI.
+
+Si le message dit que les deux sont le même dossier et que l'un est un lien vers l'autre, renommez uniquement le lien. Si vous renommez le dossier vers lequel il pointe, le lien ne mène plus nulle part et le panneau disparaît.
+
+Pour voir lequel est le lien, listez `custom_nodes` dans un terminal : `ls -l` sous Linux et macOS, `dir` dans l'invite de commandes Windows. Un lien est signalé par `->`, `<JUNCTION>` ou `<SYMLINKD>`.
+
+<Warning>
+  Désinstaller le panneau dans ComfyUI-Manager peut aussi supprimer la copie renommée si c'est un dossier git, avec vos propres fichiers dedans. Déplacez ce dossier hors de `custom_nodes` avant de désinstaller.
+
+  Ne le faites qu'avec un vrai dossier. Ne déplacez et ne supprimez jamais un lien : certains programmes déplacent ou vident alors le dossier vers lequel il pointe.
+</Warning>
 
 ## Développement local
 

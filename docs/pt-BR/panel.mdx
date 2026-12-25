@@ -48,9 +48,13 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
    ```
 
    <Warning>
-   **No ComfyUI Manager,** clique no número da versão no cartão do painel (**ComfyUI MCP | Agent Panel**), escolha a entrada com o número de versão mais alto (1.2.2 ou mais recente) e clique em **Instalar**. Guie-se pelo número, não pelas palavras **Mais Recente**: dependendo da sua versão do ComfyUI, a entrada certa se chama **Mais Recente (1.2.2)** ou apenas **1.2.2**. A que já vem selecionada pode ser uma versão antiga. A que você quer tem um triângulo de aviso, porque o registro ainda não a revisou. **Noturna** só funciona se o ComfyUI roda neste computador. Depois clique em **Aplicar alterações** e, quando o ComfyUI voltar, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac). Se o Manager não permitir a instalação, use o git como mostrado acima.
+   **No ComfyUI Manager,** clique no número da versão no cartão do painel (**ComfyUI MCP | Agent Panel**), escolha a entrada com o número de versão mais alto (1.3.0 ou mais recente). Role essa lista para baixo e clique no botão **Instalar** que fica ali, não no do cartão. Guie-se pelo número, não pelas palavras **Mais Recente**: dependendo da sua versão do ComfyUI, a entrada certa se chama **Mais Recente (1.3.0)** ou apenas **1.3.0**. A que já vem selecionada pode ser uma versão antiga. Se a versão ainda não aparecer, espere alguns minutos: o Manager ainda está carregando a lista. A que você quer pode ter um triângulo de aviso, porque o registro ainda não a revisou. **Noturna** só funciona se o ComfyUI roda neste computador. Depois clique em **Aplicar alterações** e, quando o ComfyUI voltar, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac). Se o Manager não permitir a instalação, use o git como mostrado acima.
+
+   Para atualizar, siga os mesmos passos e escolha a entrada com o número de versão mais alto, não **Estável mais recente**. Não use os botões **Atualizar** nem **Atualizar Todos** do Manager para o painel: eles podem instalar uma versão mais antiga. Se isso aconteceu, repita os passos. Suas conversas, configurações, apps e chaves são mantidos. O Manager 3.x tem outra janela: clique em **Switch Ver** e escolha o número.
 
    Se você já instalou o painel pela opção **Noturna** ou com git, atualize-o rodando `git pull` na pasta dele, `custom_nodes/comfyui-mcp-panel`, e reinicie o ComfyUI.
+
+   Se o `git pull` disser que arquivos seriam sobrescritos, feche o ComfyUI, mova a pasta `comfyui-mcp-panel` para fora de `custom_nodes` e rode `git clone https://github.com/artokun/comfyui-mcp-panel` de novo dentro de `custom_nodes`. Depois abra o ComfyUI. Guarde a pasta antiga até a nova funcionar, caso você tenha alterado arquivos nela. Se a pasta for um link, não a mova: renomeie-a para `comfyui-mcp-panel.disabled`, como explicado na página de [instalação](/docs/pt-BR/installation), em “Duas cópias do painel”.
    </Warning>
 
 2. **Faça login uma vez no provedor que você quer**, para que o agente em segundo
@@ -102,6 +106,17 @@ Depois clique em Conectar no painel. Veja
 O aplicativo que inicia o orquestrador pode usar [`--control-stdio`](/docs/orchestrator-stop) para encerrá-lo quando estiver ocioso. Se houver tarefas pendentes, o aplicativo recebe o motivo da recusa. O ComfyUI continua em execução.
 
 Use o [perfil de observação](/docs/panel-observer) para que um agente de programação externo possa inspecionar a tela sem editar nem executar o grafo.
+
+## Confirmar um endereço
+
+Todos os navegadores que abrem o mesmo ComfyUI compartilham as configurações do ComfyUI. A partir do painel 1.3.0, o painel pergunta uma vez em cada navegador antes de usar um endereço dessas configurações, a não ser que seja `localhost`, `127.0.0.1` ou `[::1]`. Isso vale para os endereços do agente, do Ollama, do endpoint personalizado e de um ComfyUI remoto.
+
+Um aviso mostra o endereço, com dois botões:
+
+- **Usar este endereço:** o navegador pergunta mais uma vez. Depois que você clica em OK, o painel usa o endereço.
+- **Não usar:** o painel não usa o endereço. No caso do Ollama e do endpoint personalizado, o agente também apaga o endereço que tem salvo. Para que a pergunta apareça de novo, apague o endereço nas configurações do ComfyUI e digite-o novamente.
+
+Um endereço que você passa ao ComfyUI-MCP ao iniciá-lo, por exemplo com `COMFYUI_URL`, não precisa de confirmação. Se o ComfyUI-MCP se atualizou sozinho a partir da versão 1.2.7 ou anterior enquanto `COMFYUI_URL` estava definida no shell, reinicie o ComfyUI-MCP uma vez.
 
 ## O que ele pode fazer
 

@@ -33,6 +33,20 @@ ComfyUI MCP, npm'de `comfyui-mcp` olarak yayımlanır ve `npx` ile çalışır �
       }
     }
     ```
+
+    ComfyUI Docker'da çalışıyorsa ve klasörünün yolu konteynerin dışında da aynıysa, comfyui-mcp için `COMFYUI_PATH` değişkenini ayarlayın. Bu, comfyui-mcp'yi başlatan programın ortam değişkenidir ve değeri ComfyUI klasörüdür:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="Uzak ComfyUI">
     `--comfyui-url` ile erişilebilen herhangi bir örneği hedefleyin. HTTP tabanlı araçlar (üretim,
@@ -191,6 +205,24 @@ Bazı araçlar API token'ları kullanır. Bunları sunucunun `env` bloğunda aya
 - `HUGGINGFACE_TOKEN` — daha yüksek HuggingFace hız sınırları
 - `GITHUB_TOKEN` — skill üretimi / düğüm meta verisi çekme
 - `COMFY_API_KEY` — barındırılan comfy.org API düğümleri
+
+## Panelin iki kopyası
+
+Panel `custom_nodes` içinde iki kez bulunabilir; örneğin ComfyUI-Manager'dan `comfyui-agent-panel`, git'ten `comfyui-mcp-panel` olarak. ComfyUI o zaman ikisini de yükler ve bir mesaj hangi kopyanın kalacağını, hangisinin yeniden adlandırılacağını söyler:
+
+1. ComfyUI'yi kapatın.
+2. `custom_nodes` içinde, mesajın değiştirmenizi istediği adın sonuna `.disabled` ekleyin; örneğin `comfyui-mcp-panel.disabled`. ComfyUI bu şekilde biten adları atlar, dosyalar olduğu gibi kalır.
+3. ComfyUI'yi yeniden açın.
+
+Mesaj ikisinin aynı klasör olduğunu ve birinin diğerine bağlantı olduğunu söylüyorsa yalnızca bağlantıyı yeniden adlandırın. Bağlantının gösterdiği klasörü yeniden adlandırırsanız bağlantı boşa çıkar ve panel kaybolur.
+
+Hangisinin bağlantı olduğunu görmek için `custom_nodes` klasörünü terminalde listeleyin: Linux ve macOS'ta `ls -l`, Windows Komut İstemi'nde `dir`. Bağlantılar `->`, `<JUNCTION>` veya `<SYMLINKD>` ile işaretlenir.
+
+<Warning>
+  Paneli ComfyUI-Manager'da kaldırmak, yeniden adlandırılan kopya bir git klasörüyse onu da içindeki kendi dosyalarınızla birlikte silebilir. Kaldırmadan önce bu klasörü `custom_nodes` dışına taşıyın.
+
+  Bunu yalnızca gerçek bir klasörle yapın. Bir bağlantıyı asla taşımayın veya silmeyin: bazı programlar o zaman bağlantının gösterdiği klasörü taşır veya boşaltır.
+</Warning>
 
 ## Yerel geliştirme
 

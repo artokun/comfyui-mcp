@@ -131,6 +131,11 @@ restart or `panel_reload`. For a pod fronted by **Cloudflare Access**, create an
 **service token** and set `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET` — both ride every
 ComfyUI request (HTTP + the queue-watcher WebSocket), so the connector passes the gate while
 the human sign-in page stays up for browsers.
+
+If the address of a ComfyUI with a login comes from ComfyUI's settings instead, the panel
+[asks once in each browser](./panel#confirming-an-address) before it uses it. If ComfyUI-MCP
+updated itself from 1.2.7 or older while `COMFYUI_URL` was set in the shell, restart
+ComfyUI-MCP once.
 </Note>
 
 ### Keep everything on your machine (no Cloudflare)

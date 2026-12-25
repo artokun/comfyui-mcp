@@ -43,9 +43,13 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.2.2 或更新），然后点击**安装**。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.2.2)** 或只有 **1.2.2**。已经选中的那一项可能是旧版本。你要选的那一项带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.3.0 或更新）。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.3.0)** 或只有 **1.3.0**。已经选中的那一项可能是旧版本。如果列表里还没有这个版本，请等几分钟：Manager 仍在加载列表。你要选的那一项可能带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+
+   更新时，请按同样的步骤选择版本号最大的那一项，不要选择**最新稳定版**。不要对面板使用 Manager 的**更新**或**全部更新**按钮：它们可能会安装更旧的版本。如果已经发生，请重新按这些步骤操作。您的聊天、设置、应用和密钥都会保留。Manager 3.x 的窗口不同：请在那里点击 **Switch Ver**，再选择版本号。
 
    如果你已经用**每夜**或 git 安装了面板，请在它的文件夹 `custom_nodes/comfyui-mcp-panel` 里运行 `git pull` 来更新，然后重启 ComfyUI。
+
+   如果 `git pull` 提示文件会被覆盖，请关闭 ComfyUI，把文件夹 `comfyui-mcp-panel` 移出 `custom_nodes`，在 `custom_nodes` 里重新运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，然后启动 ComfyUI。你可能在旧文件夹里改过文件，请保留它，直到新的可以正常使用。如果该文件夹是链接，请不要移动，而是按照[安装](/docs/zh/installation)页面“面板有两个副本”一节，将它重命名为 `comfyui-mcp-panel.disabled`。
    </Warning>
 
 2. **在你想用的服务商那里登录一次**，让后台智能体可以使用你的订阅：
@@ -90,6 +94,17 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 启动编排器的应用可以使用 [`--control-stdio`](/docs/orchestrator-stop) 在编排器空闲时将其停止。如果仍有待处理的工作，应用会收到拒绝原因。ComfyUI 会继续运行。
 
 如需让外部编程智能体查看当前画布，而不提供编辑或执行工作流的工具，请使用 [观察端点](/docs/panel-observer)。
+
+## 确认地址
+
+打开同一个 ComfyUI 的所有浏览器共用 ComfyUI 的设置。从面板 1.3.0 起，面板在使用这些设置中的地址之前，会在每个浏览器中询问一次；地址是 `localhost`、`127.0.0.1` 或 `[::1]` 时不询问。这适用于代理、Ollama、自定义端点和远程 ComfyUI 的地址。
+
+通知会显示该地址和两个按钮：
+
+- **使用此地址：** 浏览器会再问一次。按下“确定”后，面板就会使用该地址。
+- **不使用：** 面板不使用该地址。对于 Ollama 和自定义端点，代理也会清除它保存的地址。如需再次询问，请在 ComfyUI 的设置中清除该地址，然后重新输入。
+
+启动 ComfyUI-MCP 时给出的地址（例如通过 `COMFYUI_URL`）不需要确认。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
 
 ## 能做什么
 

@@ -401,6 +401,7 @@ empresa — se enchufa como el proveedor **Endpoint personalizado**:
 1. Ajustes de ComfyUI → **Comfy MCP Agent → Endpoint personalizado** →
    define la **URL base del endpoint** (incluye el `/v1`, p. ej.
    `http://192.168.1.20:8000/v1`).
+   Salvo que la dirección sea `localhost`, `127.0.0.1` o `[::1]`, el panel [pregunta una vez en cada navegador](/docs/es/panel#confirmar-una-dirección) antes de usarla.
 2. Si el servidor necesita una clave: **Configurar clave API…** — una
    entrada enmascarada; la clave la guarda el orquestador `0600` en
    `~/.comfyui-mcp`, nunca en los ajustes de ComfyUI ni en el chat.

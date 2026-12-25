@@ -33,6 +33,20 @@ O ComfyUI MCP é publicado no npm como `comfyui-mcp` e roda via `npx` — sem pr
       }
     }
     ```
+
+    Se o ComfyUI roda no Docker e a pasta dele tem o mesmo caminho fora do contêiner, defina `COMFYUI_PATH` para o comfyui-mcp. É uma variável de ambiente do programa que inicia o comfyui-mcp, com a pasta do ComfyUI como valor:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="ComfyUI remoto">
     Aponte para qualquer instância acessível com `--comfyui-url`. Nenhuma instalação local é
@@ -193,6 +207,24 @@ Algumas ferramentas usam tokens de API. Defina-os no bloco `env` do servidor (ve
 - `HUGGINGFACE_TOKEN` — limites de taxa maiores no HuggingFace
 - `GITHUB_TOKEN` — geração de skills / busca de metadados de nós
 - `COMFY_API_KEY` — nós de API hospedados do comfy.org
+
+## Duas cópias do painel
+
+O painel pode estar duas vezes em `custom_nodes`, por exemplo como `comfyui-agent-panel` pelo ComfyUI-Manager e como `comfyui-mcp-panel` pelo git. O ComfyUI então carrega as duas, e uma mensagem diz qual cópia manter e qual renomear:
+
+1. Feche o ComfyUI.
+2. Em `custom_nodes`, acrescente `.disabled` ao fim do nome que a mensagem manda renomear, por exemplo `comfyui-mcp-panel.disabled`. O ComfyUI ignora nomes com esse final, e os arquivos ficam como estão.
+3. Abra o ComfyUI de novo.
+
+Se a mensagem disser que as duas são a mesma pasta e que uma é um link para a outra, renomeie só o link. Se você renomear a pasta para a qual ele aponta, o link não leva a lugar nenhum e o painel some.
+
+Para ver qual é o link, liste `custom_nodes` em um terminal: `ls -l` no Linux e no macOS, `dir` no Prompt de Comando do Windows. Um link aparece marcado com `->`, `<JUNCTION>` ou `<SYMLINKD>`.
+
+<Warning>
+  Desinstalar o painel no ComfyUI-Manager também pode apagar a cópia renomeada se ela for uma pasta do git, com os seus próprios arquivos dentro. Mova essa pasta para fora de `custom_nodes` antes de desinstalar.
+
+  Faça isso só com uma pasta de verdade. Nunca mova nem apague um link: alguns programas então movem ou esvaziam a pasta para a qual ele aponta.
+</Warning>
 
 ## Desenvolvimento local
 

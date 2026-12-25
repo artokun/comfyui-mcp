@@ -33,6 +33,20 @@ ComfyUI MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —�
       }
     }
     ```
+
+    如果 ComfyUI 在 Docker 中執行，且其資料夾在容器外的路徑相同，請為 comfyui-mcp 設定 `COMFYUI_PATH`。它是啟動 comfyui-mcp 的程式的環境變數，值為 ComfyUI 資料夾：
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="遠端 ComfyUI">
     用 `--comfyui-url` 指向任何連得上的執行個體。HTTP 類的工具（生成、佇列、工作流程、模型
@@ -173,6 +187,24 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 - `HUGGINGFACE_TOKEN` —— 更高的 HuggingFace 速率限制
 - `GITHUB_TOKEN` —— 技能產生／節點中繼資料擷取
 - `COMFY_API_KEY` —— 託管的 comfy.org API 節點
+
+## 面板有兩個副本
+
+`custom_nodes` 中可能有兩個面板，例如透過 ComfyUI-Manager 安裝的 `comfyui-agent-panel` 和透過 git 安裝的 `comfyui-mcp-panel`。這時 ComfyUI 會同時載入兩者，並有一則訊息說明保留哪個副本、重新命名哪個副本：
+
+1. 關閉 ComfyUI。
+2. 在 `custom_nodes` 中，在訊息要求重新命名的名稱結尾加上 `.disabled`，例如 `comfyui-mcp-panel.disabled`。ComfyUI 會略過以此結尾的名稱，檔案保持不變。
+3. 再次啟動 ComfyUI。
+
+如果訊息說兩者是同一個資料夾，其中一個是指向另一個的連結，請只重新命名該連結。如果重新命名它所指向的資料夾，連結就會失效，面板也會消失。
+
+要查看哪個是連結，請在終端機中列出 `custom_nodes`：Linux 和 macOS 用 `ls -l`，Windows 命令提示字元用 `dir`。連結帶有 `->`, `<JUNCTION>` 或 `<SYMLINKD>` 標記。
+
+<Warning>
+  在 ComfyUI-Manager 中解除安裝面板時，如果重新命名的副本是 git 資料夾，它可能會連同其中您自己的檔案一起被刪除。解除安裝之前，請先將該資料夾移出 `custom_nodes`。
+
+  只對真正的資料夾這樣做。切勿移動或刪除連結：有些程式會因此移動或清空它所指向的資料夾。
+</Warning>
 
 ## 本機開發
 

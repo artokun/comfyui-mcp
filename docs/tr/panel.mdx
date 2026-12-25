@@ -47,9 +47,13 @@ seçer. Köprü yalnızca loopback üzerindedir ve panel, grafik komutlarından 
    ```
 
    <Warning>
-   **ComfyUI Manager'da** panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın, sürüm numarası en yüksek olan girişi (1.2.2 veya daha yenisi) seçin ve **Yükle**'ye basın. **En Son** sözüne değil, numaraya bakın: ComfyUI sürümünüze göre doğru girişin adı **En Son (1.2.2)** ya da yalnızca **1.2.2** olur. Zaten seçili olan giriş eski bir sürüm olabilir. Size gereken girişte bir uyarı üçgeni vardır, çünkü kayıt deposu bu sürümü henüz incelemedi. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
+   **ComfyUI Manager'da** panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın, sürüm numarası en yüksek olan girişi (1.3.0 veya daha yenisi) seçin. Bu listede aşağı kaydırın ve karttaki düğmeye değil, listedeki **Yükle** düğmesine basın. **En Son** sözüne değil, numaraya bakın: ComfyUI sürümünüze göre doğru girişin adı **En Son (1.3.0)** ya da yalnızca **1.3.0** olur. Zaten seçili olan giriş eski bir sürüm olabilir. Sürüm henüz listede yoksa birkaç dakika bekleyin; Manager listesini hâlâ yüklüyordur. Size gereken girişte bir uyarı üçgeni olabilir, çünkü kayıt deposu bu sürümü henüz incelemedi. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
+
+   Güncellemek için aynı adımları izleyin ve **En son kararlı** girişini değil, sürüm numarası en yüksek olan girişi seçin. Panel için Manager'ın **Güncelle** ve **Tümünü Güncelle** düğmelerini kullanmayın: daha eski bir sürüm yükleyebilirler. Bu olduysa adımları yeniden izleyin. Sohbetleriniz, ayarlarınız, uygulamalarınız ve anahtarlarınız korunur. Manager 3.x'te pencere farklıdır: orada **Switch Ver** düğmesine basın ve numarayı seçin.
 
    Paneli daha önce **Gecelik** ile ya da git ile kurduysanız, klasöründe (`custom_nodes/comfyui-mcp-panel`) `git pull` çalıştırarak güncelleyin ve ComfyUI'yi yeniden başlatın.
+
+   `git pull` dosyaların üzerine yazılacağını söylerse ComfyUI'yi kapatın, `comfyui-mcp-panel` klasörünü `custom_nodes` dışına taşıyın ve `custom_nodes` içinde `git clone https://github.com/artokun/comfyui-mcp-panel` komutunu yeniden çalıştırın. Ardından ComfyUI'yi başlatın. İçinde dosya değiştirmiş olabileceğiniz için yeni klasör çalışana kadar eskisini saklayın. Klasör bir bağlantıysa taşımayın; [Kurulum](/docs/tr/installation) sayfasındaki “Panelin iki kopyası” bölümünde anlatıldığı gibi adını `comfyui-mcp-panel.disabled` yapın.
    </Warning>
 
 2. Arka plandaki ajanın aboneliğinizi kullanabilmesi için **istediğiniz sağlayıcıya bir
@@ -99,6 +103,17 @@ Baştan sona anlatım için [Bulut dağıtımı](/docs/cloud-deployment) sayfas�
 Düzenleyiciyi başlatan uygulama, bekleyen iş kalmadığında [`--control-stdio`](/docs/orchestrator-stop) ile düzenleyiciyi durdurabilir. İşler devam ediyorsa uygulama isteğin neden reddedildiğini öğrenir. ComfyUI çalışmaya devam eder.
 
 Harici bir kodlama ajanının grafiği düzenlemeden veya çalıştırmadan canlı tuvali incelemesi için [gözlemci profilini](/docs/panel-observer) kullanın.
+
+## Bir adresi onaylama
+
+Aynı ComfyUI'yi açan tüm tarayıcılar ComfyUI ayarlarını paylaşır. Panel 1.3.0'dan itibaren panel, bu ayarlardaki bir adresi kullanmadan önce her tarayıcıda bir kez sorar; adres `localhost`, `127.0.0.1` veya `[::1]` ise sormaz. Bu; ajanın, Ollama'nın, özel uç noktanın ve uzak bir ComfyUI'nin adresleri için geçerlidir.
+
+Bir bildirim, adresi iki düğmeyle birlikte gösterir:
+
+- **Bu adresi kullan:** tarayıcı bir kez daha sorar. Tamam'a bastıktan sonra panel adresi kullanır.
+- **Kullanma:** panel adresi kullanmaz. Ollama ve özel uç nokta için ajan da kayıtlı adresini siler. Yeniden sorulması için adresi ComfyUI ayarlarından silin ve tekrar girin.
+
+ComfyUI-MCP'yi başlatırken verdiğiniz bir adres, örneğin `COMFYUI_URL` ile, onay gerektirmez. `COMFYUI_URL` kabukta ayarlıyken ComfyUI-MCP kendini 1.2.7 veya daha eski bir sürümden güncellediyse ComfyUI-MCP'yi bir kez yeniden başlatın.
 
 ## Yapabildikleri
 

@@ -101,6 +101,8 @@ HTTPS 頁面到達代理時**沒有瀏覽器提示、不用複製任何東西，
 執行個體，建立一把 Access **服務權杖** 並設定 `CF_ACCESS_CLIENT_ID` +
 `CF_ACCESS_CLIENT_SECRET` —— 兩者會騎在每一次 ComfyUI 請求上（HTTP + 佇列監視器
 WebSocket），於是連接器能過門，而給人看的登入頁仍然留給瀏覽器。
+
+如果需要登入的 ComfyUI 的位址來自 ComfyUI 的設定，面板在使用之前會[在每個瀏覽器中詢問一次](/docs/zh-TW/panel#確認位址)。如果 ComfyUI-MCP 從 1.2.7 或更早版本自行更新時，shell 中設定了 `COMFYUI_URL`，請重新啟動一次 ComfyUI-MCP。
 </Note>
 
 ### 全部留在你的機器上（不用 Cloudflare）

@@ -33,6 +33,20 @@ ComfyUI MCP se publica en npm como `comfyui-mcp` y se ejecuta con `npx` — no h
       }
     }
     ```
+
+    Si ComfyUI se ejecuta en Docker y su carpeta tiene la misma ruta fuera del contenedor, define `COMFYUI_PATH` para comfyui-mcp. Es una variable de entorno del programa que inicia comfyui-mcp y su valor es la carpeta de ComfyUI:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
+        }
+      }
+    }
+    ```
   </Tab>
   <Tab title="ComfyUI remoto">
     Apunta a cualquier instancia accesible con `--comfyui-url`. Las herramientas basadas en HTTP
@@ -192,6 +206,24 @@ Algunas herramientas usan tokens de API. Defínelos en el bloque `env` del servi
 - `HUGGINGFACE_TOKEN` — límites de peticiones más altos en HuggingFace
 - `GITHUB_TOKEN` — generación de skills / consultas de metadatos de nodos
 - `COMFY_API_KEY` — nodos de API alojados de comfy.org
+
+## Dos copias del panel
+
+El panel puede estar dos veces en `custom_nodes`, por ejemplo como `comfyui-agent-panel` desde ComfyUI-Manager y como `comfyui-mcp-panel` desde git. ComfyUI carga entonces las dos, y un mensaje indica qué copia conservar y a cuál cambiarle el nombre:
+
+1. Cierra ComfyUI.
+2. En `custom_nodes`, añade `.disabled` al final del nombre que el mensaje te pide cambiar, por ejemplo `comfyui-mcp-panel.disabled`. ComfyUI omite los nombres con esa terminación y los archivos quedan como están.
+3. Vuelve a abrir ComfyUI.
+
+Si el mensaje dice que ambas son la misma carpeta y que una es un enlace a la otra, cambia solo el nombre del enlace. Si cambias el de la carpeta a la que apunta, el enlace no lleva a ninguna parte y el panel desaparece.
+
+Para ver cuál es el enlace, lista `custom_nodes` en una terminal: `ls -l` en Linux y macOS, `dir` en el Símbolo del sistema de Windows. Un enlace aparece marcado con `->`, `<JUNCTION>` o `<SYMLINKD>`.
+
+<Warning>
+  Al desinstalar el panel en ComfyUI-Manager también se puede borrar la copia renombrada si es una carpeta de git, con tus propios archivos dentro. Mueve esa carpeta fuera de `custom_nodes` antes de desinstalar.
+
+  Hazlo solo con una carpeta real. Nunca muevas ni borres un enlace: algunos programas mueven o vacían entonces la carpeta a la que apunta.
+</Warning>
 
 ## Desarrollo local
 
