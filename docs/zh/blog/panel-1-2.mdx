@@ -3,7 +3,7 @@ title: "新版 Agent Panel：改了什么一目了然，还能一键还原"
 description: "Agent Panel 1.2 会框出智能体改过的节点，可以一次撤销整轮改动，并在对话里告诉你运行为什么失败。"
 ---
 
-_作者：[artokun](https://github.com/artokun) · 2026 年 12 月 23 日_
+_作者：[artokun](https://github.com/artokun) · 2026 年 12 月 25 日_
 
 Agent Panel 把一个 AI 智能体放进 ComfyUI 的侧边栏，它可以直接编辑你打开的工作流。在 1.2 版里，你可以在画布上看到它改了什么，也可以一键全部撤销。
 
@@ -51,7 +51,7 @@ Agent Panel 把一个 AI 智能体放进 ComfyUI 的侧边栏，它可以直接�
 
 如果你已经装了面板：
 
-1. 把面板更新到 1.3.0 或更高版本。如果对话中出现更新提示，点击 **Install and restart**（安装并重启）。如果没有提示，或者按钮不起作用，请[在 ComfyUI Manager 里](/docs/zh/panel#设置)更新面板，然后重启 ComfyUI。如果你是用每夜或 git 安装的，请改在它的文件夹里运行 `git pull`，然后重启 ComfyUI。
+1. 把面板更新到 1.3.0 或更高版本。在 ComfyUI Manager 里点击面板卡片上的版本号，选择版本号最大的那一项，然后点击该列表里的**安装**。不要对面板使用**更新**或**全部更新**：它们可能会安装更旧的版本。详细步骤（包括 Manager 3.x）见[设置](/docs/zh/panel#设置)。如果你是用每夜或 git 安装的，请改在它的文件夹里运行 `git pull`。然后重启 ComfyUI。
 2. 更新 ComfyUI-MCP，也就是运行智能体的程序。如果你是从终端启动它的，先把它停掉，再运行 `npx -y comfyui-mcp@latest connect`。如果你用的是应用，打开应用的 **Settings**（设置），出现 **Update**（更新）时点击它。如果 ComfyUI 在另一台电脑上运行，这两项更新都需要。
 
 如果你是新用户，[应用](/docs/zh/blog/desktop-app)会替你安装 ComfyUI-MCP 并添加面板。

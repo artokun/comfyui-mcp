@@ -3,7 +3,7 @@ title: "The new Agent Panel: see what changed, and undo it"
 description: "Agent Panel 1.2 outlines the nodes the agent changed, lets you undo a whole turn, and tells you in the chat why a run failed."
 ---
 
-_by [artokun](https://github.com/artokun) · December 23, 2026_
+_by [artokun](https://github.com/artokun) · December 25, 2026_
 
 Agent Panel puts an AI agent in ComfyUI's sidebar, where it can edit the workflow you have open. In version 1.2 you can see what it changed on the canvas, and undo all of it with one button.
 
@@ -51,7 +51,7 @@ The header shows which agent and model you're talking to. A green dot means you'
 
 If you already have the panel:
 
-1. Update the panel to 1.3.0 or later. If the chat offers the update, press **Install and restart**. If there's no offer, or the button doesn't work, update the panel [in ComfyUI Manager](../panel#setup) and restart ComfyUI. If you installed it from Nightly or git, run `git pull` in its folder instead, then restart ComfyUI.
+1. Update the panel to 1.3.0 or later. In ComfyUI Manager, click the version number on the panel's card, choose the entry with the highest version number, and press **Install** in that list. Don't use **Update** or **Update All** for the panel: they can install an older version. The [setup steps](../panel#setup) have the details, also for Manager 3.x. If you installed the panel from Nightly or git, run `git pull` in its folder instead. Then restart ComfyUI.
 2. Update ComfyUI-MCP, the program that runs the agent. If you start it from a terminal, stop it and run `npx -y comfyui-mcp@latest connect`. If you use the app, open its **Settings** and press **Update** when it is offered. If ComfyUI runs on another computer, you need both updates.
 
 If you're new, [the app](./desktop-app) installs ComfyUI-MCP and adds the panel for you.
