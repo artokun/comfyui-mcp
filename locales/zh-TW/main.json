@@ -269,7 +269,9 @@
       "older": "ComfyUI Manager 安裝了較舊的面板版本：{version}。",
       "copies": "此面板安裝了兩個副本。請保留 custom_nodes/{own}。請關閉 ComfyUI,將 custom_nodes/{other} 重新命名為 {other}.disabled ,然後再次啟動 ComfyUI。",
       "copies_unsure": "此面板在 custom_nodes 中有兩份：{own} 和 {other}。請關閉 ComfyUI。如果其中一個是指向另一個的連結，請只重新命名該連結；否則請重新命名你不需要的那一份。在名稱結尾加上 .disabled ，然後再次啟動 ComfyUI。",
-      "outdated": "有較新的面板，但此 ComfyUI 版本太舊，ComfyUI Manager 無法安裝它。請先更新 ComfyUI，然後重新啟動。"
+      "outdated": "有較新的面板，但此 ComfyUI 版本太舊，ComfyUI Manager 無法安裝它。請先更新 ComfyUI，然後重新啟動。",
+      "gone": "已要求 ComfyUI Manager 更新面板，但現在資料夾 \"{folder}\" 不見了。要復原面板，需要安裝 Git。請停止 ComfyUI，在 custom_nodes 中執行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再啟動 ComfyUI。",
+      "gone_off": "面板已不在 \"{folder}\" 中，但有一個已停用的副本。要使用該副本，請停止 ComfyUI，將 \"{off}\" 重新命名為 \"{folder}\"，再啟動 ComfyUI。"
     }
   }
 }

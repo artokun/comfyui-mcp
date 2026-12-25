@@ -30,9 +30,9 @@ export interface PanelPlace {
  * What came of an update: Manager didn't allow it ("refused"), it installs it when ComfyUI starts
  * next ("prepared"), or it did neither, or ComfyUI did start and the update still isn't there
  * ("missed"), or it put an older version in place ("older"). "outdated": it refused, because
- * ComfyUI is too old for it.
+ * ComfyUI is too old for it. "gone": the update left no panel behind.
  */
-export type PanelOutcome = "refused" | "prepared" | "missed" | "older" | "outdated";
+export type PanelOutcome = "refused" | "prepared" | "missed" | "older" | "outdated" | "gone";
 
 export interface PreparedPanel {
   /** Unknown when Manager's note doesn't say it. */
@@ -251,6 +251,8 @@ export interface PanelNews {
   version?: string;
   /** Two folders in custom_nodes with a copy of the panel. Manager 3.x can't update it then. */
   copies?: PanelCopies;
+  /** With "gone": the folder of a panel that is switched off. */
+  switchedOff?: string;
   /** False once it is out of date, because ComfyUI has started since. */
   holds?: () => boolean;
   /** The person knows already, from an earlier run of the bridge. */
@@ -258,7 +260,7 @@ export interface PanelNews {
   onTold?: () => void;
 }
 
-export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version, copies }: PanelNews): string {
+export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version, copies, switchedOff }: PanelNews): string {
   if (outcome === "prepared") {
     return trFor(l, "say.panel_update.prepared", "A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
   }
@@ -270,6 +272,21 @@ export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version, copie
     );
   }
   const folder = dir ?? "custom_nodes/comfyui-agent-panel";
+  if (outcome === "gone") {
+    return switchedOff
+      ? trFor(
+          l,
+          "say.panel_update.gone_off",
+          "The panel is no longer in \"{folder}\", but there is a copy that is switched off. To use that copy, stop ComfyUI, rename \"{off}\" to \"{folder}\" and start ComfyUI again.",
+          { folder, off: switchedOff },
+        )
+      : trFor(
+          l,
+          "say.panel_update.gone",
+          "ComfyUI Manager was asked to update the panel, and now the folder \"{folder}\" is gone. To get the panel back, you need Git. Stop ComfyUI, run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes and start ComfyUI again.",
+          { folder },
+        );
+  }
   const pull = (): string =>
     trFor(l, "say.panel_refused.git", "To update it yourself, stop ComfyUI, run `git pull` in \"{folder}\" and start ComfyUI again.", { folder });
   if (outcome === "missed") {

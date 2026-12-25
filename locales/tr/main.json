@@ -269,7 +269,9 @@
       "older": "ComfyUI Manager, panelin daha eski bir sürümünü kurdu: {version}.",
       "copies": "Bu panelin iki kopyası yüklü. custom_nodes/{own} kalsın. ComfyUI'yi kapatın, custom_nodes/{other} klasörünün adını {other}.disabled yapın ve ComfyUI'yi yeniden açın.",
       "copies_unsure": "Bu panel custom_nodes içinde iki kez var: {own} ve {other}. ComfyUI'yi kapatın. İkisinden biri diğerine bağlantıysa yalnızca bağlantının adını, değilse ihtiyacınız olmayanın adını değiştirin. Adın sonuna .disabled ekleyin ve ComfyUI'yi yeniden açın.",
-      "outdated": "Daha yeni bir panel var, ancak bu ComfyUI çok eski olduğu için ComfyUI Manager onu kuramıyor. Önce ComfyUI'yi güncelleyin ve yeniden başlatın."
+      "outdated": "Daha yeni bir panel var, ancak bu ComfyUI çok eski olduğu için ComfyUI Manager onu kuramıyor. Önce ComfyUI'yi güncelleyin ve yeniden başlatın.",
+      "gone": "ComfyUI Manager'dan paneli güncellemesi istendi ve artık \"{folder}\" klasörü yok. Paneli geri getirmek için Git gerekir. ComfyUI'yi durdurun, custom_nodes içinde `git clone https://github.com/artokun/comfyui-mcp-panel` çalıştırın ve ComfyUI'yi yeniden başlatın.",
+      "gone_off": "Panel artık \"{folder}\" konumunda değil, ama devre dışı bırakılmış bir kopyası var. O kopyayı kullanmak için ComfyUI'yi durdurun, \"{off}\" klasörünün adını \"{folder}\" yapın ve ComfyUI'yi yeniden başlatın."
     }
   }
 }

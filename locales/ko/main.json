@@ -269,7 +269,9 @@
       "older": "ComfyUI Manager가 더 오래된 버전의 패널을 설치했습니다: {version}.",
       "copies": "이 패널이 두 개 설치되어 있습니다. custom_nodes/{own} 폴더는 그대로 두세요. ComfyUI를 종료하고 custom_nodes/{other} 폴더의 이름을 {other}.disabled 로 바꾼 다음 ComfyUI를 다시 시작하세요.",
       "copies_unsure": "이 패널이 custom_nodes 폴더에 두 번 들어 있습니다: {own} 및 {other}. ComfyUI를 종료하세요. 둘 중 하나가 다른 하나에 대한 링크라면 링크의 이름만 바꾸고, 아니면 필요 없는 쪽의 이름을 바꾸세요. 이름 끝에 .disabled 를 덧붙인 다음 ComfyUI를 다시 시작하세요.",
-      "outdated": "새 패널이 있지만 이 ComfyUI가 너무 오래되어 ComfyUI Manager가 설치할 수 없습니다. 먼저 ComfyUI를 업데이트하고 다시 시작하세요."
+      "outdated": "새 패널이 있지만 이 ComfyUI가 너무 오래되어 ComfyUI Manager가 설치할 수 없습니다. 먼저 ComfyUI를 업데이트하고 다시 시작하세요.",
+      "gone": "ComfyUI Manager에 패널 업데이트를 요청했는데, 이제 \"{folder}\" 폴더가 없습니다. 패널을 되돌리려면 Git이 필요합니다. ComfyUI를 중지하고 custom_nodes에서 `git clone https://github.com/artokun/comfyui-mcp-panel`를 실행한 다음 ComfyUI를 다시 시작하세요.",
+      "gone_off": "패널이 더 이상 \"{folder}\"에 없지만, 꺼 둔 사본이 있습니다. 그 사본을 사용하려면 ComfyUI를 중지하고 \"{off}\" 폴더의 이름을 \"{folder}\"로 바꾼 다음 ComfyUI를 다시 시작하세요."
     }
   }
 }

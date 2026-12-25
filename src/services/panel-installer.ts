@@ -49,6 +49,7 @@ import {
   isManagerSecurityRefusal,
   isOutdatedComfyUIRefusal,
   isSecurityRefusalResult,
+  NodeManagementError,
   type NodeOpResult,
   type ManagerTaskHistoryEntry,
   type ManagerQueueAvailability,
@@ -144,7 +145,9 @@ export class PanelUpdateRefusedError extends PanelInstallError {
     said: string,
   ) {
     super(
-      (news.outcome !== "refused"
+      (news.outcome === "gone"
+        ? `Could not verify the panel update: ${said}. Tell the user: `
+        : news.outcome !== "refused"
         ? `Panel update NOT done: ${said}. Nothing else was tried. Tell the user: `
         : `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
           `neither with a clone nor by changing Manager's settings. Tell the user: `) + panelNewsText("en", news),
@@ -1179,6 +1182,19 @@ export interface PanelDetection {
  *  (nodes.py) is case-sensitive as well. */
 function isSwitchedOff(name: string): boolean {
   return name.endsWith(".disabled");
+}
+
+/** Manager keeps the packs it switches off in custom_nodes/.disabled. */
+function switchedOffByManager(comfyPath: string, deps: PanelInstallerDeps): string | undefined {
+  const folder = join(comfyPath, "custom_nodes", ".disabled");
+  try {
+    return deps.readdir(folder).map((name) => join(folder, name)).find((dir) => {
+      const pyproject = join(dir, "pyproject.toml");
+      return deps.existsSync(pyproject) && parsePyproject(deps.readFile(pyproject)).projectName === PANEL_REGISTRY_ID;
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -5253,6 +5269,8 @@ async function updateViaRegistryZipReinstall(opts: {
    * replace the wrong machine's panel.
    */
   assertSameTarget: (stage: string) => void;
+  /** The folder is gone after an update that Manager accepted. Then the same version will do, too. */
+  restore?: boolean;
 }): Promise<PanelActionResult> {
   const {
     deps,
@@ -5263,6 +5281,7 @@ async function updateViaRegistryZipReinstall(opts: {
     result,
     managerReason,
     assertSameTarget,
+    restore,
   } = opts;
 
   // CORROBORATE THE TREE before replacing anything in it.
@@ -5433,7 +5452,7 @@ async function updateViaRegistryZipReinstall(opts: {
             `(${previousVersion}) — refusing to move the panel backwards`,
         );
       }
-      if (delta === 0) {
+      if (delta === 0 && !restore) {
         // Honest non-mutation — but "already current" is still a CLAIM about the
         // disk, and `previousVersion` was read before the Manager call and the
         // clone. Re-read it now, exactly as the mutating paths do: a pack that
@@ -5492,6 +5511,7 @@ async function updateViaRegistryZipReinstall(opts: {
     // Nothing has moved yet — clean up the staging dir and report truthfully.
     ops.removeDir(staging);
     const detail = err instanceof Error ? err.message : String(err);
+    if (restore) throw new PanelInstallError(detail);
     throw new PanelInstallError(
       `Panel update did NOT apply: nothing was changed on disk at ${dir} (installed ` +
         `version still ${previousVersion ?? "unknown"}). ${managerReason}, and the ` +
@@ -5544,6 +5564,10 @@ async function updateViaRegistryZipReinstall(opts: {
 
   const journalPath = swapJournalPath(comfyuiPath);
   assertSameTarget("before replacing the panel directory");
+  if (restore && deps.existsSync(dir)) {
+    ops.removeDir(staging);
+    throw new PanelInstallError(`${dir} is there again, so it was left alone`);
+  }
   try {
     ops.mkdirp(backupRoot);
     ops.writeFile(
@@ -5752,7 +5776,7 @@ async function updateViaRegistryZipReinstall(opts: {
     );
   }
   assertNoPanelShadow("update", post.dir, deps);
-  if (previousVersion && post.version === previousVersion) {
+  if (!restore && previousVersion && post.version === previousVersion) {
     throw new PanelInstallError(
       `Panel reinstall-from-source did NOT change the installed version (still ` +
         `${post.version}) at ${dir}, even though a fresh clone was swapped in. NOT ` +
@@ -5796,8 +5820,11 @@ async function updateViaRegistryZipReinstall(opts: {
   }
 
   assertSameTarget("before reporting the reinstall");
-  const message =
-    `Panel updated (${previousVersion ?? "unknown"} → ${post.version}) by reinstalling ` +
+  const message = restore
+    ? `Panel restored: ${managerReason}, so version ${post.version} was installed from ${PANEL_REPO_URL} ` +
+      `(before the update: ${previousVersion ?? "unknown"}), verified on disk at ${dir}. RESTART ComfyUI to ` +
+      `load it, then hard-refresh the ComfyUI tab.`
+    : `Panel updated (${previousVersion ?? "unknown"} → ${post.version}) by reinstalling ` +
     `from source, verified on disk at ${dir}: ${managerReason}, and the pack is a ` +
     `Comfy Registry ZIP install with no .git, so neither ComfyUI-Manager nor a ` +
     `fast-forward could move it (#771). A fresh clone of ${PANEL_REPO_URL} was ` +
@@ -6085,9 +6112,23 @@ async function runPanelActionCore(
         { outcome, dir: detection.dir, gitCopy: !!previousRev, version, copies: outcome === "missed" ? otherCopies() : undefined },
         said,
       );
+    /** The panel was there before, and now its folder isn't. */
+    const isGone = (now: PanelDetection): boolean =>
+      !!detection.installed && !!detection.dir && !now.installed && now.scanReliable !== false && !deps.existsSync(detection.dir);
+    const gone = (said: string, now: PanelDetection): PanelUpdateRefusedError =>
+      new PanelUpdateRefusedError(
+        {
+          outcome: "gone",
+          dir: detection.dir,
+          gitCopy: !!previousRev,
+          switchedOff: now.switchedOff ?? switchedOffByManager(comfyPath, deps),
+        },
+        `the pack is not present at ${detection.dir} any more. ${said}`,
+      );
     const refuse = async (said: string, outcome: "refused" | "outdated" = "refused"): Promise<never> => {
       await refusals?.note(place, { outcome });
-      throw refused(said, outcome);
+      const now = await detectPanelInstall(deps);
+      throw isGone(now) ? gone(`ComfyUI-Manager doesn't allow the update (${said})`, now) : refused(said, outcome);
     };
     /** Files are replaced from here only where there is no Manager. One that is there and didn't
      *  update the panel may have turned it down and said so only in its log. */
@@ -6195,6 +6236,8 @@ async function runPanelActionCore(
       // Manager 3.x turns everything down on a ComfyUI that is too old for it. Any 403 is final.
       if (isOutdatedComfyUIRefusal(err)) await refuse(managerFailure, "outdated");
       if (isManagerSecurityRefusal(err)) await refuse(managerFailure);
+      // Manager took the order, and the panel is gone. That is looked at below, like any other result.
+      if (err instanceof NodeManagementError && err.accepted && isGone(await detectPanelInstall(deps))) result = err.accepted;
       logger.warn(
         `[panel] ComfyUI-Manager could not update the panel (${managerFailure}) — the ` +
           `pack IS installed at ${detection.dir ?? "custom_nodes"}` +
@@ -6438,7 +6481,42 @@ async function runPanelActionCore(
       // the same shape gate: a registry zip (`!previousRev`) that WAS installed
       // before. A checkout keeps the throw — it has a git history, so a
       // destructive re-clone is not the right answer for it.
-      await readVerdict(result);
+      const said = await readVerdict(result);
+      if (detection.dir && isGone(post)) {
+        if (said.kind === "unknown" && (await refusals?.turnsDownFlagged(managerBaseForFailure, comfyPath))) {
+          await refuse("the registry has flagged this version");
+        }
+        const why = "ComfyUI-Manager accepted the update, and afterwards the panel's folder was gone";
+        const none = gone(`${why}. It was not put back`, post);
+        // Whoever switched the panel off wants it that way. A git copy may have held someone's own work.
+        const ops = none.news.switchedOff || previousRev ? undefined : resolveSwapOps(deps);
+        if (!ops) throw none;
+        const queue = await readLiveQueueObservation(deps, managerBaseForFailure);
+        if (queue && !isLiveQueueIdle(queue)) {
+          throw new PanelInstallError(
+            `Could not verify the panel update: the pack is not present at ${detection.dir}, but ComfyUI-Manager is ` +
+              `still working (${describeLiveQueue(queue)}) and may put it back. Nothing was changed. Check again in a minute.`,
+          );
+        }
+        try {
+          return await updateViaRegistryZipReinstall({
+            deps,
+            ops,
+            dir: detection.dir,
+            comfyuiPath: comfyPath,
+            previousVersion,
+            result,
+            assertSameTarget,
+            managerReason: why,
+            restore: true,
+          });
+        } catch (err) {
+          const now = await detectPanelInstall(deps);
+          assertSameTarget("before reporting that the panel is gone");
+          if (!isGone(now)) throw err;
+          throw gone(`${why}. Putting it back failed: ${err instanceof Error ? err.message : String(err)}`, now);
+        }
+      }
       const rescueDir = post.dir ?? detection.dir;
       const rescueOps =
         !previousRev && detection.installed && rescueDir ? resolveSwapOps(deps) : undefined;

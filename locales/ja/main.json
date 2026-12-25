@@ -269,7 +269,9 @@
       "older": "ComfyUI Manager が古いバージョンのパネルをインストールしました: {version}。",
       "copies": "このパネルが 2 つインストールされています。 custom_nodes/{own} は残してください。ComfyUI を終了し、 custom_nodes/{other} の名前を {other}.disabled に変更してから、ComfyUI をもう一度起動してください。",
       "copies_unsure": "このパネルが custom_nodes に 2 つあります: {own} と {other}。ComfyUI を終了してください。一方がもう一方へのリンクなら、リンクの名前だけを変更します。そうでなければ、不要なほうの名前を変更します。名前の末尾に .disabled を付けてから、ComfyUI をもう一度起動してください。",
-      "outdated": "新しいパネルがありますが、この ComfyUI が古すぎるため、ComfyUI Manager はそれをインストールできません。まず ComfyUI を更新し、再起動してください。"
+      "outdated": "新しいパネルがありますが、この ComfyUI が古すぎるため、ComfyUI Manager はそれをインストールできません。まず ComfyUI を更新し、再起動してください。",
+      "gone": "ComfyUI Manager にパネルの更新を依頼しましたが、フォルダー \"{folder}\" がなくなっています。パネルを元に戻すには Git が必要です。ComfyUI を停止し、custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行してから、ComfyUI を起動してください。",
+      "gone_off": "パネルは \"{folder}\" にはもうありませんが、無効にされたコピーがあります。そのコピーを使うには、ComfyUI を停止し、\"{off}\" の名前を \"{folder}\" に変更してから、ComfyUI を起動してください。"
     }
   }
 }

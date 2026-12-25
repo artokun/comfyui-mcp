@@ -2593,6 +2593,16 @@ describe("node-management service", () => {
       expect(taskOf(calls, kind).params).toMatchObject(params);
     });
 
+    it.each([[[]], [["my-pack.disabled"]]])("keeps what Manager was asked when the pack is gone afterwards, on disk: %s", async (names: string[]) => {
+      let queued = false;
+      const installedBody: Record<string, unknown> = { ...installedMyPack };
+      fsCtl.readdirSync = (p) => (queued && p.replace(/\\/g, "/").endsWith("/custom_nodes") ? names.map((n) => dirEnt(n)) : []);
+      stubFetch({ installedBody, onQueue: () => { queued = true; delete installedBody["my-pack"]; } });
+      const err = await updateCustomNode({ id: "my-pack" }).catch((e: Error) => e);
+      expect(err).toBeInstanceOf(NodeManagementError);
+      expect(err).toMatchObject({ accepted: { mechanism: "manager-http", taskUiId: expect.any(String), managerBase: expect.any(String) } });
+    });
+
     it("fails truthfully for an id that resolves NOWHERE — before anything is queued (#730: queue-drain is not proof)", async () => {
       // Live evidence: the Manager drains "done" with total_count 0 for an
       // unknown id, and update used to report "Queued + updated" anyway. The

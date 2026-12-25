@@ -924,7 +924,7 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
 
     it.each(["available", "unreadable"] as const)("isn't replaced by a clone when the update failed and Manager is %s", async (manager) => {
       writePanelPack(PANEL_DIR(), "1.0.1");
-      for (const over of [{ updateThrows: "Manager answered 500" }, {}, { updateDeletesPack: true }]) {
+      for (const over of [{ updateThrows: "Manager answered 500" }, {}]) {
         const h = makeDeps({ cloneVersion: "1.2.2", manager, ...over });
         await expect(runPanelActionInner("update", h.deps)).rejects.toBeInstanceOf(PanelInstallError);
         expect(h.clones).toEqual([]);
@@ -1400,6 +1400,95 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
     expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("0.11.38");
     // Same staging invariant as the sibling path: never inside custom_nodes.
     expect(h.clones[0].startsWith(join(root, "custom_nodes"))).toBe(false);
+  });
+
+  describe("the panel's folder is gone after an update", () => {
+    const flaggedOffer = { version: "0.11.38", flagged: true };
+    /** `thrown`: how the update really ends then, see assertPackPresentAfterOp(). */
+    const gone = (over: {
+      manager?: "available" | "absent" | "unreadable";
+      thrown?: boolean;
+      cloneVersion?: string;
+      answer?: string;
+      flagged?: boolean;
+      rev?: string;
+      off?: string;
+      busy?: boolean;
+      keep?: boolean;
+    }) => {
+      writePanelPack(PANEL_DIR(), "0.11.34");
+      const h = makeDeps({
+        manager: over.manager ?? "available",
+        cloneVersion: over.cloneVersion ?? "0.11.38",
+        revs: over.rev ? { [PANEL_DIR()]: over.rev } : {},
+      });
+      h.deps.update = async () => {
+        if (over.keep) writeFileSync(join(PANEL_DIR(), "pyproject.toml"), "this is not toml\n");
+        else rmSync(PANEL_DIR(), { recursive: true, force: true });
+        if (over.off) writePanelPack(join(root, "custom_nodes", over.off), "0.11.34");
+        const result = { mechanism: "manager-http" as const, message: "", taskUiId: "task-1", details: { total_count: 1, done_count: 1 } };
+        if (!over.thrown) return result;
+        throw Object.assign(new NodeManagementError("not present afterward"), { accepted: result });
+      };
+      if (over.answer) h.deps.fetchManagerTaskRecord = async (uiId) => ({ uiId, result: over.answer, statusStr: "error" });
+      if (over.busy) h.deps.fetchLiveQueueCounts = async () => ({ pending: 0, inProgress: 1, processing: true });
+      h.deps.refusals = createPanelRefusals({
+        file: () => join(root, "refused.json"),
+        offered: async () => ({ ...flaggedOffer, flagged: !!over.flagged }),
+        system: async () => ({ argv: ["main.py", "--listen"] }),
+      });
+      return h;
+    };
+    const ways = [true, false].flatMap((automatic) => [true, false].map((thrown) => ({ automatic, thrown })));
+
+    it.each(ways.flatMap((way) => (["available", "unreadable", "absent"] as const).map((manager) => ({ ...way, manager }))))(
+      "puts the panel back, $automatic $thrown, Manager $manager",
+      async ({ automatic, thrown, manager }) => {
+        const h = gone({ manager, thrown, answer: "An error occurred while installing the pack" });
+        const result = await runPanelActionInner("update", h.deps, { automatic });
+        expect(result).toMatchObject({ previousVersion: "0.11.34", installedVersion: "0.11.38", restartRequired: true });
+        expect(result.message).toMatch(/^Panel restored/);
+        expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("0.11.38");
+      },
+    );
+
+    it("puts the same version back", async () => {
+      expect(await runPanelActionInner("update", gone({ cloneVersion: "0.11.34" }).deps)).toMatchObject({ installedVersion: "0.11.34" });
+      expect(existsSync(PANEL_DIR())).toBe(true);
+    });
+
+    it.each(
+      ways.flatMap((way) => [
+        { ...way, why: "a refusal", over: { answer: "failed" }, clones: 0, steps: /git clone/ },
+        { ...way, why: "a flagged version left out without a word", over: { flagged: true }, clones: 0, steps: /git clone/ },
+        { ...way, why: "a published version that is older", over: { cloneVersion: "0.11.33" }, clones: 1, steps: /git clone/ },
+        { ...way, why: "a git copy", over: { rev: "a".repeat(40) }, clones: 0, steps: /git clone/ },
+        { ...way, why: "a switched-off copy", over: { off: "comfyui-agent-panel.disabled" }, clones: 0, steps: /comfyui-agent-panel\.disabled" to "/ },
+        { ...way, why: "a copy that Manager switched off", over: { off: ".disabled/comfyui-agent-panel@0_11_34" }, clones: 0, steps: /@0_11_34" to "/ },
+      ]),
+    )("doesn't put it back after $why, $automatic $thrown, and says how to get it back", async ({ automatic, thrown, over, clones, steps }) => {
+      const h = gone({ ...over, thrown });
+      const err = await runPanelActionInner("update", h.deps, { automatic }).catch((e: Error) => e);
+      expect(err).toMatchObject({ name: "PanelUpdateRefusedError", news: { outcome: "gone", dir: PANEL_DIR() } });
+      expect((err as Error).message).toMatch(steps);
+      expect((err as Error).message).not.toMatch(/nothing was changed|still 0\.11/i);
+      expect(h.clones).toHaveLength(clones);
+      expect(existsSync(PANEL_DIR())).toBe(false);
+      expect(readdirSync(root).filter((name) => name.includes("staging"))).toEqual([]);
+    });
+
+    it("waits while Manager is still working", async () => {
+      const h = gone({ busy: true });
+      await expect(runPanelActionInner("update", h.deps)).rejects.toThrow(/still working/);
+      expect(h.clones).toEqual([]);
+    });
+
+    it.each(["available", "unreadable"] as const)("leaves a folder alone whose version can't be read, Manager %s", async (manager) => {
+      const h = gone({ keep: true, manager });
+      await expect(runPanelActionInner("update", h.deps)).rejects.toThrow(/Could not verify/);
+      expect(h.clones).toEqual([]);
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toBe("this is not toml\n");
+    });
   });
 
   it("a pack left with an UNREADABLE version is reinstalled on the same path", async () => {

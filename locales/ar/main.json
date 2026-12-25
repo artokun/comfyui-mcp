@@ -269,7 +269,9 @@
       "older": "ثبّت ComfyUI Manager إصدارًا أقدم من اللوحة: {version}.",
       "copies": "توجد نسختان مثبّتتان من هذه اللوحة. احتفظ بالنسخة custom_nodes/{own}. أغلق ComfyUI، وأعد تسمية custom_nodes/{other} إلى {other}.disabled، ثم شغّل ComfyUI من جديد.",
       "copies_unsure": "هذه اللوحة موجودة مرتين في custom_nodes: {own} و {other}. أغلق ComfyUI. إذا كان أحدهما رابطًا إلى الآخر، فأعد تسمية الرابط فقط، وإلا فأعد تسمية النسخة التي لا تحتاجها. أضف .disabled إلى نهاية الاسم، ثم شغّل ComfyUI من جديد.",
-      "outdated": "يتوفر إصدار أحدث من اللوحة، لكن ComfyUI Manager لا يستطيع تثبيته لأن إصدار ComfyUI هذا قديم جدًا. حدّث ComfyUI أولًا ثم أعد تشغيله."
+      "outdated": "يتوفر إصدار أحدث من اللوحة، لكن ComfyUI Manager لا يستطيع تثبيته لأن إصدار ComfyUI هذا قديم جدًا. حدّث ComfyUI أولًا ثم أعد تشغيله.",
+      "gone": "طُلب من ComfyUI Manager تحديث اللوحة، والآن لم يعد المجلد \"{folder}\" موجودًا. لاستعادة اللوحة تحتاج إلى Git. أوقف ComfyUI ونفّذ `git clone https://github.com/artokun/comfyui-mcp-panel` داخل custom_nodes ثم شغّل ComfyUI من جديد.",
+      "gone_off": "لم تعد اللوحة موجودة في \"{folder}\"، لكن توجد نسخة معطّلة منها. لاستخدام هذه النسخة، أوقف ComfyUI وأعد تسمية \"{off}\" إلى \"{folder}\" ثم شغّل ComfyUI من جديد."
     }
   }
 }

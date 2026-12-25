@@ -269,7 +269,9 @@
       "older": "ComfyUI Manager ha instalado una versión más antigua del panel: {version}.",
       "copies": "Hay dos copias de este panel instaladas. Conserva custom_nodes/{own}. Cierra ComfyUI, cambia el nombre de custom_nodes/{other} a {other}.disabled y vuelve a abrir ComfyUI.",
       "copies_unsure": "Este panel está dos veces en custom_nodes: {own} y {other}. Cierra ComfyUI. Si una de las dos es un enlace a la otra, cambia solo el nombre del enlace; si no, el de la que no necesites. Añade .disabled al final del nombre y vuelve a abrir ComfyUI.",
-      "outdated": "Hay un panel más reciente, pero ComfyUI Manager no puede instalarlo porque este ComfyUI es demasiado antiguo. Primero actualiza ComfyUI y reinícialo."
+      "outdated": "Hay un panel más reciente, pero ComfyUI Manager no puede instalarlo porque este ComfyUI es demasiado antiguo. Primero actualiza ComfyUI y reinícialo.",
+      "gone": "Se pidió a ComfyUI Manager que actualizara el panel y ahora la carpeta \"{folder}\" ya no está. Para recuperar el panel, necesitas Git. Detén ComfyUI, ejecuta `git clone https://github.com/artokun/comfyui-mcp-panel` en custom_nodes y vuelve a iniciar ComfyUI.",
+      "gone_off": "El panel ya no está en \"{folder}\", pero hay una copia desactivada. Para usar esa copia, detén ComfyUI, cambia el nombre de \"{off}\" a \"{folder}\" y vuelve a iniciar ComfyUI."
     }
   }
 }

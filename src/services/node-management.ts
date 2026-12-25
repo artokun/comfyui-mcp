@@ -116,6 +116,9 @@ import { MANAGER_VERSION_ROUTES, parseManagerMajor } from "./manager-version.js"
 const MANAGER_CLIENT_ID = "comfyui-mcp";
 
 export class NodeManagementError extends ComfyUIError {
+  /** Manager took the order to update a pack, and only the check afterwards failed. This is what
+   *  the result would have been. */
+  accepted?: NodeOpResult;
   constructor(message: string, details?: unknown) {
     super(message, "NODE_MANAGEMENT_ERROR", details);
     this.name = "NodeManagementError";
@@ -5901,7 +5904,14 @@ async function updateCustomNodeImpl(
     // VERIFY (#730): the drain passes trivially for an id Manager never
     // enqueued (total_count 0 — the "Queued + updated" lie in the issue).
     // Require the pack to resolve SOMEWHERE post-op before claiming success.
-    await assertPackPresentAfterOp(id, "update", base, status, presenceCtx);
+    try {
+      await assertPackPresentAfterOp(id, "update", base, status, presenceCtx);
+    } catch (err) {
+      if (err instanceof NodeManagementError) {
+        err.accepted = { mechanism: "manager-http", message: err.message, details: status, managerBase: base, taskUiId, gitCheckout };
+      }
+      throw err;
+    }
   }
   return {
     mechanism: "manager-http",
