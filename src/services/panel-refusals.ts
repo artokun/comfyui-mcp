@@ -62,8 +62,8 @@ export interface PanelRefusals {
   turnsDownFlagged: (base: string | undefined, comfyPath: string | undefined) => Promise<boolean>;
   offered: () => Promise<OfferedPanel | undefined>;
   note: (place: PanelPlace, news?: AfterStart | { outcome: "refused" | "outdated" }) => Promise<void>;
-  /** Counts the checks that got neither the update nor a reason. True from the second one on. Then
-   *  the version on offer is held back until the bridge starts again. */
+  /** Notes a check that got neither the update nor a reason. True when that was so ten minutes ago,
+   *  too. Then the version on offer is held back until the bridge starts again. */
   missedAgain: (place: PanelPlace, offer: OfferedPanel | undefined) => boolean;
   /** What still holds for the panel that is `installed`, so that Manager isn't asked again. */
   held: (place: PanelPlace, installed?: string) => Promise<{ outcome: PanelOutcome; version?: string } | undefined>;
@@ -78,6 +78,8 @@ export interface PanelRefusals {
 }
 
 const MAX_ENTRIES = 50;
+/** Manager needs up to four minutes after a start until it can update anything. */
+const MANAGER_LOADS_MS = 10 * 60_000;
 
 /** What ComfyUI was started with, and its version. */
 async function readSystem(base: string | undefined): Promise<{ argv?: unknown; comfyui_version?: unknown } | undefined> {
@@ -122,7 +124,7 @@ function realDir(dir: string | undefined): string | undefined {
 }
 
 export function createPanelRefusals(
-  over: Partial<{ file: () => string; offered: () => Promise<OfferedPanel | undefined>; system: typeof readSystem }> = {},
+  over: Partial<{ file: () => string; offered: () => Promise<OfferedPanel | undefined>; system: typeof readSystem; now: () => number }> = {},
 ): PanelRefusals {
   const file = over.file ?? (() => join(dirname(pairingFilePath()), "panel-refused.json"));
   const offered = over.offered ?? readOfferedPanel;
@@ -131,7 +133,8 @@ export function createPanelRefusals(
     const version = (await system(base))?.comfyui_version;
     return typeof version === "string" ? version : undefined;
   };
-  const misses = new Map<string, { count: number; version?: string }>();
+  const now = over.now ?? Date.now;
+  const misses = new Map<string, { since: number; final: boolean; version?: string }>();
   const missKey = (place: PanelPlace): string => realDir(place.dir) ?? place.base ?? "";
   /** Holds what could not be written, too. */
   let memory: Entry[] = [];
@@ -178,30 +181,31 @@ export function createPanelRefusals(
       }),
     missedAgain: (place, offer) => {
       const last = misses.get(missKey(place));
-      const count = last && last.version === offer?.version ? last.count + 1 : 1;
-      misses.set(missKey(place), { count, version: offer?.version });
-      return count > 1;
+      const since = last && last.version === offer?.version ? last.since : now();
+      const final = now() - since >= MANAGER_LOADS_MS;
+      misses.set(missKey(place), { since, final, version: offer?.version });
+      return final;
     },
     held: async (place, installed) => {
       const entry = find(place);
       const miss = misses.get(missKey(place));
-      if (miss && miss.count > 1) {
-        const now = await offered();
-        if (!now || now.version === miss.version) return { outcome: "missed", version: miss.version };
+      if (miss?.final) {
+        const offer = await offered();
+        if (!offer || offer.version === miss.version) return { outcome: "missed", version: miss.version };
       }
       if (!entry || entry.outcome === "prepared") return undefined;
-      const now = await offered();
+      const offer = await offered();
       if (entry.outcome === "outdated") {
         const running = await comfyuiVersion(place.base);
         if (running && running !== entry.comfyui) return undefined;
       }
       if (entry.outcome === "older") {
         const { version } = entry;
-        if (!version || (installed && installed !== version) || (now && isNewer(now.version, version))) return undefined;
+        if (!version || (installed && installed !== version) || (offer && isNewer(offer.version, version))) return undefined;
         return { outcome: "older", version };
       }
       // Only something known to be different is worth asking Manager about once more.
-      if (now && entry.offered && (now.version !== entry.offered.version || (entry.offered.flagged && !now.flagged))) return undefined;
+      if (offer && entry.offered && (offer.version !== entry.offered.version || (entry.offered.flagged && !offer.flagged))) return undefined;
       return { outcome: entry.outcome ?? "refused", version: entry.version };
     },
     notePrepared: (place, { version, from }) => {
@@ -220,8 +224,8 @@ export function createPanelRefusals(
       const { version, from } = entry;
       if (from && isNewer(from, installed) && (!version || version === installed)) return { outcome: "older", version: installed, from };
       if (from !== installed || version === installed) return undefined;
-      const now = await offered();
-      return now && version && now.version !== version ? undefined : { outcome: "missed", version, from };
+      const offer = await offered();
+      return offer && version && offer.version !== version ? undefined : { outcome: "missed", version, from };
     },
     clear: (place) => {
       misses.delete(missKey(place));

@@ -123,6 +123,15 @@ export class PanelInstallError extends Error {
   }
 }
 
+/** Manager is there and didn't update the panel. It may still be loading, so the next check asks
+ *  again, and there is nothing to tell anyone yet. */
+export class PanelUpdatePendingError extends PanelInstallError {
+  constructor(said: string) {
+    super(`Panel update did NOT apply: ${said}. Nothing else was tried.`);
+    this.name = "PanelUpdatePendingError";
+  }
+}
+
 const realRefusals = createPanelRefusals();
 
 /** ComfyUI-Manager doesn't allow the update, or didn't install it, or installed an older version.
@@ -6086,10 +6095,7 @@ async function runPanelActionCore(
             `Nothing was changed.`,
         );
       }
-      // The first time, Manager may still be loading its list of packs. The next check asks again.
-      if (opts.automatic && (!queue || !refusals?.missedAgain(place, offer))) {
-        throw new PanelInstallError(`Panel update did NOT apply: ${said}. Nothing else was tried.`);
-      }
+      if (opts.automatic && (!queue || !refusals?.missedAgain(place, offer))) throw new PanelUpdatePendingError(said);
       throw refused(said, "missed", offer?.version);
     };
     const prepared = (version: string | undefined, onDisk: string | undefined, result?: NodeOpResult): PanelActionResult => {

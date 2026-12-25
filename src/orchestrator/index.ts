@@ -81,7 +81,7 @@ import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
 import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
-import { isPanelAutoInstallDisabled, PanelUpdateRefusedError } from "../services/panel-installer.js";
+import { isPanelAutoInstallDisabled, PanelUpdatePendingError, PanelUpdateRefusedError } from "../services/panel-installer.js";
 import { releaseOwnedPanelLock } from "../services/panel-pin-guard.js";
 import { StopAdmission, serveStopControl } from "./stop-control.js";
 import { observeWindowsChildren } from "./stop-windows.js";
@@ -4655,6 +4655,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             const detail = err instanceof Error ? err.message : String(err);
             logger.warn(`[panel-orchestrator] panel auto-sync on hello failed: ${detail}`);
             if (err instanceof PanelUpdateRefusedError) return panelNotice.tell(err.news, syncBase);
+            if (err instanceof PanelUpdatePendingError) return;
             // #888 — the failure detail can be STALE: the sync's pre-scan ran
             // inside the reconnect/retarget window and can describe a tree the
             // retarget has since corrected away from, so "the pack is not present

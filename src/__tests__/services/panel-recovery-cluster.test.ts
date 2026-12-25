@@ -818,11 +818,11 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
     const refusing = (body = '{"error":"security_level"}') => {
       writePanelPack(PANEL_DIR(), "1.0.1");
       const file = join(root, "refused.json");
-      const state = { asked: 0, live: true, offered: { version: "1.2.2", flagged: false }, listen: ["--listen"], allow: false, comfyui: "0.3.1" as string | undefined };
+      const state = { asked: 0, live: true, offered: { version: "1.2.2", flagged: false }, listen: ["--listen"], allow: false, comfyui: "0.3.1" as string | undefined, minutes: 0 };
       const deps = () => {
         const h = makeDeps({ cloneVersion: "1.2.2", manager: "available" });
         const { update } = h.deps;
-        h.deps.refusals = createPanelRefusals({ file: () => file, offered: async () => state.offered, system: async () => ({ argv: ["main.py", ...state.listen], comfyui_version: state.comfyui }) });
+        h.deps.refusals = createPanelRefusals({ file: () => file, offered: async () => state.offered, system: async () => ({ argv: ["main.py", ...state.listen], comfyui_version: state.comfyui }), now: () => state.minutes * 60_000 });
         h.deps.namedByComfyUI = () => state.live;
         h.deps.managerBase = () => "http://127.0.0.1:8188";
         h.deps.update = async (o) => {
@@ -931,18 +931,21 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       }
     });
 
-    it("is ordered twice by the checks that run by themselves when nothing comes of it, and then told", async () => {
+    it("is told when nothing came of the checks that run by themselves for ten minutes, and isn't ordered any more", async () => {
       const { state, deps } = refusing();
       const d = deps();
       let asked = 0;
       d.update = async () => (asked++, nothing(0)());
       const check = () => runPanelActionInner("update", d, { automatic: true }).then(() => undefined, (e: Error & { news?: { outcome: string } }) => e.news?.outcome ?? e.name);
-      expect(await check()).toBe("PanelInstallError");
+      expect(await check()).toBe("PanelUpdatePendingError");
+      state.minutes = 4; // Manager may still be loading
+      expect(await check()).toBe("PanelUpdatePendingError");
+      state.minutes = 32;
       for (let i = 0; i < 3; i++) expect(await check()).toBe("missed");
-      expect(asked).toBe(2);
-      state.offered = { version: "1.3.0", flagged: false };
-      expect(await check()).toBe("PanelInstallError");
       expect(asked).toBe(3);
+      state.offered = { version: "1.3.0", flagged: false };
+      expect(await check()).toBe("PanelUpdatePendingError");
+      expect(asked).toBe(4);
     });
 
     it("is no news when the installed version is the newest one", async () => {
