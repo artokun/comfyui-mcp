@@ -272,6 +272,21 @@
       "outdated": "有較新的面板，但此 ComfyUI 版本太舊，ComfyUI Manager 無法安裝它。請先更新 ComfyUI，然後重新啟動。",
       "gone": "已要求 ComfyUI Manager 更新面板，但現在資料夾 \"{folder}\" 不見了。要復原面板，需要安裝 Git。請停止 ComfyUI，在 custom_nodes 中執行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再啟動 ComfyUI。",
       "gone_off": "面板已不在 \"{folder}\" 中，但有一個已停用的副本。要使用該副本，請停止 ComfyUI，將 \"{off}\" 重新命名為 \"{folder}\"，再啟動 ComfyUI。"
+    },
+    "key_address": {
+      "comfyui_how": "如果這是你的 ComfyUI，請在面板（1.3.0 或更新版本）中確認網址，或在 ComfyUI MCP 應用程式中選擇它，或用 {command} 啟動代理，或把 {variable} 設為這個網址後啟動。",
+      "enter_login": "你也可以重新輸入登入資訊。",
+      "held": "{to} 是未確認的網址，因此不會向它傳送 {key}。要在那裡使用，請更新 ComfyUI-MCP 面板並確認該網址，或重新輸入金鑰。如果這個網址不是你設定的，請在設定中更正。",
+      "held_env": "{to} 是未確認的網址，因此不會向它傳送 {key}。要在那裡使用，請更新 ComfyUI-MCP 面板並確認該網址，或在設定金鑰的同一個地方設定該網址，然後重新啟動 ComfyUI-MCP。如果這個網址不是你設定的，請在設定中更正。",
+      "held_login": "{to} 是未確認的網址，因此不會向它傳送 {key}。",
+      "openrouter": "{key} 只用於 {openrouter}，不會傳送到 {to}。如果這個伺服器需要金鑰，請在設定 {key} 的同一個地方設定 {own}，然後重新啟動 ComfyUI-MCP。",
+      "pairing": "網址尚未確認，因此這個代理不會為 {to} 上的代理面板開啟安全連線。",
+      "redirect": "{from} 會轉到 {to}，但 {key} 不會隨之傳送。如果 {to} 是正確的網址，請把它設為 ComfyUI 的網址。",
+      "redirect_signin": "{from} 要求登入，表示傳送的登入資訊沒有被接受。請檢查 {key}。",
+      "restart": "更新後，ComfyUI-MCP 無法判斷自己是否是用這個網址啟動的。如果是，請重新啟動一次 ComfyUI-MCP。",
+      "runpod_open": "RunPod 尚未答覆 {to} 上的 pod 是否屬於你。在此之前，代理不會向它傳送登入資訊，也不會為它的面板開啟安全連線。代理會繼續詢問，並在得到答覆後自動繼續。",
+      "saved": "{key} 已為 {to} 儲存。如果這不是你要的網址，請更正網址，然後重新輸入金鑰。",
+      "saved_none": "{key} 已儲存，但還沒有為它設定網址。請設定網址，然後重新輸入金鑰。"
     }
   }
 }

@@ -1,7 +1,9 @@
 import { getComfyUIAuthHeaders } from "../config.js";
 import { describeFetchFailure, isBareFetchFailure } from "../utils/errors.js";
+import { fetchFollowing, isSignInPage } from "../utils/fetch-following.js";
 import { sameOrigin } from "../utils/origin.js";
 import { readPublishedPanelOrigins } from "../services/panel-origin-channel.js";
+import { reportLoginHeldAtRedirect } from "../services/credential-addresses.js";
 import { formatComfyUIUrl } from "../transport/comfyui-url.js";
 
 /** The request target, for the diagnostic. Never throws on an odd input. */
@@ -710,7 +712,7 @@ export async function comfyuiFetch(
   init: RequestInit = {},
   context?: ComfyFetchDiagnosticContext,
 ): Promise<Response> {
-  const auth = getComfyUIAuthHeaders();
+  const auth = getComfyUIAuthHeaders(input instanceof Request ? input.url : input);
   // A CEILING, not a policy. Callers that know their own budget pass a signal
   // and it always wins — this only covers the ones that passed none, which
   // otherwise wait forever.
@@ -738,12 +740,23 @@ export async function comfyuiFetch(
     target: string | URL | Request,
     requestInit: RequestInit,
   ): Promise<Response> => {
-    if (Object.keys(auth).length === 0) return fetch(target, requestInit);
+    // A job for a partner node holds the Comfy API key in its body.
+    const keyInBody =
+      typeof requestInit.body === "string" && /"(api_key|auth_token)_comfy_org"/.test(requestInit.body);
+    if (Object.keys(auth).length === 0 && !keyInBody) return fetch(target, requestInit);
     const headers = new Headers(requestInit.headers);
     for (const [name, value] of Object.entries(auth)) {
       if (!headers.has(name)) headers.set(name, value);
     }
-    return fetch(target, { ...requestInit, headers });
+    const login = Object.keys(auth);
+    return fetchFollowing(target, { ...requestInit, headers }, (from, to, sent) => {
+      if (keyInBody) {
+        const next = isSignInPage(to) ? "" : ` If ${new URL(to).origin} is the right address, set it as the address of ComfyUI.`;
+        throw new Error(`${new URL(from).origin} forwards the job to another address. It holds a Comfy API key, so it wasn't sent there.${next}`);
+      }
+      if (login.some((name) => sent.has(name))) reportLoginHeldAtRedirect(from, to);
+      for (const name of login) sent.delete(name);
+    });
   };
   try {
     return await request(input, firstInit);

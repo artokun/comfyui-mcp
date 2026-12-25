@@ -99,7 +99,8 @@ dizendo isso. O placeholder do compositor segue o backend ativo
   **hospedado** em vez disso, defina `COMFYUI_MCP_OLLAMA_API=openai`,
   `COMFYUI_MCP_OLLAMA_BASE_URL` (por exemplo
   `https://openrouter.ai/api/v1`), e uma chave de API
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  (`COMFYUI_MCP_OLLAMA_API_KEY`). `OPENROUTER_API_KEY` só é usada quando a URL
+  base é `https://openrouter.ai` e não é enviada para nenhum outro lugar.
 - **Endpoint personalizado** — sem fluxo de login. Aponte para qualquer
   `/v1` compatível com a OpenAI (vLLM, DeepSeek, Together, Azure, um
   llama-server remoto) em Configurações → Endpoint personalizado;

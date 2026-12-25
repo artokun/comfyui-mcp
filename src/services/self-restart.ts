@@ -38,6 +38,7 @@
 
 import { spawn } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
+import { comfyuiStartEnv } from "./credential-addresses.js";
 import { join, resolve } from "node:path";
 import {
   PACKAGE_NAME,
@@ -242,6 +243,7 @@ export function selfRestartChildEnv(
   const gen = Number(parentEnv.COMFYUI_MCP_RESTART_GEN ?? "0") + 1;
   return pinBoundBridgePort(boundPort, {
     ...parentEnv,
+    ...comfyuiStartEnv(parentEnv.COMFYUI_URL),
     COMFYUI_MCP_RESTART_GEN: String(gen),
   });
 }

@@ -4,6 +4,23 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.0] - 2026-12-25
+
+### MCP
+
+#### Changed
+- The keys for Ollama and the Custom endpoint, the login for ComfyUI (`COMFYUI_AUTH_TOKEN` and the Cloudflare Access pair) and `COMFY_API_KEY` are sent only to an address on this computer (`localhost` or one of its own IP addresses), one from the environment or the command line, one you entered the key for, or one you confirmed in the panel. An address means scheme, host and port. The keys for Ollama and Custom also go to well-known providers such as `https://api.openai.com`, and the login for ComfyUI to your own RunPod pods. (#3192)
+- For any other address, the chat says once what isn't sent and where, and how to go on. For the keys: update the panel and confirm the address, or enter the key again. For the login of ComfyUI: confirm the address in the panel, choose that ComfyUI in the desktop app, or start the agent with `comfyui-mcp connect <address>` or with `COMFYUI_URL`. This includes addresses you saved before 1.3.0. Without a panel, a tool result says it.
+- The secure connection to the panel of a ComfyUI elsewhere (`https://`), with its tunnel and pairing link, is opened for an address you started the agent with, chose in the desktop app or confirmed in the panel, and for your own RunPod pods. For any other address, the chat and the terminal say once how to go on, and the connection opens as soon as you confirm it. Browsers that are already paired stay paired.
+- When RunPod can't be reached, ComfyUI-MCP asks again every 15 seconds whether a pod is yours. The login and the connection then start without a restart.
+- If you set `COMFYUI_URL` in the shell and ComfyUI-MCP has just updated itself to 1.3.0, the panel of a remote ComfyUI may not connect and the login for ComfyUI may not be sent yet. Restart ComfyUI-MCP once.
+- A confirmed address must be complete, with `http://` or `https://`. It counts for the key that is set at that time: another key, also one you write into `.env` yourself, has to be confirmed again. An address you remove in the panel (1.3.0 or newer) is no longer confirmed.
+- A new address for Ollama or the Custom endpoint now also reaches chats that are already open.
+- When a model server forwards a chat to another address, the chat isn't sent there. If no key is set for the server, it may still forward from `http` to `https` on the same host. The error names that address, so you can set it yourself, and appears once.
+- `OPENROUTER_API_KEY` is sent only to `https://openrouter.ai`. If you use another hosted server for Ollama, set `COMFYUI_MCP_OLLAMA_API_KEY`. That key also serves OpenRouter only while Ollama's address is `https://openrouter.ai`.
+- After you enter one of these keys, the chat names the address it was saved for. If a ComfyUI was waiting for its login, the agent then connects to it.
+- When ComfyUI forwards a request to another address, its login isn't sent along, and the chat says so once. A job that holds `COMFY_API_KEY` isn't forwarded. If the other address is a sign-in page, the chat says that the login wasn't accepted.
+
 ## [1.2.7] - 2026-12-24
 
 ### MCP

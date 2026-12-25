@@ -92,7 +92,8 @@ Ollama…»).
   вместо этого задайте `COMFYUI_MCP_OLLAMA_API=openai`,
   `COMFYUI_MCP_OLLAMA_BASE_URL` (например,
   `https://openrouter.ai/api/v1`) и API-ключ
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  (`COMFYUI_MCP_OLLAMA_API_KEY`). `OPENROUTER_API_KEY` используется, только если
+  базовый URL — `https://openrouter.ai`, и больше никуда не отправляется.
 - **Свой эндпоинт** — без потока входа. Нацельте на любой OpenAI-совместимый
   `/v1` (vLLM, DeepSeek, Together, Azure, удалённый llama-server) в Настройки →
   Свой эндпоинт; добавьте API-ключ там, если сервер его требует (маскированный

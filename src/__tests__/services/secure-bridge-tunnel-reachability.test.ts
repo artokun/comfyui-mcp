@@ -135,6 +135,7 @@ async function setup(w: World, extra: Record<string, unknown> = {}) {
   // The first advertise to a pod prints a pairing banner; keep it out of the run.
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   const { setupSecureBridge } = await import("../../services/secure-bridge.js");
+  (await import("../../services/credential-addresses.js")).addComfyuiStart(POD);
   const { logger } = await import("../../utils/logger.js");
   const log = {
     info: vi.spyOn(logger, "info").mockImplementation(() => {}),

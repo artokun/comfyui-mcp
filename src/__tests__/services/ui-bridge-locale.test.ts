@@ -419,6 +419,26 @@ function sayTextExpression(src: string, at: number): string {
 const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   {
     file: "orchestrator/index.ts",
+    fragment: `{ type: "say", text }, tabId);`,
+    why: "heldKeySay() and heldLoginSay() in services/provider-keys.ts build it with trFor in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: "keySavedSay(name, origin, bridge.tabLocale(tab_id))",
+    why: "keySavedSay() in services/provider-keys.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: 'heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(tab_id))',
+    why: "heldAtRedirectSay() in services/provider-keys.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: 'heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(panelTab))',
+    why: "the same, for a page that connects after it happened",
+  },
+  {
+    file: "orchestrator/index.ts",
     fragment: `{ type: "say", text: build("en") }`,
     why: "pushSayToConversation's own park path — `build` IS the translator",
   },

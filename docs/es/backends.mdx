@@ -105,7 +105,8 @@ lo dice. El marcador de posición del compositor sigue al backend activo
   Para un modelo **alojado** en su lugar, define
   `COMFYUI_MCP_OLLAMA_API=openai`, `COMFYUI_MCP_OLLAMA_BASE_URL` (p. ej.
   `https://openrouter.ai/api/v1`) y una clave API
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  (`COMFYUI_MCP_OLLAMA_API_KEY`). `OPENROUTER_API_KEY` solo se usa cuando la URL
+  base es `https://openrouter.ai` y no se envía a ningún otro sitio.
 - **Endpoint personalizado** — sin flujo de inicio de sesión. Apúntalo
   a cualquier `/v1` compatible con OpenAI (vLLM, DeepSeek, Together,
   Azure, un llama-server remoto) en Ajustes → Endpoint personalizado;

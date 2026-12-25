@@ -104,7 +104,8 @@ suit le backend actif (« Demandez à Claude… » / « Demandez à Ollama… »
   modèle capable d'appeler des outils (`ollama pull gemma4:e4b`). Pour un
   modèle **hébergé** à la place, définissez `COMFYUI_MCP_OLLAMA_API=openai`,
   `COMFYUI_MCP_OLLAMA_BASE_URL` (par ex. `https://openrouter.ai/api/v1`),
-  et une clé API (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  et une clé API (`COMFYUI_MCP_OLLAMA_API_KEY`). `OPENROUTER_API_KEY` ne sert que si l'URL de
+  base est `https://openrouter.ai` et n'est envoyée nulle part ailleurs.
 - **Endpoint personnalisé** — pas de flux de connexion. Pointez-le vers
   n'importe quel `/v1` compatible OpenAI (vLLM, DeepSeek, Together, Azure,
   un llama-server distant) dans Réglages → Endpoint personnalisé ; ajoutez

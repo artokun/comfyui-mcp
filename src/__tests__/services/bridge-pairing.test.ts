@@ -130,6 +130,7 @@ describe("advertiseBridge pairing proof", () => {
     vi.stubGlobal("fetch", fetchMock);
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     const { pairingKeyFor } = await import("../../services/bridge-pairing.js");
 
     const pod = "https://podid-3000.proxy.runpod.net";
@@ -158,6 +159,7 @@ describe("advertiseBridge pairing proof", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     vi.stubGlobal("fetch", fetchMock);
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     await advertiseBridge("http://127.0.0.1:8188", "ws://127.0.0.1:9199", undefined, "ws://127.0.0.1:9199");
     const body = advertiseBody(fetchMock);
     expect(body).toEqual({ url: "ws://127.0.0.1:9199", local_url: "ws://127.0.0.1:9199" });

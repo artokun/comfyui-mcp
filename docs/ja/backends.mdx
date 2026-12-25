@@ -83,7 +83,8 @@ OpenRouter / カスタムエンドポイント
   取得（`ollama pull gemma4:e4b`）。**ホスト型** モデルにするなら
   `COMFYUI_MCP_OLLAMA_API=openai`、`COMFYUI_MCP_OLLAMA_BASE_URL`（例:
   `https://openrouter.ai/api/v1`）、および API キー
-  （`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`）を設定。
+  （`COMFYUI_MCP_OLLAMA_API_KEY`）を設定。`OPENROUTER_API_KEY` はベース URL が
+  `https://openrouter.ai` のときだけ使われ、他の宛先には送信されません。
 - **カスタムエンドポイント** — サインインフローなし。任意の OpenAI 互換 `/v1`（vLLM、
   DeepSeek、Together、Azure、リモート llama-server）を設定 → カスタムエンドポイントで指定。
   サーバーがキーを必要とするならそこで追加（マスク入力、オーケストレーターが 0600 で保存）。

@@ -387,14 +387,19 @@ the **Custom endpoint** provider:
    [asks once in each browser](./panel#confirming-an-address) before it uses it.
 2. If the server needs a key: **Set API key…** — a masked input; the key is
    stored `0600` by the orchestrator in `~/.comfyui-mcp`, never in ComfyUI
-   settings or chat.
+   settings or chat. Set the base URL first: the key is sent to the server
+   (scheme, host and port) that was set when you entered it, and the chat names
+   that server. If you change to another server, confirm its address in the
+   panel or enter the key again. An address on this computer and well-known
+   providers, such as `https://api.openai.com`, need neither.
 3. Pick **Custom endpoint** in the backend picker and Connect.
 
 The model list comes from the server's `/v1/models`; single-model servers are
 adopted automatically, or set a **Default model** id explicitly for endpoints
 that don't list models. Env escape hatches: `COMFYUI_MCP_CUSTOM_BASE_URL`,
-`COMFYUI_MCP_CUSTOM_MODEL`, `COMFYUI_MCP_CUSTOM_API_KEY`. The model must
-support **tool calling**.
+`COMFYUI_MCP_CUSTOM_MODEL`, `COMFYUI_MCP_CUSTOM_API_KEY`. With the base URL in
+the environment, the key is sent to that URL. The model must support
+**tool calling**.
 
 **Context window:** choose a fixed size in Settings → Custom endpoint → Context
 window, or set `COMFYUI_MCP_CUSTOM_NUM_CTX=262144` in `~/.comfyui-mcp/.env`.

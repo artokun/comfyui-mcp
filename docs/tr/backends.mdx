@@ -93,7 +93,8 @@ alanı yer tutucusu etkin arka ucu izler ("Ask Claude…" / "Ask Ollama…").
   çekin (`ollama pull gemma4:e4b`). Bunun yerine **barındırılan** bir model
   için `COMFYUI_MCP_OLLAMA_API=openai`, `COMFYUI_MCP_OLLAMA_BASE_URL` (ör.
   `https://openrouter.ai/api/v1`) ve bir API anahtarı
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`) ayarlayın.
+  (`COMFYUI_MCP_OLLAMA_API_KEY`) ayarlayın. `OPENROUTER_API_KEY` yalnızca temel
+  URL `https://openrouter.ai` olduğunda kullanılır ve başka hiçbir yere gönderilmez.
 - **Özel uç nokta** — giriş akışı yok. Herhangi bir OpenAI uyumlu `/v1`'e
   yöneltin (vLLM, DeepSeek, Together, Azure, uzak bir llama-server) Ayarlar →
   Özel uç nokta; sunucu istiyorsa orada bir API anahtarı ekleyin (maskeli

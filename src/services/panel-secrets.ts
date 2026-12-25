@@ -50,6 +50,7 @@ import {
 } from "../env-file.js";
 import { logger } from "../utils/logger.js";
 import { downloadsAtRiskOfRespawn } from "./download-jobs.js";
+import { comfyuiStartEnv, credentialEntered } from "./credential-addresses.js";
 import { runningUnderTestRunner } from "./test-isolation-guard.js";
 import { OPENAI_KEY_PROVIDERS, providerModelHint } from "./openai-provider-registry.js";
 
@@ -1696,7 +1697,8 @@ export function isAllowedSecretKey(key: string): boolean {
 export function setEnvSecret(
   key: string,
   value: string,
-  opts: { requested?: boolean; tabId?: string } = {},
+  /** `restoring`: a rollback puts an earlier value back. The person entered nothing. */
+  opts: { requested?: boolean; tabId?: string; restoring?: boolean } = {},
 ): SecretSaveReceipt {
   const trimmed = key.trim();
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) {
@@ -1801,6 +1803,8 @@ export function setEnvSecret(
       stillConfigured: freshSecretValue(trimmed) !== undefined,
     };
   }
+  // Before the listeners below rebuild the providers with the new key.
+  if (!previouslyShellProvided && !opts.restoring) credentialEntered(trimmed);
   // Only a COMFYUI tool secret should restart the comfyui MCP child + inject the
   // "retry the download that needed this token" nudge (#269): saving an
   // agent-ONLY provider key (OPENROUTER/GLM/KIMI…) previously restarted every
@@ -2287,6 +2291,7 @@ export function buildComfyuiMcpEnv(base: Record<string, string>): Record<string,
       ? { COMFYUI_CODE_PATH: process.env.COMFYUI_CODE_PATH }
       : {}),
     ...base,
+    ...(base.COMFYUI_URL ? comfyuiStartEnv(base.COMFYUI_URL) : {}),
     // The bridge updates this package, when no agent is working. See selfUpdateOnLoad().
     COMFYUI_MCP_UPDATED_BY_BRIDGE: "1",
     // Updates turned off for the bridge are off for its tool servers too. Codex passes only
@@ -2752,7 +2757,7 @@ function restoreEnvKey(
       for (const k of out.lostKeys) lostKeys.add(k);
       disclosures.push(...removeDisclosures(out, envFilePath()).map((d) => `Rolling "${key}" back: ${d}`));
     } else {
-      const receipt = setEnvSecret(key, previous);
+      const receipt = setEnvSecret(key, previous, { restoring: true });
       for (const k of receipt.lostKeys ?? []) lostKeys.add(k);
       disclosures.push(...receiptDisclosures(receipt).map((d) => `Rolling "${key}" back: ${d}`));
     }
