@@ -85,6 +85,7 @@ import { isPanelAutoInstallDisabled, PanelUpdatePendingError, PanelUpdateRefused
 import { releaseOwnedPanelLock } from "../services/panel-pin-guard.js";
 import { StopAdmission, serveStopControl } from "./stop-control.js";
 import { observeWindowsChildren } from "./stop-windows.js";
+import { keepAddressShort } from "../utils/short-address.js";
 import { SelfRestarter, canSelfRestart } from "../services/self-restart.js";
 import { tickPanelAutoUpdate } from "../services/panel-auto-update.js";
 import { pairUrlDurability } from "./pair-durability.js";
@@ -334,6 +335,7 @@ import {
   type RunCompletionWatchdog,
 } from "./run-completion-watchdog.js";
 import { AskAnswers, preview as previewQuestion } from "./ask-answer-journal.js";
+import { readPodIdleStop } from "../services/runpod-idle.js";
 import { initRunpodWatcher, getRunpodWatcher, type RunpodStatusFrame, type RunpodAlertFrame } from "../services/runpod-watch.js";
 import { getPod } from "../services/runpod-client.js";
 import { listTargetChangeRequests, consumeTargetChange, ackTargetChange, setProgressDir, CONTROL_PREFIX, newestAttemptEpochs, isSupersededAttempt, downloadAttemptKey, markSupersededByLive, migrateInFlightJobs } from "../services/download-progress.js";
@@ -910,6 +912,12 @@ function getCallToolClient(): Promise<Client> {
 type ModelRow = Pick<ModelInfo, "value" | "displayName" | "supportsEffort"> & {
   supportedEffortLevels?: string[];
 };
+
+/** A page of the ComfyUI on this computer says nothing about a remote one in use. */
+export function isOtherComfy(pageOrigin: string | undefined, target: string): boolean {
+  if (!pageOrigin || !URL.canParse(pageOrigin) || !URL.canParse(target)) return false;
+  return isLoopbackHost(new URL(pageOrigin).hostname) && !isOwnHostAddress(new URL(target).hostname);
+}
 
 /** What to log when the ComfyUI in use does not answer at startup. */
 export function targetNotAnsweringNote(target: string): string {
@@ -1492,6 +1500,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // whatever ComfyUI (local or a RunPod proxy) the browser is actually on. No
   // `connect <url>` needed.
   let comfyuiUrl = process.env.COMFYUI_URL ?? "http://127.0.0.1:8188";
+  keepAddressShort(comfyuiUrl);
   // Queue-status annotations use this orchestrator-owned target state rather
   // than re-reading config's mutable global URL inside a poll. Retarget events
   // update it synchronously before any new child is spawned or status reply is
@@ -2555,6 +2564,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       bridgePort,
       comfyuiUrl,
       currentComfyuiUrl: () => comfyuiUrl,
+      panelConnected: () =>
+        bridge.tabs().some((t) => !headlessTabs.has(t.tab_id) && !isOtherComfy(bridge.tabServerOrigin(t.tab_id), comfyuiUrl)),
       token: consoleToken,
       agent: {
         // The newest tab that has a canvas is the one being looked at.
@@ -4734,6 +4745,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           observedOrigin: bridge.tabServerOrigin(panelTab),
           probe: (u) => probeOk(u, 3_000),
         });
+        if (typeof helloUrl === "string") keepAddressShort(helloUrl);
         if (!verdict.apply) {
           // #2742 ask 3 — a hello carrying no usable `comfyui_url` is the ONE verdict
           // with no `base` ("when usable", per the type), and it fell through to the
@@ -7520,6 +7532,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       }
       resetClient();
     },
+    podIdleStop: readPodIdleStop,
     idleStopMinutes: runpodIdleStopMinutes,
   });
 

@@ -1,6 +1,10 @@
-// RunPod connector — a thin client over RunPod's GraphQL API for managing a live
-// pod (status / start / stop / troubleshoot / connect), plus the referral deploy
-// link so a user creating their own pod credits our account.
+// RunPod connector — a thin client for managing a live pod (status / start / stop /
+// troubleshoot / connect), plus the referral deploy link so a user creating their
+// own pod credits our account.
+//
+// List, read, start and stop use RunPod's REST API (v2), because RunPod retires
+// GraphQL in early 2027. A key that REST refuses is tried on GraphQL, since people
+// already use such keys. Creating a pod still uses GraphQL.
 //
 // Auth: RUNPOD_API_KEY (loaded from ~/.comfyui-mcp/.env into process.env by
 // src/config.ts). The key is sent as an `Authorization: Bearer` header — NEVER
@@ -16,6 +20,7 @@ import { z } from "zod";
 import { freshSecretValue } from "../env-file.js";
 
 const RUNPOD_GRAPHQL_ENDPOINT = "https://api.runpod.io/graphql";
+const RUNPOD_REST_ENDPOINT = "https://api.runpod.io/v2";
 
 /** The RunPod template a fresh pod deploys from (our comfyui-mcp image). */
 const DEFAULT_TEMPLATE_ID = "bnqtkvcer3";
@@ -59,9 +64,25 @@ export class RunpodAuthError extends Error {
       "To manage pods from here, create a key at console.runpod.io → Settings → API Keys. Then add it in the Agent Panel: " +
       "press the gear at the top of the panel, choose API Keys, then RunPod. Without the panel, add it to ~/.comfyui-mcp/.env. " +
       "Don't paste the key into the chat.",
+    /** missing: no key. invalid: RunPod doesn't know it. forbidden: a valid key
+     *  without the permission this call needs. */
+    readonly reason: "missing" | "invalid" | "forbidden" = "missing",
   ) {
     super(message);
     this.name = "RunpodAuthError";
+  }
+}
+
+/** RunPod answered and said no: nothing was changed. */
+export class RunpodRefusedError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    /** RunPod's machine-readable reason, when it gives one. */
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "RunpodRefusedError";
   }
 }
 
@@ -82,13 +103,100 @@ export const RUNPOD_HTTP_TIMEOUT_MS = (() => {
   return Number.isFinite(v) && v > 0 ? v : 10_000;
 })();
 
+const KEY_REJECTED = "RunPod rejected the API key (401). Check RUNPOD_API_KEY in ~/.comfyui-mcp/.env.";
+
+/** One REST request. Throws RunpodAuthError on 401/403, RunpodRefusedError on any
+ *  other 4xx, and a plain Error when it isn't known whether RunPod acted (network,
+ *  timeout, 5xx). The key never appears in a thrown message. */
+async function runpodRest(
+  method: "GET" | "POST",
+  path: string,
+  key: string,
+  body?: Record<string, unknown>,
+): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(`${RUNPOD_REST_ENDPOINT}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${key}`, ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(RUNPOD_HTTP_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    throw new Error(
+      timedOut
+        ? `RunPod API request timed out after ${RUNPOD_HTTP_TIMEOUT_MS / 1000}s.`
+        : `Could not reach RunPod: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (res.status === 401) throw new RunpodAuthError(KEY_REJECTED, "invalid");
+  if (res.status === 403) {
+    throw new RunpodAuthError(
+      `This RunPod API key isn't allowed to ${method === "GET" ? "see your pods" : "start or stop pods"} (403). ` +
+        "Give it read and write access to pods at https://console.runpod.io/user/credentials.",
+      "forbidden",
+    );
+  }
+  // unknown-ok: null never passes as an answer: with 200 the schema rejects it, and
+  // with any other status it means "no problem body", which throws below.
+  const answer = (await res.json().catch(() => null)) as { detail?: unknown; code?: unknown } | null;
+  if (res.ok) return answer;
+  const detail = typeof answer?.detail === "string" ? `: ${answer.detail}` : "";
+  // Only a problem body comes from the pod API itself. A bare 404 can be a proxy
+  // or a moved address, and must not read as "no such pod".
+  if (res.status < 500 && answer && typeof answer === "object" && "detail" in answer) {
+    throw new RunpodRefusedError(
+      `RunPod API error (${res.status})${detail}`,
+      res.status,
+      typeof answer.code === "string" ? answer.code : undefined,
+    );
+  }
+  throw new Error(`RunPod API HTTP ${res.status}${detail}`);
+}
+
+/** A key REST refused for reading. Remembered for a while, so the 15 second status
+ *  poll doesn't ask twice each time. */
+let restRefuses: { key: string; until: number } | null = null;
+const REST_RETRY_MS = 10 * 60_000;
+
+/** Ask REST, and GraphQL if REST refuses this key. A refusal means REST did
+ *  nothing, so trying a start or stop again is safe. After any other failure it
+ *  isn't, and the error goes to the caller. */
+async function restThenGraphql<T>(
+  key: string,
+  read: boolean,
+  rest: () => Promise<T>,
+  graphql: () => Promise<T>,
+): Promise<T> {
+  if (read && restRefuses?.key === key && Date.now() < restRefuses.until) return graphql();
+  let refusal: RunpodAuthError;
+  try {
+    return await rest();
+  } catch (err) {
+    if (!(err instanceof RunpodAuthError)) throw err;
+    refusal = err;
+  }
+  try {
+    const answer = await graphql();
+    if (read) restRefuses = { key, until: Date.now() + REST_RETRY_MS };
+    return answer;
+  } catch (err) {
+    // Both refuse the key: REST's reason is the more exact one.
+    const refused =
+      err instanceof RunpodAuthError ||
+      (err instanceof Error && /unauthori[sz]ed|forbidden|not authori[sz]ed|permission/i.test(err.message));
+    throw refused ? refusal : err;
+  }
+}
+
 /** POST a GraphQL query to RunPod. Throws RunpodAuthError on 401, a descriptive
  *  Error on GraphQL/HTTP errors. The api_key never appears in thrown messages. */
 export async function runpodGql<T = unknown>(
   query: string,
   variables?: Record<string, unknown>,
+  key: string = getApiKey(),
 ): Promise<T> {
-  const key = getApiKey();
   let res: Response;
   try {
     res = await fetch(RUNPOD_GRAPHQL_ENDPOINT, {
@@ -110,7 +218,7 @@ export async function runpodGql<T = unknown>(
         : `Could not reach RunPod (${RUNPOD_GRAPHQL_ENDPOINT}): ${msg}`,
     );
   }
-  if (res.status === 401) throw new RunpodAuthError("RunPod rejected the API key (401). Check RUNPOD_API_KEY in ~/.comfyui-mcp/.env.");
+  if (res.status === 401) throw new RunpodAuthError(KEY_REJECTED, "invalid");
   const body = (await res.json().catch(() => ({}))) as { data?: T; errors?: unknown };
   if (body.errors) {
     // RunPod returns a generic message for an unknown podId; surface it plainly.
@@ -202,6 +310,160 @@ export interface RunpodPod {
     ports: RunpodPort[] | null;
     gpus: RunpodGpuRuntime[] | null;
   } | null;
+  /** The pod's configured HTTP ports, known in every state. REST only. */
+  httpPorts?: number[];
+  /** What RunPod allows right now, for example ["stop"]. REST only. */
+  actions?: string[];
+  /** RunPod's own lifecycle status, finer than desiredStatus. REST only. */
+  status?: string;
+  /** A locked pod can't be stopped. REST only. */
+  locked?: boolean;
+  /** The size of the pod's volume disk. REST only. */
+  volumeGb?: number | null;
+  /** Whether the pod has storage that outlives a stop. REST only. */
+  keepsFiles?: boolean;
+}
+
+// The REST pod. Only what we read: the answer also holds the pod's environment and
+// its SSH details, which must not travel any further.
+const RestPodSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  status: z.string(),
+  actions: z.array(z.string()),
+  ports: z.array(z.string()).nullish(),
+  cost: z.number().nullable(),
+  locked: z.boolean().nullish(),
+  mounts: z
+    .object({
+      persistent: z.object({ size: z.number() }).nullish(),
+      network: z.array(z.unknown()).nullish(),
+      global: z.array(z.unknown()).nullish(),
+      external: z.array(z.unknown()).nullish(),
+    })
+    .nullish(),
+  gpu: z.object({ id: z.string(), count: z.number().nullish() }).nullish(),
+  runtime: z
+    .object({
+      uptime: z.number().nullish(),
+      gpus: z
+        .array(z.object({ util: z.number().nullish(), memoryUtil: z.number().nullish() }))
+        .nullish(),
+      ports: z
+        .array(
+          z.object({
+            private: z.number().nullish(),
+            public: z.number().nullish(),
+            type: z.string().nullish(),
+            ip: z.string().nullish(),
+          }),
+        )
+        .nullish(),
+    })
+    .nullish(),
+});
+
+function fromRest(pod: z.output<typeof RestPodSchema>): RunpodPod {
+  const gpu = pod.gpu?.id.replace(/^NVIDIA (GeForce )?/, "") ?? null;
+  return {
+    id: pod.id,
+    name: pod.name,
+    // GraphQL reports the state a pod is heading for, and callers rely on that: a
+    // pod that is still starting counts as RUNNING without a runtime.
+    desiredStatus: pod.status === "PROVISIONING" || pod.status === "STARTING" ? "RUNNING" : pod.status,
+    costPerHr: pod.cost,
+    machine: gpu ? { gpuDisplayName: pod.gpu?.count && pod.gpu.count > 1 ? `${pod.gpu.count}x ${gpu}` : gpu } : null,
+    runtime: pod.runtime
+      ? {
+          uptimeInSeconds: pod.runtime.uptime ?? null,
+          ports: (pod.runtime.ports ?? []).map((p) => ({
+            ip: p.ip ?? null,
+            // 10.x and 100.64-127.x are RunPod's own network.
+            isIpPublic: p.ip ? !/^(10\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(p.ip) : null,
+            privatePort: p.private ?? null,
+            publicPort: p.public ?? null,
+            type: p.type ?? null,
+          })),
+          gpus: (pod.runtime.gpus ?? []).map((g) => ({
+            id: null,
+            gpuUtilPercent: g.util ?? null,
+            memoryUtilPercent: g.memoryUtil ?? null,
+          })),
+        }
+      : null,
+    httpPorts: (pod.ports ?? []).flatMap((p) => {
+      const m = /^(\d+)\/http$/i.exec(p.trim());
+      return m ? [Number(m[1])] : [];
+    }),
+    actions: pod.actions,
+    status: pod.status,
+    locked: pod.locked === true,
+    volumeGb: pod.mounts?.persistent?.size ?? null,
+    // https://docs.runpod.io/pods/storage/types: only the container disk is cleared.
+    keepsFiles: pod.mounts
+      ? !!pod.mounts.persistent ||
+        [pod.mounts.network, pod.mounts.global, pod.mounts.external].some((volumes) => !!volumes?.length)
+      : undefined,
+  };
+}
+
+export interface PodLogChunk {
+  /** Where to go on after a break. */
+  id: string | null;
+  lines: { ts: string | null; source: "container" | "system"; line: string }[];
+}
+
+/** Open a pod's live log (Server-Sent Events). `last` goes on after a break; otherwise
+ *  it begins at `since`, or with the last 200 lines. The caller ends it with `signal`. */
+export async function openPodLog(
+  podId: string,
+  { since, last, signal }: { since?: string | null; last?: string | null; signal: AbortSignal },
+): Promise<AsyncIterable<PodLogChunk>> {
+  const key = getApiKey();
+  const query = since ? `since=${encodeURIComponent(since)}` : "tail=200";
+  const res = await fetch(`${RUNPOD_REST_ENDPOINT}/pods/${encodeURIComponent(podId)}/logs?${query}`, {
+    headers: { authorization: `Bearer ${key}`, accept: "text/event-stream", ...(last ? { "last-event-id": last } : {}) },
+    redirect: "error",
+    signal,
+  });
+  if (res.status === 401) throw new RunpodAuthError(KEY_REJECTED, "invalid");
+  if (res.status === 403) throw new RunpodAuthError("This RunPod API key isn't allowed to read pod logs (403).", "forbidden");
+  if (!res.ok || !res.body) {
+    await res.body?.cancel();
+    throw new RunpodRefusedError(`RunPod log HTTP ${res.status}`, res.status);
+  }
+  return readLogEvents(res.body);
+}
+
+const LogData = z.object({ source: z.enum(["container", "system"]), line: z.string(), ts: z.string().nullish() });
+
+/** The complete events of each piece that arrives, together. */
+async function* readLogEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<PodLogChunk> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const piece of body as unknown as AsyncIterable<Uint8Array>) {
+    rest += decoder.decode(piece, { stream: true });
+    const events = rest.split(/\r?\n\r?\n/);
+    rest = events.pop() ?? "";
+    // A stream that never ends an event must not fill the memory.
+    if (rest.length > 1_000_000) rest = "";
+    const chunk: PodLogChunk = { id: null, lines: [] };
+    for (const event of events) {
+      const field = (name: string) =>
+        event.split(/\r?\n/).filter((l) => l.startsWith(`${name}:`)).map((l) => l.slice(name.length + 1).replace(/^ /, "")).join("\n");
+      let data: unknown;
+      try {
+        data = JSON.parse(field("data"));
+      } catch {
+        continue; // A comment or keep-alive.
+      }
+      const log = LogData.safeParse(data);
+      if (!log.success) continue;
+      chunk.id = field("id") || chunk.id;
+      chunk.lines.push({ ts: log.data.ts ?? null, source: log.data.source, line: log.data.line });
+    }
+    if (chunk.lines.length) yield chunk;
+  }
 }
 
 const POD_FIELDS = `
@@ -219,18 +481,67 @@ const POD_FIELDS = `
 
 /** Fetch one pod by id. Returns null when RunPod has no such pod on this account. */
 export async function getPod(podId: string): Promise<RunpodPod | null> {
-  const data = await runpodGql<{ pod: RunpodPod | null }>(
-    `query Pod($input: PodFilter!) { pod(input: $input) { ${POD_FIELDS} } }`,
-    { input: { podId } },
+  const key = getApiKey();
+  return restThenGraphql(
+    key,
+    true,
+    async () => {
+      let data: unknown;
+      try {
+        data = await runpodRest("GET", `/pods/${encodeURIComponent(podId)}`, key);
+      } catch (err) {
+        if (err instanceof RunpodRefusedError && err.status === 404) return null;
+        throw err;
+      }
+      return fromRest(validate(RestPodSchema, data, `getPod(${podId})`));
+    },
+    async () => {
+      const data = await runpodGql<{ pod: RunpodPod | null }>(
+        `query Pod($input: PodFilter!) { pod(input: $input) { ${POD_FIELDS} } }`,
+        { input: { podId } },
+        key,
+      );
+      validate(z.looseObject({ pod: PodSchema.nullable() }), data, `getPod(${podId})`);
+      return data.pod ?? null;
+    },
   );
-  validate(z.looseObject({ pod: PodSchema.nullable() }), data, `getPod(${podId})`);
-  return data.pod ?? null;
 }
 
-/** List every pod on the account (for "which pod?" when no id is given). */
-export async function listPods(): Promise<RunpodPod[]> {
+const RestPodListSchema = z.object({
+  pods: z.array(RestPodSchema),
+  pagination: z.object({ nextCursor: z.string().nullish(), hasNextPage: z.boolean().nullish() }).nullish(),
+});
+
+/** List every pod on the account (for "which pod?" when no id is given). `runtime`
+ *  is always null here; use getPod for it. `key` checks a key before it is saved. */
+export async function listPods(key: string = getApiKey()): Promise<RunpodPod[]> {
+  return restThenGraphql(
+    key,
+    true,
+    async () => {
+      const pods: RunpodPod[] = [];
+      let cursor: string | null = null;
+      do {
+        const data: z.output<typeof RestPodListSchema> = validate(
+          RestPodListSchema,
+          await runpodRest("GET", `/pods${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, key),
+          "listPods",
+        );
+        pods.push(...data.pods.map(fromRest));
+        const next: string | null = data.pagination?.hasNextPage ? (data.pagination.nextCursor ?? null) : null;
+        cursor = next === cursor ? null : next;
+      } while (cursor);
+      return pods;
+    },
+    () => listPodsGraphql(key),
+  );
+}
+
+async function listPodsGraphql(key: string = getApiKey()): Promise<RunpodPod[]> {
   const data = await runpodGql<{ myself: { pods: RunpodPod[] } | null }>(
     `query { myself { pods { ${POD_FIELDS} } } }`,
+    undefined,
+    key,
   );
   // Nullable-but-REQUIRED wrappers: an ABSENT property is an API shape change
   // and must throw (never read as "no such pod" — codex r2), while an explicit
@@ -239,8 +550,18 @@ export async function listPods(): Promise<RunpodPod[]> {
   return data.myself?.pods ?? [];
 }
 
-/** Resume (start) a stopped/exited pod. gpuCount defaults to 1. Returns the pod's
- *  new desiredStatus (RUNNING) — the container still needs time to boot after.
+/** Start or stop over REST. */
+async function podAction(podId: string, action: "start" | "stop", key: string): Promise<{ id: string; desiredStatus: string }> {
+  const data = await runpodRest("POST", `/pods/${encodeURIComponent(podId)}/action`, key, { action });
+  const { id, desiredStatus } = fromRest(validate(RestPodSchema, data, `${action} ${podId}`));
+  return { id, desiredStatus };
+}
+
+/** Resume (start) a stopped/exited pod. Returns the pod's new desiredStatus
+ *  (RUNNING) — the container still needs time to boot after.
+ *
+ *  REST starts a pod with the cards it has and can't change their number, so an
+ *  explicit gpuCount goes to GraphQL.
  *
  *  NO CUDA FILTER HERE, DELIBERATELY (#2016). A resumed pod can be placed on
  *  different hardware than it was created on, so the CUDA floor createPod
@@ -260,30 +581,57 @@ export async function listPods(): Promise<RunpodPod[]> {
  *  turns every start into a GraphQL validation failure. Adding the field here
  *  BREAKS `runpod action:"start"` outright — the test
  *  "sends NO CUDA filter on resume — PodResumeInput has no such field" pins it. */
-export async function resumePod(podId: string, gpuCount = 1): Promise<{ id: string; desiredStatus: string }> {
-  const data = await runpodGql<{ podResume: { id: string; desiredStatus: string } }>(
-    `mutation Resume($input: PodResumeInput!) { podResume(input: $input) { id desiredStatus } }`,
-    { input: { podId, gpuCount } },
-  );
-  validate(z.looseObject({ podResume: PodStatusSchema }), data, `resumePod(${podId})`);
-  return data.podResume;
+export async function resumePod(podId: string, gpuCount?: number): Promise<{ id: string; desiredStatus: string }> {
+  const key = getApiKey();
+  const graphql = async () => {
+    const data = await runpodGql<{ podResume: { id: string; desiredStatus: string } }>(
+      `mutation Resume($input: PodResumeInput!) { podResume(input: $input) { id desiredStatus } }`,
+      { input: { podId, gpuCount: gpuCount ?? 1 } },
+      key,
+    );
+    validate(z.looseObject({ podResume: PodStatusSchema }), data, `resumePod(${podId})`);
+    return data.podResume;
+  };
+  if (gpuCount !== undefined) return graphql();
+  return restThenGraphql(key, false, () => podAction(podId, "start", key), graphql);
 }
 
 /** Stop a running pod (keeps the pod + its disk; billing for GPU-time stops).
  *  Returns the new desiredStatus (EXITED). */
 export async function stopPod(podId: string): Promise<{ id: string; desiredStatus: string }> {
-  const data = await runpodGql<{ podStop: { id: string; desiredStatus: string } }>(
-    `mutation Stop($input: PodStopInput!) { podStop(input: $input) { id desiredStatus } }`,
-    { input: { podId } },
+  const key = getApiKey();
+  return restThenGraphql(
+    key,
+    false,
+    () => podAction(podId, "stop", key),
+    async () => {
+      const data = await runpodGql<{ podStop: { id: string; desiredStatus: string } }>(
+        `mutation Stop($input: PodStopInput!) { podStop(input: $input) { id desiredStatus } }`,
+        { input: { podId } },
+        key,
+      );
+      validate(z.looseObject({ podStop: PodStatusSchema }), data, `stopPod(${podId})`);
+      return data.podStop;
+    },
   );
-  validate(z.looseObject({ podStop: PodStatusSchema }), data, `stopPod(${podId})`);
-  return data.podStop;
+}
+
+/** The HTTP port this pod serves ComfyUI on, or null when none is open. Our template
+ *  uses 3000; others open ComfyUI's own 8188. */
+export function comfyuiPort(pod: RunpodPod): number | null {
+  const open =
+    pod.httpPorts ?? (pod.runtime?.ports ?? []).filter((p) => p.type === "http").map((p) => p.privatePort);
+  return [RUNPOD_COMFYUI_PORT, 3000, 8188].find((port) => open.includes(port)) ?? null;
+}
+
+/** The address of this pod's ComfyUI. */
+export function comfyuiUrl(pod: RunpodPod): string {
+  return runpodProxyUrl(pod.id, comfyuiPort(pod) ?? RUNPOD_COMFYUI_PORT);
 }
 
 /** True when the pod exposes ComfyUI's port as an HTTP proxy port and is running. */
 export function comfyuiPortExposed(pod: RunpodPod): boolean {
-  const ports = pod.runtime?.ports ?? [];
-  return ports.some((p) => p.privatePort === RUNPOD_COMFYUI_PORT && p.type === "http");
+  return !!pod.runtime && comfyuiPort(pod) !== null;
 }
 
 // ── Dead-man switch (#269) ───────────────────────────────────────────────────
@@ -667,7 +1015,7 @@ async function reconcileCreatedPod(
   if (!priorIds) return { kind: "unknown" };
   let created: RunpodPod[];
   try {
-    const pods = await listPods();
+    const pods = await listPodsGraphql(); // the API the pod was created with
     created = pods.filter((p) => p.name === name && !priorIds.has(p.id));
   } catch {
     return { kind: "unknown" }; // reconcile list failed — never retry blindly
@@ -710,7 +1058,7 @@ export async function createPod(opts: RunpodCreateOptions = {}): Promise<RunpodP
   // reconciliation can tell a pod THIS call created apart from a pre-existing one.
   let priorIds: Set<string> | null = null;
   try {
-    priorIds = new Set((await listPods()).filter((p) => p.name === name).map((p) => p.id));
+    priorIds = new Set((await listPodsGraphql()).filter((p) => p.name === name).map((p) => p.id));
   } catch {
     priorIds = null; // snapshot unavailable → ambiguous failures become terminal
   }

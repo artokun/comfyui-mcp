@@ -11,6 +11,7 @@ import { collectToolCatalog, registerFullTools } from "./tools/index.js";
 import { registerCompactTools } from "./tools/compact.js";
 import { tryInstallRetiredNameRedirect } from "./tools/retired-redirect.js";
 import { configurePersistentLogFile, logger } from "./utils/logger.js";
+import { shortenAddresses } from "./utils/short-address.js";
 import { readPackageVersion } from "./utils/package-version.js";
 import { JobWatcher } from "./services/job-watcher.js";
 import { parseCliArgs, validateConnectUrl, exportExplicitToolMode, type ToolMode } from "./transport/cli.js";
@@ -438,6 +439,13 @@ async function main() {
     return;
   }
 
+  // `pods`: the desktop app's RunPod key, and starting and stopping pods.
+  if (process.argv[2] === "pods") {
+    const { podsCommand } = await import("./services/pods-command.js");
+    await podsCommand(process.stdin, (line) => void process.stdout.write(line));
+    return;
+  }
+
   if (process.argv[2] === "civitai") {
     const { civitaiCommand } = await import("./services/civitai-download-oauth.js");
     try {
@@ -660,9 +668,11 @@ async function main() {
       // therefore sent people hunting for a toggle that isn't there, to enable something that
       // cannot be turned off. It had just been translated into eleven languages, which is how
       // it surfaced: faithfully wrong in twelve.
+      // Started by the desktop app, this goes into its log. In a terminal it has to be complete.
+      const shownUrl = cli.controlStdio ? shortenAddresses(cli.comfyuiUrl) : cli.comfyuiUrl;
       const steps = [
         tr("cli.connect_step_open_comfyui", "Open that ComfyUI in your browser: {url}", {
-          url: cli.comfyuiUrl,
+          url: shownUrl,
         }),
         tr(
           "cli.connect_step_click_connect",
@@ -673,7 +683,7 @@ async function main() {
         banner(`ComfyUI MCP — ${tr("cli.connect_title", "local agent bridge is starting")}`, [
           ...labelRows(" ", [
             [tr("cli.connect_label_bridge", "Agent bridge"), bridgeValue],
-            [tr("cli.connect_label_driving", "Driving"), cli.comfyuiUrl],
+            [tr("cli.connect_label_driving", "Driving"), shownUrl],
             ...(secureBridge
               ? ([
                   [

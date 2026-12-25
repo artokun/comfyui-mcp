@@ -67,12 +67,14 @@ describe("panel-console-http", () => {
 
   describe("who /api/status tells what", () => {
     let current = "";
+    let connected = false;
     const ask = async (headers: Record<string, string> = {}) => {
       const srv = await startPanelConsoleHttpServer({
         port: 0,
         bridgePort: DEFAULT_PANEL_BRIDGE_PORT,
         comfyuiUrl: "http://127.0.0.1:9500",
         currentComfyuiUrl: () => current,
+        panelConnected: () => connected,
         token: "console-token",
       });
       try {
@@ -109,6 +111,13 @@ describe("panel-console-http", () => {
         expect(res.cors).toBe(cors);
         expect(JSON.parse(res.text).comfyui_url).toBe("http://127.0.0.1:9500");
       }
+    });
+
+    it("tells the app, and no page, whether the panel is connected", async () => {
+      expect(JSON.parse((await ask()).text).panel_connected).toBe(false);
+      connected = true;
+      expect(JSON.parse((await ask()).text).panel_connected).toBe(true);
+      expect(JSON.parse((await ask({ Origin: "http://127.0.0.1:9500" })).text)).not.toHaveProperty("panel_connected");
     });
 
     it("refuses a website that points its own domain at this computer", async () => {
