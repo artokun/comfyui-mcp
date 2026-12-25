@@ -17,6 +17,8 @@ All notable changes to this project are documented here. This project adheres to
 - Codex, Gemini, Grok and Qwen start again with your next message after their program has ended, and continue the conversation.
 - When ComfyUI Manager has a panel update ready for the next start of ComfyUI, the chat says so once and asks you to restart. Before, it said "Updated" with the same version twice, again and again.
 - If ComfyUI Manager doesn't allow a panel update, the panel's files stay as they are. The chat says so once and names the steps to update by hand.
+- The panel is only ever updated to a newer version, also when the Comfy Registry offers an older one for a while.
+- If a panel update can't go through, the chat names the first step: `git pull` for a git copy, moving a second copy of the panel away, or updating ComfyUI when it is too old for its Manager.
 - If the download of a panel update breaks off on a remote ComfyUI, the bridge tries again: up to three times per version, at least half an hour apart, and only while ComfyUI is idle.
 - When an updated panel can't reload its page because a workflow has unsaved changes, the chat asks you to save it and reload the page.
 - Texts that send you to ComfyUI Manager for the panel now name the version to choose and where to click. The plain Install button can take an old version.
