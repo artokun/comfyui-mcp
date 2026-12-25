@@ -95,6 +95,17 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 如需让外部编程智能体查看当前画布，而不提供编辑或执行工作流的工具，请使用 [观察端点](/docs/panel-observer)。
 
+## 确认地址
+
+打开同一个 ComfyUI 的所有浏览器共用 ComfyUI 的设置。从面板 1.3.0 起，面板在使用这些设置中的地址之前，会在每个浏览器中询问一次；地址是 `localhost`、`127.0.0.1` 或 `[::1]` 时不询问。这适用于代理、Ollama、自定义端点和远程 ComfyUI 的地址。
+
+通知会显示该地址和两个按钮：
+
+- **使用此地址：** 浏览器会再问一次。按下“确定”后，面板就会使用该地址。
+- **不使用：** 面板不使用该地址。对于 Ollama 和自定义端点，代理也会清除它保存的地址。如需再次询问，请在 ComfyUI 的设置中清除该地址，然后重新输入。
+
+启动 ComfyUI-MCP 时给出的地址（例如通过 `COMFYUI_URL`）不需要确认。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
+
 ## 能做什么
 
 智能体（Claude *或* ChatGPT）会加载 comfyui-mcp 的模型技能（IDEOGRAM、WAN、LTX、

@@ -123,6 +123,9 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   Custom endpoint; add an API key there if the server needs one (masked input,
   stored 0600 by the orchestrator). See
   [Local LLMs → Custom endpoint](./local-llms#custom-endpoint-any-openai-compatible-server).
+  If the address for Ollama or the custom endpoint comes from ComfyUI's settings
+  and isn't `localhost`, `127.0.0.1` or `[::1]`, the panel
+  [asks once in each browser](./panel#confirming-an-address) before it uses it.
 
 ### Connect-time readiness & onboarding
 

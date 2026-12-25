@@ -108,6 +108,17 @@ La aplicación que inicia el orquestador puede usar [`--control-stdio`](/docs/or
 
 Para que un agente de programación externo inspeccione el lienzo sin editar ni ejecutar el flujo de trabajo, usa el [perfil de observación](/docs/panel-observer).
 
+## Confirmar una dirección
+
+Todos los navegadores que abren el mismo ComfyUI comparten los ajustes de ComfyUI. A partir del panel 1.3.0, el panel pregunta una vez en cada navegador antes de usar una dirección de estos ajustes, salvo que sea `localhost`, `127.0.0.1` o `[::1]`. Esto se aplica a las direcciones del agente, de Ollama, del endpoint personalizado y de un ComfyUI remoto.
+
+Un aviso muestra la dirección, con dos botones:
+
+- **Usar esta dirección:** el navegador pregunta una vez más. Cuando pulsas Aceptar, el panel usa la dirección.
+- **No usarla:** el panel no usa la dirección. En el caso de Ollama y del endpoint personalizado, el agente también borra la dirección que tiene guardada. Para que se te pregunte de nuevo, borra la dirección en los ajustes de ComfyUI y vuelve a escribirla.
+
+Una dirección que le das a ComfyUI-MCP al iniciarlo, por ejemplo con `COMFYUI_URL`, no necesita confirmación. Si ComfyUI-MCP se actualizó solo desde la versión 1.2.7 o una anterior mientras `COMFYUI_URL` estaba definida en la shell, reinicia ComfyUI-MCP una vez.
+
 ## Qué puede hacer
 
 El agente (Claude *o* ChatGPT) carga las skills de modelo de comfyui-mcp (IDEOGRAM, WAN,

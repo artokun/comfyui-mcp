@@ -104,6 +104,17 @@ Düzenleyiciyi başlatan uygulama, bekleyen iş kalmadığında [`--control-stdi
 
 Harici bir kodlama ajanının grafiği düzenlemeden veya çalıştırmadan canlı tuvali incelemesi için [gözlemci profilini](/docs/panel-observer) kullanın.
 
+## Bir adresi onaylama
+
+Aynı ComfyUI'yi açan tüm tarayıcılar ComfyUI ayarlarını paylaşır. Panel 1.3.0'dan itibaren panel, bu ayarlardaki bir adresi kullanmadan önce her tarayıcıda bir kez sorar; adres `localhost`, `127.0.0.1` veya `[::1]` ise sormaz. Bu; ajanın, Ollama'nın, özel uç noktanın ve uzak bir ComfyUI'nin adresleri için geçerlidir.
+
+Bir bildirim, adresi iki düğmeyle birlikte gösterir:
+
+- **Bu adresi kullan:** tarayıcı bir kez daha sorar. Tamam'a bastıktan sonra panel adresi kullanır.
+- **Kullanma:** panel adresi kullanmaz. Ollama ve özel uç nokta için ajan da kayıtlı adresini siler. Yeniden sorulması için adresi ComfyUI ayarlarından silin ve tekrar girin.
+
+ComfyUI-MCP'yi başlatırken verdiğiniz bir adres, örneğin `COMFYUI_URL` ile, onay gerektirmez. `COMFYUI_URL` kabukta ayarlıyken ComfyUI-MCP kendini 1.2.7 veya daha eski bir sürümden güncellediyse ComfyUI-MCP'yi bir kez yeniden başlatın.
+
 ## Yapabildikleri
 
 Ajan (Claude *ya da* ChatGPT) comfyui-mcp'nin model becerilerini (IDEOGRAM, WAN, LTX,

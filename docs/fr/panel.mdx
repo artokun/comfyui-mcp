@@ -113,6 +113,17 @@ L’application qui lance l’orchestrateur peut utiliser [`--control-stdio`](/d
 
 Pour permettre à un agent de programmation externe d’inspecter le canevas sans modifier ni exécuter le graphe, utilisez le [profil d’observation](/docs/panel-observer).
 
+## Confirmer une adresse
+
+Tous les navigateurs qui ouvrent le même ComfyUI partagent les paramètres de ComfyUI. À partir du panel 1.3.0, le panel demande une fois dans chaque navigateur avant d'utiliser une adresse de ces paramètres, sauf s'il s'agit de `localhost`, `127.0.0.1` ou `[::1]`. Cela concerne les adresses de l'agent, d'Ollama, de l'endpoint personnalisé et d'un ComfyUI distant.
+
+Un avis affiche l'adresse, avec deux boutons :
+
+- **Utiliser cette adresse :** le navigateur demande encore une fois. Une fois que vous avez cliqué sur OK, le panel utilise l'adresse.
+- **Ne pas l'utiliser :** le panel n'utilise pas l'adresse. Pour Ollama et l'endpoint personnalisé, l'agent efface aussi l'adresse qu'il a enregistrée. Pour que la question soit posée à nouveau, effacez l'adresse dans les paramètres de ComfyUI et saisissez-la de nouveau.
+
+Une adresse que vous donnez à ComfyUI-MCP à son démarrage, par exemple avec `COMFYUI_URL`, n'a pas besoin d'être confirmée. Si ComfyUI-MCP s'est mis à jour lui-même depuis la version 1.2.7 ou une version antérieure alors que `COMFYUI_URL` était définie dans le shell, redémarrez ComfyUI-MCP une fois.
+
 ## Ce qu'il sait faire
 
 L'agent (Claude *ou* ChatGPT) charge les skills de modèles de comfyui-mcp

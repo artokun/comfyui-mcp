@@ -81,6 +81,7 @@ GLM / Ollama / LM Studio / llama.cpp / OpenRouter / 自定义端点
   `/v1`（vLLM、DeepSeek、Together、Azure、远程 llama-server）；服务器需要密钥就在那里
   加上（遮罩输入，由编排器按 0600 保存）。见
   [本地 LLM → 自定义端点](/docs/zh/local-llms#自定义端点任何兼容-openai-的服务器)。
+  如果 Ollama 或自定义端点的地址来自 ComfyUI 的设置，并且不是 `localhost`、`127.0.0.1` 或 `[::1]`，面板在使用之前会[在每个浏览器中询问一次](/docs/zh/panel#确认地址)。
 
 ### 连接时的就绪与引导
 
