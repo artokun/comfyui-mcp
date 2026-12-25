@@ -594,7 +594,7 @@ describe("disk-current but handshake-old is diagnosed as a stale tab, not a stal
     expect(text).toContain("custom_nodes/comfyui-mcp-panel");
     expect(text).toContain("custom_nodes/comfyui-agent-panel");
     expect(text).toMatch(/reloading cannot fix that/);
-    expect(text).toMatch(/remove the one you do not use/);
+    expect(text).toMatch(/rename the copy that isn't needed so that its name ends in "\.disabled"/);
   });
 
   it("an ADVERTISED old version is still a definite diagnosis", () => {
@@ -1059,12 +1059,27 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
     });
 
-    it("names the other copy of the panel when ComfyUI restarted without the update", async () => {
+    // The browser runs the newest copy, and the panel asks for the older one to be renamed.
+    it.each([
+      ["0.9.0", { own: "comfyui-agent-panel", other: "panel-2", sure: true }],
+      ["1.2.0", { own: "panel-2", other: "comfyui-agent-panel", sure: true }],
+      ["1.0.1", { own: "comfyui-agent-panel", other: "panel-2", sure: false }],
+    ])("names both copies of the panel when ComfyUI restarted without the update (the other one: %s)", async (version, copies) => {
       const { restart, check } = setup();
       await check();
-      writePanelPack(join(root, "custom_nodes", "comfyui-agent-panel-2"), "1.0.1");
+      writePanelPack(join(root, "custom_nodes", "panel-2"), version);
       restart();
-      expect(await check()).toMatchObject({ news: { outcome: "missed", copies: ["comfyui-agent-panel-2"] } });
+      expect(await check()).toMatchObject({ news: { outcome: "missed", copies } });
+    });
+
+    it("says nothing about a copy that is switched off", async () => {
+      const { restart, check } = setup();
+      await check();
+      writePanelPack(join(root, "custom_nodes", "comfyui-mcp-panel.disabled"), "0.9.0");
+      restart();
+      const { news } = await check();
+      expect(news).toMatchObject({ outcome: "missed" });
+      expect(news!.copies).toBeUndefined();
     });
 
     it("doesn't count when there is no Manager left to install it", async () => {
@@ -1132,7 +1147,7 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
     it.each([".comfyui-mcp-panel.bak", "comfyui-mcp-panel.DISABLED"])("%s still counts as a second copy", async (name) => {
       writePanelPack(PANEL_DIR(), "1.0.1");
       writePanelPack(join(root, "custom_nodes", name), "1.0.0");
-      await expect(runPanelActionInner("update", updating())).rejects.toThrow(/SHADOW copy/);
+      await expect(runPanelActionInner("update", updating())).rejects.toThrow(/SHADOW copy.*rename the copy .*"\.disabled"/);
     });
   });
 

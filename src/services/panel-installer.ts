@@ -61,6 +61,7 @@ import {
   type PanelRefusals,
   type PanelNews,
   type PanelOutcome,
+  type PanelCopies,
 } from "./panel-refusals.js";
 import { getSystemStats } from "../comfyui/client.js";
 import {
@@ -74,6 +75,7 @@ import {
   describeInstallPanelAction,
   describePanelUpdateRecovery,
   PANEL_REPO_URL,
+  SECOND_COPY_STEPS,
 } from "./panel-recovery.js";
 import { gitCopyNote } from "./git-copy-note.js";
 import { OlderPanelOfferedError } from "./panel-offer.js";
@@ -1559,15 +1561,13 @@ function assertNoPanelShadow(
     .join(", ");
   throw new PanelInstallError(
     `Panel ${action} cannot be confirmed: a SHADOW copy of the panel exists in ` +
-      `custom_nodes — ${names}. ComfyUI serves EVERY dir under custom_nodes as a web ` +
-      `extension (including dot-prefixed ones the node loader hides), and such a ` +
+      `custom_nodes — ${names}. ComfyUI serves every dir under custom_nodes as a web ` +
+      `extension (also dot-prefixed ones) unless its name ends in ".disabled", and such a ` +
       `copy can WIN registration by sort order (e.g. ".comfyui-agent-panel.bak-*" ` +
       `sorts before "comfyui-agent-panel"), so the BROWSER may keep loading the old ` +
       `panel even though the real dir on disk is up to date (#641). NOT reporting ` +
-      `success. Remove or MOVE the offending dir OUT of custom_nodes (e.g. to a temp ` +
-      `folder) — or, if its identity could not be verified, make its pyproject.toml ` +
-      `readable so it can be identified — then hard-refresh the ComfyUI tab. A ` +
-      `backup belongs anywhere EXCEPT under custom_nodes.`,
+      `success. ${SECOND_COPY_STEPS} If its identity could not be verified, make its ` +
+      `pyproject.toml readable so it can be identified.`,
   );
 }
 
@@ -1595,7 +1595,7 @@ function describePanelShadow(
   return (
     `${shadows.length} shadow copy/copies in custom_nodes (${names}) are ALSO ` +
     `web-served and can win registration by sort order — the browser may load the ` +
-    `OLD panel. Move them OUT of custom_nodes, then hard-refresh the ComfyUI tab (#641)`
+    `OLD panel. ${SECOND_COPY_STEPS} (#641)`
   );
 }
 
@@ -2131,8 +2131,7 @@ export async function panelStatus(
       ? ` WARNING (#641): ${shadows.length} shadow copy/copies in custom_nodes (${shadows
           .map((s) => `"${s.name}"`)
           .join(", ")}) are ALSO served as web extensions and may shadow the real ` +
-        `panel in the browser (dot-prefixed dirs win by sort order). Remove/move ` +
-        `them OUT of custom_nodes, then hard-refresh the ComfyUI tab.`
+        `panel in the browser (dot-prefixed dirs win by sort order). ${SECOND_COPY_STEPS}`
       : "";
 
   // #766/#769 — say WHICH ComfyUI root this answer is about, and how it was
@@ -6063,11 +6062,22 @@ async function runPanelActionCore(
       base: managerBaseForFailure,
       live: deps.namedByComfyUI?.() ?? (!isRealDeps(deps) || liveResolutionNamesTree(deps, comfyPath)),
     };
-    const otherCopies = (): string[] => {
+    // The browser runs the newest copy, so that is the one to keep. Two copies of the same
+    // version could be one folder and a link to it.
+    const otherCopies = (): PanelCopies | undefined => {
+      if (!detection.dir) return undefined;
+      const own = basename(detection.dir);
+      const mine = detection.version;
       try {
-        return findPanelShadows(detection.dir, deps).map((c) => c.name);
+        const copies = findPanelShadows(detection.dir, deps);
+        for (const { name, version } of copies) {
+          if (!mine || !version) continue;
+          if (isNewer(version, mine)) return { own: name, other: own, sure: true };
+          if (isNewer(mine, version)) return { own, other: name, sure: true };
+        }
+        return copies[0] && { own, other: copies[0].name, sure: false };
       } catch {
-        return [];
+        return undefined;
       }
     };
     const refused = (said: string, outcome: PanelOutcome = "refused", version?: string): PanelUpdateRefusedError =>

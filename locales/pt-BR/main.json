@@ -267,7 +267,8 @@
       "prepared": "Uma atualização do painel está pronta. Reinicie o ComfyUI para concluí-la e depois recarregue esta página.",
       "missed": "Há um painel mais novo, mas o ComfyUI Manager não o instalou.",
       "older": "O ComfyUI Manager instalou uma versão mais antiga do painel: {version}.",
-      "copies": "Há mais de uma cópia do painel em custom_nodes. Primeiro mova \"{folder}\" para fora de custom_nodes, para outro lugar, e reinicie o ComfyUI.",
+      "copies": "Há duas cópias deste painel instaladas. Mantenha custom_nodes/{own}. Feche o ComfyUI, renomeie custom_nodes/{other} para {other}.disabled e abra o ComfyUI de novo.",
+      "copies_unsure": "Este painel está duas vezes em custom_nodes: {own} e {other}. Feche o ComfyUI. Se uma das duas for um link para a outra, renomeie só o link; se não, renomeie a que você não precisa. Acrescente .disabled ao fim do nome e abra o ComfyUI de novo.",
       "outdated": "Há um painel mais novo, mas o ComfyUI Manager não consegue instalá-lo porque este ComfyUI é antigo demais. Primeiro atualize o ComfyUI e reinicie-o."
     }
   }

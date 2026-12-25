@@ -267,7 +267,8 @@
       "prepared": "面板更新已准备就绪。请重启 ComfyUI 以完成更新，然后重新加载此页面。",
       "missed": "有较新的面板，但 ComfyUI Manager 没有安装它。",
       "older": "ComfyUI Manager 安装了较旧的面板版本：{version}。",
-      "copies": "custom_nodes 中有多个面板副本。请先将 \"{folder}\" 移出 custom_nodes 到其他位置，然后重启 ComfyUI。",
+      "copies": "此面板安装了两个副本。请保留 custom_nodes/{own}。请关闭 ComfyUI,将 custom_nodes/{other} 重命名为 {other}.disabled ,然后重新启动 ComfyUI。",
+      "copies_unsure": "此面板在 custom_nodes 中有两份：{own} 和 {other}。请关闭 ComfyUI。如果其中一个是指向另一个的链接，请只重命名该链接；否则请重命名你不需要的那一份。在名称结尾加上 .disabled ，然后重新启动 ComfyUI。",
       "outdated": "有较新的面板，但此 ComfyUI 版本太旧，ComfyUI Manager 无法安装它。请先更新 ComfyUI，然后重启。"
     }
   }

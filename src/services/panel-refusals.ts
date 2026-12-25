@@ -236,13 +236,21 @@ export function createPanelRefusals(
   };
 }
 
+export interface PanelCopies {
+  own: string;
+  /** The one to rename, if `sure`. */
+  other: string;
+  /** False when it isn't certain which one to keep, or whether one is a link to the other. */
+  sure: boolean;
+}
+
 export interface PanelNews {
   outcome: PanelOutcome;
   dir?: string;
   gitCopy: boolean;
   version?: string;
-  /** Other folders in custom_nodes with a copy of the panel. Manager 3.x can't update it then. */
-  copies?: string[];
+  /** Two folders in custom_nodes with a copy of the panel. Manager 3.x can't update it then. */
+  copies?: PanelCopies;
   /** False once it is out of date, because ComfyUI has started since. */
   holds?: () => boolean;
   /** The person knows already, from an earlier run of the bridge. */
@@ -266,14 +274,23 @@ export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version, copie
     trFor(l, "say.panel_refused.git", "To update it yourself, stop ComfyUI, run `git pull` in \"{folder}\" and start ComfyUI again.", { folder });
   if (outcome === "missed") {
     const what = trFor(l, "say.panel_update.missed", "A newer panel is available, but ComfyUI Manager didn't install it.");
-    const first = copies?.length
-      ? trFor(
-          l,
-          "say.panel_update.copies",
-          "There is more than one copy of the panel in custom_nodes. First move \"{folder}\" out of custom_nodes to another place and restart ComfyUI.",
-          { folder: copies.join("\", \"") },
-        )
-      : undefined;
+    const names = copies && { own: copies.own, other: copies.other };
+    // The panel shows the same two texts.
+    const first = !names
+      ? undefined
+      : copies.sure
+        ? trFor(
+            l,
+            "say.panel_update.copies",
+            "Two copies of this panel are installed. Keep custom_nodes/{own}. Close ComfyUI, rename custom_nodes/{other} to {other}.disabled, then start ComfyUI again.",
+            names,
+          )
+        : trFor(
+            l,
+            "say.panel_update.copies_unsure",
+            "This panel is in custom_nodes twice: {own} and {other}. Close ComfyUI. If one of the two is a link to the other, rename only the link; otherwise rename the one you don't need. Add .disabled to the end of its name, then start ComfyUI again.",
+            names,
+          );
     return `${what} ${first ?? (gitCopy ? pull() : installSteps(l, version))}`;
   }
   if (outcome === "older") {
@@ -307,7 +324,7 @@ export function createPanelNotice(deps: {
 }): { tell: (news: PanelNews, base: string) => void; hello: (tab: string) => void } {
   const waiting = new Map<string, PanelNews>();
   const told = new Set<string>();
-  const key = (base: string, n: PanelNews): string => [base, n.outcome, n.version ?? "", n.dir ?? "", ...(n.copies ?? [])].join(" ");
+  const key = (base: string, n: PanelNews): string => [base, n.outcome, n.version ?? "", n.dir ?? "", ...(n.copies ? [n.copies.own, n.copies.other] : [])].join(" ");
   const hello = (tab: string): void => {
     for (const [base, news] of waiting) {
       if (news.holds?.() === false) {

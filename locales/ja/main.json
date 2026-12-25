@@ -267,7 +267,8 @@
       "prepared": "パネルの更新の準備ができました。ComfyUI を再起動して更新を完了し、その後このページを再読み込みしてください。",
       "missed": "新しいパネルがありますが、ComfyUI Manager はそれをインストールしませんでした。",
       "older": "ComfyUI Manager が古いバージョンのパネルをインストールしました: {version}。",
-      "copies": "custom_nodes にパネルが複数あります。まず \"{folder}\" を custom_nodes の外の別の場所へ移動し、ComfyUI を再起動してください。",
+      "copies": "このパネルが 2 つインストールされています。 custom_nodes/{own} は残してください。ComfyUI を終了し、 custom_nodes/{other} の名前を {other}.disabled に変更してから、ComfyUI をもう一度起動してください。",
+      "copies_unsure": "このパネルが custom_nodes に 2 つあります: {own} と {other}。ComfyUI を終了してください。一方がもう一方へのリンクなら、リンクの名前だけを変更します。そうでなければ、不要なほうの名前を変更します。名前の末尾に .disabled を付けてから、ComfyUI をもう一度起動してください。",
       "outdated": "新しいパネルがありますが、この ComfyUI が古すぎるため、ComfyUI Manager はそれをインストールできません。まず ComfyUI を更新し、再起動してください。"
     }
   }

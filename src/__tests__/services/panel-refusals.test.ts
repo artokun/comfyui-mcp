@@ -139,10 +139,18 @@ describe("the message about it", () => {
       expect(line).not.toMatch(/[{}]|say\./);
     }
     for (const gitCopy of [true, false]) {
-      for (const line of texts({ outcome: "missed", gitCopy, dir, version, copies: ["second-copy"] })) {
-        expect(line).toContain("second-copy");
+      const copies = { own: "first-copy", other: "second-copy" };
+      const sure = texts({ outcome: "missed", gitCopy, dir, version, copies: { ...copies, sure: true } });
+      const unsure = texts({ outcome: "missed", gitCopy, dir, version, copies: { ...copies, sure: false } });
+      expect(new Set([...sure, ...unsure]).size).toBe(2 * LOCALES.length);
+      for (const line of [...sure, ...unsure]) {
+        expect(line).toContain("first-copy");
+        expect(line).toContain(".disabled");
         expect(line).not.toMatch(/git pull|1\.3\.0|[{}]|say\./);
       }
+      // Only a certain one is named as the folder to rename.
+      for (const line of sure) expect(line).toContain("second-copy.disabled");
+      for (const line of unsure) expect(line).not.toMatch(/(first|second)-copy\.disabled/);
     }
     const outdated = texts({ outcome: "outdated", gitCopy: false, dir });
     expect(new Set(outdated).size).toBe(LOCALES.length);
@@ -154,8 +162,9 @@ describe("the message about it", () => {
     const said = vi.fn((_tab: string, _text: string) => true);
     const notice = createPanelNotice({ tabs: () => ["t"], shows: () => true, locale: () => "en", say: said });
     const news: PanelNews = { outcome: "missed", gitCopy: true, dir: "/c/p", version: "1.3.0" };
-    for (const copies of [["q"], ["q"], [], []]) notice.tell({ ...news, copies }, BASE);
-    expect(said.mock.calls.map(([, text]) => /git pull|First move "q"/.exec(text)?.[0])).toEqual(['First move "q"', "git pull"]);
+    const q = { own: "p", other: "q", sure: true };
+    for (const copies of [q, q, undefined, undefined]) notice.tell({ ...news, copies }, BASE);
+    expect(said.mock.calls.map(([, text]) => /git pull|to q\.disabled/.exec(text)?.[0])).toEqual(["to q.disabled", "git pull"]);
   });
 
   it("isn't said once ComfyUI has started again, or after an earlier run of the bridge said it", () => {

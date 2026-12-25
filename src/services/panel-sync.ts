@@ -41,7 +41,7 @@ import {
   type PanelPinState,
 } from "./panel-settings.js";
 import { requiredPanelVersion as requiredBridgePanelVersion, SEMVER_RE } from "./ui-bridge.js";
-import { describeInstallPanelAction } from "./panel-recovery.js";
+import { describeInstallPanelAction, SECOND_COPY_STEPS } from "./panel-recovery.js";
 import { compareSemver, detectInstallMode } from "./self-update.js";
 import type { PanelNews } from "./panel-refusals.js";
 
@@ -640,8 +640,7 @@ function evaluateAgainstFloor(
         `A shadow copy of the panel is present in custom_nodes (${names}). ComfyUI ` +
         `serves it too, and a dot-prefixed dir wins by sort order, so the browser may ` +
         `be loading it instead of the real panel — the installed version below cannot ` +
-        `be trusted. Move the shadow copy OUT of custom_nodes and hard-refresh the ` +
-        `ComfyUI tab before syncing anything.` +
+        `be trusted. Before syncing anything: ${SECOND_COPY_STEPS}` +
         driftNote,
     };
   }
@@ -991,7 +990,7 @@ export async function performPanelSync(
         `Panel ${action} applied on disk, but ${after.shadows.length} shadow copy/copies ` +
           `(${after.shadows.map((s) => `"${s.name}"`).join(", ")}) are still served from ` +
           `custom_nodes, so the browser may keep loading the OLD panel. NOT reporting a ` +
-          `completed sync: move them out of custom_nodes and hard-refresh the ComfyUI tab.`,
+          `completed sync. ${SECOND_COPY_STEPS}`,
       );
     }
     // A shadow scan that could not RUN is not a clean scan. `shadows: []` from a

@@ -267,7 +267,8 @@
       "prepared": "تحديث اللوحة جاهز. أعد تشغيل ComfyUI لإكماله، ثم أعد تحميل هذه الصفحة.",
       "missed": "يتوفر إصدار أحدث من اللوحة، لكن ComfyUI Manager لم يثبّته.",
       "older": "ثبّت ComfyUI Manager إصدارًا أقدم من اللوحة: {version}.",
-      "copies": "توجد أكثر من نسخة من اللوحة في custom_nodes. انقل أولًا \"{folder}\" من custom_nodes إلى مكان آخر، ثم أعد تشغيل ComfyUI.",
+      "copies": "توجد نسختان مثبّتتان من هذه اللوحة. احتفظ بالنسخة custom_nodes/{own}. أغلق ComfyUI، وأعد تسمية custom_nodes/{other} إلى {other}.disabled، ثم شغّل ComfyUI من جديد.",
+      "copies_unsure": "هذه اللوحة موجودة مرتين في custom_nodes: {own} و {other}. أغلق ComfyUI. إذا كان أحدهما رابطًا إلى الآخر، فأعد تسمية الرابط فقط، وإلا فأعد تسمية النسخة التي لا تحتاجها. أضف .disabled إلى نهاية الاسم، ثم شغّل ComfyUI من جديد.",
       "outdated": "يتوفر إصدار أحدث من اللوحة، لكن ComfyUI Manager لا يستطيع تثبيته لأن إصدار ComfyUI هذا قديم جدًا. حدّث ComfyUI أولًا ثم أعد تشغيله."
     }
   }
