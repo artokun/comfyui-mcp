@@ -239,8 +239,10 @@
       "registry": "To update it yourself, you need Git. Stop ComfyUI and move the folder \"{folder}\" out of custom_nodes to another place. Then run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes and start ComfyUI again."
     },
     "panel_update": {
+      "copies": "There is more than one copy of the panel in custom_nodes. First move \"{folder}\" out of custom_nodes to another place and restart ComfyUI.",
       "missed": "A newer panel is available, but ComfyUI Manager didn't install it.",
       "older": "ComfyUI Manager installed an older version of the panel: {version}.",
+      "outdated": "A newer panel is available, but ComfyUI Manager can't install it, because this ComfyUI is too old. First update ComfyUI and restart it.",
       "prepared": "A panel update is ready. Restart ComfyUI to finish it, then reload this page."
     },
     "pi_no_credential": "pi has no usable provider credential — the connection would greet ready and then fail on your first message. Configure a provider: set a provider API key (e.g. OPENAI_API_KEY / CEREBRAS_API_KEY) and restart the orchestrator, or run `pi` once and `/login` (stored in ~/.pi/agent/auth.json), then Disconnect → Connect. If you already did one of those, check the entry is complete — an ~/.pi/agent/auth.json record with no `key`, a models.json provider with no `apiKey`, or GOOGLE_APPLICATION_CREDENTIALS pointing at a missing file cannot authenticate. https://pi.dev",

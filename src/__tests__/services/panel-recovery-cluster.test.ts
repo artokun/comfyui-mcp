@@ -878,6 +878,16 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       expect(await run(true)).toBe("1.2.2");
     });
 
+    it("names an old ComfyUI as the reason when the direct update isn't possible either", async () => {
+      const { deps } = refusing('{"error": "comfyui_outdated"}');
+      const d = deps();
+      const without = { ...makeDeps({ cloneVersion: "1.2.2", withoutSwapOps: true }).deps, update: d.update, refusals: d.refusals };
+      await expect(runPanelActionInner("update", without, { automatic: true })).rejects.toMatchObject({ news: { outcome: "outdated" } });
+      // By hand, the details stay as they were.
+      await expect(runPanelActionInner("update", without)).rejects.toMatchObject({ name: "PanelInstallError" });
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+    });
+
     it.each([
       [true, "--listen", 1, "PanelUpdateRefusedError"],
       [true, "--listen", 0, "PanelUpdateRefusedError"], // what Manager 3.46 reports afterwards
@@ -1004,6 +1014,14 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       };
       await expect(runPanelActionInner("update", d)).rejects.toThrow("0.15.188 at the moment, and the installed version 1.0.1 is newer");
       expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+    });
+
+    it("names the other copy of the panel when ComfyUI restarted without the update", async () => {
+      const { restart, check } = setup();
+      await check();
+      writePanelPack(join(root, "custom_nodes", "comfyui-agent-panel-2"), "1.0.1");
+      restart();
+      expect(await check()).toMatchObject({ news: { outcome: "missed", copies: ["comfyui-agent-panel-2"] } });
     });
 
     it("doesn't count when there is no Manager left to install it", async () => {

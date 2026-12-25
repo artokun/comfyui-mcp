@@ -266,7 +266,9 @@
     "panel_update": {
       "prepared": "面板更新已準備就緒。請重新啟動 ComfyUI 以完成更新，然後重新載入此頁面。",
       "missed": "有較新的面板，但 ComfyUI Manager 沒有安裝它。",
-      "older": "ComfyUI Manager 安裝了較舊的面板版本：{version}。"
+      "older": "ComfyUI Manager 安裝了較舊的面板版本：{version}。",
+      "copies": "custom_nodes 中有多個面板副本。請先將 \"{folder}\" 移出 custom_nodes 到其他位置，然後重新啟動 ComfyUI。",
+      "outdated": "有較新的面板，但此 ComfyUI 版本太舊，ComfyUI Manager 無法安裝它。請先更新 ComfyUI，然後重新啟動。"
     }
   }
 }

@@ -28,9 +28,9 @@ export interface PanelPlace {
 /**
  * What came of an update: Manager didn't allow it ("refused"), it installs it when ComfyUI starts
  * next ("prepared"), or ComfyUI did start and the update still isn't there ("missed"), or it put an
- * older version in place ("older").
+ * older version in place ("older"). "outdated": ComfyUI is too old for its Manager.
  */
-export type PanelOutcome = "refused" | "prepared" | "missed" | "older";
+export type PanelOutcome = "refused" | "prepared" | "missed" | "older" | "outdated";
 
 export interface PreparedPanel {
   /** Unknown when Manager's note doesn't say it. */
@@ -201,6 +201,8 @@ export interface PanelNews {
   dir?: string;
   gitCopy: boolean;
   version?: string;
+  /** Other folders in custom_nodes with a copy of the panel. Manager 3.x can't update it then. */
+  copies?: string[];
   /** False once it is out of date, because ComfyUI has started since. */
   holds?: () => boolean;
   /** The person knows already, from an earlier run of the bridge. */
@@ -208,16 +210,31 @@ export interface PanelNews {
   onTold?: () => void;
 }
 
-export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version }: PanelNews): string {
+export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version, copies }: PanelNews): string {
   if (outcome === "prepared") {
     return trFor(l, "say.panel_update.prepared", "A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
+  }
+  if (outcome === "outdated") {
+    return trFor(
+      l,
+      "say.panel_update.outdated",
+      "A newer panel is available, but ComfyUI Manager can't install it, because this ComfyUI is too old. First update ComfyUI and restart it.",
+    );
   }
   const folder = dir ?? "custom_nodes/comfyui-agent-panel";
   const pull = (): string =>
     trFor(l, "say.panel_refused.git", "To update it yourself, stop ComfyUI, run `git pull` in \"{folder}\" and start ComfyUI again.", { folder });
   if (outcome === "missed") {
     const what = trFor(l, "say.panel_update.missed", "A newer panel is available, but ComfyUI Manager didn't install it.");
-    return `${what} ${gitCopy ? pull() : installSteps(l, version)}`;
+    const first = copies?.length
+      ? trFor(
+          l,
+          "say.panel_update.copies",
+          "There is more than one copy of the panel in custom_nodes. First move \"{folder}\" out of custom_nodes to another place and restart ComfyUI.",
+          { folder: copies.join("\", \"") },
+        )
+      : undefined;
+    return `${what} ${first ?? (gitCopy ? pull() : installSteps(l, version))}`;
   }
   if (outcome === "older") {
     const what = trFor(l, "say.panel_update.older", "ComfyUI Manager installed an older version of the panel: {version}.", { version: version ?? "?" });
@@ -250,7 +267,7 @@ export function createPanelNotice(deps: {
 }): { tell: (news: PanelNews, base: string) => void; hello: (tab: string) => void } {
   const waiting = new Map<string, PanelNews>();
   const told = new Set<string>();
-  const key = (base: string, n: PanelNews): string => [base, n.outcome, n.version ?? "", n.dir ?? ""].join(" ");
+  const key = (base: string, n: PanelNews): string => [base, n.outcome, n.version ?? "", n.dir ?? "", ...(n.copies ?? [])].join(" ");
   const hello = (tab: string): void => {
     for (const [base, news] of waiting) {
       if (news.holds?.() === false) {

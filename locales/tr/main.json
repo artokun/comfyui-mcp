@@ -266,7 +266,9 @@
     "panel_update": {
       "prepared": "Bir panel güncellemesi hazır. Tamamlamak için ComfyUI'yi yeniden başlatın, ardından bu sayfayı yenileyin.",
       "missed": "Daha yeni bir panel var, ancak ComfyUI Manager onu kurmadı.",
-      "older": "ComfyUI Manager, panelin daha eski bir sürümünü kurdu: {version}."
+      "older": "ComfyUI Manager, panelin daha eski bir sürümünü kurdu: {version}.",
+      "copies": "custom_nodes içinde panelin birden fazla kopyası var. Önce \"{folder}\" klasörünü custom_nodes dışında başka bir yere taşıyın ve ComfyUI'yi yeniden başlatın.",
+      "outdated": "Daha yeni bir panel var, ancak bu ComfyUI çok eski olduğu için ComfyUI Manager onu kuramıyor. Önce ComfyUI'yi güncelleyin ve yeniden başlatın."
     }
   }
 }

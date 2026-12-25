@@ -266,7 +266,9 @@
     "panel_update": {
       "prepared": "Hay una actualización del panel lista. Reinicia ComfyUI para completarla y después recarga esta página.",
       "missed": "Hay un panel más reciente, pero ComfyUI Manager no lo ha instalado.",
-      "older": "ComfyUI Manager ha instalado una versión más antigua del panel: {version}."
+      "older": "ComfyUI Manager ha instalado una versión más antigua del panel: {version}.",
+      "copies": "Hay más de una copia del panel en custom_nodes. Primero mueve \"{folder}\" fuera de custom_nodes, a otro lugar, y reinicia ComfyUI.",
+      "outdated": "Hay un panel más reciente, pero ComfyUI Manager no puede instalarlo porque este ComfyUI es demasiado antiguo. Primero actualiza ComfyUI y reinícialo."
     }
   }
 }

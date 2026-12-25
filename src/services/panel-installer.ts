@@ -134,7 +134,7 @@ export class PanelUpdateRefusedError extends PanelInstallError {
   ) {
     super(
       (news.outcome !== "refused"
-        ? `Panel update NOT done: ${said}. Nothing else was tried. Tell the user: `
+        ? `Panel update NOT done: ${said}. ${news.outcome === "outdated" ? "" : "Nothing else was tried. "}Tell the user: `
         : `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
           `neither with a clone nor by changing Manager's settings. Tell the user: `) + panelNewsText("en", news),
     );
@@ -5831,7 +5831,7 @@ export async function runPanelActionInner(
   depsIn: PanelInstallerDeps,
   opts: PanelActionOptions = {},
 ): Promise<PanelActionResult> {
-  const carried: { note?: string; accepted?: () => void } = {};
+  const carried: Carried = {};
   try {
     const result = await runPanelActionCore(action, depsIn, opts, carried);
     if (!result.staged) carried.accepted?.();
@@ -5851,15 +5851,25 @@ export async function runPanelActionInner(
     if (carried.note && err instanceof Error) {
       err.message = `${err.message}${carried.note}`;
     }
+    if (opts.automatic && carried.outdated && err instanceof PanelInstallError) {
+      throw new PanelUpdateRefusedError(carried.outdated, err.message);
+    }
     throw err;
   }
+}
+
+interface Carried {
+  note?: string;
+  accepted?: () => void;
+  /** Set when ComfyUI is too old for its Manager. */
+  outdated?: PanelNews;
 }
 
 async function runPanelActionCore(
   action: "install" | "update" | "reinstall",
   depsIn: PanelInstallerDeps,
   opts: PanelActionOptions,
-  carried: { note?: string; accepted?: () => void },
+  carried: Carried,
 ): Promise<PanelActionResult> {
   const targetVersion = opts.version?.trim() || PANEL_VERSION;
   // Resolve the LIVE ComfyUI base ONCE and FREEZE it for the whole operation,
@@ -6023,8 +6033,18 @@ async function runPanelActionCore(
       base: managerBaseForFailure,
       live: deps.namedByComfyUI?.() ?? (!isRealDeps(deps) || liveResolutionNamesTree(deps, comfyPath)),
     };
+    const otherCopies = (): string[] => {
+      try {
+        return findPanelShadows(detection.dir, deps).map((c) => c.name);
+      } catch {
+        return [];
+      }
+    };
     const refused = (said: string, outcome: PanelOutcome = "refused", version?: string): PanelUpdateRefusedError =>
-      new PanelUpdateRefusedError({ outcome, dir: detection.dir, gitCopy: !!previousRev, version }, said);
+      new PanelUpdateRefusedError(
+        { outcome, dir: detection.dir, gitCopy: !!previousRev, version, copies: outcome === "missed" ? otherCopies() : undefined },
+        said,
+      );
     const refuse = async (said: string): Promise<never> => {
       await refusals?.note(place);
       throw refused(said);
@@ -6112,7 +6132,8 @@ async function runPanelActionCore(
       managerFailure = err instanceof Error ? err.message : String(err);
       // Manager 3.x turns everything down on a ComfyUI that is too old for it. That says nothing
       // about its settings, so the direct update below still follows.
-      if (!isOutdatedComfyUIRefusal(err) && isManagerSecurityRefusal(err)) await refuse(managerFailure);
+      if (isOutdatedComfyUIRefusal(err)) carried.outdated = { outcome: "outdated", dir: detection.dir, gitCopy: !!previousRev };
+      else if (isManagerSecurityRefusal(err)) await refuse(managerFailure);
       logger.warn(
         `[panel] ComfyUI-Manager could not update the panel (${managerFailure}) — the ` +
           `pack IS installed at ${detection.dir ?? "custom_nodes"}` +

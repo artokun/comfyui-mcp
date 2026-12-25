@@ -138,7 +138,24 @@ describe("the message about it", () => {
       expect(line).toContain("git clone");
       expect(line).not.toMatch(/[{}]|say\./);
     }
+    for (const gitCopy of [true, false]) {
+      for (const line of texts({ outcome: "missed", gitCopy, dir, version, copies: ["second-copy"] })) {
+        expect(line).toContain("second-copy");
+        expect(line).not.toMatch(/git pull|1\.3\.0|[{}]|say\./);
+      }
+    }
+    const outdated = texts({ outcome: "outdated", gitCopy: false, dir });
+    expect(new Set(outdated).size).toBe(LOCALES.length);
+    for (const line of outdated) expect(line).not.toMatch(/custom_nodes|git|[{}]|say\./);
     expect(prepared).toContain("A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
+  });
+
+  it("goes on to the next step once the other copy is gone", () => {
+    const said = vi.fn((_tab: string, _text: string) => true);
+    const notice = createPanelNotice({ tabs: () => ["t"], shows: () => true, locale: () => "en", say: said });
+    const news: PanelNews = { outcome: "missed", gitCopy: true, dir: "/c/p", version: "1.3.0" };
+    for (const copies of [["q"], ["q"], [], []]) notice.tell({ ...news, copies }, BASE);
+    expect(said.mock.calls.map(([, text]) => /git pull|First move "q"/.exec(text)?.[0])).toEqual(['First move "q"', "git pull"]);
   });
 
   it("isn't said once ComfyUI has started again, or after an earlier run of the bridge said it", () => {
