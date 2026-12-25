@@ -1739,6 +1739,7 @@ describe("UiBridge (multi-tab)", () => {
       const positive = toRe(positiveSrc);
       const negative = toRe(negativeSrc);
       expect(bridge.noPanelGuidance()).toMatch(/Click the version number on its card, choose 1\.2\.2 or newer \(go by the number\), scroll down in that list and press the Install button there/);
+      expect(bridge.noPanelGuidance()).toMatch(/a tab named "ComfyUI-MCP" \("Agent" in panels up to 1\.2\.2\)/);
       for (const msg of [bridge.status(), bridge.noPanelGuidance()]) {
         expect(positive.test(msg), `not recognised as a no-tab state: ${msg}`).toBe(true);
         expect(negative.test(msg), `wrongly reads as an ambiguous multi-tab state: ${msg}`).toBe(false);
