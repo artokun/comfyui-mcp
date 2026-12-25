@@ -1,3 +1,4 @@
+import { loginHint } from "../services/held-login.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@stable-canvas/comfyui-client";
 import { LoopbackWebSocket } from "../transport/loopback-websocket.js";
@@ -692,13 +693,16 @@ export function isObjectInfoAuthFailure(err: unknown): err is NonJsonResponseErr
  * defect as #2085's "401 is not a missing Manager").
  */
 export function objectInfoAuthError(err: NonJsonResponseError): ComfyUIError {
+  const hint = loginHint(
+    `Configure COMFYUI_AUTH_TOKEN / COMFYUI_AUTH_HEADER, or the ` +
+      `pair of CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET, for this MCP process so /object_info can be read.`,
+  );
   return new ComfyUIError(
     `${err.message} This is an authentication failure, not evidence that the node pack is missing ` +
       `or that the class_type is uninstalled. A connected panel that can already add the type ` +
       `(panel_add_node after panel_refresh_nodes) is reading the live registry through an ` +
-      `authenticated browser session this process does not have. Configure COMFYUI_AUTH_TOKEN / ` +
-      `COMFYUI_AUTH_HEADER, or the CF_ACCESS_CLIENT_ID + CF_ACCESS_CLIENT_SECRET pair, for this ` +
-      `MCP process so /object_info can be read.`,
+      `authenticated browser session this process does not have.` +
+      (err.message.includes(hint) ? "" : ` ${hint}`),
     "OBJECT_INFO_AUTH",
     { status: err.diagnosis.status, url: err.diagnosis.url },
   );

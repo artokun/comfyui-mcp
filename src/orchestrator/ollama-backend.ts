@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshEnvValue } from "../env-file.js";
+import { fetchFollowing, isSignInPage } from "../utils/fetch-following.js";
 import { logger } from "../utils/logger.js";
 import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText } from "./error-text.js";
@@ -79,6 +80,26 @@ export interface McpToolClient {
   close(): Promise<void>;
 }
 
+/** Its message is a finished sentence, so it is shown once and as it is. */
+class ChatForwardedError extends Error {}
+export const NO_ADDRESS = "No address is set for this endpoint.";
+
+/** A chat holds what the person wrote, so it goes to the address they set and to no other.
+ *  Without a key it also follows that server from http to https. */
+function postChat(url: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> {
+  return fetchFollowing(url, { ...init, headers: new Headers(init.headers) }, (from, to) => {
+    if (isSignInPage(to)) {
+      throw new ChatForwardedError(`${new URL(from).origin} asks for a sign-in, so the login or key wasn't accepted. The chat wasn't sent on.`);
+    }
+    const [a, b] = [new URL(from), new URL(to)];
+    if (a.protocol === "http:" && b.protocol === "https:" && a.hostname === b.hostname && !new Headers(init.headers).has("authorization")) return;
+    throw new ChatForwardedError(
+      `${new URL(from).origin} forwards the chat to another address, ${new URL(to).origin}. Nothing was sent there. ` +
+        "If that address is right, set it in the settings.",
+    );
+  });
+}
+
 /** Provider config for the Ollama backend. Mirrors GeminiBackendDeps. */
 export interface OllamaBackendDeps {
   cwd?: string;
@@ -90,8 +111,9 @@ export interface OllamaBackendDeps {
    *  (any OpenAI-compatible /v1/chat/completions SSE — OpenRouter, DeepSeek,
    *  vLLM, LM Studio, …). With "openai", `host` is the base URL incl. /v1. */
   api?: "ollama" | "openai";
-  /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
-  apiKey?: string;
+  /** Bearer key for the openai dialect (hosted endpoints). Never logged. A function
+   *  is asked for every request, because the address may lose the key meanwhile. */
+  apiKey?: string | (() => string | undefined);
   comfyuiUrl?: string;
   /** Re-read before every attempt, including a retry that waited on a rate limit. */
   isBlind?: () => boolean;
@@ -984,7 +1006,7 @@ export class OllamaBackend implements AgentBackend {
 
   /** Wire dialect (see OllamaBackendDeps.api). */
   protected api: "ollama" | "openai";
-  protected apiKey: string | undefined;
+  protected apiKey: OllamaBackendDeps["apiKey"];
   /** The tool-mode decision the comfyui child was ACTUALLY spawned with (#788),
    *  kept so the active mode and its REASON are visible rather than inferred.
    *  Never updated speculatively: it must always describe the live surface, so a
@@ -1011,7 +1033,8 @@ export class OllamaBackend implements AgentBackend {
   }
 
   protected authHeaders(): Record<string, string> {
-    return this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {};
+    const key = typeof this.apiKey === "function" ? this.apiKey() : this.apiKey;
+    return key ? { authorization: `Bearer ${key}` } : {};
   }
 
   /**
@@ -1177,6 +1200,7 @@ export class OllamaBackend implements AgentBackend {
     if (this.disposed) throw new Error("ollama backend is closed.");
     if (this.prepared) return;
     let version = "?";
+    if (!this.host) throw new Error(NO_ADDRESS);
     try {
       if (this.api === "openai") {
         const res = await fetch(`${this.host}/models`, {
@@ -1612,7 +1636,7 @@ export class OllamaBackend implements AgentBackend {
         () => {
           this.applyBlindGate(messages);
           return this.api === "openai"
-          ? fetch(`${this.host}/chat/completions`, {
+          ? postChat(`${this.host}/chat/completions`, {
               method: "POST",
               headers: { "content-type": "application/json", ...this.authHeaders() },
               body: JSON.stringify({
@@ -1641,7 +1665,7 @@ export class OllamaBackend implements AgentBackend {
               }),
               signal,
             })
-          : fetch(`${this.host}/api/chat`, {
+          : postChat(`${this.host}/api/chat`, {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
@@ -2886,6 +2910,8 @@ export class OllamaBackend implements AgentBackend {
           // with "ollama backend:" would attribute the provider's limit to this
           // adapter, and the second bubble below would repeat it verbatim.
           yield { type: "error", message: rateLimited.message, rateLimit: true };
+        } else if (err instanceof ChatForwardedError) {
+          yield { type: "error", message: err.message, finished: true };
         } else {
           yield { type: "error", message: `ollama backend: ${msgOf(err)}` };
           // #2221 — a 413 that got this far is one the strip could not rescue

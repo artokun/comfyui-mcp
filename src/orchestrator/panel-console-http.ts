@@ -795,8 +795,9 @@ export function startPanelConsoleHttpServer(opts: {
   host?: string;
   bridgePort: number;
   comfyuiUrl: string;
-  /** The ComfyUI in use now: a panel that connects can move the bridge to another. */
-  currentComfyuiUrl?: () => string;
+  /** The ComfyUI in use now: a panel that connects can move the bridge to another. Undefined
+   *  while the person hasn't confirmed that one. */
+  currentComfyuiUrl?: () => string | undefined;
   token?: string;
   /** Which provider is in use, and how to pick another. */
   agent?: { current(): string; choose(backend: string): number | null };
@@ -1151,6 +1152,7 @@ export function startPanelConsoleHttpServer(opts: {
       const boundPort =
         bound && typeof bound === "object" ? bound.port : opts.port;
       const liveUrl = `http://${host}:${boundPort}`;
+      const named = origin || !opts.currentComfyuiUrl ? opts.comfyuiUrl : opts.currentComfyuiUrl();
       sendJson(res, 200, {
         ok: true,
         console_url: liveUrl,
@@ -1158,7 +1160,7 @@ export function startPanelConsoleHttpServer(opts: {
         bridge_url: `ws://${host}:${opts.bridgePort}`,
         // The page of the ComfyUI we started with may read this too (CORS above). It must
         // not learn where the bridge went next: a pod's address can be all it takes to use it.
-        comfyui_url: addressOnly(origin ? opts.comfyuiUrl : (opts.currentComfyuiUrl?.() ?? opts.comfyuiUrl)),
+        comfyui_url: named === undefined ? undefined : addressOnly(named),
         backends,
         any_ready,
       });

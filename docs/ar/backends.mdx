@@ -90,7 +90,8 @@ OpenRouter / نقطة نهاية مخصّصة
   الأدوات (`ollama pull gemma4:e4b`). ولنموذج **مستضاف** بدلًا من ذلك، اضبط
   `COMFYUI_MCP_OLLAMA_API=openai`، و`COMFYUI_MCP_OLLAMA_BASE_URL` (مثل
   `https://openrouter.ai/api/v1`)، ومفتاح API
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  (`COMFYUI_MCP_OLLAMA_API_KEY`). لا يُستخدم `OPENROUTER_API_KEY` إلا إذا كان
+  عنوان URL الأساسي هو `https://openrouter.ai`، ولا يُرسَل إلى أي مكان آخر.
 - **نقطة النهاية المخصّصة** — بلا تدفّق تسجيل دخول. وجّهها إلى أي `/v1` متوافق
   مع OpenAI (vLLM أو DeepSeek أو Together أو Azure أو llama-server بعيد) في
   الإعدادات ← نقطة النهاية المخصّصة؛ وأضف مفتاح API هناك إن كان الخادم يطلبه

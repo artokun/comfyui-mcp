@@ -76,7 +76,8 @@ GLM / Ollama / LM Studio / llama.cpp / OpenRouter / 自訂端點
   （`ollama pull gemma4:e4b`）。如果要改用**託管**模型，設定
   `COMFYUI_MCP_OLLAMA_API=openai`、`COMFYUI_MCP_OLLAMA_BASE_URL`（例如
   `https://openrouter.ai/api/v1`），以及一把 API 金鑰
-  （`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`）。
+  （`COMFYUI_MCP_OLLAMA_API_KEY`）。`OPENROUTER_API_KEY` 只在基礎 URL 為
+  `https://openrouter.ai` 時使用，不會傳送到其他網址。
 - **自訂端點** — 沒有登入流程。在 設定 → 自訂端點 把它指向任何相容 OpenAI 的
   `/v1`（vLLM、DeepSeek、Together、Azure、遠端 llama-server）；伺服器需要金鑰就在那裡
   加上（遮罩輸入，由協調器按 0600 儲存）。請看

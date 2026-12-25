@@ -62,6 +62,7 @@ import {
 } from "./manager-bare-name-collisions.js";
 import { ComfyUIError, ProcessControlError, ValidationError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
+import { loginHint } from "./held-login.js";
 import { managerBodyClause } from "./manager-error-body.js";
 import { isManagerContentTypeRejection } from "./manager-content-type.js";
 import { MANAGER_VERSION_ROUTES, parseManagerMajor } from "./manager-version.js";
@@ -329,10 +330,11 @@ export function explainManagerForbidden(status: number, body: string): string {
 export function explainManagerAuthenticationRequired(status: number): string {
   if (status !== 401 && status !== 407) return "";
   const gate = status === 407 ? "proxy authentication layer" : "ComfyUI or an authentication proxy";
-  const credentialHint =
+  const credentialHint = loginHint(
     "Configure the gateway credentials for this MCP process (COMFYUI_AUTH_TOKEN / " +
     "COMFYUI_AUTH_HEADER, or the CF-Access client-id/client-secret pair); browser cookies " +
-    "and panel login sessions are not forwarded automatically.";
+    "and panel login sessions are not forwarded automatically.",
+  );
   return (
     ` — the ${gate} rejected the Manager probe with HTTP ${status}. This is an ` +
     "authentication failure, not evidence that ComfyUI-Manager is missing. " +

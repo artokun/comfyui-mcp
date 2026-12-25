@@ -34,12 +34,14 @@ describe("advertiseBridge auth headers", () => {
   });
 
   it("carries the CF-Access service-token headers on the advertise POST", async () => {
+    process.env.COMFYUI_URL = "https://podid-3000.proxy.runpod.net";
     process.env.CF_ACCESS_CLIENT_ID = "cid.access";
     process.env.CF_ACCESS_CLIENT_SECRET = "csecret";
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     vi.stubGlobal("fetch", fetchMock);
 
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     const ok = await advertiseBridge("https://podid-3000.proxy.runpod.net", "wss://relay/?token=t");
 
     expect(ok).toBe(true);
@@ -51,6 +53,7 @@ describe("advertiseBridge auth headers", () => {
   });
 
   it("also forwards COMFYUI_AUTH_TOKEN alongside CF Access", async () => {
+    process.env.COMFYUI_URL = "https://podid-3000.proxy.runpod.net";
     process.env.COMFYUI_AUTH_TOKEN = "abc123";
     process.env.CF_ACCESS_CLIENT_ID = "cid.access";
     process.env.CF_ACCESS_CLIENT_SECRET = "csecret";
@@ -58,6 +61,7 @@ describe("advertiseBridge auth headers", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     await advertiseBridge("https://podid-3000.proxy.runpod.net", "wss://relay/?token=t");
 
     const [, init] = advertiseCall(fetchMock);
@@ -72,6 +76,7 @@ describe("advertiseBridge auth headers", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     await advertiseBridge("https://podid-3000.proxy.runpod.net", "wss://relay/?token=t");
 
     const [, init] = advertiseCall(fetchMock);
@@ -83,6 +88,7 @@ describe("advertiseBridge auth headers", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     await advertiseBridge(
       "http://127.0.0.1:8188",
       "ws://127.0.0.1:9199",
@@ -119,6 +125,7 @@ describe("advertiseBridge cannot hang on attempt 1", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     await advertiseBridge("https://podid-3000.proxy.runpod.net", "wss://relay/?token=t");
 
     const [, init] = advertiseCall(fetchMock);
@@ -143,6 +150,7 @@ describe("advertiseBridge cannot hang on attempt 1", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { advertiseBridge } = await import("../../services/secure-bridge.js");
+    (await import("../../services/credential-addresses.js")).addComfyuiStart("https://podid-3000.proxy.runpod.net");
     const ok = await advertiseBridge("https://podid-3000.proxy.runpod.net", "wss://relay/?token=t");
 
     expect(ok).toBe(true);
