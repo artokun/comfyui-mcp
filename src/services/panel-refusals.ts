@@ -1,7 +1,8 @@
 // What came of a panel update on this computer, and what the person is told about it.
 //
-// ComfyUI-Manager's settings can forbid the update. That answer is final: nothing else is tried, and the checks that run by themselves don't ask again for the
-// same version. It is kept in a file, because the bridge restarts more often than settings change.
+// ComfyUI-Manager's settings can forbid the update. That answer is final: nothing else is tried, and
+// the checks that run by themselves don't ask again for the same version. It is kept in a file,
+// because the bridge restarts more often than settings change.
 // Someone who asks for the update by hand is not held back here. Manager decides again.
 //
 // An allowed update of a registry copy is only prepared: Manager installs it when ComfyUI starts
@@ -27,8 +28,9 @@ export interface PanelPlace {
 
 /**
  * What came of an update: Manager didn't allow it ("refused"), it installs it when ComfyUI starts
- * next ("prepared"), or ComfyUI did start and the update still isn't there ("missed"), or it put an
- * older version in place ("older"). "outdated": ComfyUI is too old for its Manager.
+ * next ("prepared"), or it did neither, or ComfyUI did start and the update still isn't there
+ * ("missed"), or it put an older version in place ("older"). "outdated": it refused, because
+ * ComfyUI is too old for it.
  */
 export type PanelOutcome = "refused" | "prepared" | "missed" | "older" | "outdated";
 
@@ -50,13 +52,19 @@ interface Entry extends PreparedPanel {
   dir?: string;
   base?: string;
   offered?: OfferedPanel;
+  /** ComfyUI's version, for "outdated". */
+  comfyui?: string;
 }
 
 export interface PanelRefusals {
   /** Manager 3.x and the legacy interface of 4.x tell only their log that they turned a flagged
    *  version down. True when they do that with the version offered now. */
   turnsDownFlagged: (base: string | undefined, comfyPath: string | undefined) => Promise<boolean>;
-  note: (place: PanelPlace, after?: AfterStart) => Promise<void>;
+  offered: () => Promise<OfferedPanel | undefined>;
+  note: (place: PanelPlace, news?: AfterStart | { outcome: "refused" | "outdated" }) => Promise<void>;
+  /** Counts the checks that got neither the update nor a reason. True from the second one on. Then
+   *  the version on offer is held back until the bridge starts again. */
+  missedAgain: (place: PanelPlace, offer: OfferedPanel | undefined) => boolean;
   /** What still holds for the panel that is `installed`, so that Manager isn't asked again. */
   held: (place: PanelPlace, installed?: string) => Promise<{ outcome: PanelOutcome; version?: string } | undefined>;
   /** Remembers a prepared update. True when the person has already been told about it. */
@@ -71,12 +79,12 @@ export interface PanelRefusals {
 
 const MAX_ENTRIES = 50;
 
-/** What ComfyUI was started with. */
-async function readArgv(base: string | undefined): Promise<unknown> {
+/** What ComfyUI was started with, and its version. */
+async function readSystem(base: string | undefined): Promise<{ argv?: unknown; comfyui_version?: unknown } | undefined> {
   if (!base) return undefined;
   try {
     const res = await comfyuiFetch(`${base}/system_stats`, { signal: AbortSignal.timeout(10_000) });
-    return res.ok ? ((await res.json()) as { system?: { argv?: unknown } }).system?.argv : undefined;
+    return res.ok ? ((await res.json()) as { system?: { argv?: unknown; comfyui_version?: unknown } }).system : undefined;
   } catch {
     return undefined;
   }
@@ -114,11 +122,17 @@ function realDir(dir: string | undefined): string | undefined {
 }
 
 export function createPanelRefusals(
-  over: Partial<{ file: () => string; offered: () => Promise<OfferedPanel | undefined>; argv: (base: string | undefined) => Promise<unknown> }> = {},
+  over: Partial<{ file: () => string; offered: () => Promise<OfferedPanel | undefined>; system: typeof readSystem }> = {},
 ): PanelRefusals {
   const file = over.file ?? (() => join(dirname(pairingFilePath()), "panel-refused.json"));
   const offered = over.offered ?? readOfferedPanel;
-  const argv = over.argv ?? readArgv;
+  const system = over.system ?? readSystem;
+  const comfyuiVersion = async (base: string | undefined): Promise<string | undefined> => {
+    const version = (await system(base))?.comfyui_version;
+    return typeof version === "string" ? version : undefined;
+  };
+  const misses = new Map<string, { count: number; version?: string }>();
+  const missKey = (place: PanelPlace): string => realDir(place.dir) ?? place.base ?? "";
   /** Holds what could not be written, too. */
   let memory: Entry[] = [];
 
@@ -154,12 +168,33 @@ export function createPanelRefusals(
 
   return {
     turnsDownFlagged: async (base, comfyPath) =>
-      !flaggedAllowed(comfyPath) && listensToOthers(await argv(base)) && !!(await offered())?.flagged,
-    note: async (place, after) => put(place, { outcome: "refused", ...after, offered: await offered() }),
+      !flaggedAllowed(comfyPath) && listensToOthers((await system(base))?.argv) && !!(await offered())?.flagged,
+    offered,
+    note: async (place, news = { outcome: "refused" }) =>
+      put(place, {
+        ...news,
+        offered: await offered(),
+        ...(news.outcome === "outdated" ? { comfyui: await comfyuiVersion(place.base) } : {}),
+      }),
+    missedAgain: (place, offer) => {
+      const last = misses.get(missKey(place));
+      const count = last && last.version === offer?.version ? last.count + 1 : 1;
+      misses.set(missKey(place), { count, version: offer?.version });
+      return count > 1;
+    },
     held: async (place, installed) => {
       const entry = find(place);
+      const miss = misses.get(missKey(place));
+      if (miss && miss.count > 1) {
+        const now = await offered();
+        if (!now || now.version === miss.version) return { outcome: "missed", version: miss.version };
+      }
       if (!entry || entry.outcome === "prepared") return undefined;
       const now = await offered();
+      if (entry.outcome === "outdated") {
+        const running = await comfyuiVersion(place.base);
+        if (running && running !== entry.comfyui) return undefined;
+      }
       if (entry.outcome === "older") {
         const { version } = entry;
         if (!version || (installed && installed !== version) || (now && isNewer(now.version, version))) return undefined;
@@ -189,6 +224,7 @@ export function createPanelRefusals(
       return now && version && now.version !== version ? undefined : { outcome: "missed", version, from };
     },
     clear: (place) => {
+      misses.delete(missKey(place));
       const all = read();
       const left = all.filter((e) => !matches(e, place));
       if (left.length !== all.length) write(left);

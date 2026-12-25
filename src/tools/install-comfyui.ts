@@ -115,10 +115,11 @@ export function registerInstallComfyUITools(server: McpServer): void {
             "sync: bring the panel up to what this orchestrator needs — no-ops when " +
             "already current, WARNS ONLY when pinned, and reports the version re-read " +
             "from disk afterwards. install: add the panel (nightly). update: pull the " +
-            "latest nightly. Works on either install shape — a git checkout is " +
-            "fast-forwarded, and a Comfy Registry ZIP install (which has no .git) is " +
-            "replaced with a verified fresh clone, keeping the previous copy outside " +
-            "custom_nodes. Success is always re-read from disk. reinstall: uninstall + " +
+            "latest nightly through ComfyUI-Manager. Its answer is final. Only where ComfyUI has no " +
+            "Manager are the files updated directly: a git checkout is fast-forwarded, and a " +
+            "Comfy Registry ZIP install (which has no .git) is replaced with a verified fresh " +
+            "clone, keeping the previous copy outside custom_nodes. Success is always re-read " +
+            "from disk. reinstall: uninstall + " +
             "reinstall (nightly). pin: hold the panel at a version (requires `version`). " +
             "unpin: clear the pin so a sync can proceed. unlock: recover from a " +
             "crashed/killed orchestrator's leftover panel operation lock — reclaims it " +

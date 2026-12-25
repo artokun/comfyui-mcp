@@ -11,7 +11,7 @@ let home: string;
 let offered: OfferedPanel | undefined;
 let argv: string[] | undefined;
 const store = () =>
-  createPanelRefusals({ file: () => join(home, "sub", "panel-refused.json"), offered: async () => offered, argv: async () => argv });
+  createPanelRefusals({ file: () => join(home, "sub", "panel-refused.json"), offered: async () => offered, system: async () => ({ argv: argv }) });
 const at = (name: string, over: object = {}) => ({ dir: join(home, name), base: BASE, live: true, ...over });
 
 beforeEach(() => {

@@ -313,6 +313,8 @@ function makeDeps(opts: {
    * the post-op reading is usable and the `!post.installed` throw never fires.
    */
   updateDeletesPack?: boolean;
+  /** Whether there is a ComfyUI-Manager. Without one, the bridge may replace the panel itself. */
+  manager?: "available" | "absent" | "unreadable";
 }): Harness {
   const revs = opts.revs ?? {};
   const h: Harness = { deps: null as never, updateCalls: 0, clones: [], gitMerges: 0 };
@@ -359,6 +361,8 @@ function makeDeps(opts: {
     readPin: () => ({ pinned: false, source: "none" as const }),
     isReachable: async () => true,
     detectManagerDialect: async () => "legacy",
+    fetchLiveQueueCounts: async () => (opts.manager === "available" ? { pending: 0, inProgress: 0, processing: false } : undefined),
+    probeManagerQueueAvailability: async () => opts.manager ?? "absent",
     install: async () => ({ mechanism: "manager-http", message: "installed" }),
     reinstall: async () => ({ mechanism: "manager-http", message: "reinstalled" }),
     update: async () => {
@@ -814,11 +818,11 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
     const refusing = (body = '{"error":"security_level"}') => {
       writePanelPack(PANEL_DIR(), "1.0.1");
       const file = join(root, "refused.json");
-      const state = { asked: 0, live: true, offered: { version: "1.2.2", flagged: false }, listen: ["--listen"], allow: false };
+      const state = { asked: 0, live: true, offered: { version: "1.2.2", flagged: false }, listen: ["--listen"], allow: false, comfyui: "0.3.1" as string | undefined };
       const deps = () => {
-        const h = makeDeps({ cloneVersion: "1.2.2" });
+        const h = makeDeps({ cloneVersion: "1.2.2", manager: "available" });
         const { update } = h.deps;
-        h.deps.refusals = createPanelRefusals({ file: () => file, offered: async () => state.offered, argv: async () => ["main.py", ...state.listen] });
+        h.deps.refusals = createPanelRefusals({ file: () => file, offered: async () => state.offered, system: async () => ({ argv: ["main.py", ...state.listen], comfyui_version: state.comfyui }) });
         h.deps.namedByComfyUI = () => state.live;
         h.deps.managerBase = () => "http://127.0.0.1:8188";
         h.deps.update = async (o) => {
@@ -875,44 +879,78 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       expect(state.asked).toBe(4);
     });
 
-    it("doesn't count when ComfyUI is only too old for this Manager", async () => {
-      const { run } = refusing('{"error": "comfyui_outdated"}');
-      expect(await run(true)).toBe("1.2.2");
+    it.each(["0.3.1", undefined])("is final, too, when ComfyUI %s is too old for its Manager, until ComfyUI is updated", async (comfyui) => {
+      const { state, deps } = refusing('{"error": "comfyui_outdated"}');
+      state.comfyui = comfyui;
+      const outdated = { name: "PanelUpdateRefusedError", news: { outcome: "outdated" }, message: expect.stringMatching(/Nothing else was tried.*First update ComfyUI and restart it/) };
+      const run = (automatic: boolean) => runPanelActionInner("update", deps(), { automatic });
+      await expect(run(false)).rejects.toMatchObject(outdated);
+      for (let i = 0; i < 3; i++) await expect(run(true)).rejects.toMatchObject(outdated);
+      expect(state.asked).toBe(1);
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+      state.comfyui = "0.4.0";
+      state.allow = true;
+      expect((await run(true)).installedVersion).toBe("1.2.2");
     });
 
-    it("names an old ComfyUI as the reason when the direct update isn't possible either", async () => {
-      const { deps } = refusing('{"error": "comfyui_outdated"}');
+    const nothing = (count: number) => async () => ({ mechanism: "manager-http" as const, message: "", details: { total_count: count, done_count: count, in_progress_count: 0, is_processing: false } });
+
+    it.each([
+      [true, "--listen", 1, true, "refused"],
+      [true, "--listen", 0, true, "refused"], // what Manager 3.46 reports afterwards
+      [true, "--listen", 0, false, "refused"], // Manager's notes are somewhere else
+      [true, "--cpu", 0, true, "missed"], // it fails like this, too, while it is still loading
+      [false, "--listen", 0, true, "missed"],
+    ])("a version left out without a word, flagged %s, %s, %i in the queue, notes %s", async (flagged, arg, count, notes, outcome) => {
+      const { state, deps } = refusing();
       const d = deps();
-      const without = { ...makeDeps({ cloneVersion: "1.2.2", withoutSwapOps: true }).deps, update: d.update, refusals: d.refusals };
-      await expect(runPanelActionInner("update", without, { automatic: true })).rejects.toMatchObject({ news: { outcome: "outdated" } });
-      // By hand, the details stay as they were.
-      await expect(runPanelActionInner("update", without)).rejects.toMatchObject({ name: "PanelInstallError" });
+      if (notes) mkdirSync(join(root, "user", "__manager", "startup-scripts"), { recursive: true });
+      state.offered = { version: "1.2.2", flagged };
+      state.listen = [arg];
+      d.update = nothing(count);
+      await expect(runPanelActionInner("update", d)).rejects.toMatchObject({ news: { outcome } });
       expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
     });
 
-    it.each([
-      [true, "--listen", 1, "PanelUpdateRefusedError"],
-      [true, "--listen", 0, "PanelUpdateRefusedError"], // what Manager 3.46 reports afterwards
-      [true, "--cpu", 0, "1.2.2"], // it fails like this, too, while it is still loading
-      [false, "--listen", 0, "1.2.2"],
-    ])("a version left out without a word, flagged %s, %s, %i in the queue", async (flagged, arg, count, outcome) => {
-      const { state, deps } = refusing();
-      const d = deps();
-      const user = join(root, "user", "__manager", "startup-scripts");
-      mkdirSync(user, { recursive: true });
-      state.offered = { version: "1.2.2", flagged };
-      state.listen = [arg];
-      d.update = async () => ({ mechanism: "manager-http", message: "", details: { total_count: count, done_count: count, in_progress_count: 0, is_processing: false } });
-      expect(await runPanelActionInner("update", d).then((r) => r.installedVersion, (e: Error) => e.name)).toBe(outcome);
-    });
-
-    it("still falls back when the task failed for another reason", async () => {
+    it("isn't replaced by a clone when the task failed for another reason", async () => {
       writePanelPack(PANEL_DIR(), "1.0.1");
-      const h = makeDeps({ cloneVersion: "1.2.2" });
+      const h = makeDeps({ cloneVersion: "1.2.2", manager: "available" });
       const { update } = h.deps;
       h.deps.update = async (o) => ({ ...(await update(o)), taskUiId: "task-1" });
       h.deps.fetchManagerTaskRecord = async (uiId) => ({ uiId, result: "An error occurred while updating 'x'.", statusStr: "error" });
-      expect((await runPanelActionInner("update", h.deps)).installedVersion).toBe("1.2.2");
+      await expect(runPanelActionInner("update", h.deps)).rejects.toMatchObject({ news: { outcome: "missed" }, message: expect.stringMatching(/An error occurred while updating/) });
+      expect(h.clones).toEqual([]);
+    });
+
+    it.each(["available", "unreadable"] as const)("isn't replaced by a clone when the update failed and Manager is %s", async (manager) => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      for (const over of [{ updateThrows: "Manager answered 500" }, {}, { updateDeletesPack: true }]) {
+        const h = makeDeps({ cloneVersion: "1.2.2", manager, ...over });
+        await expect(runPanelActionInner("update", h.deps)).rejects.toBeInstanceOf(PanelInstallError);
+        expect(h.clones).toEqual([]);
+      }
+    });
+
+    it("is ordered twice by the checks that run by themselves when nothing comes of it, and then told", async () => {
+      const { state, deps } = refusing();
+      const d = deps();
+      let asked = 0;
+      d.update = async () => (asked++, nothing(0)());
+      const check = () => runPanelActionInner("update", d, { automatic: true }).then(() => undefined, (e: Error & { news?: { outcome: string } }) => e.news?.outcome ?? e.name);
+      expect(await check()).toBe("PanelInstallError");
+      for (let i = 0; i < 3; i++) expect(await check()).toBe("missed");
+      expect(asked).toBe(2);
+      state.offered = { version: "1.3.0", flagged: false };
+      expect(await check()).toBe("PanelInstallError");
+      expect(asked).toBe(3);
+    });
+
+    it("is no news when the installed version is the newest one", async () => {
+      const { state, deps } = refusing();
+      const d = deps();
+      state.offered = { version: "1.0.1", flagged: false };
+      d.update = nothing(0);
+      await expect(runPanelActionInner("update", d)).rejects.toMatchObject({ name: "PanelInstallError", message: expect.stringMatching(/1\.0\.1 is already the newest/) });
     });
   });
 
@@ -926,7 +964,7 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       const state = { asked: 0, offered: "1.2.2", known: true, published: undefined as string | undefined, manager: "present" as "present" | "absent" };
       const deps = () => {
         const h = makeDeps({ cloneVersion: "1.2.2" });
-        h.deps.refusals = createPanelRefusals({ file: () => join(root, "refused.json"), offered: async () => (state.known ? { version: state.offered, flagged: false } : undefined), argv: async () => ["main.py"] });
+        h.deps.refusals = createPanelRefusals({ file: () => join(root, "refused.json"), offered: async () => (state.known ? { version: state.offered, flagged: false } : undefined), system: async () => ({ argv: ["main.py"] }) });
         h.deps.managerBase = () => "http://127.0.0.1:8188";
         h.deps.fetchLiveQueueCounts = async () => undefined;
         h.deps.probeManagerQueueAvailability = async () => state.manager;

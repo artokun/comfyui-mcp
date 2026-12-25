@@ -125,8 +125,8 @@ export class PanelInstallError extends Error {
 
 const realRefusals = createPanelRefusals();
 
-/** ComfyUI-Manager doesn't allow the update, or didn't install one that it had prepared, or installed
- *  an older version. Final: nothing here may then replace the panel's files in another way. */
+/** ComfyUI-Manager doesn't allow the update, or didn't install it, or installed an older version.
+ *  Final: nothing here may then replace the panel's files in another way. */
 export class PanelUpdateRefusedError extends PanelInstallError {
   constructor(
     readonly news: PanelNews,
@@ -134,7 +134,7 @@ export class PanelUpdateRefusedError extends PanelInstallError {
   ) {
     super(
       (news.outcome !== "refused"
-        ? `Panel update NOT done: ${said}. ${news.outcome === "outdated" ? "" : "Nothing else was tried. "}Tell the user: `
+        ? `Panel update NOT done: ${said}. Nothing else was tried. Tell the user: `
         : `Panel update NOT done: ComfyUI-Manager doesn't allow it (${said}). It must not be worked around, ` +
           `neither with a clone nor by changing Manager's settings. Tell the user: `) + panelNewsText("en", news),
     );
@@ -3167,6 +3167,8 @@ async function updateViaGitCheckoutFallbackInner(opts: {
    * request was made for — see the note on runPanelActionInner's binding.
    */
   assertSameTarget: (stage: string) => void;
+  /** Throws unless there is no Manager. Only asked when there is something to merge. */
+  onlyWithoutManager: () => Promise<void>;
 }): Promise<PanelActionResult> {
   const {
     deps,
@@ -3407,6 +3409,8 @@ async function updateViaGitCheckoutFallbackInner(opts: {
         `finish, then re-check install_comfyui(action:'panel', panel_action:'status').`,
     );
   }
+
+  if (targetRev !== prePullRev) await opts.onlyWithoutManager();
 
   let gitOutput: string;
   try {
@@ -5870,9 +5874,6 @@ export async function runPanelActionInner(
     if (carried.note && err instanceof Error) {
       err.message = `${err.message}${carried.note}`;
     }
-    if (opts.automatic && carried.outdated && err instanceof PanelInstallError) {
-      throw new PanelUpdateRefusedError(carried.outdated, err.message);
-    }
     throw err;
   }
 }
@@ -5880,8 +5881,6 @@ export async function runPanelActionInner(
 interface Carried {
   note?: string;
   accepted?: () => void;
-  /** Set when ComfyUI is too old for its Manager. */
-  outdated?: PanelNews;
 }
 
 async function runPanelActionCore(
@@ -6064,9 +6063,34 @@ async function runPanelActionCore(
         { outcome, dir: detection.dir, gitCopy: !!previousRev, version, copies: outcome === "missed" ? otherCopies() : undefined },
         said,
       );
-    const refuse = async (said: string): Promise<never> => {
-      await refusals?.note(place);
-      throw refused(said);
+    const refuse = async (said: string, outcome: "refused" | "outdated" = "refused"): Promise<never> => {
+      await refusals?.note(place, { outcome });
+      throw refused(said, outcome);
+    };
+    /** Files are replaced from here only where there is no Manager. One that is there and didn't
+     *  update the panel may have turned it down and said so only in its log. */
+    const withoutManager = async (): Promise<boolean> => {
+      const queue = await readLiveQueueObservation(deps, managerBaseForFailure);
+      return !!queue && "managerAbsent" in queue;
+    };
+    const onlyWithoutManager = async (said: string, installed = previousVersion): Promise<void> => {
+      const queue = await readLiveQueueObservation(deps, managerBaseForFailure);
+      if (queue && "managerAbsent" in queue) return;
+      // Not even ComfyUI may have answered, or not this one. That is the better thing to say.
+      if (!queue) assertSwapTreeCorroborated(deps, comfyPath, "a direct update", said);
+      const offer = await refusals?.offered();
+      assertSameTarget("before reporting the update verdict");
+      if (!previousRev && offer && installed && !isNewer(offer.version, installed)) {
+        throw new PanelInstallError(
+          `Panel update not done: the installed version ${installed} is already the newest one the Comfy Registry offers. ` +
+            `Nothing was changed.`,
+        );
+      }
+      // The first time, Manager may still be loading its list of packs. The next check asks again.
+      if (opts.automatic && (!queue || !refusals?.missedAgain(place, offer))) {
+        throw new PanelInstallError(`Panel update did NOT apply: ${said}. Nothing else was tried.`);
+      }
+      throw refused(said, "missed", offer?.version);
     };
     const prepared = (version: string | undefined, onDisk: string | undefined, result?: NodeOpResult): PanelActionResult => {
       const message =
@@ -6149,15 +6173,13 @@ async function runPanelActionCore(
         throw err;
       }
       managerFailure = err instanceof Error ? err.message : String(err);
-      // Manager 3.x turns everything down on a ComfyUI that is too old for it. That says nothing
-      // about its settings, so the direct update below still follows.
-      if (isOutdatedComfyUIRefusal(err)) carried.outdated = { outcome: "outdated", dir: detection.dir, gitCopy: !!previousRev };
-      else if (isManagerSecurityRefusal(err)) await refuse(managerFailure);
+      // Manager 3.x turns everything down on a ComfyUI that is too old for it. Any 403 is final.
+      if (isOutdatedComfyUIRefusal(err)) await refuse(managerFailure, "outdated");
+      if (isManagerSecurityRefusal(err)) await refuse(managerFailure);
       logger.warn(
         `[panel] ComfyUI-Manager could not update the panel (${managerFailure}) — the ` +
           `pack IS installed at ${detection.dir ?? "custom_nodes"}` +
-          `${detection.version ? ` (${detection.version})` : ""}, so falling back to a ` +
-          `direct, verified update (#771).`,
+          `${detection.version ? ` (${detection.version})` : ""} (#771).`,
       );
     }
 
@@ -6304,6 +6326,7 @@ async function runPanelActionCore(
           previousVersion: freshVersion,
           previousRev: freshRev,
           assertSameTarget,
+          onlyWithoutManager: () => onlyWithoutManager(managerReason, freshVersion),
           managerReason,
           // The Manager errored on its OWN pack list, not on its queue — and
           // an erroring Manager is no less likely to have a task writing to
@@ -6322,6 +6345,7 @@ async function runPanelActionCore(
           },
         });
       }
+      await onlyWithoutManager(managerReason, freshVersion);
       const swapOps = freshDir ? resolveSwapOps(deps) : undefined;
       if (freshDir && swapOps) {
         return updateViaRegistryZipReinstall({
@@ -6399,7 +6423,7 @@ async function runPanelActionCore(
       const rescueDir = post.dir ?? detection.dir;
       const rescueOps =
         !previousRev && detection.installed && rescueDir ? resolveSwapOps(deps) : undefined;
-      if (rescueOps && rescueDir) {
+      if (rescueOps && rescueDir && (await withoutManager())) {
         return updateViaRegistryZipReinstall({
           deps,
           ops: rescueOps,
@@ -6476,7 +6500,6 @@ async function runPanelActionCore(
       if (
         !previousRev &&
         managerTaskVerdict.kind === "unknown" &&
-        reservation.state === "absent" &&
         (await refusals?.turnsDownFlagged(managerBaseForFailure, comfyPath))
       ) {
         await refuse("it left the panel as it was, and the registry has flagged this version");
@@ -6617,6 +6640,7 @@ async function runPanelActionCore(
         managerReason,
         managerBase: result.managerBase,
         assertSameTarget,
+        onlyWithoutManager: () => onlyWithoutManager(managerReason),
       });
     }
     // #771 — the same dead end, one install shape over. The Manager did nothing
@@ -6628,7 +6652,7 @@ async function runPanelActionCore(
     // working remedy at all — which is the bug. Reinstall from source instead,
     // under the same verification.
     const zipSwapOps =
-      verdict.outcome !== "updated" &&
+      (verdict.outcome === "no-op" || verdict.outcome === "unverified") &&
       !previousRev &&
       detection.installed &&
       detection.dir &&
@@ -6637,6 +6661,13 @@ async function runPanelActionCore(
         ? resolveSwapOps(deps)
         : undefined;
     if (zipSwapOps && detection.dir) {
+      await onlyWithoutManager(
+        `nothing changed on disk. ${describeManagerTaskVerdict(
+          managerTaskVerdict,
+          readQueueCounts(result.details),
+          isProvenLegacyEmptyQueue(result.details),
+        )}`,
+      );
       return updateViaRegistryZipReinstall({
         deps,
         ops: zipSwapOps,
