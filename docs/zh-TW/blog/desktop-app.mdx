@@ -22,7 +22,7 @@ Agent Panel 是 ComfyUI 裡的聊天面板。你可以請 Claude 這類 AI 代�
 如果你已經有 1.3.0 或更新版本的 Agent Panel，直接按面板裡的**連線**（Connect）。它會開啟應用程式；如果你還沒安裝，它會引導你下載。
 
 - **Mac**：需要 macOS 13.5 或更新版本。打開蘋果選單，選擇**關於這台 Mac**（About This Mac）。如果晶片是 Apple M1 或更新的型號，請選 Apple silicon 版，否則請選 Intel 版。打開下載的檔案，把應用程式拖進「應用程式」檔案夾。這個應用程式已簽署，也通過了 Apple 的自動安全檢查，所以 Mac 應該可以正常開啟。
-- **Windows**：執行安裝檔。Windows 版還沒有簽署，所以 Windows 可能會出現藍色的 SmartScreen 警告。如果檔案是從上面的連結下載的，請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以改[使用終端機](#如果你偏好使用終端機)。
+- **Windows**：執行安裝檔。應用程式和安裝檔都已簽署，但在這個版本剛推出時，Windows 仍可能出現藍色的 SmartScreen 警告。如果檔案是從上面的連結下載的，請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以改[使用終端機](#如果你偏好使用終端機)。
 - **Linux**：Ubuntu 或 Debian 請選 `.deb` 檔。其他系統請選 AppImage，開啟檔案的「屬性」，允許它以程式執行，然後按兩下開啟。如果沒有反應，請安裝 `fuse3` 套件。兩個檔案都是在 Ubuntu 22.04 上建置的。如果你移動了 AppImage，請在新位置開啟它一次，這樣面板的「連線」按鈕才能再次找到它。
 
 ## 開啟之後會發生什麼事
@@ -41,7 +41,7 @@ Agent Panel 是 ComfyUI 裡的聊天面板。你可以請 Claude 這類 AI 代�
     <Frame><img src="/images/blog/app-3-add-panel.png" alt="新增 Agent 面板的畫面，有 Add and restart（新增並重新啟動）按鈕" /></Frame>
   </Step>
   <Step title="開啟 ComfyUI">
-    按下 **Open ComfyUI**（開啟 ComfyUI），在側邊欄打開**代理**（Agent）面板，說出你想要什麼。如果面板上顯示**連線**，就按下去。ComfyUI 第一次啟動時會顯示**範本**視窗。按 X 關閉後，代理面板就在它後面。
+    按下 **Open ComfyUI**（開啟 ComfyUI），在側邊欄打開 **ComfyUI-MCP** 分頁，說出你想要什麼。如果面板上顯示**連線**，就按下去。ComfyUI 第一次啟動時會顯示**範本**視窗。按 X 關閉後，代理面板就在它後面。
 
     <Frame><img src="/images/blog/app-4-ready.png" alt="ComfyUI-MCP Agent 已準備就緒的畫面，有 Open ComfyUI 按鈕" /></Frame>
   </Step>

@@ -18,7 +18,7 @@ icon: "download"
 <Tip>
   **¿Quieres el chat dentro de ComfyUI?** [Descarga la aplicación](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) y ábrela. Instala ComfyUI-MCP, añade el Agent Panel y lo mantiene en marcha, así que puedes saltarte el resto de esta página. Antes necesitas un agente de IA listo en este equipo, por ejemplo Claude Code con la sesión ya iniciada. [Mira cada paso con imágenes](/docs/es/blog/desktop-app).
 
-  **En Windows:** la aplicación aún no está firmada, así que Windows puede mostrar un aviso. Elige **Más información** (More info) y luego **Ejecutar de todas formas** (Run anyway). Algunos antivirus pueden bloquear la aplicación. Si el tuyo lo hace, o si prefieres no continuar tras el aviso, [usa la terminal](/docs/es/blog/desktop-app#si-prefieres-la-terminal).
+  **En Windows:** la aplicación y su instalador están firmados, pero Windows puede mostrar un aviso mientras esta versión sea nueva. Si aparece, elige **Más información** (More info) y luego **Ejecutar de todas formas** (Run anyway). Algunos antivirus pueden bloquear la aplicación. Si el tuyo lo hace, o si prefieres no continuar tras el aviso, [usa la terminal](/docs/es/blog/desktop-app#si-prefieres-la-terminal).
 
   **Linux:** en Ubuntu o Debian, elige el archivo `.deb`. En otros sistemas, elige el AppImage, abre las Propiedades del archivo, permite que se ejecute como programa y haz doble clic en él. Si no pasa nada, instala el paquete `fuse3`.
 </Tip>
@@ -39,6 +39,20 @@ ComfyUI-MCP se publica en npm como `comfyui-mcp` y se ejecuta con `npx` — no h
         "comfyui": {
           "command": "npx",
           "args": ["-y", "comfyui-mcp"]
+        }
+      }
+    }
+    ```
+
+    Si ComfyUI se ejecuta en Docker y su carpeta tiene la misma ruta fuera del contenedor, define `COMFYUI_PATH` para comfyui-mcp. Es una variable de entorno del programa que inicia comfyui-mcp y su valor es la carpeta de ComfyUI:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
         }
       }
     }
@@ -183,7 +197,7 @@ npx -y comfyui-mcp@latest connect
 Es un atajo para `--panel-orchestrator`. Apunta automáticamente al ComfyUI que tienes abierto en
 el navegador, sirve el puente en `ws://127.0.0.1:9199` (puedes cambiarlo con
 `COMFYUI_MCP_BRIDGE_PORT`) y debe seguir en ejecución mientras uses el panel. Después, abre la
-pestaña **Agente**, elige un proveedor y pulsa **Conectar**.
+pestaña **ComfyUI-MCP**, elige un proveedor y pulsa **Conectar**.
 
 ¿Manejas un ComfyUI **remoto** — un pod en la nube u otra máquina de tu LAN? Ejecuta el mismo
 comando en **tu propia máquina**, no en la remota, y pásale la URL:
@@ -203,6 +217,24 @@ Algunas herramientas usan tokens de API. Defínelos en el bloque `env` del servi
 - `HUGGINGFACE_TOKEN` — límites de peticiones más altos en HuggingFace
 - `GITHUB_TOKEN` — generación de skills / consultas de metadatos de nodos
 - `COMFY_API_KEY` — nodos de API alojados de comfy.org
+
+## Dos copias del panel
+
+El panel puede estar dos veces en `custom_nodes`, por ejemplo como `comfyui-agent-panel` desde ComfyUI-Manager y como `comfyui-mcp-panel` desde git. ComfyUI carga entonces las dos, y un mensaje indica qué copia conservar y a cuál cambiarle el nombre:
+
+1. Cierra ComfyUI.
+2. En `custom_nodes`, añade `.disabled` al final del nombre que el mensaje te pide cambiar, por ejemplo `comfyui-mcp-panel.disabled`. ComfyUI omite los nombres con esa terminación y los archivos quedan como están.
+3. Vuelve a abrir ComfyUI.
+
+Si el mensaje dice que ambas son la misma carpeta y que una es un enlace a la otra, cambia solo el nombre del enlace. Si cambias el de la carpeta a la que apunta, el enlace no lleva a ninguna parte y el panel desaparece.
+
+Para ver cuál es el enlace, lista `custom_nodes` en una terminal: `ls -l` en Linux y macOS, `dir` en el Símbolo del sistema de Windows. Un enlace aparece marcado con `->`, `<JUNCTION>` o `<SYMLINKD>`.
+
+<Warning>
+  Al desinstalar el panel en ComfyUI-Manager también se puede borrar la copia renombrada si es una carpeta de git, con tus propios archivos dentro. Mueve esa carpeta fuera de `custom_nodes` antes de desinstalar.
+
+  Hazlo solo con una carpeta real. Nunca muevas ni borres un enlace: algunos programas mueven o vacían entonces la carpeta a la que apunta.
+</Warning>
 
 ## Desarrollo local
 

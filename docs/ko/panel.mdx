@@ -40,7 +40,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 {/* video: episode 1 */}
 
-**Windows에서는:** 앱이 아직 서명되지 않아 Windows 경고가 나타날 수 있습니다. **추가 정보**(More info)를 누른 다음 **실행**(Run anyway)을 누르세요. 일부 백신 프로그램이 앱을 차단할 수도 있습니다. 그런 경우나 경고를 넘어가고 싶지 않은 경우에는 [대신 터미널을 쓰세요](/docs/ko/blog/desktop-app#터미널을-쓰고-싶다면).
+**Windows에서는:** 앱과 설치 파일은 서명되어 있지만, 이 버전이 나온 지 얼마 안 된 동안에는 Windows 경고가 나타날 수 있습니다. 그러면 **추가 정보**(More info)를 누른 다음 **실행**(Run anyway)을 누르세요. 일부 백신 프로그램이 앱을 차단할 수도 있습니다. 그런 경우나 경고를 넘어가고 싶지 않은 경우에는 [대신 터미널을 쓰세요](/docs/ko/blog/desktop-app#터미널을-쓰고-싶다면).
 
 직접 설정하려면:
 
@@ -53,9 +53,13 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **ComfyUI Manager에서는** 패널 카드 (**ComfyUI MCP | Agent Panel**)의 버전 번호를 클릭하고, 버전 번호가 가장 높은 항목(1.3.0 이상)을 고르세요. 그 목록을 아래로 스크롤해 카드에 있는 버튼이 아니라 목록 안에 있는 **설치** 버튼을 누르세요. **최신**이라는 말이 아니라 번호를 보고 고르세요. ComfyUI 버전에 따라 올바른 항목은 **최신 (1.3.0)** 또는 그냥 **1.3.0**로 표시됩니다. 이미 선택되어 있는 항목은 오래된 버전일 수 있습니다. 그 버전이 아직 목록에 없으면 몇 분 기다리세요. Manager가 아직 목록을 불러오는 중입니다. 골라야 할 항목에는 경고 삼각형이 있습니다. 레지스트리가 아직 이 버전을 검토하지 않았기 때문입니다. **최신 테스트 버전(nightly)** 은 ComfyUI가 이 컴퓨터에서 실행될 때만 됩니다. 그런 다음 **변경 사항 적용**을 클릭하고, ComfyUI가 다시 켜지면 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 페이지를 새로 고치세요. Manager가 설치를 허용하지 않으면 위에 나온 대로 git을 사용하세요.
+   **ComfyUI Manager에서는** 패널 카드 (**ComfyUI MCP | Agent Panel**)의 버전 번호를 클릭하고, 버전 번호가 가장 높은 항목(1.3.0 이상)을 고르세요. 그 목록을 아래로 스크롤해 카드에 있는 버튼이 아니라 목록 안에 있는 **설치** 버튼을 누르세요. **최신**이라는 말이 아니라 번호를 보고 고르세요. ComfyUI 버전에 따라 올바른 항목은 **최신 (1.3.0)** 또는 그냥 **1.3.0**로 표시됩니다. 이미 선택되어 있는 항목은 오래된 버전일 수 있습니다. 그 버전이 아직 목록에 없으면 몇 분 기다리세요. Manager가 아직 목록을 불러오는 중입니다. 골라야 할 항목에는 경고 삼각형이 있을 수 있습니다. 레지스트리가 아직 이 버전을 검토하지 않았기 때문입니다. **최신 테스트 버전(nightly)** 은 ComfyUI가 이 컴퓨터에서 실행될 때만 됩니다. 그런 다음 **변경 사항 적용**을 클릭하고, ComfyUI가 다시 켜지면 Ctrl+Shift+R(Mac은 Cmd+Shift+R)로 페이지를 새로 고치세요. Manager가 설치를 허용하지 않으면 위에 나온 대로 git을 사용하세요.
 
-   이미 패널이 있다면 [패널 업데이트](#패널-업데이트)를 보세요.
+   업데이트할 때도 같은 단계를 따라 **최신 안정 버전**이 아니라 버전 번호가 가장 높은 항목을 고르세요. 패널에는 Manager의 **업데이트** 버튼과 **모두 업데이트** 버튼을 사용하지 마세요. 더 오래된 버전이 설치될 수 있습니다. 이미 그렇게 되었다면 같은 단계를 다시 따르세요. 채팅, 설정, 앱, 키는 그대로 유지됩니다. Manager 3.x는 창이 다릅니다. 거기에서는 **Switch Ver** 버튼을 누르고 번호를 고르세요.
+
+   이미 **최신 테스트 버전(nightly)** 이나 git으로 패널을 설치했다면, 패널 폴더 `custom_nodes/comfyui-mcp-panel`에서 `git pull`을 실행해 업데이트한 다음 ComfyUI를 재시작하세요.
+
+   `git pull`이 파일을 덮어쓰게 된다고 알리면 ComfyUI를 종료하고 `comfyui-mcp-panel` 폴더를 `custom_nodes` 밖으로 옮긴 다음, `custom_nodes` 안에서 `git clone https://github.com/artokun/comfyui-mcp-panel`을 다시 실행하고 ComfyUI를 시작하세요. 이전 폴더에서 파일을 바꿨을 수 있으니 새 폴더가 작동할 때까지 보관하세요. 그 폴더가 링크라면 옮기지 말고, [설치](/docs/ko/installation) 페이지의 “패널이 두 개 있을 때”에 나온 대로 이름을 `comfyui-mcp-panel.disabled`로 바꾸세요.
    </Warning>
 
 2. 백그라운드 에이전트가 사용자의 구독을 쓸 수 있도록, **원하는 제공자에 한 번
@@ -74,7 +78,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **ComfyUI를 재시작**하고 **에이전트** 탭을 연 다음 **제공자를 선택**하고(Claude /
+4. **ComfyUI를 재시작**하고 **ComfyUI-MCP** 탭을 연 다음 **제공자를 선택**하고(Claude /
    ChatGPT 칩), **연결**을 클릭하세요. 패널이 오케스트레이터의 루프백 브리지에
    연결됩니다. 요청을 입력하면 에이전트가 응답합니다. **연결 해제**를 누르면 연결이
    끊기지만, 오케스트레이터는 사용자가 멈출 때까지 계속 실행됩니다.
@@ -113,20 +117,9 @@ HTTPS 페이지로 이어지는 보안 터널을 포함해 나머지를 알아�
 
 ## 패널 업데이트
 
-패널이 1.2.2 이하이고 git으로 설치한 것(git clone 또는 Manager의 **최신 테스트 버전(nightly)**)이라면, 채팅의 업데이트 버튼으로는 아직 업데이트할 수 없습니다. 안내가 "Restarting ComfyUI…"에 머물러 있을 수 있지만 손상되는 것은 없습니다. 아래 두 방법 중 하나로 한 번만 업데이트하세요. 1.3.0부터는 git으로 설치한 패널에서도 **Install and restart** 버튼이 작동합니다.
+업데이트 방법은 [설정](#설정)에 있습니다.
 
-**ComfyUI Manager에서:**
-
-1. ComfyUI 오른쪽 위의 **확장 프로그램 관리**를 클릭하세요.
-2. 왼쪽에서 **모두 설치됨**을 선택하세요. 업데이트가 있어도 **업데이트 가능**은 비어 있을 수 있습니다.
-3. **ComfyUI MCP | Agent Panel** 카드를 클릭한 다음 **업데이트 시도**를 클릭하세요.
-4. ComfyUI를 재시작하라는 메시지가 나오면 **변경 사항 적용**을 클릭하세요.
-
-ComfyUI가 시작된 뒤 Manager가 목록을 불러오는 데 몇 분 걸릴 수 있습니다.
-
-**git으로:** `custom_nodes` 안의 패널 폴더에서 `git pull`을 실행하고 ComfyUI를 재시작한 다음 페이지를 새로 고치세요.
-
-두 방법 모두 Manager 4.6과 직접 수정하지 않은 패널로 시험했습니다. 수정한 패널, 다른 브랜치, 이전 버전의 Manager, Manager 4.7은 시험하지 않았습니다.
+패널이 1.2.2 이하이고 git으로 설치한 것(git clone 또는 Manager의 **최신 테스트 버전(nightly)**)이라면, 채팅의 업데이트 버튼으로는 아직 업데이트할 수 없습니다. 안내가 "Restarting ComfyUI…"에 머물러 있을 수 있지만 손상되는 것은 없습니다. 그곳의 설명대로 `git pull`을 한 번 실행한 다음 페이지를 새로 고치세요. 1.3.0부터는 git으로 설치한 패널에서도 **Install and restart** 버튼이 작동합니다.
 
 <Warning>
 업데이트는 수동이든 자동이든 패널 자체 파일을 교체합니다. 패널 폴더의 파일을 수정했다면 다른 곳에 사본을 두거나 자신의 fork에서 작업하세요. ComfyUI-MCP는 원격 ComfyUI에 있는 오래된 패널을 스스로 업데이트할 수 있습니다. 이를 끄려면 ComfyUI-MCP가 실행되는 곳에 `COMFYUI_MCP_PANEL_AUTOINSTALL=0`을 설정하세요.

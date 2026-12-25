@@ -22,7 +22,7 @@ Jusqu'ici, il fallait taper plusieurs commandes et garder une fenêtre de termin
 Si vous avez déjà la version 1.3.0 ou une version plus récente de l'Agent Panel, cliquez sur **Connecter** (**Connect**) dans le panneau. Ce bouton ouvre l'application, ou vous aide à la télécharger si vous ne l'avez pas encore.
 
 - **Mac :** il vous faut macOS 13.5 ou une version plus récente. Ouvrez le menu Pomme et choisissez **À propos de ce Mac** (**About This Mac**). Si la puce est une Apple M1 ou plus récente, prenez la version Apple silicon. Sinon, prenez la version Intel. Ouvrez le fichier et faites glisser l'application dans le dossier Applications. L'application est signée et a passé le contrôle de sécurité automatique d'Apple, votre Mac devrait donc l'ouvrir normalement.
-- **Windows :** lancez le fichier d'installation. La version Windows n'est pas encore signée : Windows peut donc afficher un avertissement SmartScreen bleu. Si vous avez téléchargé le fichier depuis le lien ci-dessus, choisissez **Informations complémentaires** (**More info**), puis **Exécuter quand même** (**Run anyway**). Certains antivirus peuvent bloquer l'application. Si c'est le cas du vôtre, ou si vous préférez ne pas passer outre l'avertissement, utilisez plutôt [le terminal](#si-vous-préférez-le-terminal).
+- **Windows :** lancez le fichier d'installation. L'application et son programme d'installation sont signés, mais Windows peut afficher un avertissement SmartScreen bleu tant que cette version est récente. Si vous avez téléchargé le fichier depuis le lien ci-dessus, choisissez **Informations complémentaires** (**More info**), puis **Exécuter quand même** (**Run anyway**). Certains antivirus peuvent bloquer l'application. Si c'est le cas du vôtre, ou si vous préférez ne pas passer outre l'avertissement, utilisez plutôt [le terminal](#si-vous-préférez-le-terminal).
 - **Linux :** sur Ubuntu ou Debian, prenez le fichier `.deb`. Sur les autres systèmes, prenez l'AppImage, ouvrez les Propriétés du fichier, autorisez son exécution comme programme, puis double-cliquez dessus. Si rien ne se passe, installez le paquet `fuse3`. Les deux fichiers sont compilés sur Ubuntu 22.04. Si vous déplacez l'AppImage, ouvrez-la une fois depuis son nouvel emplacement pour que le bouton Connecter du panneau la retrouve.
 
 ## Ce qui se passe à l'ouverture
@@ -41,7 +41,7 @@ La fenêtre de l'application s'intitule ComfyUI-MCP Agent.
     <Frame><img src="/images/blog/app-3-add-panel.png" alt="Ajout de l'Agent Panel, avec le bouton Add and restart (ajouter et redémarrer)" /></Frame>
   </Step>
   <Step title="Vous ouvrez ComfyUI">
-    Cliquez sur **Open ComfyUI** (ouvrir ComfyUI), ouvrez l'Agent Panel dans la barre latérale et dites ce que vous voulez. Si le panneau affiche **Connecter**, cliquez dessus. À son premier démarrage, ComfyUI affiche sa fenêtre **Modèles**. Fermez-la avec le X : l'Agent Panel est derrière.
+    Cliquez sur **Open ComfyUI** (ouvrir ComfyUI), ouvrez l'onglet **ComfyUI-MCP** dans la barre latérale et dites ce que vous voulez. Si le panneau affiche **Connecter**, cliquez dessus. À son premier démarrage, ComfyUI affiche sa fenêtre **Modèles**. Fermez-la avec le X : l'Agent Panel est derrière.
 
     <Frame><img src="/images/blog/app-4-ready.png" alt="ComfyUI-MCP Agent est prêt, avec le bouton Open ComfyUI" /></Frame>
   </Step>

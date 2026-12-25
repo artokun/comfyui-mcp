@@ -18,7 +18,7 @@ icon: "download"
 <Tip>
   **Sohbeti ComfyUI içinde mi istiyorsunuz?** [Uygulamayı indirin](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) ve açın. ComfyUI-MCP'yi kurar, Agent Panel'i ekler ve çalışır durumda tutar; bu sayfanın geri kalanını atlayabilirsiniz. Önce bu bilgisayarda hazır bir yapay zekâ ajanı gerekir, örneğin oturumu açılmış Claude Code. [Her adımı resimlerle görün](/docs/tr/blog/desktop-app).
 
-  **Windows'ta:** uygulama henüz imzalı değil, bu yüzden Windows bir uyarı gösterebilir. Önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/docs/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
+  **Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/docs/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
 
   **Linux:** Ubuntu veya Debian'da `.deb` dosyasını seçin. Diğer sistemlerde AppImage'ı seçin, dosyanın Özellikler penceresini açın, program olarak çalışmasına izin verin ve dosyaya çift tıklayın. Hiçbir şey olmazsa `fuse3` paketini kurun.
 </Tip>
@@ -39,6 +39,20 @@ ComfyUI-MCP, npm'de `comfyui-mcp` olarak yayımlanır ve `npx` ile çalışır �
         "comfyui": {
           "command": "npx",
           "args": ["-y", "comfyui-mcp"]
+        }
+      }
+    }
+    ```
+
+    ComfyUI Docker'da çalışıyorsa ve klasörünün yolu konteynerin dışında da aynıysa, comfyui-mcp için `COMFYUI_PATH` değişkenini ayarlayın. Bu, comfyui-mcp'yi başlatan programın ortam değişkenidir ve değeri ComfyUI klasörüdür:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
         }
       }
     }
@@ -182,7 +196,7 @@ npx -y comfyui-mcp@latest connect
 Bu, `--panel-orchestrator` için bir kısayoldur. Tarayıcınızın üzerinde olduğu ComfyUI'yi
 kendiliğinden hedefler, köprüyü `ws://127.0.0.1:9199` üzerinde sunar
 (`COMFYUI_MCP_BRIDGE_PORT` ile değiştirilebilir) ve paneli kullandığınız sürece çalışır durumda
-kalmalıdır. Sonra **Ajan** sekmesini açın, bir sağlayıcı seçin ve **Bağlan**'a tıklayın.
+kalmalıdır. Sonra **ComfyUI-MCP** sekmesini açın, bir sağlayıcı seçin ve **Bağlan**'a tıklayın.
 
 **Uzak** bir ComfyUI mi sürüyorsunuz — bir bulut podu ya da yerel ağınızdaki başka bir makine?
 Aynı komutu uzaktaki makinede değil, **kendi makinenizde** çalıştırın ve adresi verin:
@@ -202,6 +216,24 @@ Bazı araçlar API token'ları kullanır. Bunları sunucunun `env` bloğunda aya
 - `HUGGINGFACE_TOKEN` — daha yüksek HuggingFace hız sınırları
 - `GITHUB_TOKEN` — skill üretimi / düğüm meta verisi çekme
 - `COMFY_API_KEY` — barındırılan comfy.org API düğümleri
+
+## Panelin iki kopyası
+
+Panel `custom_nodes` içinde iki kez bulunabilir; örneğin ComfyUI-Manager'dan `comfyui-agent-panel`, git'ten `comfyui-mcp-panel` olarak. ComfyUI o zaman ikisini de yükler ve bir mesaj hangi kopyanın kalacağını, hangisinin yeniden adlandırılacağını söyler:
+
+1. ComfyUI'yi kapatın.
+2. `custom_nodes` içinde, mesajın değiştirmenizi istediği adın sonuna `.disabled` ekleyin; örneğin `comfyui-mcp-panel.disabled`. ComfyUI bu şekilde biten adları atlar, dosyalar olduğu gibi kalır.
+3. ComfyUI'yi yeniden açın.
+
+Mesaj ikisinin aynı klasör olduğunu ve birinin diğerine bağlantı olduğunu söylüyorsa yalnızca bağlantıyı yeniden adlandırın. Bağlantının gösterdiği klasörü yeniden adlandırırsanız bağlantı boşa çıkar ve panel kaybolur.
+
+Hangisinin bağlantı olduğunu görmek için `custom_nodes` klasörünü terminalde listeleyin: Linux ve macOS'ta `ls -l`, Windows Komut İstemi'nde `dir`. Bağlantılar `->`, `<JUNCTION>` veya `<SYMLINKD>` ile işaretlenir.
+
+<Warning>
+  Paneli ComfyUI-Manager'da kaldırmak, yeniden adlandırılan kopya bir git klasörüyse onu da içindeki kendi dosyalarınızla birlikte silebilir. Kaldırmadan önce bu klasörü `custom_nodes` dışına taşıyın.
+
+  Bunu yalnızca gerçek bir klasörle yapın. Bir bağlantıyı asla taşımayın veya silmeyin: bazı programlar o zaman bağlantının gösterdiği klasörü taşır veya boşaltır.
+</Warning>
 
 ## Yerel geliştirme
 

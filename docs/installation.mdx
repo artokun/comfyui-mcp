@@ -20,7 +20,7 @@ icon: "download"
   ComfyUI-MCP, adds the Agent Panel and keeps it running, so you can skip the rest of this page. You need an
   AI agent that's ready on this computer first, for example Claude Code, already signed in. [See each step with pictures](./blog/desktop-app).
 
-  **On Windows:** the app isn't signed yet, so Windows may show a warning. Choose **More info**, then **Run anyway**. Some antivirus programs may block the app. If yours does, or you'd rather not continue past the warning, [use the terminal instead](./blog/desktop-app#if-you-prefer-the-terminal).
+  **On Windows:** the app and its installer are signed, but Windows may still show a warning while this version is new. If it does, choose **More info**, then **Run anyway**. Some antivirus programs may block the app. If yours does, or you'd rather not continue past the warning, [use the terminal instead](./blog/desktop-app#if-you-prefer-the-terminal).
 
   **Linux:** on Ubuntu or Debian, pick the `.deb` file. On other systems, pick the AppImage, open the file's Properties, allow it to run as a program, then double-click it. If nothing happens, install the `fuse3` package.
 </Tip>
@@ -41,6 +41,20 @@ ComfyUI-MCP ships on npm as `comfyui-mcp` and runs via `npx` — no global insta
         "comfyui": {
           "command": "npx",
           "args": ["-y", "comfyui-mcp"]
+        }
+      }
+    }
+    ```
+
+    If ComfyUI runs in Docker and its folder has the same path outside the container, set `COMFYUI_PATH` for comfyui-mcp. It is an environment variable for the program that starts comfyui-mcp, with the ComfyUI folder as its value:
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
         }
       }
     }
@@ -177,7 +191,7 @@ npx -y comfyui-mcp@latest connect
 
 That is sugar for `--panel-orchestrator`. It auto-targets the ComfyUI your browser is on,
 serves the bridge on `ws://127.0.0.1:9199` (override with `COMFYUI_MCP_BRIDGE_PORT`), and
-must keep running while you use the panel. Then open the **Agent** tab, pick a provider,
+must keep running while you use the panel. Then open the **ComfyUI-MCP** tab, pick a provider,
 and click **Connect**.
 
 Driving a **remote** ComfyUI — a cloud pod or another box on your LAN? Run the same command
@@ -198,6 +212,24 @@ Some tools use API tokens. Set them in the server's `env` block (see [Configurat
 - `HUGGINGFACE_TOKEN` — higher HuggingFace rate limits
 - `GITHUB_TOKEN` — skill generation / node metadata fetches
 - `COMFY_API_KEY` — hosted comfy.org API nodes
+
+## Two copies of the panel
+
+The panel can be in `custom_nodes` twice, for example as `comfyui-agent-panel` from ComfyUI-Manager and as `comfyui-mcp-panel` from git. ComfyUI then loads both, and a message names the copy to keep and the one to rename:
+
+1. Close ComfyUI.
+2. In `custom_nodes`, add `.disabled` to the end of the name that the message tells you to rename, for example `comfyui-mcp-panel.disabled`. ComfyUI skips names with that ending, and the files stay as they are.
+3. Start ComfyUI again.
+
+If the message says that both are the same folder and one is a link to the other, rename only the link. If you rename the folder behind it, the link leads nowhere and the panel is gone.
+
+To see which one is the link, list `custom_nodes` in a terminal: `ls -l` on Linux and macOS, `dir` in the Windows Command Prompt. A link is marked with `->`, `<JUNCTION>` or `<SYMLINKD>`.
+
+<Warning>
+  Uninstalling the panel in ComfyUI-Manager can also delete the renamed copy if it is a git folder, with your own files in it. Move that folder out of `custom_nodes` before you uninstall.
+
+  Do this only with a real folder. Never move or delete a link: some programs then move or empty the folder behind it.
+</Warning>
 
 ## Local development
 

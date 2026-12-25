@@ -41,7 +41,7 @@ seçer. Köprü yalnızca loopback üzerindedir ve panel, grafik komutlarından 
 
 En hızlı yol, Mac, Windows ve Linux için [uygulamadır](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). Önce bu bilgisayarda hazır bir yapay zekâ ajanı gerekir, örneğin oturumu açılmış Claude Code; aşağıdaki diğer adımları uygulama sizin için yapar.
 
-**Windows'ta:** uygulama henüz imzalı değil, bu yüzden Windows bir uyarı gösterebilir. Önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/docs/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
+**Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/docs/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
 
 Elle kurmak için:
 
@@ -53,9 +53,13 @@ Elle kurmak için:
    ```
 
    <Warning>
-   **ComfyUI Manager'da** panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın, sürüm numarası en yüksek olan girişi (1.3.0 veya daha yenisi) seçin. Bu listede aşağı kaydırın ve karttaki düğmeye değil, listedeki **Yükle** düğmesine basın. **En Son** sözüne değil, numaraya bakın: ComfyUI sürümünüze göre doğru girişin adı **En Son (1.3.0)** ya da yalnızca **1.3.0** olur. Zaten seçili olan giriş eski bir sürüm olabilir. Sürüm henüz listede yoksa birkaç dakika bekleyin; Manager listesini hâlâ yüklüyordur. Size gereken girişte bir uyarı üçgeni vardır, çünkü kayıt deposu bu sürümü henüz incelemedi. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
+   **ComfyUI Manager'da** panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın, sürüm numarası en yüksek olan girişi (1.3.0 veya daha yenisi) seçin. Bu listede aşağı kaydırın ve karttaki düğmeye değil, listedeki **Yükle** düğmesine basın. **En Son** sözüne değil, numaraya bakın: ComfyUI sürümünüze göre doğru girişin adı **En Son (1.3.0)** ya da yalnızca **1.3.0** olur. Zaten seçili olan giriş eski bir sürüm olabilir. Sürüm henüz listede yoksa birkaç dakika bekleyin; Manager listesini hâlâ yüklüyordur. Size gereken girişte bir uyarı üçgeni olabilir, çünkü kayıt deposu bu sürümü henüz incelemedi. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
 
-   Panel zaten kurulu mu? [Paneli güncelleme](#paneli-güncelleme) bölümüne bakın.
+   Güncellemek için aynı adımları izleyin ve **En son kararlı** girişini değil, sürüm numarası en yüksek olan girişi seçin. Panel için Manager'ın **Güncelle** ve **Tümünü Güncelle** düğmelerini kullanmayın: daha eski bir sürüm yükleyebilirler. Bu olduysa adımları yeniden izleyin. Sohbetleriniz, ayarlarınız, uygulamalarınız ve anahtarlarınız korunur. Manager 3.x'te pencere farklıdır: orada **Switch Ver** düğmesine basın ve numarayı seçin.
+
+   Paneli daha önce **Gecelik** ile ya da git ile kurduysanız, klasöründe (`custom_nodes/comfyui-mcp-panel`) `git pull` çalıştırarak güncelleyin ve ComfyUI'yi yeniden başlatın.
+
+   `git pull` dosyaların üzerine yazılacağını söylerse ComfyUI'yi kapatın, `comfyui-mcp-panel` klasörünü `custom_nodes` dışına taşıyın ve `custom_nodes` içinde `git clone https://github.com/artokun/comfyui-mcp-panel` komutunu yeniden çalıştırın. Ardından ComfyUI'yi başlatın. İçinde dosya değiştirmiş olabileceğiniz için yeni klasör çalışana kadar eskisini saklayın. Klasör bir bağlantıysa taşımayın; [Kurulum](/docs/tr/installation) sayfasındaki “Panelin iki kopyası” bölümünde anlatıldığı gibi adını `comfyui-mcp-panel.disabled` yapın.
    </Warning>
 
 2. Arka plandaki ajanın aboneliğinizi kullanabilmesi için **istediğiniz sağlayıcıya bir
@@ -73,7 +77,7 @@ Elle kurmak için:
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **ComfyUI'yi yeniden başlatın**, **Ajan** sekmesini açın, **bir sağlayıcı seçin**
+4. **ComfyUI'yi yeniden başlatın**, **ComfyUI-MCP** sekmesini açın, **bir sağlayıcı seçin**
    (Claude / ChatGPT çipleri) ve **Bağlan**'a tıklayın. Panel, orkestratörün loopback
    köprüsüne bağlanır. Bir istek yazın; ajan yanıtlar. **Bağlantıyı kes** bağı çözer;
    orkestratör siz durdurana kadar çalışmayı sürdürür.
@@ -110,20 +114,9 @@ Harici bir kodlama ajanının grafiği düzenlemeden veya çalıştırmadan canl
 
 ## Paneli güncelleme
 
-Paneliniz 1.2.2 veya daha eski bir sürümse ve bir git kopyasıysa (git clone ya da Manager'daki **Gecelik**), sohbetteki güncelleme düğmesi onu henüz güncelleyemez. Bildirimi "Restarting ComfyUI…" yazısında kalabilir. Bu hiçbir şeye zarar vermez. Aşağıdaki iki yoldan biriyle bir kez güncelleyin. 1.3.0'dan itibaren **Install and restart** git kopyalarında da çalışır.
+Adımlar [Kurulum](#kurulum) bölümündedir.
 
-**ComfyUI Manager'da:**
-
-1. ComfyUI'de sağ üstteki **Uzantıları Yönet**'e tıklayın.
-2. Solda **Tümü yüklü**'yü seçin. Güncelleme olsa bile **Güncellemeler Mevcut** boş olabilir.
-3. **ComfyUI MCP | Agent Panel** kartına, ardından **Güncellemeyi Dene**'ye tıklayın.
-4. ComfyUI'yi yeniden başlatmanızı isteyen ileti çıkınca **Değişiklikleri Uygula**'ya tıklayın.
-
-ComfyUI başladıktan sonra Manager'ın listesini yüklemesi birkaç dakika sürebilir.
-
-**git ile:** `custom_nodes` içindeki panel klasöründe `git pull` çalıştırın, ComfyUI'yi yeniden başlatın ve sayfayı yeniden yükleyin.
-
-İki yol da Manager 4.6 ile ve üzerinde değişiklik yapılmamış kopyalarla denendi. Değiştirilmiş kopyalar, başka dallar, daha eski Manager sürümleri ve Manager 4.7 denenmedi.
+Paneliniz 1.2.2 veya daha eski bir sürümse ve bir git kopyasıysa (git clone ya da Manager'daki **Gecelik**), sohbetteki güncelleme düğmesi onu henüz güncelleyemez. Bildirimi "Restarting ComfyUI…" yazısında kalabilir. Bu hiçbir şeye zarar vermez. Orada anlatıldığı gibi bir kez `git pull` çalıştırın, ardından sayfayı yeniden yükleyin. 1.3.0'dan itibaren **Install and restart** git kopyalarında da çalışır.
 
 <Warning>
 Elle ya da otomatik yapılan her güncelleme, panelin kendi dosyalarını değiştirir. Panel klasöründeki dosyaları değiştirdiyseniz bir kopyasını başka bir yerde saklayın ya da kendi fork'unuzda çalışın. ComfyUI-MCP, uzaktaki bir ComfyUI'deki eski paneli kendiliğinden güncelleyebilir. Bunu kapatmak için ComfyUI-MCP'nin çalıştığı yerde `COMFYUI_MCP_PANEL_AUTOINSTALL=0` ayarlayın.

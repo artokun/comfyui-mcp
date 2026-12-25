@@ -42,7 +42,7 @@ JavaScript).
 The quickest way is [the app](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) for Mac, Windows and Linux. You need an AI agent that's ready on this computer first, for example Claude Code, already signed in. The app does the other steps below for you
 ([see it with pictures](./blog/desktop-app)).
 
-**On Windows:** the app isn't signed yet, so Windows may show a warning. Choose **More info**, then **Run anyway**. Some antivirus programs may block the app. If yours does, or you'd rather not continue past the warning, [use the terminal instead](./blog/desktop-app#if-you-prefer-the-terminal).
+**On Windows:** the app and its installer are signed, but Windows may still show a warning while this version is new. If it does, choose **More info**, then **Run anyway**. Some antivirus programs may block the app. If yours does, or you'd rather not continue past the warning, [use the terminal instead](./blog/desktop-app#if-you-prefer-the-terminal).
 
 To set it up by hand:
 
@@ -54,9 +54,13 @@ To set it up by hand:
    ```
 
    <Warning>
-   **In ComfyUI Manager,** click the version number on the panel's card (**ComfyUI MCP | Agent Panel**), choose the entry with the highest version number (1.3.0 or newer). Scroll down in that list and press the **Install** button there, not the one on the card. Go by the number, not by the word **Latest**: depending on your ComfyUI version, the right entry is called **Latest (1.3.0)** or just **1.3.0**. The entry that is already selected can be an old version. If the version isn't listed yet, wait a few minutes: Manager is still loading its list. The one you want has a warning triangle, because the registry hasn't reviewed it yet. **Nightly** works only if ComfyUI runs on this computer. Then click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). If Manager doesn't allow the install, use git as shown above.
+   **In ComfyUI Manager,** click the version number on the panel's card (**ComfyUI MCP | Agent Panel**), choose the entry with the highest version number (1.3.0 or newer). Scroll down in that list and press the **Install** button there, not the one on the card. Go by the number, not by the word **Latest**: depending on your ComfyUI version, the right entry is called **Latest (1.3.0)** or just **1.3.0**. The entry that is already selected can be an old version. If the version isn't listed yet, wait a few minutes: Manager is still loading its list. The one you want can have a warning triangle, because the registry hasn't reviewed it yet. **Nightly** works only if ComfyUI runs on this computer. Then click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). If Manager doesn't allow the install, use git as shown above.
 
-   Already have the panel? See [Updating the panel](#updating-the-panel).
+   To update, follow the same steps and choose the entry with the highest version number, not **Latest stable**. Don't use Manager's **Update** or **Update All** buttons for the panel: they can install an older version. If that happened, follow the steps again. Your chats, settings, apps and keys are kept. Manager 3.x has a different window: press **Switch Ver** there and pick the number.
+
+   If you already have the panel from **Nightly** or git, update it by running `git pull` in its folder, `custom_nodes/comfyui-mcp-panel`, then restart ComfyUI.
+
+   If `git pull` says files would be overwritten, close ComfyUI, move the folder `comfyui-mcp-panel` out of `custom_nodes` and run `git clone https://github.com/artokun/comfyui-mcp-panel` there again. Then start ComfyUI. Keep the old folder until the new one works, in case you had changed files in it. If the folder is a link, don't move it: rename it to `comfyui-mcp-panel.disabled`, as described on the [Installation](/docs/installation#two-copies-of-the-panel) page under “Two copies of the panel”.
    </Warning>
 
 2. **Sign in to the provider you want** once, so the background agent can use your
@@ -74,7 +78,7 @@ To set it up by hand:
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **Restart ComfyUI**, open the **Agent** tab, **pick a provider** (Claude /
+4. **Restart ComfyUI**, open the **ComfyUI-MCP** tab, **pick a provider** (Claude /
    ChatGPT chips), and click **Connect**. The panel links to the orchestrator's
    loopback bridge. Type a request and the agent responds. **Disconnect** unlinks
    it; the orchestrator keeps running until you stop it.
@@ -110,20 +114,9 @@ For external coding agents, use the [observer endpoint](./panel-observer) to ins
 
 ## Updating the panel
 
-If your panel is version 1.2.2 or older and a git copy (a git clone or Manager's **Nightly**), the update button in the chat can't update it yet. Its notice may stay on "Restarting ComfyUI…". Nothing is damaged by that. Update it once in one of the two ways below. From 1.3.0 on, **Install and restart** works for git copies too.
+The steps are under [Setup](#setup).
 
-**In ComfyUI Manager:**
-
-1. In ComfyUI, click **Extensions** at the top right.
-2. Choose **All installed** on the left. **Updates Available** can be empty even though there is an update.
-3. Click the card **ComfyUI MCP | Agent Panel**, then **Try Update**.
-4. When "To apply changes, please restart ComfyUI" appears, click **Apply Changes**.
-
-After ComfyUI starts, Manager can need a few minutes to load its list.
-
-**With git:** run `git pull` in the panel's folder in `custom_nodes`, restart ComfyUI and reload the page.
-
-Both ways were tested with Manager 4.6 and copies without changes of their own. Edited copies, other branches, older Managers and Manager 4.7 were not tested.
+If your panel is version 1.2.2 or older and a git copy (a git clone or Manager's **Nightly**), the update button in the chat can't update it yet. Its notice may stay on "Restarting ComfyUI…". Nothing is damaged by that. Run `git pull` once, as described there, then reload the page. From 1.3.0 on, **Install and restart** works for git copies too.
 
 <Warning>
 An update, by hand or automatic, replaces the panel's own files. If you have changed files in the panel's folder, keep a copy somewhere else or work in your own fork. ComfyUI-MCP can update an old panel on a remote ComfyUI by itself. To turn that off, set `COMFYUI_MCP_PANEL_AUTOINSTALL=0` where ComfyUI-MCP runs.

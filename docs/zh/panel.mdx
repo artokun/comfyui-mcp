@@ -36,7 +36,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 最快的方法是使用适用于 Mac、Windows 和 Linux 的[应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)。你需要先在这台电脑上准备好一个 AI 智能体，比如已经登录的 Claude Code；下面的其他步骤由应用替你完成。
 
-**在 Windows 上**：应用还没有签名，所以 Windows 可能会弹出警告。点击**更多信息**（More info），再点击**仍要运行**（Run anyway）。有些杀毒软件可能会拦截这个应用。如果你遇到这种情况，或者不想越过警告继续安装，可以[改用终端](/docs/zh/blog/desktop-app#如果你更习惯用终端)。
+**在 Windows 上**：应用和安装程序都已签名，但在这个版本刚发布时，Windows 仍可能弹出警告。如果弹出，请点击**更多信息**（More info），再点击**仍要运行**（Run anyway）。有些杀毒软件可能会拦截这个应用。如果你遇到这种情况，或者不想越过警告继续安装，可以[改用终端](/docs/zh/blog/desktop-app#如果你更习惯用终端)。
 
 如需手动设置：
 
@@ -48,9 +48,13 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.3.0 或更新）。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.3.0)** 或只有 **1.3.0**。已经选中的那一项可能是旧版本。如果列表里还没有这个版本，请等几分钟：Manager 仍在加载列表。你要选的那一项带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.3.0 或更新）。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.3.0)** 或只有 **1.3.0**。已经选中的那一项可能是旧版本。如果列表里还没有这个版本，请等几分钟：Manager 仍在加载列表。你要选的那一项可能带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
 
-   已经安装了面板？请看[更新面板](#更新面板)。
+   更新时，请按同样的步骤选择版本号最大的那一项，不要选择**最新稳定版**。不要对面板使用 Manager 的**更新**或**全部更新**按钮：它们可能会安装更旧的版本。如果已经发生，请重新按这些步骤操作。您的聊天、设置、应用和密钥都会保留。Manager 3.x 的窗口不同：请在那里点击 **Switch Ver**，再选择版本号。
+
+   如果你已经用**每夜**或 git 安装了面板，请在它的文件夹 `custom_nodes/comfyui-mcp-panel` 里运行 `git pull` 来更新，然后重启 ComfyUI。
+
+   如果 `git pull` 提示文件会被覆盖，请关闭 ComfyUI，把文件夹 `comfyui-mcp-panel` 移出 `custom_nodes`，在 `custom_nodes` 里重新运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，然后启动 ComfyUI。你可能在旧文件夹里改过文件，请保留它，直到新的可以正常使用。如果该文件夹是链接，请不要移动，而是按照[安装](/docs/zh/installation)页面“面板有两个副本”一节，将它重命名为 `comfyui-mcp-panel.disabled`。
    </Warning>
 
 2. **在你想用的服务商那里登录一次**，让后台智能体可以使用你的订阅：
@@ -67,7 +71,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **重启 ComfyUI**，打开**智能体**标签页，**选一个服务商**（Claude / ChatGPT
+4. **重启 ComfyUI**，打开 **ComfyUI-MCP** 标签页，**选一个服务商**（Claude / ChatGPT
    选项按钮），然后点击**连接**。面板会连上编排器的回环桥接。输入一条请求，智能体
    就会回应。**断开连接**会解除链接；编排器会一直运行，直到你手动停止它。
 
@@ -100,20 +104,9 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 ## 更新面板
 
-如果你的面板是 1.2.2 或更旧的版本，而且是 git 副本（git clone 或 Manager 的**每夜**），对话中的更新按钮还无法更新它。提示可能会一直停在“Restarting ComfyUI…”。这不会损坏任何东西。请用下面两种方式之一更新一次。从 1.3.0 起，**Install and restart** 也适用于 git 副本。
+更新步骤见[设置](#设置)。
 
-**在 ComfyUI Manager 里：**
-
-1. 在 ComfyUI 右上角点击**管理扩展功能**。
-2. 在左侧选择**全部已安装**。即使有更新，**有可用更新**也可能是空的。
-3. 点击卡片 **ComfyUI MCP | Agent Panel**，再点击**尝试更新**。
-4. 出现要求重启 ComfyUI 的消息时，点击**应用更改**。
-
-ComfyUI 启动后，Manager 可能需要几分钟才能加载列表。
-
-**用 git：** 在 `custom_nodes` 里的面板文件夹运行 `git pull`，重启 ComfyUI，然后重新加载页面。
-
-这两种方式都用 Manager 4.6 和没有自行修改过的副本测试过。修改过的副本、其他分支、较旧的 Manager 和 Manager 4.7 没有测试。
+如果你的面板是 1.2.2 或更旧的版本，而且是 git 副本（git clone 或 Manager 的**每夜**），对话中的更新按钮还无法更新它。提示可能会一直停在“Restarting ComfyUI…”。这不会损坏任何东西。请按那里的说明运行一次 `git pull`，然后重新加载页面。从 1.3.0 起，**Install and restart** 也适用于 git 副本。
 
 <Warning>
 无论手动还是自动，更新都会替换面板自己的文件。如果你改过面板文件夹里的文件，请在别处保留一份，或在自己的 fork 里工作。ComfyUI-MCP 可以自行更新远程 ComfyUI 上的旧面板。要关闭这项功能，请在运行 ComfyUI-MCP 的地方设置 `COMFYUI_MCP_PANEL_AUTOINSTALL=0`。
