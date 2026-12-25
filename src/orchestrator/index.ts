@@ -50,6 +50,8 @@ import {
 } from "../services/frontend-virtual-types.js";
 import { bridgeProofOk } from "../services/bridge-pairing.js";
 import { createPanelHealer } from "../services/panel-remote-heal.js";
+import { createPanelNotice } from "../services/panel-refusals.js";
+import { gitCopyNote } from "../services/git-copy-note.js";
 import { setupSecureBridge, resolveComfyuiPathForTarget, type SecureBridge } from "../services/secure-bridge.js";
 import { createLocalAdvertiser } from "../services/local-advertise.js";
 import {
@@ -79,7 +81,7 @@ import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
 import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
-import { isPanelAutoInstallDisabled } from "../services/panel-installer.js";
+import { isPanelAutoInstallDisabled, PanelUpdatePendingError, PanelUpdateRefusedError } from "../services/panel-installer.js";
 import { releaseOwnedPanelLock } from "../services/panel-pin-guard.js";
 import { StopAdmission, serveStopControl } from "./stop-control.js";
 import { observeWindowsChildren } from "./stop-windows.js";
@@ -295,7 +297,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
@@ -369,6 +371,7 @@ import {
 } from "../services/local-vram.js";
 import { getAgentSettings, setAgentSettings, normalizePreferredModels } from "../services/panel-settings.js";
 import {
+  BACKEND_LABELS,
   gatherEnvCapabilities,
   buildPanelSystemAppend,
   resolveBackends,
@@ -1627,7 +1630,25 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   };
   // What pods are given instead of the token; see UiBridge.useTicket.
   const bridgeTicket = randomBytes(24).toString("hex");
-  const healPanel = createPanelHealer();
+  /** The ComfyUI whose git copy of the panel was updated, until its new panel has heard about it. */
+  let gitCopyUpdatedOn: string | undefined;
+  const sayGitCopy = (tab: string): void => {
+    bridge.push({ type: "say", text: gitCopyNote(bridge.tabLocale(tab)) }, tab);
+  };
+  /** A tab can be open on another ComfyUI than the one in use. Phones have no such folder. */
+  const showsGitCopyOf = (tab: string, base: string): boolean => {
+    const at = bridge.tabOrigin(tab);
+    return !headlessTabs.has(tab) && (!at || !URL.canParse(at) || new URL(at).origin === new URL(base).origin);
+  };
+  /** Tabs that have their models frame, on which a panel may clear its chat. */
+  const chatReady = new Set<string>();
+  const panelNotice = createPanelNotice({
+    tabs: () => bridge.tabs().map(({ tab_id }) => tab_id),
+    shows: (tab, base) => chatReady.has(tab) && showsGitCopyOf(tab, base),
+    locale: (tab) => bridge.tabLocale(tab),
+    say: (tab, text) => bridge.push({ type: "say", text }, tab) > 0,
+  });
+  const healPanel = createPanelHealer({ gitCopyUpdated: (base) => (gitCopyUpdatedOn = base) });
   bridge.useTicket({
     value: bridgeTicket,
     proves: (proof) => bridgeProofOk(bridgeTicket, proof),
@@ -3172,6 +3193,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         `[panel-orchestrator] ${backend} agent failed to start — degraded THIS backend's conversation only, other providers unaffected (${message})`,
       );
     },
+    onStoppedMidAction: (key, error) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => stoppedMidActionSay(BACKEND_LABELS[backend] ?? backend, locale, error));
+    },
+    onMessageDropped: (key, said, opts) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => messageDroppedSay(BACKEND_LABELS[backend] ?? backend, said, opts, locale));
+    },
     waitForFiles: () => packageFiles?.wait(),
     onWaitingForFiles: (key) => pushSayToConversation(key, (locale) => updateWaitSay(locale)),
     // #468 — run-completion journal acks. `key` is the composite agent key; the
@@ -3805,6 +3834,54 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // #2290 — the hold is announced ONCE per render per tab. The bubble below fires from the
   // per-message send path, so without this a user who types three lines during one render is
   // told three times; the report asks for one signal per hold, not one per message.
+  /** The tab leaves `backend`: take back its messages that got no answer, from the agent's queue, mail
+   *  held after a failed start, and those waiting for a render. If other tabs still use the agent, only
+   *  this tab's waiting messages. Retires the agent otherwise. "seen" takes them out of the panel's
+   *  waiting list into the chat they belong to, so this must run before the panel changes the chat.
+   *  The notice waits for the new provider's models (pushModels). */
+  const leaveBackend = (panelTab: string, backend: string): void => {
+    const key = sharedKeyFor(backend);
+    const last = shouldRetireSharedAgent({
+      switchingTab: panelTab,
+      prevBackend: backend,
+      connected: bridge.tabs().map((t) => t.tab_id),
+      backendForTab,
+    });
+    const mine = last ? undefined : (mid: string | undefined) => turnOrigins.isFrom(mid, panelTab);
+    const mids = manager.takeUnread(key, mine);
+    const rest: NonNullable<ReturnType<typeof heldDuringGen.get>> = [];
+    for (const item of heldDuringGen.get(key) ?? []) {
+      const mid = item.opts.mid as string | undefined;
+      if (item.opts.fromUser && (!mine || mine(mid))) mids.push(mid);
+      else if (!last) rest.push(item);
+    }
+    if (rest.length) heldDuringGen.set(key, rest);
+    else heldDuringGen.delete(key);
+    if (last) {
+      manager.retire(key);
+      bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
+    }
+    if (!mids.length) return;
+    unansweredFrom.set(panelTab, backend);
+    for (const mid of mids) {
+      if (!mid) continue;
+      turnOrigins.cancelMid(mid);
+      bridge.push({ type: "ack", ok: true, kind: "seen", mid }, panelTab);
+    }
+    // Until this arrives, the panel drops everything that isn't for the old chat.
+    bridge.push({ type: "turn", state: "done" }, panelTab);
+    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} left ${backend} — ${mids.length} message(s) without an answer`);
+  };
+  /** Tabs to tell that the provider they left didn't answer. */
+  const unansweredFrom = new Map<string, string>();
+  /** Right after the models frame: that is when the panel clears the old chat and shows the new one. */
+  const sayUnanswered = (panelTab: string): void => {
+    const backend = unansweredFrom.get(panelTab);
+    if (!backend) return;
+    unansweredFrom.delete(panelTab);
+    const text = unansweredSay(BACKEND_LABELS[backend] ?? backend, bridge.tabLocale(panelTab));
+    bridge.push({ type: "say", text }, panelTab);
+  };
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
   const llamacppOverrides = () => {
@@ -4310,6 +4387,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           manager.modelOverrideFor(agentKeyFor(panelTabId)) ?? currentModelFor(backend),
           backend,
         );
+        // After the models frame, on which a panel may clear its chat.
+        if (gitCopyUpdatedOn === getComfyUIBaseUrl() && showsGitCopyOf(panelTabId, gitCopyUpdatedOn)) {
+          gitCopyUpdatedOn = undefined;
+          sayGitCopy(panelTabId);
+        }
+        chatReady.add(panelTabId);
+        panelNotice.hello(panelTabId);
+        sayUnanswered(panelTabId);
       })
       .catch(() => {
         /* probe already logged; panel keeps its fallback list */
@@ -4537,7 +4622,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         !bridge.isCurrentHeadless(panelTab) &&
         !isPanelAutoInstallDisabled()
       ) {
-        void performPanelSync()
+        chatReady.delete(panelTab);
+        const syncBase = getComfyUIBaseUrl();
+        void performPanelSync({ automatic: true })
           .then((sync) => {
             // A panel that clears the floor needs no chat noise on every hello.
             // Every other outcome is actionable: synced => restart, pinned =>
@@ -4558,6 +4645,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                   `${announce ? "" : " (already reported — not repeated in chat)"}`,
               );
             }
+            if (sync.prepared) return panelNotice.tell(sync.prepared, syncBase);
             if (!announce) return;
             bridge.push({ type: "say", text: `⚠️ ${sync.message}` }, panelTab);
           })
@@ -4566,6 +4654,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // The explicit tool remains available for diagnosis and retry.
             const detail = err instanceof Error ? err.message : String(err);
             logger.warn(`[panel-orchestrator] panel auto-sync on hello failed: ${detail}`);
+            if (err instanceof PanelUpdateRefusedError) return panelNotice.tell(err.news, syncBase);
+            if (err instanceof PanelUpdatePendingError) return;
             // #888 — the failure detail can be STALE: the sync's pre-scan ran
             // inside the reconnect/retarget window and can describe a tree the
             // retarget has since corrected away from, so "the pack is not present
@@ -4728,6 +4818,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           tabBackends.set(panelTab, tabBackends.get(migratedFrom)!);
         }
         tabBackends.delete(migratedFrom);
+        const left = unansweredFrom.get(migratedFrom);
+        if (left) unansweredFrom.set(panelTab, left);
+        unansweredFrom.delete(migratedFrom);
         if (headlessTabs.has(migratedFrom)) headlessTabs.add(panelTab);
         headlessTabs.delete(migratedFrom);
         if (blindTabs.has(migratedFrom)) blindTabs.add(panelTab);
@@ -4857,17 +4950,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // actively using. The NEW provider starts fresh or resumes its own
         // shared session (the panel replays the transcript as context on its
         // first message to a fresh provider).
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
         providerSwitched = true;
       }
       tabBackends.set(panelTab, backend);
@@ -5274,17 +5357,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // agent is SHARED, so retire only when no OTHER connected tab still
         // runs on that provider — one tab's switch must never stop an agent
         // other tabs are actively using.
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
       }
       if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
@@ -6714,6 +6787,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     const sendOpts = {
       title: event.title,
+      // The panel writes the message after a restart by itself. The user needn't hear about that one.
+      fromUser: isResumeNudge(event.text) ? undefined : (true as const),
+      said: event.text,
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT
@@ -7806,8 +7882,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.
     applyAllowed: applyAutoUpdateAllowed,
-    panelTick: async ({ apply }) => tickPanelAutoUpdate({ apply }),
+    panelTick: async ({ apply }) => {
+      const base = getComfyUIBaseUrl();
+      const tick = await tickPanelAutoUpdate({ apply });
+      if (tick.news) panelNotice.tell(tick.news, base);
+      return tick;
+    },
     announce: (text) => void bridge.push({ type: "say", text }),
+    announceGitCopy: () => {
+      for (const { tab_id } of bridge.tabs()) if (showsGitCopyOf(tab_id, getComfyUIBaseUrl())) sayGitCopy(tab_id);
+    },
     teardown: teardownCore,
   });
   if (stopAdmission) {

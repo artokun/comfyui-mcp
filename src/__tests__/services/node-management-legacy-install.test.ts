@@ -25,6 +25,7 @@ vi.mock("../../services/workspace-env.js", () => ({
   resolveInstallInterpreter: noProcess,
 }));
 vi.mock("../../services/panel-pin-guard.js", () => ({
+  targetsPanelPackExactly: () => false,
   withPanelPinGuard: (_op: string, _id: string, run: () => Promise<unknown>) => run(),
   withPanelMutationLock: (run: () => Promise<unknown>) => run(),
 }));

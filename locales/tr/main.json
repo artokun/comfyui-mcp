@@ -210,6 +210,9 @@
       "missing": "Seçtiğiniz {model} modeli {server} içinde yok. Model menüsünden başka birini seçin: {models}. {model} ile devam etmek için onu {server} içine kurun, sonra Bağlantıyı kes → Bağlan.",
       "no_tools": "Ollama'da kurulu modellerin hiçbiri araç kullanamıyor, bu yüzden ajan onlarla çalışamaz: {models}. Bir terminalde `ollama pull artokun/gemma4-comfyui-mcp:e4b` komutunu çalıştırın, sonra Bağlantıyı kes → Bağlan."
     },
+    "message_dropped": "{provider} aracısı aşağıdaki mesajda iki kez beklenmedik şekilde durdu. Mesaj, sonraki mesajınızla birlikte bile yeniden gönderilmez. Buraya yazmaya devam edebilirsiniz. Hâlâ yanıta ihtiyacınız varsa mesajı yeniden gönderin. Aracı yine durursa mesajı farklı yazın veya eklerini çıkarın.",
+    "message_dropped_fresh": "Eski konuşma durmasına yol açtığı için aracı şimdi yeni bir konuşma da başlatıyor. Burada daha önce söylenenleri artık bilmiyor.",
+    "message_dropped_notice": "{provider} aracısı, panelin kendiliğinden gönderdiği bir bildirimde (örneğin tamamlanan bir çalıştırma hakkında) iki kez beklenmedik şekilde durdu. Buraya yazmaya devam edebilirsiniz.",
     "message_queued_during_render": "Bir işleme sürüyor, GPU'yu ona bırakmak için mesajınızı sıraya aldım. Biter bitmez yanıtlayacağım.",
     "message_queued_opt_out": "İşleme sırasında da sohbet etmek isterseniz ~/.comfyui-mcp/.env dosyasında COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 ayarlayıp yeniden başlatın — o zaman yerel model ile ComfyUI GPU'yu paylaşır, bu da işlemeyi yavaşlatabilir veya VRAM'in tükenmesine yol açabilir.",
     "new_chat_durable_clear_failed": "Yeni sohbet başlatıldı, ancak önceki konuşmanın kayıtlı oturumu diskten silinemedi (yazma başarısız — dosya sistemi dolu ya da kilitli olabilir). Bu konuşmadaki ilk alışveriş tamamlanmadan orkestratör yeniden başlarsa ESKİ konuşma geri gelebilir; öyle olursa yeniden yeni bir sohbet başlatın.",
@@ -218,12 +221,22 @@
     "options_change_failed": "Model/çaba değiştirilemedi: {message}",
     "panel_heal": {
       "blocked": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager'ın güvenlik düzeyi onu buradan güncellemeye izin vermiyor. Bu ComfyUI'yi yöneten kişinin \"{pack}\" paketini {version} veya daha yeni bir sürüme güncellemesi ve ComfyUI'yi yeniden başlatması gerekiyor. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
-      "checkout": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager onu güncelleyemiyor, çünkü klasörü kendi dalı veya kendi değişiklikleri olan bir git kopyası. İçindekiler kaybolmasın diye bu klasörü custom_nodes dışında başka bir yere taşıyın. Klasörü custom_nodes içinde yeniden adlandırmak yetmez. ComfyUI'yi yeniden başlatın, ComfyUI-Manager'da \"{pack}\" paketini kurun ve ComfyUI'yi bir kez daha yeniden başlatın. Ya da git kullanıyorsanız klasörü yerinde bırakın, main dalına geçirin, pull yapın ve ComfyUI'yi yeniden başlatın. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
-      "download": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager yeni sürümü indiremedi. ComfyUI'nin çalıştığı bilgisayarın internete erişebildiğini kontrol edin. Ardından ComfyUI-Manager'da \"{pack}\" paketini {version} veya daha yeni bir sürüme güncelleyin, ComfyUI'yi yeniden başlatın ve bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
-      "failed": "⚠️ Bu panel güvenli bağlantı için çok eski ve otomatik olarak güncellenemedi. ComfyUI-Manager'da \"{pack}\" paketinin {version} veya daha yeni bir sürümünü yeniden kurun ve ComfyUI'yi yeniden başlatın. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
-      "forked": "⚠️ Bu panel güvenli bağlantı için çok eski. Değiştirilmiş bir kopya olduğu için ona dokunulmadı. Kopyanızı panelin {version} veya daha yeni bir sürümüne güncelleyin ve ComfyUI'yi yeniden başlatın. Ya da özgün paneli kullanmak için, iki panel olmaması adına önce kopyanızı custom_nodes klasöründen kaldırın, ardından ComfyUI-Manager'da \"{pack}\" paketini kurun ve ComfyUI'yi yeniden başlatın. Sonra bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin.",
-      "manual": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager onu güncelleyemiyor, çünkü bu kopyayı kendisi kurmadı veya kopya bozuk. Klasörünü custom_nodes dışında başka bir yere taşıyın. Klasörü custom_nodes içinde yeniden adlandırmak yetmez. ComfyUI'yi yeniden başlatın, ComfyUI-Manager'da \"{pack}\" paketini kurun ve ComfyUI'yi bir kez daha yeniden başlatın. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
-      "waiting": "Agent paneli güncelleniyor. ComfyUI Manager bekleniyor, bu yaklaşık 3 dakika sürebilir."
+      "checkout": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager onu güncelleyemiyor, çünkü klasörü kendi dalı veya kendi değişiklikleri olan bir git kopyası. Git kullanıyorsanız klasörü yerinde bırakın, main dalına geçirin, pull yapın ve ComfyUI'yi yeniden başlatın. Git yerel değişiklikleriniz olduğunu söylerse önce `git stash` çalıştırın. Git kullanmıyorsanız: {move} Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
+      "download": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager yeni sürümü indiremedi. ComfyUI'nin çalıştığı bilgisayarın internete erişebildiğini kontrol edin. {install} Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
+      "failed": "⚠️ Bu panel güvenli bağlantı için çok eski ve otomatik olarak güncellenemedi. {install} Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
+      "forked": "⚠️ Bu panel güvenli bağlantı için çok eski. Değiştirilmiş bir kopya olduğu için ona dokunulmadı. Kopyanızı panelin {version} veya daha yeni bir sürümüne güncelleyin ve ComfyUI'yi yeniden başlatın. Ya da özgün paneli kullanmak için: {move} Sonra bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin.",
+      "git_copy": "Bu panelin klasörü bir git kopyası. Dosyalarını değiştirdiyseniz ComfyUI Manager değişikliklerinizi kenara ayırmış olabilir. Klasörde yoklarsa `git stash list` çıktısına, adı `backup_` ile başlayan dallara ve `git reflog` çıktısına bakın.",
+      "install": "ComfyUI-Manager'da \"{pack}\" paketini arayın. Kartındaki sürüm numarasına tıklayın, {version} veya daha yenisini seçin (numaraya bakın), o listede aşağı kaydırın ve oradaki \"Yükle\" düğmesine basın. Ardından ComfyUI'yi yeniden başlatın.",
+      "manual": "⚠️ Bu panel güvenli bağlantı için çok eski ve ComfyUI Manager onu güncelleyemiyor, çünkü bu kopyayı kendisi kurmadı veya kopya bozuk. {move} Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin.",
+      "move": "Başlamadan önce bu adımları sonuna kadar okuyun, çünkü panel yerinde değilken bu sohbet kullanılamaz. Panelin klasörünü custom_nodes dışında başka bir yere taşıyın. Klasörü custom_nodes içinde yeniden adlandırmak yetmez. ComfyUI'yi yeniden başlatın. {install} Yeni sürüm kurulamazsa klasörü eski yerine geri taşıyın ve ComfyUI'yi yeniden başlatın: böylece eski duruma dönülür.",
+      "reload": "Panel güncellendi. Bu sayfayı yeniden yükleyin; iş akışınızı değiştirdiyseniz önce kaydedin.",
+      "waiting": "Agent paneli güncelleniyor. ComfyUI Manager bekleniyor, bu yaklaşık 3 dakika sürebilir.",
+      "outdated": "⚠️ Bu panel güvenli bağlantı için çok eski. ComfyUI Manager panel güncellemesine izin vermedi, bu yüzden hiçbir şey değiştirilmedi. Bu ComfyUI'yi yöneten kişinin önce ComfyUI'yi, ardından \"{pack}\" paketini {version} veya daha yeni bir sürüme güncellemesi ve ComfyUI'yi yeniden başlatması gerekiyor. Ardından bu sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yenileyin."
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager panel güncellemesine izin vermedi, bu yüzden hiçbir şey değiştirilmedi.",
+      "git": "ComfyUI'yi durdurun. \"{folder}\" klasöründe `git pull` çalıştırın. Git dosyaların üzerine yazılacağını söylerse klasörün adının sonuna .disabled ekleyin ve bunun yerine custom_nodes içinde `git clone https://github.com/artokun/comfyui-mcp-panel` çalıştırın. Ardından ComfyUI'yi başlatın.",
+      "registry": "Kendiniz güncellemek için Git gerekir. ComfyUI'yi durdurun ve \"{folder}\" klasörünü custom_nodes dışında başka bir yere taşıyın. Ardından custom_nodes içinde `git clone https://github.com/artokun/comfyui-mcp-panel` çalıştırın ve ComfyUI'yi yeniden başlatın."
     },
     "pi_no_credential": "pi'nin kullanılabilir bir sağlayıcı kimlik bilgisi yok — bağlantı hazır diye selamlar, sonra ilk mesajınızda başarısız olur. Bir sağlayıcı yapılandırın: bir sağlayıcı API anahtarı ayarlayıp (örneğin OPENAI_API_KEY / CEREBRAS_API_KEY) orkestratörü yeniden başlatın ya da `pi` komutunu bir kez çalıştırıp `/login` yapın (~/.pi/agent/auth.json içinde saklanır), sonra Bağlantıyı kes → Bağlan. Bunlardan birini zaten yaptıysanız kaydın eksiksiz olduğunu doğrulayın — `key` içermeyen bir ~/.pi/agent/auth.json kaydı, `apiKey` içermeyen bir models.json sağlayıcısı ya da olmayan bir dosyayı gösteren GOOGLE_APPLICATION_CREDENTIALS kimlik doğrulaması yapamaz. https://pi.dev",
     "restart_lost": {
@@ -245,6 +258,20 @@
     "update": {
       "incomplete": "Bir ComfyUI-MCP güncellemesi bir dakika sonra hâlâ bitmedi, bu yüzden ajan başlatılamadı. Mesajınız saklandı ve bir sonrakiyle birlikte gönderilecek. Biraz bekleyip yeniden yazın. Sorun sürerse ComfyUI-MCP'yi yeniden yükleyip yeniden başlatın.",
       "waiting": "Bir ComfyUI-MCP güncellemesi yükleniyor. Mesajınız saklandı ve yükleme biter bitmez gönderilecek; bu genellikle bir dakikadan kısa sürer."
+    },
+    "stopped_mid_action": "{provider} aracısı bir işleme başladıktan sonra beklenmedik şekilde durdu. İşlem iki kez çalışabileceği için görev ona kendiliğinden yeniden gönderilmez. Örneğin tuvalde ve kuyrukta şimdiye kadar ne yapıldığını kontrol edin. Ardından mesajınızı yeniden gönderin veya nasıl devam edileceğini yazın.",
+    "switch": {
+      "unanswered": "{provider} için son yazdığınız yanıtlanmadı, çünkü sağlayıcı daha önce değiştirildi. Yazdığınızı {provider} ile olan sohbetinizde bulabilirsiniz. Hâlâ yanıt istiyorsanız yeniden gönderin."
+    },
+    "panel_update": {
+      "prepared": "Bir panel güncellemesi hazır. Tamamlamak için ComfyUI'yi yeniden başlatın, ardından bu sayfayı yenileyin.",
+      "missed": "Daha yeni bir panel var, ancak ComfyUI Manager onu kurmadı.",
+      "older": "ComfyUI Manager, panelin daha eski bir sürümünü kurdu: {version}.",
+      "copies": "Bu panelin iki kopyası yüklü. custom_nodes/{own} kalsın. ComfyUI'yi kapatın, custom_nodes/{other} klasörünün adını {other}.disabled yapın ve ComfyUI'yi yeniden açın.",
+      "copies_unsure": "Bu panel custom_nodes içinde iki kez var: {own} ve {other}. ComfyUI'yi kapatın. İkisinden biri diğerine bağlantıysa yalnızca bağlantının adını, değilse ihtiyacınız olmayanın adını değiştirin. Adın sonuna .disabled ekleyin ve ComfyUI'yi yeniden açın.",
+      "outdated": "Daha yeni bir panel var, ancak bu ComfyUI çok eski olduğu için ComfyUI Manager onu kuramıyor. Önce ComfyUI'yi güncelleyin ve yeniden başlatın.",
+      "gone": "ComfyUI Manager'dan paneli güncellemesi istendi ve artık \"{folder}\" klasörü yok. Paneli geri getirmek için Git gerekir. ComfyUI'yi durdurun, custom_nodes içinde `git clone https://github.com/artokun/comfyui-mcp-panel` çalıştırın ve ComfyUI'yi yeniden başlatın.",
+      "gone_off": "Panel artık \"{folder}\" konumunda değil, ama devre dışı bırakılmış bir kopyası var. O kopyayı kullanmak için ComfyUI'yi durdurun, \"{off}\" klasörünün adını \"{folder}\" yapın ve ComfyUI'yi yeniden başlatın."
     }
   }
 }

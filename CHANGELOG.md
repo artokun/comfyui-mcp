@@ -4,6 +4,29 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.2.7] - 2026-12-24
+
+### MCP
+
+#### Added
+- The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version is signed, but Windows may still warn about it while it is new. (#3171)
+
+#### Fixed
+- After a crash, the agent never runs a turn again by itself if that turn had already begun an action. The chat says that the action may have run and asks you to check first. (#3190)
+- When an agent restarts, stops or is switched to another provider, every message you wrote is answered, sent again or shown in the chat. Before, a message could disappear.
+- Codex, Gemini, Grok and Qwen start again with your next message after their program has ended, and continue the conversation.
+- When ComfyUI Manager has a panel update ready for the next start of ComfyUI, the chat says so once and asks you to restart. Before, it said "Updated" with the same version twice, again and again.
+- Where ComfyUI has a Manager, only Manager updates the panel's files. If it doesn't allow a panel update or doesn't install it, the files stay as they are. The chat says so once each time the bridge runs, and names the steps to update by hand. Only if an update that Manager accepted leaves no panel behind does the bridge install the panel again.
+- Before it updates the panel, the bridge checks that the version on offer is newer. Before, it could install an older one.
+- If a panel update can't go through, the chat names the first step: `git pull` for a git copy, and what to do if git refuses; renaming a second copy of the panel, so that ComfyUI no longer loads it; or updating ComfyUI when it is too old for its Manager.
+- A copy of the panel whose folder name ends in `.disabled` no longer stops updates. ComfyUI doesn't load such a folder. If the only copy is switched off like this, the bridge doesn't install another one by itself.
+- The panel's tab is called ComfyUI-MCP from panel 1.3.0 on. The bridge knows both names. Before, it asked for the "Agent" tab and could take the panel for missing.
+- For a panel update, the bridge restarts a remote ComfyUI once per panel version at most, also when the bridge itself restarts in between.
+- When an updated panel can't reload its page because a workflow has unsaved changes, the chat asks you to save it and reload the page.
+- Texts that send you to ComfyUI Manager for the panel now name the version to choose and where to click. The plain Install button can take an old version. (#3183)
+- Panels installed with `git` on a remote ComfyUI: the update also finishes when the folder wasn't on a branch, and the chat says where your own changes to the files went.
+- The npm package no longer contains 11 scripts that only we use to publish the RunPod image.
+
 ## [1.2.6] - 2026-12-23
 
 ### MCP

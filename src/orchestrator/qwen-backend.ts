@@ -619,6 +619,12 @@ export class QwenBackend implements AgentBackend {
       this.agentCaps = init.agentCapabilities;
       this.authMethods = Array.isArray(init.authMethods) ? init.authMethods : [];
       this.client = client;
+      // A program that has ended answers nothing more. Without it run() returns, and the
+      // agent's restart starts a new one that resumes the session.
+      void client.exitPromise.then(() => {
+        void client.close().catch(() => {});
+        if (this.client === client) this.client = null;
+      });
       // Record what the live child was spawned with so a later setModel can detect
       // the model drifted and respawn (the model is spawn-pinned via --model) (P1).
       this.spawnedModel = this.model;
@@ -782,6 +788,7 @@ export class QwenBackend implements AgentBackend {
     // Process the neutral channel one turn at a time.
     let turnSeq = 0;
     for await (const turn of opts.channel) {
+      if (!this.client) return;
       // LIVE MODEL SWITCH (P1): PanelAgent treats setModel as live and does NOT
       // restart run() for a model-only change, so the persistent loop adopts it
       // here. The model is spawn-pinned, so a switch means respawning the CLI with
@@ -799,6 +806,7 @@ export class QwenBackend implements AgentBackend {
         };
       }
       yield* stampTurn(this.runTurn(this.client, turn, opts.onActivity), ++turnSeq);
+      if (!this.client) return;
     }
   }
 
