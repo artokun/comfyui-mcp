@@ -400,6 +400,7 @@ personnalisé** :
 1. Réglages ComfyUI → **Comfy MCP Agent → Endpoint personnalisé** →
    définissez l'**URL de base de l'endpoint** (incluez le `/v1`, par ex.
    `http://192.168.1.20:8000/v1`).
+   Sauf si l'adresse est `localhost`, `127.0.0.1` ou `[::1]`, le panel [demande une fois dans chaque navigateur](/docs/fr/panel#confirmer-une-adresse) avant de l'utiliser.
 2. Si le serveur a besoin d'une clé : **Définir la clé API…** — une
    saisie masquée ; la clé est stockée `0600` par l'orchestrateur dans
    `~/.comfyui-mcp`, jamais dans les réglages ComfyUI ni le chat.

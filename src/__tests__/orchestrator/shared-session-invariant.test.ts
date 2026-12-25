@@ -131,16 +131,12 @@ describe("sessions are orchestrator-scoped, never workflow-scoped (#884)", () =>
 
   it("SOURCE: a provider switch retires the shared agent only when NO other tab still uses it", () => {
     const src = indexSrc();
-    const sites = [...src.matchAll(/manager\.retire\(/g)];
-    // Exactly the two provider-switch sites (hello + set_backend) — nothing else
-    // retires an agent, and both are guarded by the shared-usage check.
-    expect(sites.length).toBe(2);
-    for (const m of sites) {
-      const before = src.slice(Math.max(0, m.index! - 600), m.index!);
-      expect(before, "retire must be guarded by shouldRetireSharedAgent").toContain(
-        "shouldRetireSharedAgent(",
-      );
-    }
+    // One place retires an agent, guarded by the shared-usage check. Both provider-switch
+    // paths (hello + set_backend) go through it.
+    expect([...src.matchAll(/manager\.retire\(/g)]).toHaveLength(1);
+    const leave = src.slice(src.indexOf("const leaveBackend = "));
+    expect(leave).toMatch(/^[\s\S]{0,120}const last = shouldRetireSharedAgent\([\s\S]{0,1200}if \(last\) \{\s*manager\.retire\(key\);/);
+    expect([...src.matchAll(/^ +leaveBackend\(panelTab, prev\);/gm)]).toHaveLength(2);
   });
 
   it("SOURCE: scope mutations are stamped with the TURN's issue-time workflow, never re-resolved (codex r1 P0 / r2)", () => {

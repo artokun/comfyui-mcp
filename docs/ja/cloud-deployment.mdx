@@ -130,6 +130,8 @@ Private Network Access）。トンネルはブリッジに有効な TLS の `wss
 `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET` を設定します — どちらもすべての
 ComfyUI リクエスト（HTTP + キューウォッチャーの WebSocket）に乗るので、コネクタはゲートを
 通り、人間のサインインページはブラウザー向けに残ります。
+
+ログインが必要な ComfyUI のアドレスを ComfyUI の設定で指定した場合、パネルは使う前に[ブラウザーごとに 1 回確認します](/docs/ja/panel#アドレスの確認)。シェルで `COMFYUI_URL` を設定した状態で、ComfyUI-MCP が 1.2.7 以前から自動で更新された場合は、ComfyUI-MCP を 1 回再起動してください。
 </Note>
 
 ### すべてを自分のマシンに置く（Cloudflare なし）

@@ -71,7 +71,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **重启 ComfyUI**，打开**智能体**标签页，**选一个服务商**（Claude / ChatGPT
+4. **重启 ComfyUI**，打开**ComfyUI-MCP**（1.2.2 及更早版本：**智能体**）标签页，**选一个服务商**（Claude / ChatGPT
    选项按钮），然后点击**连接**。面板会连上编排器的回环桥接。输入一条请求，智能体
    就会回应。**断开连接**会解除链接；编排器会一直运行，直到你手动停止它。
 
@@ -111,6 +111,17 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 <Warning>
 无论手动还是自动，更新都会替换面板自己的文件。如果你改过面板文件夹里的文件，请在别处保留一份，或在自己的 fork 里工作。ComfyUI-MCP 可以自行更新旧面板。要关闭这项功能，请在运行 ComfyUI-MCP 的地方设置 `COMFYUI_MCP_PANEL_AUTOINSTALL=0`。
 </Warning>
+
+## 确认地址
+
+打开同一个 ComfyUI 的所有浏览器共用 ComfyUI 的设置。从面板 1.3.0 起，面板在使用这些设置中的地址之前，会在每个浏览器中询问一次；地址是 `localhost`、`127.0.0.1` 或 `[::1]` 时不询问。这适用于代理、Ollama、自定义端点和远程 ComfyUI 的地址。
+
+通知会显示该地址和两个按钮：
+
+- **使用此地址：** 浏览器会再问一次。按下“确定”后，面板就会使用该地址。
+- **不使用：** 面板不使用该地址。对于 Ollama 和自定义端点，代理也会清除它保存的地址。如需再次询问，请在 ComfyUI 的设置中清除该地址，然后重新输入。
+
+启动 ComfyUI-MCP 时给出的地址（例如通过 `COMFYUI_URL`）不需要确认。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
 
 ## 能做什么
 

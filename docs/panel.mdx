@@ -78,7 +78,7 @@ To set it up by hand:
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **Restart ComfyUI**, open the **Agent** tab, **pick a provider** (Claude /
+4. **Restart ComfyUI**, open the **ComfyUI-MCP** tab (**Agent** up to version 1.2.2), **pick a provider** (Claude /
    ChatGPT chips), and click **Connect**. The panel links to the orchestrator's
    loopback bridge. Type a request and the agent responds. **Disconnect** unlinks
    it; the orchestrator keeps running until you stop it.
@@ -121,6 +121,17 @@ If your panel is version 1.2.2 or older and a git copy (a git clone or Manager's
 <Warning>
 An update, by hand or automatic, replaces the panel's own files. If you have changed files in the panel's folder, keep a copy somewhere else or work in your own fork. ComfyUI-MCP can update an old panel by itself. To turn that off, set `COMFYUI_MCP_PANEL_AUTOINSTALL=0` where ComfyUI-MCP runs.
 </Warning>
+
+## Confirming an address
+
+Every browser that opens the same ComfyUI shares ComfyUI's settings. From panel 1.3.0 on, the panel asks once in each browser before it uses an address from these settings, unless it is `localhost`, `127.0.0.1` or `[::1]`. This covers the addresses of the agent, Ollama, the custom endpoint and a remote ComfyUI.
+
+A notice shows the address, with two buttons:
+
+- **Use this address:** the browser asks once more. After you press OK, the panel uses the address.
+- **Don't use it:** the panel leaves the address out. For Ollama and the custom endpoint, the agent also clears the address it has saved. To be asked again, clear the address in ComfyUI's settings and enter it again.
+
+An address you give ComfyUI-MCP when you start it, for example with `COMFYUI_URL`, needs no confirmation. If ComfyUI-MCP updated itself from 1.2.7 or older while `COMFYUI_URL` was set in the shell, restart ComfyUI-MCP once.
 
 ## What it can do
 

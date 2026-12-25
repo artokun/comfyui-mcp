@@ -149,6 +149,8 @@ do Access e defina `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET` — os
 dois viajam em toda requisição do ComfyUI (HTTP + o WebSocket do
 observador de fila), então o conector passa o portão enquanto a página de
 login humano continua no ar para os navegadores.
+
+Se o endereço de um ComfyUI com login vier das configurações do ComfyUI, o painel [pergunta uma vez em cada navegador](/docs/pt-BR/panel#confirmar-um-endereço) antes de usá-lo. Se o ComfyUI-MCP se atualizou sozinho a partir da versão 1.2.7 ou anterior enquanto `COMFYUI_URL` estava definida no shell, reinicie o ComfyUI-MCP uma vez.
 </Note>
 
 ### Mantenha tudo na sua máquina (sem Cloudflare)

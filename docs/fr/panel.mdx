@@ -81,7 +81,7 @@ Pour une installation manuelle :
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **Redémarrez ComfyUI**, ouvrez l'onglet **Agent**, **choisissez un fournisseur**
+4. **Redémarrez ComfyUI**, ouvrez l'onglet **ComfyUI-MCP** (jusqu'à la version 1.2.2 : **Agent**), **choisissez un fournisseur**
    (puces Claude / ChatGPT), puis cliquez sur **Connecter**. Le panneau se relie au
    pont loopback de l'orchestrateur. Saisissez une requête et l'agent répond.
    **Déconnecter** rompt le lien ; l'orchestrateur continue de tourner jusqu'à ce
@@ -129,6 +129,17 @@ Si votre panneau est en version 1.2.2 ou antérieure et qu'il s'agit d'une copie
 <Warning>
 Une mise à jour, manuelle ou automatique, remplace les fichiers du panneau. Si vous avez modifié des fichiers dans son dossier, gardez-en une copie ailleurs ou travaillez dans votre propre fork. ComfyUI-MCP peut mettre à jour de lui-même un ancien panneau. Pour désactiver cela, définissez `COMFYUI_MCP_PANEL_AUTOINSTALL=0` là où ComfyUI-MCP s'exécute.
 </Warning>
+
+## Confirmer une adresse
+
+Tous les navigateurs qui ouvrent le même ComfyUI partagent les paramètres de ComfyUI. À partir du panel 1.3.0, le panel demande une fois dans chaque navigateur avant d'utiliser une adresse de ces paramètres, sauf s'il s'agit de `localhost`, `127.0.0.1` ou `[::1]`. Cela concerne les adresses de l'agent, d'Ollama, de l'endpoint personnalisé et d'un ComfyUI distant.
+
+Un avis affiche l'adresse, avec deux boutons :
+
+- **Utiliser cette adresse :** le navigateur demande encore une fois. Une fois que vous avez cliqué sur OK, le panel utilise l'adresse.
+- **Ne pas l'utiliser :** le panel n'utilise pas l'adresse. Pour Ollama et l'endpoint personnalisé, l'agent efface aussi l'adresse qu'il a enregistrée. Pour que la question soit posée à nouveau, effacez l'adresse dans les paramètres de ComfyUI et saisissez-la de nouveau.
+
+Une adresse que vous donnez à ComfyUI-MCP à son démarrage, par exemple avec `COMFYUI_URL`, n'a pas besoin d'être confirmée. Si ComfyUI-MCP s'est mis à jour lui-même depuis la version 1.2.7 ou une version antérieure alors que `COMFYUI_URL` était définie dans le shell, redémarrez ComfyUI-MCP une fois.
 
 ## Ce qu'il sait faire
 

@@ -463,6 +463,16 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     why: "every branch of the ternary above, in sayLocalModelProblem(), is a trFor call in the tab's language",
   },
   {
+    file: "orchestrator/index.ts",
+    fragment: `bridge.push({ type: "say", text }, panelTab);`,
+    why: "sayUnanswered: unansweredSay() in start-failure-notice.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: `text: gitCopyNote(bridge.tabLocale(tab))`,
+    why: "gitCopyNote() in services/git-copy-note.ts is a trFor call in the tab's language",
+  },
+  {
     file: "services/ui-bridge.ts",
     fragment: `say: (text) => send({ type: "say", text })`,
     why: "WaitingPage.say only carries the line; its one caller, tellPage() in panel-remote-heal.ts, trFor's it in page.locale",
@@ -471,6 +481,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     file: "orchestrator/index.ts",
     fragment: `announce: (text) => void bridge.push({ type: "say", text })`,
     why: "TRANSLATED ELSEWHERE (pending): self-restarter owns it, and it broadcasts to every tab at once",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: 'say: (tab, text) => bridge.push({ type: "say", text }, tab)',
+    why: "createPanelNotice hands over panelNewsText in the tab's language",
   },
   {
     file: "orchestrator/start-failure-notice.ts",

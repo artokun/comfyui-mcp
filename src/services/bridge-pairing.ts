@@ -28,6 +28,9 @@ import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, wr
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+/** The first panel that sends a proof. */
+export const PROOF_PANEL_VERSION = "1.2.2";
+
 /** Domain-separation prefix for the signed message. Must match the panel. */
 export const BRIDGE_SIG_PREFIX = "cmcp-bridge-v1\n";
 /** The URL-fragment parameter the panel reads K from. Must match the panel. */
@@ -144,8 +147,8 @@ export function announcePairingOnce(comfyuiUrl: string, key: string): void {
       ` Open this link in your browser to pair ${origin}:`,
       `   ${link}`,
       "",
-      " Or paste this code into the pod's Agent Panel. Click the status",
-      " pill at the top of the panel: the pairing card is first in that",
+      " Or paste this code into the pod's Agent Panel. Press the gear",
+      " at the top of the panel: the pairing card is first in that",
       " menu. (Panel 0.15.189 and older: Settings → Advanced → Pairing",
       " code.)",
       `   ${key}`,

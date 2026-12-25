@@ -113,6 +113,8 @@ HTTPS 页面到达智能体时**没有浏览器提示、不用复制任何东西
 实例，创建一把 Access **服务令牌** 并设置 `CF_ACCESS_CLIENT_ID` +
 `CF_ACCESS_CLIENT_SECRET` —— 两者会骑在每一次 ComfyUI 请求上（HTTP + 队列监视器
 WebSocket），于是连接器能过门，而给人看的登录页仍然留给浏览器。
+
+如果需要登录的 ComfyUI 的地址来自 ComfyUI 的设置，面板在使用之前会[在每个浏览器中询问一次](/docs/zh/panel#确认地址)。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
 </Note>
 
 ### 全部留在你的机器上（不用 Cloudflare）

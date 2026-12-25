@@ -129,6 +129,8 @@ npx -y comfyui-mcp@latest connect https://<pod-id>-3000.proxy.runpod.net
 `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET` — يركب كلاهما كل طلب ComfyUI
 (HTTP + WebSocket مراقب قائمة الانتظار)، فيمرّ الموصّل البوابة بينما تبقى صفحة
 تسجيل الدخول البشرية للمتصفحات.
+
+إذا كان عنوان ComfyUI الذي يتطلب تسجيل دخول من إعدادات ComfyUI بدلًا من ذلك، [تسأل اللوحة مرة واحدة في كل متصفح](/docs/ar/panel#تأكيد-عنوان) قبل أن تستخدمه. إذا حدّث ComfyUI-MCP نفسه من الإصدار 1.2.7 أو أقدم بينما كان `COMFYUI_URL` مضبوطًا في الصدفة، فأعد تشغيل ComfyUI-MCP مرة واحدة.
 </Note>
 
 ### أبقِ كل شيء على جهازك (بلا Cloudflare)

@@ -17,6 +17,7 @@
     <section id="home" role="tabpanel" aria-labelledby="tab-home">
       <h1></h1>
       <p></p>
+      <button id="more" class="link" hidden></button>
       <progress max="100" hidden></progress>
       <ol id="steps">
         <li id="agent"><i></i><div><b>ComfyUI-MCP Agent</b><span></span></div></li>
@@ -31,7 +32,8 @@
       <ul></ul>
       <form>
         <label for="url">Add another</label>
-        <div><input id="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8188" /><button>Add</button></div>
+        <div><input id="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8188" aria-describedby="url-error" /><button>Add</button></div>
+        <small id="url-error" role="alert" hidden>That isn't an address. Try one like http://192.168.1.20:8188.</small>
       </form>
     </section>
     <section id="agents" role="tabpanel" aria-labelledby="tab-agents" hidden>
@@ -42,7 +44,7 @@
     </section>
     <section id="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
       <h1>Settings</h1>
-      <label class="line"><span>Start when I log in</span><input type="checkbox" id="login" /></label>
+      <label class="line"><span>Start when I log in<small id="login-note" role="status"></small></span><input type="checkbox" id="login" /></label>
       <div class="line"><span>Updates<small id="versions"></small></span><button id="update"></button></div>
       <div class="line"><span>Problems</span><button id="log">Show log</button><button id="restart">Restart</button></div>
       <div class="line"><span>Quit<small>Your agent stops too</small></span><button id="quit">Quit</button></div>

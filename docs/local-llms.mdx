@@ -383,6 +383,8 @@ the **Custom endpoint** provider:
 
 1. ComfyUI Settings → **Comfy MCP Agent → Custom endpoint** → set the
    **Endpoint base URL** (include the `/v1`, e.g. `http://192.168.1.20:8000/v1`).
+   Unless the address is `localhost`, `127.0.0.1` or `[::1]`, the panel
+   [asks once in each browser](./panel#confirming-an-address) before it uses it.
 2. If the server needs a key: **Set API key…** — a masked input; the key is
    stored `0600` by the orchestrator in `~/.comfyui-mcp`, never in ComfyUI
    settings or chat.

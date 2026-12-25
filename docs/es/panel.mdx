@@ -79,7 +79,7 @@ Para configurarlo a mano:
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **Reinicia ComfyUI**, abre la pestaña **Agente**, **elige un proveedor** (los chips de
+4. **Reinicia ComfyUI**, abre la pestaña **ComfyUI-MCP** (hasta la versión 1.2.2: **Agente**), **elige un proveedor** (los chips de
    Claude / ChatGPT) y pulsa **Conectar**. El panel se enlaza con el puente de loopback del
    orquestador. Escribe una petición y el agente responde. **Desconectar** deshace el
    enlace; el orquestador sigue en marcha hasta que lo pares tú.
@@ -125,6 +125,17 @@ Si tu panel es la versión 1.2.2 o anterior y es una copia de git (un clon de gi
 <Warning>
 Una actualización, manual o automática, reemplaza los archivos propios del panel. Si has cambiado archivos en la carpeta del panel, guarda una copia en otro sitio o trabaja en tu propio fork. ComfyUI-MCP puede actualizar por sí solo un panel antiguo. Para desactivarlo, define `COMFYUI_MCP_PANEL_AUTOINSTALL=0` donde se ejecuta ComfyUI-MCP.
 </Warning>
+
+## Confirmar una dirección
+
+Todos los navegadores que abren el mismo ComfyUI comparten los ajustes de ComfyUI. A partir del panel 1.3.0, el panel pregunta una vez en cada navegador antes de usar una dirección de estos ajustes, salvo que sea `localhost`, `127.0.0.1` o `[::1]`. Esto se aplica a las direcciones del agente, de Ollama, del endpoint personalizado y de un ComfyUI remoto.
+
+Un aviso muestra la dirección, con dos botones:
+
+- **Usar esta dirección:** el navegador pregunta una vez más. Cuando pulsas Aceptar, el panel usa la dirección.
+- **No usarla:** el panel no usa la dirección. En el caso de Ollama y del endpoint personalizado, el agente también borra la dirección que tiene guardada. Para que se te pregunte de nuevo, borra la dirección en los ajustes de ComfyUI y vuelve a escribirla.
+
+Una dirección que le das a ComfyUI-MCP al iniciarlo, por ejemplo con `COMFYUI_URL`, no necesita confirmación. Si ComfyUI-MCP se actualizó solo desde la versión 1.2.7 o una anterior mientras `COMFYUI_URL` estaba definida en la shell, reinicia ComfyUI-MCP una vez.
 
 ## Qué puede hacer
 
