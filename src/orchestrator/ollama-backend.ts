@@ -92,6 +92,8 @@ export interface OllamaBackendDeps {
   api?: "ollama" | "openai";
   /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
   apiKey?: string;
+  /** Send no default temperature: some hosted models refuse the pinned 0 (#2535). */
+  omitTemperature?: boolean;
   comfyuiUrl?: string;
   /** Re-read before every attempt, including a retry that waited on a rate limit. */
   isBlind?: () => boolean;
@@ -1026,7 +1028,7 @@ export class OllamaBackend implements AgentBackend {
    * and would trade one backend's breakage for local Ollama's tool precision.
    */
   protected defaultTemperature(): number | undefined {
-    return 0;
+    return this.deps.omitTemperature ? undefined : 0;
   }
 
   /** The `temperature` field to spread into a chat body, or nothing at all. */

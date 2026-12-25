@@ -1682,6 +1682,33 @@ describe("inline image delivery (per-model vision, graceful degradation)", () =>
     expect(user.content[1].image_url?.url.startsWith("data:image/png;base64,")).toBe(true);
   });
 
+  it("openai dialect: temperature is pinned to 0 unless the provider omits it", async () => {
+    const send = async (omitTemperature?: boolean) => {
+      const backend = new OllamaBackend({
+        api: "openai",
+        host: "http://127.0.0.1:9999/v1",
+        apiKey: "sk-test",
+        model: "vendor/model",
+        omitTemperature,
+        comfyuiUrl: "http://127.0.0.1:8188",
+        connectToolClients: async () => ({ comfyui: fakeMcpClient(COMFY_META).client }),
+      });
+      await collect(backend, turnsOf(IMG_TURN));
+      return openaiChatRequests.at(-1);
+    };
+    const saved = process.env.COMFYUI_MCP_OLLAMA_TEMPERATURE;
+    delete process.env.COMFYUI_MCP_OLLAMA_TEMPERATURE;
+    try {
+      expect(await send()).toHaveProperty("temperature", 0);
+      expect(await send(true)).not.toHaveProperty("temperature");
+      process.env.COMFYUI_MCP_OLLAMA_TEMPERATURE = "1";
+      expect(await send(true)).toHaveProperty("temperature", 1);
+    } finally {
+      if (saved === undefined) delete process.env.COMFYUI_MCP_OLLAMA_TEMPERATURE;
+      else process.env.COMFYUI_MCP_OLLAMA_TEMPERATURE = saved;
+    }
+  });
+
   it("a rejecting endpoint gets ONE retry without images + an honest note both ways", async () => {
     const { client } = fakeMcpClient(COMFY_META);
     const backend = new OllamaBackend({

@@ -26,6 +26,7 @@ export type BackendId =
   | "minimax"
   | "atlascloud"
   | "hopscotch"
+  | "aigrow"
   | "ollama"
   | "openrouter"
   | "copilot";

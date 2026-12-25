@@ -9,6 +9,7 @@ import {
   resolveMiniMaxCredentials,
   resolveAtlasCloudCredentials,
   resolveHopscotchCredentials,
+  resolveAigrowCredentials,
   resolveOpenAICodexOAuth,
   __testing,
 } from "../../services/code-provider-auth.js";
@@ -126,6 +127,31 @@ describe("resolveHopscotchCredentials", () => {
 
   it("throws when HOPSCOTCH_API_KEY is not set", () => {
     expect(() => resolveHopscotchCredentials()).toThrow(/HOPSCOTCH_API_KEY/);
+  });
+});
+
+describe("resolveAigrowCredentials", () => {
+  afterEach(() => {
+    delete process.env.AIGROW_API_KEY;
+    delete process.env.COMFYUI_MCP_AIGROW_BASE_URL;
+  });
+
+  it("reads AIGROW_API_KEY and default base URL", () => {
+    process.env.AIGROW_API_KEY = "aigrow-test-key";
+    const creds = resolveAigrowCredentials();
+    expect(creds.apiKey).toBe("aigrow-test-key");
+    expect(creds.baseUrl).toBe(__testing.AIGROW_DEFAULT_BASE);
+  });
+
+  it("honors a base URL override (trailing slash stripped)", () => {
+    process.env.AIGROW_API_KEY = "aigrow-test-key";
+    process.env.COMFYUI_MCP_AIGROW_BASE_URL = "https://aigrow.example/v1/";
+    expect(resolveAigrowCredentials().baseUrl).toBe("https://aigrow.example/v1");
+  });
+
+  it("throws when AIGROW_API_KEY is not set", () => {
+    delete process.env.AIGROW_API_KEY;
+    expect(() => resolveAigrowCredentials()).toThrow(/AIGROW_API_KEY/);
   });
 });
 

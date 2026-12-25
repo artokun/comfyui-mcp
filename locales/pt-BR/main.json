@@ -1,6 +1,7 @@
 {
   "banner": {
     "ready": {
+      "aigrow": "🟢 Agente comfyui-mcp pronto: {label} via AIGROW. Pode perguntar.",
       "antigravity": "🟢 Agente comfyui-mcp pronto — {label} via Antigravity CLI, na sua assinatura do Google AI. Observação: os turnos do agy mostram apenas a resposta final (sem progresso das ferramentas ao vivo). Pode perguntar.",
       "atlascloud": "🟢 Agente comfyui-mcp pronto — {label} via Atlas Cloud. Pode perguntar.",
       "chatgpt": "🟢 Agente comfyui-mcp pronto — {label} na sua assinatura do ChatGPT (OAuth direto). Pode perguntar.",
@@ -177,6 +178,7 @@
     "blind_on": "Modo cego LIGADO — as ferramentas de imagem do agente deixam de entregar pixels (vale a partir do próximo turno; a sessão continua automaticamente).",
     "custom_no_base_url": "Nenhum endpoint configurado — defina a URL base em Configurações → Endpoint personalizado (inclua o /v1, por exemplo http://192.168.1.20:8000/v1 para vLLM, ou a URL compatível com OpenAI de um provedor hospedado), além de “Definir chave de API…” se o servidor exigir uma. Os dois valem imediatamente — depois conecte novamente.",
     "degraded": {
+      "aigrow": "O agente em segundo plano não está respondendo. O AIGROW não conseguiu iniciar. Defina AIGROW_API_KEY em aigrow.gg/dashboard/api; depois Desconectar → Conectar para tentar de novo.",
       "antigravity": "O agente em segundo plano não está respondendo — a CLI do Antigravity não conseguiu responder a `agy models`. Instale a partir de https://antigravity.google, rode `agy` uma vez e conclua o login do Google; depois Desconectar → Conectar para tentar de novo.",
       "atlascloud": "O agente em segundo plano não está respondendo — o Atlas Cloud não conseguiu iniciar. Defina ATLASCLOUD_API_KEY; depois Desconectar → Conectar para tentar de novo.",
       "chatgpt": "O agente em segundo plano não está respondendo — o OAuth direto do ChatGPT não conseguiu iniciar. Verifique se o arquivo ~/.codex/auth.json existe (rode `codex login`); depois Desconectar → Conectar para tentar de novo.",
