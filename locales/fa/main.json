@@ -235,7 +235,7 @@
     },
     "panel_refused": {
       "nothing_changed": "ComfyUI Manager اجازهٔ به‌روزرسانی پنل را نداد، بنابراین چیزی تغییر نکرد.",
-      "git": "برای اینکه خودتان آن را به‌روزرسانی کنید، ComfyUI را متوقف کنید، `git pull` را در \"{folder}\" اجرا کنید و ComfyUI را دوباره راه‌اندازی کنید.",
+      "git": "ComfyUI را متوقف کنید. در پوشهٔ \"{folder}\" دستور `git pull` را اجرا کنید. اگر git گفت که فایل‌هایی بازنویسی می‌شوند، به انتهای نام پوشه .disabled اضافه کنید و به‌جای آن `git clone https://github.com/artokun/comfyui-mcp-panel` را در custom_nodes اجرا کنید. سپس ComfyUI را راه‌اندازی کنید.",
       "registry": "برای اینکه خودتان آن را به‌روزرسانی کنید، به Git نیاز دارید. ComfyUI را متوقف کنید و پوشهٔ \"{folder}\" را از custom_nodes به جای دیگری ببرید. سپس `git clone https://github.com/artokun/comfyui-mcp-panel` را در custom_nodes اجرا کنید و ComfyUI را دوباره راه‌اندازی کنید."
     },
     "pi_no_credential": "‏pi هیچ اعتبارنامهٔ قابل‌استفاده‌ای از ارائه‌دهندگان ندارد — اتصال با پیام آماده سلام می‌کند و بعد در نخستین پیام شما شکست می‌خورد. یک ارائه‌دهنده پیکربندی کنید: کلید API یک ارائه‌دهنده را تنظیم کنید (مثلاً OPENAI_API_KEY / CEREBRAS_API_KEY) و هماهنگ‌کننده را دوباره اجرا کنید، یا یک بار `pi` را اجرا و `/login` کنید (در ‎~/.pi/agent/auth.json ذخیره می‌شود)، سپس «قطع اتصال» ← «اتصال» را بزنید. اگر یکی از این‌ها را انجام داده‌اید، کامل‌بودن مدخل را بررسی کنید — رکوردی در ‎~/.pi/agent/auth.json بدون `key` ، ارائه‌دهنده‌ای در models.json بدون `apiKey` ، یا GOOGLE_APPLICATION_CREDENTIALS که به فایلی ناموجود اشاره کند، نمی‌توانند احراز هویت شوند. https://pi.dev",

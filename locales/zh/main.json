@@ -235,7 +235,7 @@
     },
     "panel_refused": {
       "nothing_changed": "ComfyUI Manager 不允许更新面板，因此未做任何更改。",
-      "git": "如需自行更新，请停止 ComfyUI，在 \"{folder}\" 中运行 `git pull`，再启动 ComfyUI。",
+      "git": "请停止 ComfyUI。在文件夹 \"{folder}\" 中运行 `git pull`。如果 git 提示文件将被覆盖，请在该文件夹名称结尾加上 .disabled ，并改为在 custom_nodes 中运行 `git clone https://github.com/artokun/comfyui-mcp-panel`。然后启动 ComfyUI。",
       "registry": "如需自行更新，需要安装 Git。请停止 ComfyUI，并将文件夹 \"{folder}\" 移出 custom_nodes 到其他位置。然后在 custom_nodes 中运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再启动 ComfyUI。"
     },
     "pi_no_credential": "pi 没有可用的服务商凭据 —— 连接时会显示就绪，但你的第一条消息就会失败。请配置一个服务商：设置服务商 API 密钥（例如 OPENAI_API_KEY / CEREBRAS_API_KEY ）并重启编排器，或运行一次 `pi` 再执行 `/login`（保存在 ~/.pi/agent/auth.json），然后依次“断开连接”→“连接”。如果你已经做过其中之一，请检查条目是否完整 —— 缺少 `key` 的 ~/.pi/agent/auth.json 记录、缺少 `apiKey` 的 models.json 服务商，或指向不存在文件的 GOOGLE_APPLICATION_CREDENTIALS 都无法通过认证。https://pi.dev",

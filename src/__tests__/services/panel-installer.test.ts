@@ -1107,7 +1107,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     });
     const err = await runPanelAction("update", h.deps).catch((e) => e);
     expect(err).toMatchObject({ name: "PanelUpdateRefusedError", news: { outcome: "missed", dir, gitCopy: true } });
-    expect(err.message).toMatch(/Nothing else was tried.*run `git pull` in/);
+    expect(err.message).toMatch(/Nothing else was tried.*run `git pull`\. If git says that files would be overwritten, add \.disabled .* run `git clone /);
     expect(h.gitPulls).toEqual([]);
   });
 

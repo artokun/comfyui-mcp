@@ -288,7 +288,13 @@ export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version, copie
         );
   }
   const pull = (): string =>
-    trFor(l, "say.panel_refused.git", "To update it yourself, stop ComfyUI, run `git pull` in \"{folder}\" and start ComfyUI again.", { folder });
+    // An update by Manager 3.x can leave changed files behind, also for someone who changed nothing.
+    trFor(
+      l,
+      "say.panel_refused.git",
+      "Stop ComfyUI. In the folder \"{folder}\", run `git pull`. If git says that files would be overwritten, add .disabled to the folder's name and run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes instead. Then start ComfyUI.",
+      { folder },
+    );
   if (outcome === "missed") {
     const what = trFor(l, "say.panel_update.missed", "A newer panel is available, but ComfyUI Manager didn't install it.");
     const names = copies && { own: copies.own, other: copies.other };
