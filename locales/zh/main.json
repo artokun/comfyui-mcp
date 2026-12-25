@@ -272,6 +272,21 @@
       "outdated": "有较新的面板，但此 ComfyUI 版本太旧，ComfyUI Manager 无法安装它。请先更新 ComfyUI，然后重启。",
       "gone": "已请求 ComfyUI Manager 更新面板，但现在文件夹 \"{folder}\" 不见了。要恢复面板，需要安装 Git。请停止 ComfyUI，在 custom_nodes 中运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再启动 ComfyUI。",
       "gone_off": "面板已不在 \"{folder}\" 中，但有一个已停用的副本。要使用该副本，请停止 ComfyUI，将 \"{off}\" 重命名为 \"{folder}\"，再启动 ComfyUI。"
+    },
+    "key_address": {
+      "comfyui_how": "如果这是你的 ComfyUI，请在面板（1.3.0 或更高版本）中确认地址，或在 ComfyUI MCP 应用中选择它，或用 {command} 启动代理，或把 {variable} 设为这个地址后启动。",
+      "enter_login": "你也可以重新输入登录信息。",
+      "held": "{to} 是未确认的地址，因此不会向它发送 {key}。要在那里使用，请更新 ComfyUI-MCP 面板并确认该地址，或重新输入密钥。如果这个地址不是你设置的，请在设置中改正。",
+      "held_env": "{to} 是未确认的地址，因此不会向它发送 {key}。要在那里使用，请更新 ComfyUI-MCP 面板并确认该地址，或在设置密钥的同一位置设置该地址，然后重启 ComfyUI-MCP。如果这个地址不是你设置的，请在设置中改正。",
+      "held_login": "{to} 是未确认的地址，因此不会向它发送 {key}。",
+      "openrouter": "{key} 只用于 {openrouter}，不会发送到 {to}。如果这个服务器需要密钥，请在设置 {key} 的同一位置设置 {own}，然后重启 ComfyUI-MCP。",
+      "pairing": "地址尚未确认，因此这个代理不会为 {to} 上的代理面板打开安全连接。",
+      "redirect": "{from} 会转到 {to}，但 {key} 不会随之发送。如果 {to} 是正确的地址，请把它设为 ComfyUI 的地址。",
+      "redirect_signin": "{from} 要求登录，说明发送的登录信息没有被接受。请检查 {key}。",
+      "restart": "更新后，ComfyUI-MCP 无法判断自己是否是用这个地址启动的。如果是，请重启一次 ComfyUI-MCP。",
+      "runpod_open": "RunPod 尚未答复 {to} 上的 pod 是否属于你。在此之前，代理不会向它发送登录信息，也不会为它的面板打开安全连接。代理会继续询问，并在得到答复后自动继续。",
+      "saved": "{key} 已为 {to} 保存。如果这不是你想要的地址，请改正地址，然后重新输入密钥。",
+      "saved_none": "{key} 已保存，但还没有为它设置地址。请设置地址，然后重新输入密钥。"
     }
   }
 }

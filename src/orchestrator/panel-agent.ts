@@ -2540,8 +2540,8 @@ export class PanelAgent {
           // model twice and bury the one actionable fact behind two prefixes, and
           // the generic tail would offer "check the terminal" for a condition the
           // terminal has nothing to add to.
-          const complete = ev.unverifiedCompletion || ev.outcomeUnknown || ev.rateLimit;
-          if (this.turnToolStarted && !complete) this.stoppedMidAction(detail);
+          const complete = ev.unverifiedCompletion || ev.outcomeUnknown || ev.rateLimit || ev.finished;
+          if (this.turnToolStarted && (!complete || ev.finished)) this.stoppedMidAction(detail);
           else this.deps.onSay(
             this.tabId,
             complete
@@ -2736,7 +2736,7 @@ export interface PanelAgentManagerOptions {
    * down every other tab. When absent, the manager falls back to a generic
    * onSay notice (still per-tab, still no fatal escalation).
    */
-  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean) => void;
+  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean, unread: boolean) => void;
   /** npm may be replacing our files. Undefined when they are fine; otherwise settles once they are, or rejects. */
   waitForFiles?: () => Promise<void> | undefined;
   /** An agent is waiting for that. */
@@ -3842,7 +3842,8 @@ export class PanelAgentManager {
         // agent's queue — including the one that triggered it. Capture them
         // (BEFORE stop(), which closes the agent) for re-delivery by the next
         // spawn on this key, so nothing dies silently with the doomed agent.
-        this.holdOrphanedMail(key, agent.takePending(), "a failed start");
+        const pending = agent.takePending();
+        this.holdOrphanedMail(key, pending, "a failed start");
         // PER-TAB degradation (issue #250): a hard start failure is almost
         // always a tab-local configuration error — an invalid API key (the
         // endpoint 401s in prepare()), an unreachable base URL, a missing CLI
@@ -3854,7 +3855,7 @@ export class PanelAgentManager {
         // Report under the CURRENT key (not the spawn-time tabId) so the
         // orchestrator's composite-key → panel-tab split reaches the tab that
         // owns the agent NOW, even after a rebind (issue #255).
-        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError);
+        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError, pending.length > 0);
         else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
         // Insurance, not correctness: every current backend self-cleans when
         // prepare() throws, but that's per-backend convention — stop() makes
@@ -3875,7 +3876,7 @@ export class PanelAgentManager {
         // Only this conversation is affected. The whole bridge used to exit here, for a panel
         // that started a new one. The panel can't do that any more, so everything was down.
         const m = `it ended right after each of several starts${agent.lastError ? ` (${agent.lastError})` : ""}`;
-        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, false);
+        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, false, true);
         else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
       }
     };

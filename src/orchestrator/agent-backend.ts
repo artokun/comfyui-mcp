@@ -197,6 +197,8 @@ export type AgentEvent = (
        *  one actionable fact under a stack of prefixes. It IS a turn failure,
        *  so it still consumes the once-per-turn error slot. */
       rateLimit?: boolean;
+      /** `message` is a finished sentence that says what to do, so it is shown alone. */
+      finished?: boolean;
     }
 ) & {
   /** Backend-minted TURN MARKER (#728): a monotonically increasing id (1 = the

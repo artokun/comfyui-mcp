@@ -92,8 +92,14 @@ save-only and rejects blank input. The built-in tool child may still be rebuilt 
 secret-change path.
 
 <ParamField path="COMFYUI_AUTH_TOKEN" type="string">
-  Auth token for a self-hosted ComfyUI behind a gateway. When set, sent on every ComfyUI
-  request. Never logged.
+  Auth token for a self-hosted ComfyUI behind a gateway. When set, sent on every
+  request to a ComfyUI on this computer (`localhost` or one of its own IP addresses), at the address from `COMFYUI_URL` or
+  `--comfyui-url`, on your own RunPod pod, or at an address you entered the token for
+  or confirmed in the panel. For another address, the chat says once that it isn't
+  sent. To use it there, confirm the address in the panel (1.3.0 or newer), choose that
+  ComfyUI in the desktop app, or start the agent
+  with `comfyui-mcp connect <address>` or with `COMFYUI_URL` beside the login.
+  The Cloudflare Access pair and `COMFY_API_KEY` follow the same rules. Never logged.
 </ParamField>
 <ParamField path="COMFYUI_AUTH_HEADER" type="string" default="Authorization">
   Header name that carries the token, e.g. `X-API-Key`.
@@ -321,6 +327,15 @@ orchestrator automatically upgrades to a secure `wss://` tunnel so it works with
 no prompt, in any browser. See [Cloud deployment](./cloud-deployment) for the full
 walkthrough and [Self-hosted relay](./self-hosted-relay) for running your own
 tunnel infrastructure instead of the default cloudflared quick tunnel.
+
+The tunnel and the pairing link exist for a ComfyUI that you started the agent with
+(`connect <url>` or `COMFYUI_URL`), chose in the ComfyUI MCP app or confirmed in the
+panel (1.3.0 or newer), and for your own RunPod pods. When a panel names another address,
+the chat and the terminal say once how to go on. The connection opens as soon as you
+confirm the address.
+
+If ComfyUI-MCP updated itself from 1.2.7 or older while `COMFYUI_URL` was set in the shell,
+restart ComfyUI-MCP once.
 
 #### Pairing a pod's panel (once per pod)
 

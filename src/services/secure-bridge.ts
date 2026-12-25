@@ -40,6 +40,7 @@ import { RelayClient } from "./relay-client.js";
 import { logger } from "../utils/logger.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
 import type { UiBridge } from "./ui-bridge.js";
+import { mayPair } from "./pod-pairing.js";
 import { announcePairingOnce, noteAdvertisedTo, pairingKeyFor, signBridgeUrl } from "./bridge-pairing.js";
 import {
   localResolverSees,
@@ -161,6 +162,7 @@ export async function advertiseBridge(
   // signed with the pairing key the user carried to that pod (see bridge-pairing.ts).
   // Loopback ws:// advertisements need none — they never leave this machine.
   if (wssUrl.startsWith("wss://")) {
+    if (!mayPair(comfyuiUrl) || (shouldAdvertise && !shouldAdvertise(comfyuiUrl))) return false;
     const key = pairingKeyFor(comfyuiUrl);
     if (key) {
       body.sig = signBridgeUrl(key, wssUrl);
