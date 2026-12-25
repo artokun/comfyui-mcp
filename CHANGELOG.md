@@ -4,7 +4,7 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## [1.2.7] - 2026-12-24
 
 ### MCP
 
@@ -16,12 +16,14 @@ All notable changes to this project are documented here. This project adheres to
 - When an agent restarts, stops or is switched to another provider, every message you wrote is answered, sent again or shown in the chat. Before, a message could disappear.
 - Codex, Gemini, Grok and Qwen start again with your next message after their program has ended, and continue the conversation.
 - When ComfyUI Manager has a panel update ready for the next start of ComfyUI, the chat says so once and asks you to restart. Before, it said "Updated" with the same version twice, again and again.
-- If ComfyUI Manager doesn't allow a panel update, the panel's files stay as they are. The chat says so once and names the steps to update by hand.
+- Where ComfyUI has a Manager, only Manager changes the panel's files. If it doesn't allow a panel update or doesn't install it, the files stay as they are. The chat says so once each time the bridge runs, and names the steps to update by hand.
 - The panel is only ever updated to a newer version, also when the Comfy Registry offers an older one for a while.
 - If a panel update can't go through, the chat names the first step: `git pull` for a git copy, moving a second copy of the panel away, or updating ComfyUI when it is too old for its Manager.
-- If the download of a panel update breaks off on a remote ComfyUI, the bridge tries again: up to three times per version, at least half an hour apart, and only while ComfyUI is idle.
+- A copy of the panel whose folder name ends in `.disabled` no longer stops updates. ComfyUI doesn't load such a folder.
+- The panel's tab is called ComfyUI-MCP from panel 1.3.0 on. The bridge knows both names. Before, it asked for the "Agent" tab and could take the panel for missing.
+- For a panel update, the bridge restarts a remote ComfyUI once per panel version at most, also when the bridge itself restarts in between.
 - When an updated panel can't reload its page because a workflow has unsaved changes, the chat asks you to save it and reload the page.
-- Texts that send you to ComfyUI Manager for the panel now name the version to choose and where to click. The plain Install button can take an old version.
+- Texts that send you to ComfyUI Manager for the panel now name the version to choose and where to click. The plain Install button can take an old version. (#3183)
 - Panels installed with `git` on a remote ComfyUI: the update also finishes when the folder wasn't on a branch, and the chat says where your own changes to the files went.
 - The npm package no longer contains 11 scripts that only we use to publish the RunPod image. (#3182)
 
