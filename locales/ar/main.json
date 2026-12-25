@@ -235,8 +235,8 @@
     },
     "panel_refused": {
       "nothing_changed": "لم يسمح ComfyUI Manager بتحديث اللوحة، لذلك لم يتغيّر أي شيء.",
-      "git": "لتحديثها بنفسك، نفّذ `git pull` في \"{folder}\" ثم أعد تشغيل ComfyUI.",
-      "registry": "لتحديثها بنفسك، أوقف ComfyUI وانقل المجلد \"{folder}\" من custom_nodes إلى مكان آخر. ثم نفّذ `git clone https://github.com/artokun/comfyui-mcp-panel` داخل custom_nodes وشغّل ComfyUI من جديد."
+      "git": "لتحديثها بنفسك، أوقف ComfyUI ونفّذ `git pull` في \"{folder}\" ثم شغّل ComfyUI من جديد.",
+      "registry": "لتحديثها بنفسك تحتاج إلى Git. أوقف ComfyUI وانقل المجلد \"{folder}\" من custom_nodes إلى مكان آخر. ثم نفّذ `git clone https://github.com/artokun/comfyui-mcp-panel` داخل custom_nodes وشغّل ComfyUI من جديد."
     },
     "pi_no_credential": "لا تتوفّر لـ pi بيانات اعتماد صالحة لأي مزوّد — سيرحّب الاتصال بأنه جاهز ثم يفشل عند أول رسالة منك. أعدّ مزوّدًا: اضبط مفتاح API لمزوّد (مثل OPENAI_API_KEY / CEREBRAS_API_KEY) وأعد تشغيل المنسّق، أو شغّل `pi` مرة واحدة ثم `/login` ‏(يُحفظ في ‎~/.pi/agent/auth.json)، ثم اضغط «قطع الاتصال» ← «اتصال». وإذا كنت قد فعلت أحدهما، فتحقّق من اكتمال المدخل — فسجل في ‎~/.pi/agent/auth.json بلا `key` ، أو مزوّد في models.json بلا `apiKey` ، أو GOOGLE_APPLICATION_CREDENTIALS يشير إلى ملف غير موجود، لا يمكنه إتمام المصادقة. https://pi.dev",
     "restart_lost": {

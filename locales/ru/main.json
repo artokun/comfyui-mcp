@@ -235,8 +235,8 @@
     },
     "panel_refused": {
       "nothing_changed": "ComfyUI Manager не разрешил обновить панель, поэтому ничего не изменено.",
-      "git": "Чтобы обновить её самостоятельно, выполните `git pull` в \"{folder}\" и перезапустите ComfyUI.",
-      "registry": "Чтобы обновить её самостоятельно, остановите ComfyUI и переместите папку \"{folder}\" из custom_nodes в другое место. Затем выполните `git clone https://github.com/artokun/comfyui-mcp-panel` в custom_nodes и снова запустите ComfyUI."
+      "git": "Чтобы обновить её самостоятельно, остановите ComfyUI, выполните `git pull` в \"{folder}\" и снова запустите ComfyUI.",
+      "registry": "Чтобы обновить её самостоятельно, нужен Git. Остановите ComfyUI и переместите папку \"{folder}\" из custom_nodes в другое место. Затем выполните `git clone https://github.com/artokun/comfyui-mcp-panel` в custom_nodes и снова запустите ComfyUI."
     },
     "pi_no_credential": "У pi нет пригодного ключа провайдера — подключение поздоровается как готовое, а затем оборвётся на вашем первом сообщении. Настройте провайдера: задайте ключ API провайдера (например, OPENAI_API_KEY / CEREBRAS_API_KEY) и перезапустите оркестратор либо запустите `pi` один раз и выполните `/login` (сохраняется в ~/.pi/agent/auth.json), затем «Отключиться» → «Подключиться». Если вы уже сделали это, проверьте полноту записи — запись в ~/.pi/agent/auth.json без `key`, провайдер в models.json без `apiKey` или GOOGLE_APPLICATION_CREDENTIALS, указывающий на несуществующий файл, не позволят пройти аутентификацию. https://pi.dev",
     "restart_lost": {

@@ -234,9 +234,9 @@
       "waiting": "Updating the Agent panel. Waiting for ComfyUI Manager, this can take about 3 minutes."
     },
     "panel_refused": {
-      "git": "To update it yourself, run `git pull` in \"{folder}\" and restart ComfyUI.",
+      "git": "To update it yourself, stop ComfyUI, run `git pull` in \"{folder}\" and start ComfyUI again.",
       "nothing_changed": "ComfyUI Manager didn't allow the panel update, so nothing was changed.",
-      "registry": "To update it yourself, stop ComfyUI and move the folder \"{folder}\" out of custom_nodes to another place. Then run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes and start ComfyUI again."
+      "registry": "To update it yourself, you need Git. Stop ComfyUI and move the folder \"{folder}\" out of custom_nodes to another place. Then run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes and start ComfyUI again."
     },
     "panel_update": {
       "missed": "A newer panel is available, but ComfyUI Manager didn't install it.",

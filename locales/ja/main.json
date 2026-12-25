@@ -235,8 +235,8 @@
     },
     "panel_refused": {
       "nothing_changed": "ComfyUI Manager がパネルの更新を許可しなかったため、何も変更されていません。",
-      "git": "ご自分で更新するには、\"{folder}\" で `git pull` を実行し、ComfyUI を再起動してください。",
-      "registry": "ご自分で更新するには、ComfyUI を停止し、フォルダー \"{folder}\" を custom_nodes の外の別の場所へ移動してください。次に custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。"
+      "git": "ご自分で更新するには、ComfyUI を停止し、\"{folder}\" で `git pull` を実行してから、ComfyUI を起動してください。",
+      "registry": "ご自分で更新するには Git が必要です。ComfyUI を停止し、フォルダー \"{folder}\" を custom_nodes の外の別の場所へ移動してください。次に custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。"
     },
     "pi_no_credential": "pi に使えるプロバイダーの資格情報がありません — 接続は準備完了と挨拶しますが、最初のメッセージで失敗します。プロバイダーを設定してください: プロバイダーの API キーを設定して（例: OPENAI_API_KEY / CEREBRAS_API_KEY ）オーケストレーターを再起動するか、`pi` を一度実行して `/login` してください（~/.pi/agent/auth.json に保存されます）。そのあと切断 → 接続してください。すでに行っている場合は、項目が完全か確認してください — `key` のない ~/.pi/agent/auth.json のレコード、`apiKey` のない models.json のプロバイダー、存在しないファイルを指す GOOGLE_APPLICATION_CREDENTIALS では認証できません。https://pi.dev",
     "restart_lost": {

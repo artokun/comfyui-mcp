@@ -235,8 +235,8 @@
     },
     "panel_refused": {
       "nothing_changed": "ComfyUI Manager n'a pas autorisé la mise à jour du panneau, donc rien n'a été modifié.",
-      "git": "Pour le mettre à jour vous-même, exécutez `git pull` dans \"{folder}\" et redémarrez ComfyUI.",
-      "registry": "Pour le mettre à jour vous-même, arrêtez ComfyUI et déplacez le dossier \"{folder}\" hors de custom_nodes, à un autre endroit. Exécutez ensuite `git clone https://github.com/artokun/comfyui-mcp-panel` dans custom_nodes, puis relancez ComfyUI."
+      "git": "Pour le mettre à jour vous-même, arrêtez ComfyUI, exécutez `git pull` dans \"{folder}\", puis relancez ComfyUI.",
+      "registry": "Pour le mettre à jour vous-même, il vous faut Git. Arrêtez ComfyUI et déplacez le dossier \"{folder}\" hors de custom_nodes, à un autre endroit. Exécutez ensuite `git clone https://github.com/artokun/comfyui-mcp-panel` dans custom_nodes, puis relancez ComfyUI."
     },
     "pi_no_credential": "pi n'a aucun identifiant de fournisseur utilisable — la connexion afficherait « prêt » puis échouerait à votre premier message. Configurez un fournisseur : définissez une clé API de fournisseur (par exemple OPENAI_API_KEY / CEREBRAS_API_KEY) et redémarrez l'orchestrateur, ou lancez `pi` une fois puis `/login` (enregistré dans ~/.pi/agent/auth.json), puis Déconnecter → Connecter. Si vous avez déjà fait l'un des deux, vérifiez que l'entrée est complète — un enregistrement ~/.pi/agent/auth.json sans `key`, un fournisseur models.json sans `apiKey`, ou GOOGLE_APPLICATION_CREDENTIALS pointant vers un fichier absent ne peuvent pas authentifier. https://pi.dev",
     "restart_lost": {

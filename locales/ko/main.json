@@ -235,8 +235,8 @@
     },
     "panel_refused": {
       "nothing_changed": "ComfyUI Manager가 패널 업데이트를 허용하지 않아 변경된 것은 없습니다.",
-      "git": "직접 업데이트하려면 \"{folder}\"에서 `git pull`을 실행하고 ComfyUI를 다시 시작하세요.",
-      "registry": "직접 업데이트하려면 ComfyUI를 중지하고 \"{folder}\" 폴더를 custom_nodes 밖의 다른 위치로 옮기세요. 그런 다음 custom_nodes에서 `git clone https://github.com/artokun/comfyui-mcp-panel`를 실행하고 ComfyUI를 다시 시작하세요."
+      "git": "직접 업데이트하려면 ComfyUI를 중지하고 \"{folder}\"에서 `git pull`을 실행한 다음 ComfyUI를 다시 시작하세요.",
+      "registry": "직접 업데이트하려면 Git이 필요합니다. ComfyUI를 중지하고 \"{folder}\" 폴더를 custom_nodes 밖의 다른 위치로 옮기세요. 그런 다음 custom_nodes에서 `git clone https://github.com/artokun/comfyui-mcp-panel`를 실행하고 ComfyUI를 다시 시작하세요."
     },
     "pi_no_credential": "pi에 사용할 수 있는 제공자 자격 증명이 없습니다 — 연결은 준비 완료로 인사하지만 첫 메시지에서 실패합니다. 제공자를 설정하세요: 제공자 API 키를 설정하고 (예: OPENAI_API_KEY / CEREBRAS_API_KEY) 오케스트레이터를 다시 시작하거나, `pi` 를 한 번 실행해 `/login` 하세요 (~/.pi/agent/auth.json 에 저장됩니다). 그런 다음 연결 해제 → 연결하세요. 이미 하셨다면 항목이 완전한지 확인하세요 — `key` 가 없는 ~/.pi/agent/auth.json 기록, `apiKey` 가 없는 models.json 제공자, 존재하지 않는 파일을 가리키는 GOOGLE_APPLICATION_CREDENTIALS 는 인증할 수 없습니다. https://pi.dev",
     "restart_lost": {

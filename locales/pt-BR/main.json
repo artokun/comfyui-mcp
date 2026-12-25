@@ -235,8 +235,8 @@
     },
     "panel_refused": {
       "nothing_changed": "O ComfyUI Manager não permitiu a atualização do painel, então nada foi alterado.",
-      "git": "Para atualizá-lo você mesmo, execute `git pull` em \"{folder}\" e reinicie o ComfyUI.",
-      "registry": "Para atualizá-lo você mesmo, pare o ComfyUI e mova a pasta \"{folder}\" para fora de custom_nodes, para outro lugar. Depois execute `git clone https://github.com/artokun/comfyui-mcp-panel` em custom_nodes e inicie o ComfyUI novamente."
+      "git": "Para atualizá-lo você mesmo, pare o ComfyUI, execute `git pull` em \"{folder}\" e inicie o ComfyUI novamente.",
+      "registry": "Para atualizá-lo você mesmo, você precisa do Git. Pare o ComfyUI e mova a pasta \"{folder}\" para fora de custom_nodes, para outro lugar. Depois execute `git clone https://github.com/artokun/comfyui-mcp-panel` em custom_nodes e inicie o ComfyUI novamente."
     },
     "pi_no_credential": "O pi não tem nenhuma credencial de provedor utilizável — a conexão cumprimentaria como pronta e falharia na sua primeira mensagem. Configure um provedor: defina uma chave de API de provedor (por exemplo OPENAI_API_KEY / CEREBRAS_API_KEY) e reinicie o orquestrador, ou rode `pi` uma vez e `/login` (guardado em ~/.pi/agent/auth.json); depois Desconectar → Conectar. Se você já fez uma dessas coisas, verifique se o registro está completo — um registro em ~/.pi/agent/auth.json sem `key`, um provedor em models.json sem `apiKey`, ou GOOGLE_APPLICATION_CREDENTIALS apontando para um arquivo inexistente não conseguem autenticar. https://pi.dev",
     "restart_lost": {

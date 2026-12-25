@@ -214,25 +214,28 @@ export function panelNewsText(l: Locale, { outcome, dir, gitCopy, version }: Pan
   if (outcome === "prepared") {
     return trFor(l, "say.panel_update.prepared", "A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
   }
+  const folder = dir ?? "custom_nodes/comfyui-agent-panel";
+  const pull = (): string =>
+    trFor(l, "say.panel_refused.git", "To update it yourself, stop ComfyUI, run `git pull` in \"{folder}\" and start ComfyUI again.", { folder });
   if (outcome === "missed") {
     const what = trFor(l, "say.panel_update.missed", "A newer panel is available, but ComfyUI Manager didn't install it.");
-    return `${what} ${installSteps(l, version)}`;
+    return `${what} ${gitCopy ? pull() : installSteps(l, version)}`;
   }
   const what = trFor(
     l,
     "say.panel_refused.nothing_changed",
     "ComfyUI Manager didn't allow the panel update, so nothing was changed.",
   );
-  const folder = dir ?? "custom_nodes/comfyui-agent-panel";
-  const how = gitCopy
-    ? trFor(l, "say.panel_refused.git", "To update it yourself, run `git pull` in \"{folder}\" and restart ComfyUI.", { folder })
-    : trFor(
-        l,
-        "say.panel_refused.registry",
-        "To update it yourself, stop ComfyUI and move the folder \"{folder}\" out of custom_nodes to another place. Then run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes and start ComfyUI again.",
-        { folder },
-      );
-  return `${what} ${how}`;
+  return `${what} ${gitCopy ? pull() : cloneSteps(l, folder)}`;
+}
+
+function cloneSteps(l: Locale, folder: string): string {
+  return trFor(
+    l,
+    "say.panel_refused.registry",
+    "To update it yourself, you need Git. Stop ComfyUI and move the folder \"{folder}\" out of custom_nodes to another place. Then run `git clone https://github.com/artokun/comfyui-mcp-panel` in custom_nodes and start ComfyUI again.",
+    { folder },
+  );
 }
 
 /** Tells the person once per run of the bridge, as soon as a page of that ComfyUI is there. A

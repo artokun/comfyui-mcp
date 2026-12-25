@@ -101,6 +101,7 @@ describe("the message about it", () => {
       expect(line).not.toMatch(/security|flagged|config\.ini/i);
       expect(line.includes("git clone https://github.com/artokun/comfyui-mcp-panel`")).toBe(!panel.gitCopy);
       expect(line.includes("`git pull`")).toBe(panel.gitCopy);
+      expect(/\bGit(?!Hub)/.test(line)).toBe(!panel.gitCopy);
     }
   });
 
@@ -124,6 +125,13 @@ describe("the message about it", () => {
     expect(new Set([...prepared, ...missed]).size).toBe(2 * LOCALES.length);
     for (const line of prepared) expect(line).not.toMatch(/\d|[{}]|say\./);
     for (const line of missed) expect(line).toMatch(/comfyui-agent-panel.*1\.3\.0/);
+    // The version list doesn't help a git copy.
+    const { dir, version } = { dir: "/c/custom_nodes/p", version: "1.3.0" };
+    for (const line of texts({ outcome: "missed", gitCopy: true, dir, version })) {
+      expect(line).toContain("`git pull`");
+      expect(line).toContain(dir);
+      expect(line).not.toContain(version);
+    }
     expect(prepared).toContain("A panel update is ready. Restart ComfyUI to finish it, then reload this page.");
   });
 
