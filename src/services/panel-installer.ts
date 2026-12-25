@@ -1921,6 +1921,8 @@ export interface PanelStatus {
   dir?: string;
   installedVersion?: string;
   isDevSymlink: boolean;
+  /** See PanelDetection. */
+  switchedOff?: string;
   targetVersion: string;
   /**
    * #641 — other panel-serving dirs under custom_nodes that SHADOW the real
@@ -2325,6 +2327,7 @@ export async function panelStatus(
   return {
     applicable: detection.applicable,
     installed: detection.installed,
+    switchedOff: detection.switchedOff,
     dir: detection.dir,
     installedVersion: detection.version,
     isDevSymlink: detection.isDevSymlink,

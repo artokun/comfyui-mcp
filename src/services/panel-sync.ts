@@ -669,6 +669,17 @@ function evaluateAgainstFloor(
           driftNote,
       };
     }
+    if (status.switchedOff) {
+      return {
+        ...base,
+        decision: "blocked",
+        behind: false,
+        summary:
+          `The panel is switched off: ComfyUI doesn't load ${status.switchedOff}, because its name ends in ` +
+          `".disabled". Nothing was installed. To use it again, remove ".disabled" from the name and restart ComfyUI.` +
+          driftNote,
+      };
+    }
     // Not installed at all. That is definitionally behind, but a pin still wins:
     // installing the nightly channel would land some version other than the
     // pinned one.

@@ -1119,6 +1119,16 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
       expect(installs).toBe(0);
     });
 
+    it("isn't replaced by an automatic sync", async () => {
+      writePanelPack(off(), "1.0.0");
+      const deps = updating();
+      deps.install = async () => {
+        throw new Error("installed a panel");
+      };
+      const { performPanelSync } = await import("../../services/panel-sync.js");
+      expect(await performPanelSync({ deps, requiredVersion: "1.2.0", automatic: true })).toMatchObject({ synced: false, decision: "blocked" });
+    });
+
     it.each([".comfyui-mcp-panel.bak", "comfyui-mcp-panel.DISABLED"])("%s still counts as a second copy", async (name) => {
       writePanelPack(PANEL_DIR(), "1.0.1");
       writePanelPack(join(root, "custom_nodes", name), "1.0.0");

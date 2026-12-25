@@ -3061,7 +3061,9 @@ export function findPackOnDisk(id: string, comfyuiBase: string): DiskPackPresenc
     };
   }
   const wanted = packDirNameCandidates(id);
-  for (const entry of entries) {
+  // A copy that ComfyUI doesn't load counts only when there is no other one.
+  const off = (entry: import("node:fs").Dirent): number => Number(entry.name.endsWith(".disabled"));
+  for (const entry of [...entries].sort((a, b) => off(a) - off(b))) {
     if (!(entry.isDirectory() || entry.isSymbolicLink())) continue;
     if (entry.name.startsWith(".")) continue;
     const dirName = entry.name.toLowerCase().replace(/\.disabled$/, "");

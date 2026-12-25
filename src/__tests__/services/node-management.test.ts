@@ -184,6 +184,7 @@ import {
   installCustomNode,
   installModelViaManager,
   parseGitUrl,
+  findPackOnDisk,
   updateCustomNode,
   reinstallCustomNode,
   fixCustomNode,
@@ -3051,6 +3052,16 @@ describe("node-management service", () => {
       );
       expect(err).toBeInstanceOf(NodeManagementError);
       expect((err as Error).message).toMatch(/present on disk/);
+    });
+
+    it.each([
+      ["comfyui-agent-panel.disabled", "comfyui-mcp-panel"],
+      ["comfyui-mcp-panel", "comfyui-mcp-panel.disabled"],
+    ])("finds the copy that ComfyUI loads first (%s, %s)", (...names) => {
+      fsCtl.readdirSync = (p) => (p.replace(/\\/g, "/").endsWith("/custom_nodes") ? names.map((n) => dirEnt(n)) : []);
+      fsCtl.readFileSync = () => '[project]\nname = "comfyui-agent-panel"\nversion = "1.0.0"\n';
+      const found = findPackOnDisk("comfyui-agent-panel", "/c");
+      expect(found.state === "found" && found.dir.replace(/\\/g, "/")).toBe("/c/custom_nodes/comfyui-mcp-panel");
     });
 
     it("matches a Manager-DISABLED pack directory (<name>.disabled) as present", async () => {
