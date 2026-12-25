@@ -117,7 +117,11 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   model (`ollama pull gemma4:e4b`). For a **hosted** model instead, set
   `COMFYUI_MCP_OLLAMA_API=openai`, `COMFYUI_MCP_OLLAMA_BASE_URL` (e.g.
   `https://openrouter.ai/api/v1`), and an API key
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  (`COMFYUI_MCP_OLLAMA_API_KEY`, or `OPENROUTER_API_KEY` when the base URL is
+  `https://openrouter.ai`; that key is sent nowhere else). Set
+  `COMFYUI_MCP_OLLAMA_API_KEY` and the base URL together in the environment. For a
+  base URL that is set in the panel, the key is sent once you confirm the address
+  there.
 - **Custom endpoint** — no sign-in flow. Point it at any OpenAI-compatible
   `/v1` (vLLM, DeepSeek, Together, Azure, a remote llama-server) in Settings →
   Custom endpoint; add an API key there if the server needs one (masked input,

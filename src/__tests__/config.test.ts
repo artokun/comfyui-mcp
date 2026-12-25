@@ -204,7 +204,7 @@ describe("remote self-hosted: path prefix + generic auth (#52)", () => {
     process.env.COMFYUI_URL = "";
     process.env.COMFYUI_PATH = "";
     process.env.COMFYUI_CODE_PATH = "";
-    process.env.COMFYUI_HOST = "";
+    process.env.COMFYUI_HOST = "127.0.0.1";
     process.env.COMFYUI_PORT = "8188";
     process.env.COMFYUI_AUTH_HEADER = "";
     process.env.COMFYUI_AUTH_SCHEME = "";
@@ -236,34 +236,34 @@ describe("remote self-hosted: path prefix + generic auth (#52)", () => {
 
   it("no auth configured → empty headers", async () => {
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({});
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({});
   });
 
   it("COMFYUI_AUTH_TOKEN defaults to Authorization: Bearer", async () => {
     process.env.COMFYUI_AUTH_TOKEN = "abc123";
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({ Authorization: "Bearer abc123" });
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({ Authorization: "Bearer abc123" });
   });
 
   it("custom header with no scheme → raw token (X-API-Key)", async () => {
     process.env.COMFYUI_AUTH_HEADER = "X-API-Key";
     process.env.COMFYUI_AUTH_TOKEN = "abc123";
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({ "X-API-Key": "abc123" });
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({ "X-API-Key": "abc123" });
   });
 
   it("custom scheme on Authorization", async () => {
     process.env.COMFYUI_AUTH_SCHEME = "Token";
     process.env.COMFYUI_AUTH_TOKEN = "abc123";
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({ Authorization: "Token abc123" });
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({ Authorization: "Token abc123" });
   });
 
   it("Cloudflare Access service token → both CF-Access headers (no COMFYUI_AUTH_TOKEN needed)", async () => {
     process.env.CF_ACCESS_CLIENT_ID = "cid.access";
     process.env.CF_ACCESS_CLIENT_SECRET = "csecret";
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({
       "CF-Access-Client-Id": "cid.access",
       "CF-Access-Client-Secret": "csecret",
     });
@@ -274,7 +274,7 @@ describe("remote self-hosted: path prefix + generic auth (#52)", () => {
     process.env.CF_ACCESS_CLIENT_ID = "cid.access";
     process.env.CF_ACCESS_CLIENT_SECRET = "csecret";
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({
       Authorization: "Bearer abc123",
       "CF-Access-Client-Id": "cid.access",
       "CF-Access-Client-Secret": "csecret",
@@ -284,7 +284,7 @@ describe("remote self-hosted: path prefix + generic auth (#52)", () => {
   it("half-configured CF Access (id only, no secret) → no CF headers", async () => {
     process.env.CF_ACCESS_CLIENT_ID = "cid.access";
     const mod = await import("../config.js");
-    expect(mod.getComfyUIAuthHeaders()).toEqual({});
+    expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({});
   });
 
   it("generic auth does NOT enable Comfy Cloud mode", async () => {
@@ -311,13 +311,13 @@ describe("remote self-hosted: path prefix + generic auth (#52)", () => {
       // config.ts has already loaded with empty auth values. Exercise the same
       // persisted panel path used by panel_request_secret, then call the real
       // production header builder again in this still-running module.
-      expect(mod.getComfyUIAuthHeaders()).toEqual({});
+      expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({});
       setComfyuiSecret("COMFYUI_AUTH_TOKEN", "panel-token");
       setComfyuiSecret("COMFYUI_AUTH_HEADER", "X-Panel-Token");
       setComfyuiSecret("COMFYUI_AUTH_SCHEME", "Token");
       setComfyuiSecret("CF_ACCESS_CLIENT_ID", "access-id");
       setComfyuiSecret("CF_ACCESS_CLIENT_SECRET", "access-secret");
-      expect(mod.getComfyUIAuthHeaders()).toEqual({
+      expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({
         "X-Panel-Token": "Token panel-token",
         "CF-Access-Client-Id": "access-id",
         "CF-Access-Client-Secret": "access-secret",
@@ -337,10 +337,10 @@ describe("remote self-hosted: path prefix + generic auth (#52)", () => {
       expect(gatewayRows.every((slot) => slot.set)).toBe(true);
 
       setComfyuiSecret("COMFYUI_AUTH_TOKEN", "rotated-token");
-      expect(mod.getComfyUIAuthHeaders()["X-Panel-Token"]).toBe("Token rotated-token");
+      expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())["X-Panel-Token"]).toBe("Token rotated-token");
 
       for (const slot of gatewaySlots) clearPanelSecret(slot.id);
-      expect(mod.getComfyUIAuthHeaders()).toEqual({});
+      expect(mod.getComfyUIAuthHeaders(mod.getComfyUIBaseUrl())).toEqual({});
       const clearedRows = listPanelSecretsMasked().filter((slot) => gatewaySlots.some((gateway) => gateway.id === slot.id));
       expect(clearedRows.every((slot) => !slot.set && slot.masked === null)).toBe(true);
     } finally {

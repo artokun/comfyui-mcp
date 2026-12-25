@@ -20,6 +20,7 @@
 
 import { ComfyUIError } from "../utils/errors.js";
 import { config, getComfyUIAuthHeaders, getComfyUIBaseUrl } from "../config.js";
+import { heldLoginHint } from "../services/held-login.js";
 import { BoundedResponseError, readResponseBodyBounded } from "./bounded-response.js";
 import {
   comfyuiFetch,
@@ -318,7 +319,8 @@ function reflectionPatterns(value: string): { pattern: RegExp; length: number }[
  * Empty values are dropped by the caller's own guard; nothing here is logged.
  */
 function knownCredentialValues(): string[] {
-  const out = Object.values(getComfyUIAuthHeaders());
+  // Whatever ComfyUI is in use: an address on this computer gets every header.
+  const out = Object.values(getComfyUIAuthHeaders("http://127.0.0.1"));
   for (const v of [config.comfyuiApiKey, config.huggingfaceToken, config.civitaiApiToken]) {
     if (typeof v === "string" && v.trim()) out.push(v.trim());
   }
@@ -1142,6 +1144,7 @@ export function classifyNonJson(args: {
       ? `This is a request-size limit (HTTP 413), not evidence that the configured ComfyUI base URL is pointing at the wrong place. ComfyUI sets the limit with its --max-upload-size launch flag (in MB, default 100): relaunch with a larger value, or trim or compress the media, and retry`
       : `Confirm the configured ComfyUI base URL really is a ComfyUI API root — a URL that loads the ComfyUI UI in a browser is not proof, because the UI is served by the same catch-all that produced this page. ` +
         `The check is that ${statsCheck} returns JSON with a "system"/"devices" shape; if it returns HTML too, the base URL, its path prefix, or the proxy's route map is wrong`;
+  const held = kind === "login" ? heldLoginHint() : undefined;
   const message =
     `${url} answered ${reason} with ${what} where JSON was expected. This means ${cause}. ` +
     `Content-Type: ${contentType || "(none)"}. Body starts: ${bodyPrefix || "(empty)"}. ` +
@@ -1152,9 +1155,11 @@ export function classifyNonJson(args: {
     // sending the user to configure the wrong side wastes the round trip (codex
     // gate, round 5, finding 4).
     (kind === "login"
-      ? loginPage
-        ? `, and the credential belongs to that GATEWAY, not to ComfyUI: set COMFYUI_AUTH_TOKEN / COMFYUI_AUTH_HEADER, or the CF_ACCESS_CLIENT_ID + CF_ACCESS_CLIENT_SECRET pair.`
-        : `. Whichever layer rejected the request is the one that needs the credential — this response does not say which; the connector sends COMFYUI_AUTH_TOKEN / COMFYUI_AUTH_HEADER (and the CF_ACCESS_CLIENT_ID + CF_ACCESS_CLIENT_SECRET pair) on every ComfyUI request, so configure them for whichever layer is doing the rejecting.`
+      ? held
+        ? `. ${held}`
+        : loginPage
+          ? `, and the credential belongs to that GATEWAY, not to ComfyUI: set COMFYUI_AUTH_TOKEN / COMFYUI_AUTH_HEADER, or the CF_ACCESS_CLIENT_ID + CF_ACCESS_CLIENT_SECRET pair.`
+          : `. Whichever layer rejected the request is the one that needs the credential — this response does not say which; the connector sends COMFYUI_AUTH_TOKEN / COMFYUI_AUTH_HEADER (and the CF_ACCESS_CLIENT_ID + CF_ACCESS_CLIENT_SECRET pair) on every ComfyUI request, so configure them for whichever layer is doing the rejecting.`
       : `.`);
 
   return { kind, url, status, contentType, bodyPrefix, message };

@@ -272,6 +272,21 @@
       "outdated": "Daha yeni bir panel var, ancak bu ComfyUI çok eski olduğu için ComfyUI Manager onu kuramıyor. Önce ComfyUI'yi güncelleyin ve yeniden başlatın.",
       "gone": "ComfyUI Manager'dan paneli güncellemesi istendi ve artık \"{folder}\" klasörü yok. Paneli geri getirmek için Git gerekir. ComfyUI'yi durdurun, custom_nodes içinde `git clone https://github.com/artokun/comfyui-mcp-panel` çalıştırın ve ComfyUI'yi yeniden başlatın.",
       "gone_off": "Panel artık \"{folder}\" konumunda değil, ama devre dışı bırakılmış bir kopyası var. O kopyayı kullanmak için ComfyUI'yi durdurun, \"{off}\" klasörünün adını \"{folder}\" yapın ve ComfyUI'yi yeniden başlatın."
+    },
+    "key_address": {
+      "comfyui_how": "Bu sizin ComfyUI'nizse adresi panelde (1.3.0 veya üstü) onaylayın, onu ComfyUI MCP uygulamasında seçin ya da ajanı {command} ile veya {variable} bu adrese ayarlı olarak başlatın.",
+      "enter_login": "Giriş bilgilerini yeniden de girebilirsiniz.",
+      "held": "Bu adres onaylanmadığı için {key}, {to} adresine gönderilmiyor. Orada kullanmak için ComfyUI-MCP panelini güncelleyip adresi onaylayın ya da anahtarı yeniden girin. Bu adresi siz ayarlamadıysanız ayarlarda düzeltin.",
+      "held_env": "Bu adres onaylanmadığı için {key}, {to} adresine gönderilmiyor. Orada kullanmak için ComfyUI-MCP panelini güncelleyip adresi onaylayın ya da adresi anahtarla aynı yerde ayarlayıp ComfyUI-MCP'yi yeniden başlatın. Bu adresi siz ayarlamadıysanız ayarlarda düzeltin.",
+      "held_login": "Bu adres onaylanmadığı için {key}, {to} adresine gönderilmiyor.",
+      "openrouter": "{key} yalnızca {openrouter} içindir ve {to} adresine gönderilmiyor. Bu sunucu bir anahtar istiyorsa {own} değerini {key} ile aynı yerde ayarlayın ve ComfyUI-MCP'yi yeniden başlatın.",
+      "pairing": "Adres onaylanmadığı için bu ajan {to} üzerindeki ajan paneli için güvenli bağlantı açmıyor.",
+      "redirect": "{from}, {to} adresine yönlendiriyor ve {key} oraya gönderilmiyor. Doğru adres {to} ise onu ComfyUI adresi olarak ayarlayın.",
+      "redirect_signin": "{from} oturum açılmasını istiyor; yani gönderilen giriş bilgileri kabul edilmedi. {key} değerini kontrol edin.",
+      "restart": "ComfyUI-MCP, güncellemeden sonra bu adresle başlatılıp başlatılmadığını bilemiyor. Öyle başlatıldıysa ComfyUI-MCP'yi bir kez yeniden başlatın.",
+      "runpod_open": "RunPod, {to} adresindeki pod'un size ait olup olmadığını henüz yanıtlamadı. O zamana kadar ajan oraya giriş bilgisi göndermez ve paneli için güvenli bağlantı açmaz. Sormaya devam eder ve kendiliğinden sürdürür.",
+      "saved": "{key}, {to} için kaydedildi. İstediğiniz adres bu değilse adresi düzeltin ve anahtarı yeniden girin.",
+      "saved_none": "{key} kaydedildi, ancak onun için henüz bir adres ayarlanmadı. Adresi ayarlayın, sonra anahtarı yeniden girin."
     }
   }
 }

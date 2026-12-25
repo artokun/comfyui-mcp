@@ -9,6 +9,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { collectToolCatalog, registerFullTools } from "./tools/index.js";
 import { registerCompactTools } from "./tools/compact.js";
+import { withHeldLoginNote } from "./services/held-login.js";
 import { tryInstallRetiredNameRedirect } from "./tools/retired-redirect.js";
 import { configurePersistentLogFile, logger } from "./utils/logger.js";
 import { readPackageVersion } from "./utils/package-version.js";
@@ -298,7 +299,7 @@ async function createConfiguredServer(toolMode: ToolMode = "compact"): Promise<M
   // `~1.29.0` cap on `@modelcontextprotocol/sdk` in package.json — this is normally run
   // as `npx comfyui-mcp`, which resolves fresh, so an open range would have let a user
   // silently pick up internals nothing ever ran against.
-  const redirects = await tryInstallRetiredNameRedirect(server);
+  const redirects = await tryInstallRetiredNameRedirect(server, withHeldLoginNote);
   logger.info(
     `Tool mode: ${toolMode}. Retired-name redirects on direct tools/call: ` +
       (redirects

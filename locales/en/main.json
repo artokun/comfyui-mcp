@@ -200,6 +200,21 @@
       "qwen": "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry."
     },
     "dsh_file_references": "DSH will use file references for attachments without previews ({count}).",
+    "key_address": {
+      "comfyui_how": "If this is your ComfyUI, confirm the address in the panel (1.3.0 or newer), choose it in the ComfyUI MCP app, or start the agent with {command} or with {variable} set to this address.",
+      "enter_login": "You can also enter the login again.",
+      "held": "Not sent to {to}, because this address isn't confirmed: {key}. To use it there, update the ComfyUI-MCP panel and confirm the address, or enter the key again. If you didn't set this address, correct it in the settings.",
+      "held_env": "Not sent to {to}, because this address isn't confirmed: {key}. To use it there, update the ComfyUI-MCP panel and confirm the address, or set the address where you set the key and restart ComfyUI-MCP. If you didn't set this address, correct it in the settings.",
+      "held_login": "Not sent to {to}, because this address isn't confirmed: {key}.",
+      "openrouter": "{key} is only for {openrouter} and isn't sent to {to}. If this server needs a key, set {own} where you set {key}, and restart ComfyUI-MCP.",
+      "pairing": "This agent opens no secure connection for the Agent panel on {to}, because the address isn't confirmed.",
+      "redirect": "{from} forwards to {to}. Not sent along: {key}. If {to} is the right address, set it as the address of ComfyUI.",
+      "redirect_signin": "{from} asks for a sign-in, so the login that was sent wasn't accepted. Check {key}.",
+      "restart": "After its update, ComfyUI-MCP can't tell whether it was started with this address. If it was, restart ComfyUI-MCP once.",
+      "runpod_open": "RunPod hasn't answered yet whether the pod at {to} is yours. Until then, the agent sends no login there and opens no secure connection for its panel. It keeps asking and goes on by itself.",
+      "saved": "{key} was saved for {to}. If this isn't the address you meant, correct the address and enter the key again.",
+      "saved_none": "{key} was saved, but no address is set for it yet. Set the address, then enter the key again."
+    },
     "llamacpp_no_jinja": "Your llama-server is running WITHOUT `--jinja`, so tool calling is disabled — every agent action would fail. Restart it with tool support: `llama-server -m <model>.gguf --jinja -c 16384` (current builds enable jinja by default; older ones need the flag), then Disconnect → Connect.",
     "llamacpp_small_context": "Your llama-server context is {tokens} tokens (launch flag -c). The agent's tool payload wants ≥16384 — below that, long turns silently truncate. Consider restarting with `-c 16384` or higher.",
     "local_agent_resumed": "Render finished — the local agent is back. Answering your queued message now.",

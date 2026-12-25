@@ -93,7 +93,8 @@ OpenRouter / 커스텀 엔드포인트
   모델을 받으세요 (`ollama pull gemma4:e4b`). **호스팅** 모델이라면
   `COMFYUI_MCP_OLLAMA_API=openai`, `COMFYUI_MCP_OLLAMA_BASE_URL` (예:
   `https://openrouter.ai/api/v1`), 그리고 API 키
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`)를 설정하세요.
+  (`COMFYUI_MCP_OLLAMA_API_KEY`)를 설정하세요. `OPENROUTER_API_KEY`는 기본 URL이
+  `https://openrouter.ai`일 때만 사용되며 다른 곳으로는 보내지 않습니다.
 - **커스텀 엔드포인트** — 로그인 흐름 없음. 설정 → 커스텀
   엔드포인트에서 어떤 OpenAI 호환 `/v1`이든 가리키세요 (vLLM, DeepSeek, Together,
   Azure, 원격 llama-server). 서버가 키를 필요로 하면 거기에 API 키를 추가하세요

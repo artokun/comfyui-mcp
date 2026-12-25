@@ -8,10 +8,12 @@ const mockConfig = vi.hoisted(() => ({
   comfyuiHost: "127.0.0.1",
   resolvedPort: 8188,
 }));
+const baseUrl = vi.hoisted(() => ({ current: "http://127.0.0.1:8188" }));
 vi.mock("../../config.js", () => ({
   config: mockConfig,
   getComfyUIApiHost: () => "127.0.0.1:8188",
   getComfyUIProtocol: () => "http",
+  getComfyUIBaseUrl: () => baseUrl.current,
 }));
 
 import {
@@ -412,6 +414,18 @@ describe("generateWithApiNode", () => {
     );
     const opts = enqueued[0].opts as { extra_data?: Record<string, unknown> };
     expect(opts.extra_data).toEqual({ api_key_comfy_org: "ck-secret" });
+  });
+
+  it("keeps COMFY_API_KEY back from an address the user hasn't confirmed, and says so", async () => {
+    mockConfig.comfyApiKey = "ck-secret";
+    baseUrl.current = "https://not-confirmed.example:443";
+    const { deps, enqueued } = makeDeps();
+    const result = await generateWithApiNode(
+      { class_type: "FluxProImageNode", inputs: { prompt: "x", aspect_ratio: "1:1", seed: 0 } },
+      deps,
+    ).finally(() => (baseUrl.current = "http://127.0.0.1:8188"));
+    expect(JSON.stringify(enqueued)).not.toContain("ck-secret");
+    expect(result.notes.join(" ")).toContain("NOT attached: the agent wasn't started with https://not-confirmed.example");
   });
 
   it("omits extra_data when no COMFY_API_KEY is configured", async () => {

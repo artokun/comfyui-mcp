@@ -66,7 +66,7 @@ describe("panel-console-http", () => {
   });
 
   describe("who /api/status tells what", () => {
-    let current = "";
+    let current: string | undefined = "";
     const ask = async (headers: Record<string, string> = {}) => {
       const srv = await startPanelConsoleHttpServer({
         port: 0,
@@ -97,6 +97,13 @@ describe("panel-console-http", () => {
       const res = await ask({ Host: "localhost:9196" });
       expect(JSON.parse(res.text).comfyui_url).toBe("http://192.168.1.20:8188");
       expect(res.text).not.toContain("console-token");
+    });
+
+    it("names no address while the one in use isn't confirmed", async () => {
+      current = undefined;
+      const body = JSON.parse((await ask()).text);
+      expect(body.ok).toBe(true);
+      expect(body).not.toHaveProperty("comfyui_url");
     });
 
     it("does not tell a web page where the bridge went", async () => {

@@ -150,6 +150,15 @@ describe("a rate limit that could NOT be waited out", () => {
     expect(said.filter((s) => s.includes("⚠️"))).toHaveLength(1);
   });
 
+  it("another finished sentence is shown once and as it is", async () => {
+    const message = "http://a.example forwards the chat to another address, http://b.example. Nothing was sent there.";
+    const said = await saidDuring(() => [
+      { type: "error", message, finished: true },
+      { type: "result", ok: false },
+    ]);
+    expect(said.filter((s) => s.includes("⚠️"))).toEqual([`⚠️ ${message}`]);
+  });
+
   it("an ordinary error is untouched — it keeps the turn-failure framing", async () => {
     const said = await saidDuring(() => [
       { type: "error", message: "ollama backend: connect ECONNREFUSED" },

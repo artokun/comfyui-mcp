@@ -272,6 +272,21 @@
       "outdated": "Hay un panel más reciente, pero ComfyUI Manager no puede instalarlo porque este ComfyUI es demasiado antiguo. Primero actualiza ComfyUI y reinícialo.",
       "gone": "Se pidió a ComfyUI Manager que actualizara el panel y ahora la carpeta \"{folder}\" ya no está. Para recuperar el panel, necesitas Git. Detén ComfyUI, ejecuta `git clone https://github.com/artokun/comfyui-mcp-panel` en custom_nodes y vuelve a iniciar ComfyUI.",
       "gone_off": "El panel ya no está en \"{folder}\", pero hay una copia desactivada. Para usar esa copia, detén ComfyUI, cambia el nombre de \"{off}\" a \"{folder}\" y vuelve a iniciar ComfyUI."
+    },
+    "key_address": {
+      "comfyui_how": "Si es tu ComfyUI, confirma la dirección en el panel (1.3.0 o posterior), elígelo en la app ComfyUI MCP, o inicia el agente con {command} o con {variable} puesta en esta dirección.",
+      "enter_login": "También puedes introducir el acceso de nuevo.",
+      "held": "No se envía a {to}, porque esta dirección no está confirmada: {key}. Para usarla allí, actualiza el panel de ComfyUI-MCP y confirma la dirección, o introduce la clave de nuevo. Si no has puesto tú esta dirección, corrígela en los ajustes.",
+      "held_env": "No se envía a {to}, porque esta dirección no está confirmada: {key}. Para usarla allí, actualiza el panel de ComfyUI-MCP y confirma la dirección, o pon la dirección en el mismo sitio que la clave y reinicia ComfyUI-MCP. Si no has puesto tú esta dirección, corrígela en los ajustes.",
+      "held_login": "No se envía a {to}, porque esta dirección no está confirmada: {key}.",
+      "openrouter": "{key} es solo para {openrouter} y no se envía a {to}. Si este servidor necesita una clave, define {own} en el mismo sitio que {key} y reinicia ComfyUI-MCP.",
+      "pairing": "Este agente no abre una conexión segura para el panel del agente en {to}, porque la dirección no está confirmada.",
+      "redirect": "{from} redirige a {to}. No se envía allí: {key}. Si {to} es la dirección correcta, ponla como dirección de ComfyUI.",
+      "redirect_signin": "{from} pide iniciar sesión, así que no aceptó el acceso enviado. Revisa {key}.",
+      "restart": "Tras la actualización, ComfyUI-MCP no puede saber si se inició con esta dirección. Si fue así, reinicia ComfyUI-MCP una vez.",
+      "runpod_open": "RunPod aún no ha respondido si el pod en {to} es tuyo. Hasta entonces, el agente no envía allí ningún acceso ni abre una conexión segura para su panel. Sigue preguntando y continúa por sí solo.",
+      "saved": "{key} se ha guardado para {to}. Si no es la dirección que querías, corrige la dirección e introduce la clave de nuevo.",
+      "saved_none": "{key} se ha guardado, pero aún no tiene ninguna dirección. Indica la dirección y después introduce la clave de nuevo."
     }
   }
 }
