@@ -286,6 +286,18 @@ describe("backendReadiness", () => {
     else process.env.HOPSCOTCH_API_KEY = real;
   });
 
+  it("trustedrouter: ready when TRUSTEDROUTER_API_KEY is set", () => {
+    const real = process.env.TRUSTEDROUTER_API_KEY;
+    delete process.env.TRUSTEDROUTER_API_KEY;
+    expect(backendReadiness("trustedrouter", { home: tmp }).ready).toBe(false);
+    process.env.TRUSTEDROUTER_API_KEY = "trustedrouter-test-key";
+    const r = backendReadiness("trustedrouter", { home: tmp });
+    expect(r.auth).toBe(true);
+    expect(r.ready).toBe(true);
+    if (real === undefined) delete process.env.TRUSTEDROUTER_API_KEY;
+    else process.env.TRUSTEDROUTER_API_KEY = real;
+  });
+
   it("unknown backend is never ready", () => {
     expect(backendReadiness("bogus").ready).toBe(false);
   });

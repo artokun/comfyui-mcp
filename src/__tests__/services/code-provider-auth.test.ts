@@ -9,6 +9,7 @@ import {
   resolveMiniMaxCredentials,
   resolveAtlasCloudCredentials,
   resolveHopscotchCredentials,
+  resolveTrustedRouterCredentials,
   resolveOpenAICodexOAuth,
   __testing,
 } from "../../services/code-provider-auth.js";
@@ -126,6 +127,30 @@ describe("resolveHopscotchCredentials", () => {
 
   it("throws when HOPSCOTCH_API_KEY is not set", () => {
     expect(() => resolveHopscotchCredentials()).toThrow(/HOPSCOTCH_API_KEY/);
+  });
+});
+
+describe("resolveTrustedRouterCredentials", () => {
+  afterEach(() => {
+    delete process.env.TRUSTEDROUTER_API_KEY;
+    delete process.env.COMFYUI_MCP_TRUSTEDROUTER_BASE_URL;
+  });
+
+  it("reads TRUSTEDROUTER_API_KEY and default base URL", () => {
+    process.env.TRUSTEDROUTER_API_KEY = "trustedrouter-test-key";
+    const creds = resolveTrustedRouterCredentials();
+    expect(creds.apiKey).toBe("trustedrouter-test-key");
+    expect(creds.baseUrl).toBe(__testing.TRUSTEDROUTER_DEFAULT_BASE);
+  });
+
+  it("honors a base URL override (trailing slash stripped)", () => {
+    process.env.TRUSTEDROUTER_API_KEY = "trustedrouter-test-key";
+    process.env.COMFYUI_MCP_TRUSTEDROUTER_BASE_URL = "https://trustedrouter.example/v1/";
+    expect(resolveTrustedRouterCredentials().baseUrl).toBe("https://trustedrouter.example/v1");
+  });
+
+  it("throws when TRUSTEDROUTER_API_KEY is not set", () => {
+    expect(() => resolveTrustedRouterCredentials()).toThrow(/TRUSTEDROUTER_API_KEY/);
   });
 });
 

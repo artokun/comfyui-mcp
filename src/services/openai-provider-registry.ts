@@ -30,7 +30,7 @@
 import { processLocale, trFor } from "../i18n/index.js";
 
 /** The simple OpenAI-compatible API-key providers, by id. */
-export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch";
+export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch" | "trustedrouter";
 
 export interface OpenAiKeyProvider {
   /** Panel backend id (a member of orchestrator BackendId). */
@@ -206,6 +206,25 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
       ),
     degradedMessage:
       "⚠️ The background agent isn't responding. Hopscotch couldn't start. Set HOPSCOTCH_API_KEY from platform.hopscotchlabs.ai/keys, then Disconnect → Connect to retry.",
+    simpleKeyAuth: true,
+  },
+  {
+    id: "trustedrouter",
+    slotLabel: "TrustedRouter",
+    slotHelp: "TrustedRouter OpenAI-compatible LLM router (vendor-prefixed model ids)",
+    envKeys: ["TRUSTEDROUTER_API_KEY"],
+    modelEnv: "COMFYUI_MCP_TRUSTEDROUTER_MODEL",
+    defaultModel: process.env.COMFYUI_MCP_TRUSTEDROUTER_MODEL?.trim() || "deepseek/deepseek-v4-flash",
+    ackFallbackLabel: "TrustedRouter",
+    readyMessage: (agentLabel, locale) =>
+      trFor(
+        locale || processLocale(),
+        "banner.ready.trustedrouter",
+        "🟢 comfyui-mcp agent ready: {label} via TrustedRouter. Ask away.",
+        { label: agentLabel },
+      ),
+    degradedMessage:
+      "⚠️ The background agent isn't responding. TrustedRouter couldn't start. Set TRUSTEDROUTER_API_KEY from trustedrouter.com/console/api-keys, then Disconnect → Connect to retry.",
     simpleKeyAuth: true,
   },
 ];

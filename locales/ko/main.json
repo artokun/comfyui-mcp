@@ -20,7 +20,8 @@
       "moonshot": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님의 Moonshot 플랫폼(Kimi K3) API 키로 실행됩니다. 무엇이든 물어보세요.",
       "ollama": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, Ollama로 로컬에서 실행됩니다 (계정도 API 키도 필요 없음). 작은 로컬 모델은 프런티어 모델보다 느리고 단순하니 기능이 적을 수 있습니다. 무엇이든 물어보세요.",
       "openrouter": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, OpenRouter를 통해 실행됩니다 (호스팅 API, 회원님의 OPENROUTER_API_KEY). 무엇이든 물어보세요.",
-      "pi": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님이 직접 등록한 제공자 자격 증명으로 pi CLI를 통해 실행됩니다 (이 컴퓨터에서 자격 증명을 찾았고, pi는 첫 메시지에서 이를 확인합니다). 참고: pi에는 ComfyUI 도구가 없습니다(MCP 없음) — 패널 캔버스가 아니라 로컬 작업 공간에서 자체 코딩 도구로 동작합니다. 무엇이든 물어보세요."
+      "pi": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님이 직접 등록한 제공자 자격 증명으로 pi CLI를 통해 실행됩니다 (이 컴퓨터에서 자격 증명을 찾았고, pi는 첫 메시지에서 이를 확인합니다). 참고: pi에는 ComfyUI 도구가 없습니다(MCP 없음) — 패널 캔버스가 아니라 로컬 작업 공간에서 자체 코딩 도구로 동작합니다. 무엇이든 물어보세요.",
+      "trustedrouter": "🟢 comfyui-mcp 에이전트 준비 완료: TrustedRouter를 통해 {label} 실행됩니다. 무엇이든 물어보세요."
     }
   },
   "cli": {
@@ -197,7 +198,8 @@
       "ollama": "백그라운드 에이전트가 응답하지 않습니다 — Ollama에 연결할 수 없습니다. `ollama serve` 로 실행하고 저희 파인튜닝 모델을 받으세요 (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — comfyui-mcp 도구 모음으로 학습한 gemma4이며 아레나 기준 최고의 로컬 모델입니다. VRAM 8GB 정도라면 `:12b`). 그런 다음 연결 해제 → 연결로 다시 시도하세요.",
       "ollama_no_model": "Ollama는 실행 중이지만 아직 모델이 없습니다. 터미널에서 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 를 실행하세요 (VRAM 8GB 정도라면 `:12b`). 그런 다음 연결 해제 → 연결로 다시 시도하세요.",
       "pi": "백그라운드 에이전트가 응답하지 않습니다 — pi CLI가 `pi --list-models` 를 실행하지 못했습니다. https://pi.dev 에서 설치하고 (`curl -fsSL https://pi.dev/install.sh | sh`), 제공자를 설정한 뒤 (제공자 API 키를 설정하거나 `pi` 를 한 번 실행해 `/login`), 연결 해제 → 연결로 다시 시도하세요.",
-      "qwen": "백그라운드 에이전트가 응답하지 않습니다 — Qwen Code CLI를 시작하지 못했습니다. Qwen Code가 설치되어 있고 (npm i -g @qwen-code/qwen-code) 로그인되어 있는지 확인한 뒤 (`qwen` 을 한 번 실행해 /auth 를 완료하거나 DASHSCOPE_API_KEY 를 설정), 연결 해제 → 연결로 다시 시도하세요."
+      "qwen": "백그라운드 에이전트가 응답하지 않습니다 — Qwen Code CLI를 시작하지 못했습니다. Qwen Code가 설치되어 있고 (npm i -g @qwen-code/qwen-code) 로그인되어 있는지 확인한 뒤 (`qwen` 을 한 번 실행해 /auth 를 완료하거나 DASHSCOPE_API_KEY 를 설정), 연결 해제 → 연결로 다시 시도하세요.",
+      "trustedrouter": "백그라운드 에이전트가 응답하지 않습니다. TrustedRouter를 시작할 수 없습니다. trustedrouter.com/console/api-keys 에서 받은 TRUSTEDROUTER_API_KEY 를 설정한 뒤, 연결 해제 → 연결로 다시 시도하세요."
     },
     "dsh_file_references": "미리보기가 없는 첨부 파일 {count}개는 파일 참조로 DSH에 전송됩니다.",
     "llamacpp_no_jinja": "llama-server 가 `--jinja` 없이 실행 중이라 도구 호출이 비활성화되어 있습니다 — 모든 에이전트 동작이 실패합니다. 도구 지원을 켜서 다시 시작하세요: `llama-server -m <model>.gguf --jinja -c 16384` (최신 빌드는 jinja가 기본이며, 예전 빌드는 이 플래그가 필요합니다). 그런 다음 연결 해제 → 연결하세요.",

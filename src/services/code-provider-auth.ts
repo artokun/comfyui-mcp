@@ -43,6 +43,7 @@ export const MOONSHOT_DEFAULT_BASE = "https://api.moonshot.ai/v1";
 export const MINIMAX_DEFAULT_BASE = "https://api.minimax.io/v1";
 export const ATLASCLOUD_DEFAULT_BASE = "https://api.atlascloud.ai/v1";
 export const HOPSCOTCH_DEFAULT_BASE = "https://api.hopscotchlabs.ai/v1";
+export const TRUSTEDROUTER_DEFAULT_BASE = "https://api.trustedrouter.com/v1";
 
 const TOKEN_REFRESH_SKEW_MS = 120_000;
 
@@ -689,6 +690,17 @@ export function resolveHopscotchCredentials(): MoonshotCredentials {
   });
 }
 
+/** TrustedRouter OpenAI-compatible LLM router. Env: TRUSTEDROUTER_API_KEY. */
+export function resolveTrustedRouterCredentials(): MoonshotCredentials {
+  return resolveKeyedCredentials({
+    envKeys: ["TRUSTEDROUTER_API_KEY"],
+    missingMessage:
+      "TrustedRouter requires TRUSTEDROUTER_API_KEY from https://trustedrouter.com/console/api-keys.",
+    baseUrlEnv: "COMFYUI_MCP_TRUSTEDROUTER_BASE_URL",
+    defaultBaseUrl: TRUSTEDROUTER_DEFAULT_BASE,
+  });
+}
+
 /**
  * Resolve credentials for a simple OpenAI-compatible api-key provider by its
  * registry id (see services/openai-provider-registry). This is the one place
@@ -702,6 +714,7 @@ export function resolveOpenAiKeyCredentials(id: string): { apiKey: string; baseU
   if (id === "minimax") return resolveMiniMaxCredentials();
   if (id === "atlascloud") return resolveAtlasCloudCredentials();
   if (id === "hopscotch") return resolveHopscotchCredentials();
+  if (id === "trustedrouter") return resolveTrustedRouterCredentials();
   throw new ValidationError(`No OpenAI api-key credential resolver for provider "${id}".`);
 }
 
@@ -946,6 +959,7 @@ export const __testing = {
   MINIMAX_DEFAULT_BASE,
   ATLASCLOUD_DEFAULT_BASE,
   HOPSCOTCH_DEFAULT_BASE,
+  TRUSTEDROUTER_DEFAULT_BASE,
   codexAuthPath,
   kimiCodeAuthPath,
   grokAuthPath,

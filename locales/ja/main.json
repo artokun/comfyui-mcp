@@ -20,7 +20,8 @@
       "moonshot": "🟢 comfyui-mcp エージェントの準備ができました — {label}、あなたの Moonshot プラットフォーム（Kimi K3）の API キーで動きます。何でも聞いてください。",
       "ollama": "🟢 comfyui-mcp エージェントの準備ができました — {label}、Ollama でローカルに動きます（アカウントも API キーも不要）。小さなローカルモデルはフロンティアモデルより遅く単純なので、できることは少なめです。何でも聞いてください。",
       "openrouter": "🟢 comfyui-mcp エージェントの準備ができました — {label}、OpenRouter 経由で動きます（ホスト型 API、あなたの OPENROUTER_API_KEY ）。何でも聞いてください。",
-      "pi": "🟢 comfyui-mcp エージェントの準備ができました — {label}、あなた自身のプロバイダー資格情報で pi CLI 経由で動きます（このマシン上で見つかりました。pi は最初のメッセージのときに確認します）。注意: pi には ComfyUI のツールがありません（MCP なし）— パネルのキャンバスではなく、ローカルのワークスペースで自身のコーディングツールを使って動きます。何でも聞いてください。"
+      "pi": "🟢 comfyui-mcp エージェントの準備ができました — {label}、あなた自身のプロバイダー資格情報で pi CLI 経由で動きます（このマシン上で見つかりました。pi は最初のメッセージのときに確認します）。注意: pi には ComfyUI のツールがありません（MCP なし）— パネルのキャンバスではなく、ローカルのワークスペースで自身のコーディングツールを使って動きます。何でも聞いてください。",
+      "trustedrouter": "🟢 comfyui-mcp エージェントの準備ができました: TrustedRouter 経由の {label}。何でも聞いてください。"
     }
   },
   "cli": {
@@ -197,7 +198,8 @@
       "ollama": "バックグラウンドエージェントが応答しません — Ollama に接続できません。`ollama serve` で起動し、私たちのファインチューンモデルを取得してください（`ollama pull artokun/gemma4-comfyui-mcp:e4b` — comfyui-mcp のツール群で学習した gemma4 で、アリーナ最高のローカルモデルです。VRAM 8 GB 程度なら `:12b`）。そのあと切断 → 接続でやり直してください。",
       "ollama_no_model": "Ollama は起動していますが、まだモデルがありません。ターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行してください（VRAM 8 GB 程度なら `:12b`）。そのあと切断 → 接続でやり直してください。",
       "pi": "バックグラウンドエージェントが応答しません — pi CLI が `pi --list-models` を実行できませんでした。https://pi.dev からインストールし（`curl -fsSL https://pi.dev/install.sh | sh`）、プロバイダーを設定してから（プロバイダーの API キーを設定するか、`pi` を一度実行して `/login`）、切断 → 接続でやり直してください。",
-      "qwen": "バックグラウンドエージェントが応答しません — Qwen Code CLI を起動できませんでした。Qwen Code がインストール済みで（npm i -g @qwen-code/qwen-code）、サインイン済み（`qwen` を一度実行して /auth を完了するか、DASHSCOPE_API_KEY を設定）であることを確認してから、切断 → 接続でやり直してください。"
+      "qwen": "バックグラウンドエージェントが応答しません — Qwen Code CLI を起動できませんでした。Qwen Code がインストール済みで（npm i -g @qwen-code/qwen-code）、サインイン済み（`qwen` を一度実行して /auth を完了するか、DASHSCOPE_API_KEY を設定）であることを確認してから、切断 → 接続でやり直してください。",
+      "trustedrouter": "バックグラウンドエージェントが応答しません。TrustedRouter を起動できませんでした。trustedrouter.com/console/api-keys で取得した TRUSTEDROUTER_API_KEY を設定してから、切断 → 接続でやり直してください。"
     },
     "dsh_file_references": "プレビューのない添付ファイル（{count} 件）はファイル参照として DSH に送信します。",
     "llamacpp_no_jinja": "あなたの llama-server は `--jinja` なしで動いているため、ツール呼び出しが無効です — エージェントの操作はすべて失敗します。ツール対応を有効にして起動し直してください: `llama-server -m <model>.gguf --jinja -c 16384` （最近のビルドは既定で jinja が有効ですが、古いビルドはこのフラグが必要です）。そのあと切断 → 接続してください。",

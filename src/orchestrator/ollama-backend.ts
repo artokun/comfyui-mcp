@@ -3076,8 +3076,15 @@ export class OllamaBackend implements AgentBackend {
           signal: AbortSignal.timeout(8000),
         });
         if (!res.ok) return fallback;
-        const data = (await res.json()) as { data?: Array<{ id?: string }> };
-        const ids = (data.data ?? []).map((m) => m.id).filter((n): n is string => !!n);
+        const data = (await res.json()) as {
+          data?: Array<{ id?: string; trustedrouter?: { supports_chat?: boolean } }>;
+        };
+        // TrustedRouter's list also has embedding, image and audio models. Drop them
+        // here: they can't chat, and they push the list past the cap below.
+        const ids = (data.data ?? [])
+          .filter((m) => m.trustedrouter?.supports_chat !== false)
+          .map((m) => m.id)
+          .filter((n): n is string => !!n);
         const available = new Set(ids);
         // Official native choices first, then curated gateway models actually
         // served by the endpoint, the configured model, and a bounded slice

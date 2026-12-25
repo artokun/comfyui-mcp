@@ -111,6 +111,13 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   `provider/model` ids (a bare id is rejected); list them with an authenticated
   `GET /v1/models`. Override the model with `COMFYUI_MCP_HOPSCOTCH_MODEL` or the
   base URL with `COMFYUI_MCP_HOPSCOTCH_BASE_URL`.
+- **TrustedRouter**: set `TRUSTEDROUTER_API_KEY` from
+  [trustedrouter.com/console/api-keys](https://trustedrouter.com/console/api-keys).
+  The default model is `deepseek/deepseek-v4-flash` over the OpenAI-compatible
+  `https://api.trustedrouter.com/v1` endpoint. The panel's model picker lists the
+  chat models from the [public model list](https://api.trustedrouter.com/v1/models),
+  which needs no key. Override the model with `COMFYUI_MCP_TRUSTEDROUTER_MODEL` or
+  the base URL with `COMFYUI_MCP_TRUSTEDROUTER_BASE_URL`.
 - **Copilot (experimental)** — sign in from the panel's experimental provider
   row. Off by default; enable experimental backends in Settings first.
 - **Ollama (local)** — no sign-in. Install Ollama and pull a tool-calling
@@ -210,7 +217,7 @@ because a silently dropped attachment is worse than a refused one:
     Ollama tag is mutable: `ollama pull` can replace the weights under the same
     name, and a cached verdict could outlive the model it described.
 - **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch /
-  Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
+  TrustedRouter / Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
   capability-checked.** These all speak `/v1/chat/completions`,
   which has no capability endpoint to ask, so audio is sent as an `input_audio`
   content part and you are told, on that turn, that the delivery is

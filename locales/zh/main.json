@@ -20,7 +20,8 @@
       "moonshot": "🟢 comfyui-mcp 智能体已就绪 —— {label}，使用你的 Moonshot 平台（Kimi K3）API 密钥。有什么需要尽管说。",
       "ollama": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 Ollama 在本地运行（无需账号，无需 API 密钥）。小型本地模型比前沿模型更慢、更简单，功能会少一些。有什么需要尽管说。",
       "openrouter": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 OpenRouter 运行（托管 API，使用你的 OPENROUTER_API_KEY ）。有什么需要尽管说。",
-      "pi": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 pi CLI 使用你自己的服务商凭据运行（已在这台机器上找到；pi 会在你发出第一条消息时校验）。注意：pi 没有 ComfyUI 工具（没有 MCP）—— 它用自己的编码工具在本地工作区里干活，而不是面板画布。有什么需要尽管说。"
+      "pi": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 pi CLI 使用你自己的服务商凭据运行（已在这台机器上找到；pi 会在你发出第一条消息时校验）。注意：pi 没有 ComfyUI 工具（没有 MCP）—— 它用自己的编码工具在本地工作区里干活，而不是面板画布。有什么需要尽管说。",
+      "trustedrouter": "🟢 comfyui-mcp 智能体已就绪：{label}，通过 TrustedRouter 运行。有什么需要尽管说。"
     }
   },
   "cli": {
@@ -197,7 +198,8 @@
       "ollama": "后台智能体没有响应 —— 连不上 Ollama 。请用 `ollama serve` 启动，并拉取我们的微调模型（`ollama pull artokun/gemma4-comfyui-mcp:e4b` —— 基于 comfyui-mcp 工具套件训练的 gemma4，竞技场里表现最好的本地模型；显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
       "ollama_no_model": "Ollama 正在运行，但还没有任何模型。请在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`（显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
       "pi": "后台智能体没有响应 —— pi CLI 无法运行 `pi --list-models` 。请从 https://pi.dev 安装（`curl -fsSL https://pi.dev/install.sh | sh`），配置一个服务商（设置服务商 API 密钥，或运行一次 `pi` 再执行 `/login`），然后依次“断开连接”→“连接”重试。",
-      "qwen": "后台智能体没有响应 —— Qwen Code CLI 无法启动。请确认已安装 Qwen Code（npm i -g @qwen-code/qwen-code）并已登录（运行一次 `qwen` 并完成 /auth，或设置 DASHSCOPE_API_KEY），然后依次“断开连接”→“连接”重试。"
+      "qwen": "后台智能体没有响应 —— Qwen Code CLI 无法启动。请确认已安装 Qwen Code（npm i -g @qwen-code/qwen-code）并已登录（运行一次 `qwen` 并完成 /auth，或设置 DASHSCOPE_API_KEY），然后依次“断开连接”→“连接”重试。",
+      "trustedrouter": "后台智能体没有响应。TrustedRouter 无法启动。请在 trustedrouter.com/console/api-keys 获取并设置 TRUSTEDROUTER_API_KEY ，然后依次“断开连接”→“连接”重试。"
     },
     "dsh_file_references": "没有预览的附件（{count} 个）将以文件引用的形式发送给 DSH。",
     "llamacpp_no_jinja": "你的 llama-server 没有带 `--jinja` 运行，因此工具调用被禁用 —— 智能体的每个动作都会失败。请带上工具支持重新启动：`llama-server -m <model>.gguf --jinja -c 16384` （较新的版本默认启用 jinja，旧版本需要显式加这个参数），然后依次“断开连接”→“连接”。",
