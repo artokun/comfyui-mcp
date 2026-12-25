@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OllamaBackend } from "../../orchestrator/ollama-backend.js";
-import { openAiKeyProvider, openAiKeyProviderModel } from "../../services/openai-provider-registry.js";
+import { OPENAI_KEY_PROVIDERS, openAiKeyProvider, openAiKeyProviderModel } from "../../services/openai-provider-registry.js";
 import { resolveOpenAiKeyCredentials } from "../../services/code-provider-auth.js";
 
 // Trimmed rows from https://api.trustedrouter.com/v1/models.
@@ -12,9 +12,11 @@ const row = (id: string, supports_chat: boolean) => ({
 });
 
 let requested: string[];
+let titles: Array<string | null>;
 
 beforeEach(() => {
   requested = [];
+  titles = [];
   vi.stubEnv("TRUSTEDROUTER_API_KEY", "fixture-trustedrouter-key");
   vi.stubEnv("COMFYUI_MCP_TRUSTEDROUTER_MODEL", undefined);
   vi.stubEnv("COMFYUI_MCP_TRUSTEDROUTER_BASE_URL", undefined);
@@ -26,8 +28,9 @@ afterEach(() => {
 });
 
 function backendWithCatalog(data: Array<ReturnType<typeof row>>) {
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     requested.push(String(input));
+    titles.push(new Headers(init?.headers).get("x-title"));
     return new Response(JSON.stringify({ data }), { status: 200 });
   }));
   // Same registry → credentials → shared backend path as makeOpenAiKeyBackend.
@@ -39,11 +42,16 @@ function backendWithCatalog(data: Array<ReturnType<typeof row>>) {
     api: "openai",
     host: creds.baseUrl,
     apiKey: creds.apiKey,
+    headers: reg.headers,
     connectToolClients: async () => ({}),
   });
 }
 
 describe("TrustedRouter model choices", () => {
+  it("is the only registry provider that sends extra headers", () => {
+    expect(OPENAI_KEY_PROVIDERS.filter((p) => p.headers).map((p) => p.id)).toEqual(["trustedrouter"]);
+  });
+
   it("lists the live chat models and leaves out the others", async () => {
     const backend = backendWithCatalog([
       row("z-ai/glm-5.3", true),
@@ -53,6 +61,7 @@ describe("TrustedRouter model choices", () => {
     ]);
     const ids = (await backend.listModels()).map((m) => m.id);
     expect(requested).toEqual(["https://api.trustedrouter.com/v1/models"]);
+    expect(titles).toEqual(["comfyui-mcp"]);
     expect([...ids].sort()).toEqual(["anthropic/claude-sonnet-5.5", "deepseek/deepseek-v4-flash", "z-ai/glm-5.3"]);
   });
 

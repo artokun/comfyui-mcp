@@ -88,6 +88,8 @@ export interface OpenAiKeyProvider {
    * connect-ack metadata — only its auth code path stays hand-written.
    */
   simpleKeyAuth: boolean;
+  /** Fixed extra headers sent with every request to this provider. */
+  headers?: Record<string, string>;
 }
 
 /** Ordered registry. Order is preserved wherever the derived lists are order-
@@ -226,6 +228,7 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     degradedMessage:
       "⚠️ The background agent isn't responding. TrustedRouter couldn't start. Set TRUSTEDROUTER_API_KEY from trustedrouter.com/console/api-keys, then Disconnect → Connect to retry.",
     simpleKeyAuth: true,
+    headers: { "X-Title": "comfyui-mcp" },
   },
 ];
 

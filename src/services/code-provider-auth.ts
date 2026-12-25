@@ -695,7 +695,7 @@ export function resolveTrustedRouterCredentials(): MoonshotCredentials {
   return resolveKeyedCredentials({
     envKeys: ["TRUSTEDROUTER_API_KEY"],
     missingMessage:
-      "TrustedRouter requires TRUSTEDROUTER_API_KEY from https://trustedrouter.com/console/api-keys.",
+      "TrustedRouter requires TRUSTEDROUTER_API_KEY from https://trustedrouter.com/console/api-keys?utm_source=comfyui-mcp.",
     baseUrlEnv: "COMFYUI_MCP_TRUSTEDROUTER_BASE_URL",
     defaultBaseUrl: TRUSTEDROUTER_DEFAULT_BASE,
   });
