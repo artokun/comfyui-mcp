@@ -37,13 +37,13 @@ Antes, um chat vazio mostrava sempre os mesmos quatro exemplos. Agora ele lê o 
 
 ## Seu canvas continua visível
 
-Mídia (Media), [CivitAI](/docs/blog/civitai-in-comfyui), [Apps](/docs/blog/micro-apps), [Treino](/docs/blog/lora-trainer-p1) (Training) e [Nuvem](/docs/blog/runpod-comfyui) (Cloud) agora são botões com nome ao lado do chat, ou em uma linha acima dele quando o painel está estreito. Cada um abre em uma gaveta ao lado do painel, então você continua vendo o canvas e as abas dos seus workflows. Se precisar de mais espaço, um botão alarga a gaveta.
+Mídia (Media), [CivitAI](/blog/civitai-in-comfyui), [Apps](/blog/micro-apps), [Treino](/blog/lora-trainer-p1) (Training) e [Nuvem](/blog/runpod-comfyui) (Cloud) agora são botões com nome ao lado do chat, ou em uma linha acima dele quando o painel está estreito. Cada um abre em uma gaveta ao lado do painel, então você continua vendo o canvas e as abas dos seus workflows. Se precisar de mais espaço, um botão alarga a gaveta.
 
 <Frame>
   <img src="/images/blog/panel-drawer.webp" alt="A gaveta de Apps aberta entre o chat e o canvas" />
 </Frame>
 
-Dá para adicionar mais um botão: [Calliope](/docs/pt-BR/blog/calliope), um aplicativo do Benji que transforma histórias em vídeo. No ComfyUI, abra **Configurações** (Settings), escolha **Comfy MCP Agent**, encontre **Recursos** (Features) e ative **Mostrar Calliope** (Show Calliope).
+Dá para adicionar mais um botão: [Calliope](/pt-BR/blog/calliope), um aplicativo do Benji que transforma histórias em vídeo. No ComfyUI, abra **Configurações** (Settings), escolha **Comfy MCP Agent**, encontre **Recursos** (Features) e ative **Mostrar Calliope** (Show Calliope).
 
 O cabeçalho mostra com qual agente e modelo você está conversando. Um ponto verde significa que você está conectado. Depois que o seu agente está conectado, o painel não pede mais para você escolher um.
 
@@ -51,11 +51,11 @@ O cabeçalho mostra com qual agente e modelo você está conversando. Um ponto v
 
 Se você já tem o painel:
 
-1. Atualize o painel para a versão 1.3.0 ou superior. No ComfyUI Manager, clique no número da versão no cartão do painel, escolha a entrada com o número de versão mais alto e clique em **Instalar** nessa lista. Não use **Atualizar** nem **Atualizar Todos** para o painel: eles podem instalar uma versão mais antiga. Os [passos de configuração](/docs/pt-BR/panel#configuração) trazem os detalhes, também para o Manager 3.x. Se você instalou o painel pela opção Noturna ou com git, rode `git pull` na pasta dele em vez disso. Depois reinicie o ComfyUI.
+1. Atualize o painel para a versão 1.3.0 ou superior. No ComfyUI Manager, clique no número da versão no cartão do painel, escolha a entrada com o número de versão mais alto e clique em **Instalar** nessa lista. Não use **Atualizar** nem **Atualizar Todos** para o painel: eles podem instalar uma versão mais antiga. Os [passos de configuração](/pt-BR/panel#configuração) trazem os detalhes, também para o Manager 3.x. Se você instalou o painel pela opção Noturna ou com git, rode `git pull` na pasta dele em vez disso. Depois reinicie o ComfyUI.
 2. Atualize o ComfyUI-MCP, o programa que executa o agente. Se você o inicia pelo terminal, encerre-o e execute `npx -y comfyui-mcp@latest connect`. Se você usa o aplicativo, abra **Settings** (configurações) e clique em **Update** (atualizar) quando essa opção aparecer. Se o ComfyUI roda em outro computador, você precisa das duas atualizações.
 
-Se você está começando agora, [o aplicativo](/docs/pt-BR/blog/desktop-app) instala o ComfyUI-MCP e adiciona o painel para você.
+Se você está começando agora, [o aplicativo](/pt-BR/blog/desktop-app) instala o ComfyUI-MCP e adiciona o painel para você.
 
 O [changelog completo](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md) traz as correções, incluindo chats longos que não ficam lentos e workflows que continuam editáveis depois de reabertos. Se o agente mudar um valor ou uma conexão e o chat não listar isso, [abra uma issue](https://github.com/artokun/comfyui-mcp-panel/issues) com o menor workflow em que isso acontece.
 
-A Comfy também tem seu próprio agente. [Veja como eles se comparam](/docs/pt-BR/local-vs-comfy-cloud).
+A Comfy também tem seu próprio agente. [Veja como eles se comparam](/pt-BR/local-vs-comfy-cloud).

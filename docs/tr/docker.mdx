@@ -28,7 +28,7 @@ ComfyUI'ye düz HTTP üzerinden `COMFYUI_URL` ile ulaşır.
   <Card title="Yerel npx + yerel ComfyUI" icon="laptop">
     Varsayılan. ComfyUI doğrudan makinenizde çalışır; MCP istemcisi
     `npx -y comfyui-mcp@latest` başlatır; bu da yerel kurulumu ve portunu
-    kendiliğinden algılar. Yapılandırma gerekmez. Bkz. [Kurulum](/docs/tr/installation).
+    kendiliğinden algılar. Yapılandırma gerekmez. Bkz. [Kurulum](/tr/installation).
   </Card>
   <Card title="Yerel npx + docker'lanmış / uzak ComfyUI" icon="docker">
     ComfyUI bir konteynerde (ya da başka bir ana makinede) çalışır; MCP
@@ -108,11 +108,11 @@ yapılandırın; örnek compose dosyasında yorumlu bir taslak vardır.
   `devices: [/dev/kfd, /dev/dri]`, `group_add: [video]`,
   `security_opt: [seccomp:unconfined]`.
 - `comfyui-mcp`'nin kendisinin **GPU/CUDA bağımlılığı yoktur** — ROCm ana
-  makineleri tam desteklenir. [Ajan paneli](/docs/tr/panel) bir **ComfyUI
+  makineleri tam desteklenir. [Ajan paneli](/tr/panel) bir **ComfyUI
   eklentisidir**, bir hizmet değil ve dış bir ön yüz sizin yüzeyinizse
   isteğe bağlıdır.
 - Bu depodaki
   [`docker/runpod/`](https://github.com/artokun/comfyui-mcp/tree/main/docker/runpod)
   bir **CUDA odaklı RunPod bulut imajıdır** (bkz.
-  [Bulut dağıtımı](/docs/tr/cloud-deployment)), genel amaçlı bir ComfyUI imajı
+  [Bulut dağıtımı](/tr/cloud-deployment)), genel amaçlı bir ComfyUI imajı
   değil — AMD kullanıcıları oradan başlamamalıdır.

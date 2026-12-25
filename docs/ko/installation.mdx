@@ -11,14 +11,14 @@ icon: "download"
     macOS / Windows에서 관리형 설치를 가장 쉽게 마치는 방법입니다.
   </Card>
   <Card title="소스에서 설치" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    직접 클론해서 수동으로 실행하거나 — [`install_comfyui`](/docs/tools/install-environment) 도구를 사용하세요.
+    직접 클론해서 수동으로 실행하거나 — [`install_comfyui`](/tools/install-environment) 도구를 사용하세요.
   </Card>
 </CardGroup>
 
 <Tip>
-  **ComfyUI 안에서 채팅하고 싶으신가요?** [앱을 다운로드](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)해서 여세요. ComfyUI-MCP 설치, Agent Panel 추가, 실행 유지까지 해 주므로 이 페이지의 나머지는 건너뛰어도 됩니다. 먼저 이 컴퓨터에서 바로 쓸 수 있는 AI 에이전트가 필요합니다. 예를 들면 이미 로그인된 Claude Code입니다. [단계별 그림 보기](/docs/ko/blog/desktop-app).
+  **ComfyUI 안에서 채팅하고 싶으신가요?** [앱을 다운로드](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)해서 여세요. ComfyUI-MCP 설치, Agent Panel 추가, 실행 유지까지 해 주므로 이 페이지의 나머지는 건너뛰어도 됩니다. 먼저 이 컴퓨터에서 바로 쓸 수 있는 AI 에이전트가 필요합니다. 예를 들면 이미 로그인된 Claude Code입니다. [단계별 그림 보기](/ko/blog/desktop-app).
 
-  **Windows에서는:** 앱과 설치 파일은 서명되어 있지만, 이 버전이 나온 지 얼마 안 된 동안에는 Windows 경고가 나타날 수 있습니다. 그러면 **추가 정보**(More info)를 누른 다음 **실행**(Run anyway)을 누르세요. 일부 백신 프로그램이 앱을 차단할 수도 있습니다. 그런 경우나 경고를 넘어가고 싶지 않은 경우에는 [대신 터미널을 쓰세요](/docs/ko/blog/desktop-app#터미널을-쓰고-싶다면).
+  **Windows에서는:** 앱과 설치 파일은 서명되어 있지만, 이 버전이 나온 지 얼마 안 된 동안에는 Windows 경고가 나타날 수 있습니다. 그러면 **추가 정보**(More info)를 누른 다음 **실행**(Run anyway)을 누르세요. 일부 백신 프로그램이 앱을 차단할 수도 있습니다. 그런 경우나 경고를 넘어가고 싶지 않은 경우에는 [대신 터미널을 쓰세요](/ko/blog/desktop-app#터미널을-쓰고-싶다면).
 
   **Linux:** Ubuntu나 Debian에서는 `.deb` 파일을 고르세요. 다른 배포판에서는 AppImage를 고르고, 파일의 속성을 열어 프로그램으로 실행하도록 허용한 다음 두 번 클릭하세요. 아무 일도 일어나지 않으면 `fuse3` 패키지를 설치하세요.
 </Tip>
@@ -79,7 +79,7 @@ ComfyUI-MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 —
       대부분의 도구는 원격 ComfyUI에서도 문제없이 동작합니다 — ComfyUI-Manager HTTP API를 통한
       커스텀 노드 설치도 포함됩니다. 진짜로 로컬 설치 경로가 필요한 것은 ComfyUI 자체 설치,
       comfy-cli 기반 작업, 로그 읽기, 모델 파일 삭제이며, 이들은 원격 모드에서 명확한 오류를
-      반환합니다. [작동 방식](/docs/concepts)을 참고하세요.
+      반환합니다. [작동 방식](/concepts)을 참고하세요.
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -107,10 +107,10 @@ ComfyUI-MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 —
       사용합니다. 로컬 프로세스나 파일시스템에 접근해야 하는 도구는 `CLOUD_UNSUPPORTED`를 던지고,
       나머지는 오류 대신 완화된 형태로 동작합니다 — `list_local_models`는 빈 목록을 반환하고,
       `apply_manifest`는 전체를 오류 처리하는 대신 항목별로 `skipped`/`failed`를 보고합니다.
-      전체 기능 대응표는 [설정](/docs/configuration#deployment-modes) 페이지를 참고하세요.
+      전체 기능 대응표는 [설정](/configuration#deployment-modes) 페이지를 참고하세요.
     </Note>
     <Note>
-      Comfy Org는 자체 [에이전트 도구](https://docs.comfy.org/agent-tools)인 Comfy MCP와 Comfy Agent를 제공합니다. 둘 다 Comfy Cloud에서 작동하고, 많은 컴퓨터의 ComfyUI에서도 작동합니다. [ComfyUI-MCP와 비교해 보세요](/docs/ko/local-vs-comfy-cloud). 로컬, 원격, 클라우드를 MCP 서버 하나로 쓰고 싶다면 `comfyui-mcp`의 클라우드 모드를 사용하세요.
+      Comfy Org는 자체 [에이전트 도구](https://docs.comfy.org/agent-tools)인 Comfy MCP와 Comfy Agent를 제공합니다. 둘 다 Comfy Cloud에서 작동하고, 많은 컴퓨터의 ComfyUI에서도 작동합니다. [ComfyUI-MCP와 비교해 보세요](/ko/local-vs-comfy-cloud). 로컬, 원격, 클라우드를 MCP 서버 하나로 쓰고 싶다면 `comfyui-mcp`의 클라우드 모드를 사용하세요.
     </Note>
   </Tab>
   <Tab title="조직 관리형 / 기업용 Claude Code">
@@ -165,7 +165,7 @@ ComfyUI-MCP는 npm에 `comfyui-mcp`로 배포되며 `npx`로 실행합니다 —
       위의 Claude 쪽 메뉴 이름과 경로는 관리형 빌드 하나에서 관찰한 것입니다 — 정확한 표기가
       아니라 무엇을 찾아야 하는지에 대한 힌트로 보세요. HTTP 엔드포인트는 루프백에 두세요:
       루프백이 아닌 호스트에 바인딩하면 `--token`으로 공유 비밀을 설정하기 전까지 서버가 시작을
-      거부합니다. [원격 커넥터](/docs/remote-connector)를 참고하세요.
+      거부합니다. [원격 커넥터](/remote-connector)를 참고하세요.
     </Note>
   </Tab>
 </Tabs>
@@ -198,11 +198,11 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 제공자 로그인과 에이전트는 로컬에 남으며, 원격 호스트에는 아무것도 설치되지 않습니다. 터널
-관련 세부사항은 [클라우드 배포](/docs/cloud-deployment)를 참고하세요.
+관련 세부사항은 [클라우드 배포](/cloud-deployment)를 참고하세요.
 
 ## 4. (선택) 토큰
 
-일부 도구는 API 토큰을 사용합니다. 서버의 `env` 블록에 설정하세요([설정](/docs/configuration) 참고):
+일부 도구는 API 토큰을 사용합니다. 서버의 `env` 블록에 설정하세요([설정](/configuration) 참고):
 
 - `CIVITAI_API_TOKEN` — 제한된 CivitAI 다운로드
 - `HUGGINGFACE_TOKEN` — 더 높은 HuggingFace 속도 제한

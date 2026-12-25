@@ -36,7 +36,7 @@ ComfyUI-MCP 是盖在**正在运行的 ComfyUI 实例**上面的一层薄、描�
 <Note>
   经验法则：任何**读取或运行**已连接服务器的事情，三种模式都能用；任何**安装软件或
   碰磁盘上文件**的事情，都需要本地安装。完整功能对照表见
-  [配置 → 部署模式](/docs/zh/configuration#部署模式)。
+  [配置 → 部署模式](/zh/configuration#部署模式)。
 </Note>
 
 ## 自愈：队列 / 渲染监视狗
@@ -48,10 +48,10 @@ ComfyUI-MCP 是盖在**正在运行的 ComfyUI 实例**上面的一层薄、描�
   这样智能体就不会再往后面堆。
 - **停滞检测** —— 一条被动 WebSocket 跟踪正在跑的 prompt / 节点 / 进度；某一步超过
   阈值还没推进
-  （[`COMFYUI_MCP_STALL_S`](/docs/zh/configuration#面板编排器与桥接)，默认 180 秒）
+  （[`COMFYUI_MCP_STALL_S`](/zh/configuration#面板编排器与桥接)，默认 180 秒）
   时，会在智能体下一轮前面预置一行 STALL/BACKLOG 说明。
 - **升级取消** —— `queue`（action:"cancel"）会中断、**核实**任务确实停了
-  （在 [`COMFYUI_MCP_INTERRUPT_S`](/docs/zh/configuration#任务监视) 内，默认 30 秒），
+  （在 [`COMFYUI_MCP_INTERRUPT_S`](/zh/configuration#任务监视) 内，默认 30 秒），
   然后升级到 `/free`，如果它还不肯死就报告渲染 WEDGED（并建议 `restart_comfyui`）；
   `clear_pending` 在同一次调用里丢掉所有待处理任务。
 

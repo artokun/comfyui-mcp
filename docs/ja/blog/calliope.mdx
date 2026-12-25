@@ -5,7 +5,7 @@ description: "Benji 氏が開発した、物語を動画にするアプリ Calli
 
 _執筆: [artokun](https://github.com/artokun) · 2026年12月25日_
 
-ComfyUI の中で短編映画を作れるようになりました。物語を動画にするアプリ Calliope が、[Agent Panel](/docs/ja/panel) のチャットの横で開きます。Agent Panel は、ComfyUI のサイドバーに AI エージェントを追加する拡張機能です。エージェントが書き、何をレンダリングするかはあなたが決めます。
+ComfyUI の中で短編映画を作れるようになりました。物語を動画にするアプリ Calliope が、[Agent Panel](/ja/panel) のチャットの横で開きます。Agent Panel は、ComfyUI のサイドバーに AI エージェントを追加する拡張機能です。エージェントが書き、何をレンダリングするかはあなたが決めます。
 
 例を紹介します。依頼したのは『The Last Lamp』という短編映画です。年老いた灯台守の Mara が、瓶に入った手紙を見つけます。手紙の日付は明日です。エージェントは、3 つのストーリービート（物語の要となる場面）、2 シーンの脚本、そして Mara の画像用のプロンプトを書きました。
 
@@ -47,9 +47,9 @@ Calliope は独立したアプリとしても動きます。Agent Panel 1.2 以�
 
 ## 試してみる
 
-必要なのは、[Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) と、エージェントを ComfyUI につなぐプログラムである [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp) の、それぞれ最新バージョンです。どちらもまだない場合は、[アプリ](/docs/ja/blog/desktop-app)が両方をセットアップしてくれます。エージェントは、Claude、ChatGPT、Gemini のプランか、Ollama 経由のローカルモデルで動きます。
+必要なのは、[Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) と、エージェントを ComfyUI につなぐプログラムである [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp) の、それぞれ最新バージョンです。どちらもまだない場合は、[アプリ](/ja/blog/desktop-app)が両方をセットアップしてくれます。エージェントは、Claude、ChatGPT、Gemini のプランか、Ollama 経由のローカルモデルで動きます。
 
-1. ComfyUI で **設定**（Settings）を開き、**Comfy MCP Agent** を選んで、**機能**（Features）にある **Calliopeを表示**（Show Calliope）をオンにします。既定ではオフです。見つからない場合、パネルは 1.2 より古いバージョンです。[ComfyUI Manager](/docs/ja/panel#セットアップ) で更新してください。
+1. ComfyUI で **設定**（Settings）を開き、**Comfy MCP Agent** を選んで、**機能**（Features）にある **Calliopeを表示**（Show Calliope）をオンにします。既定ではオフです。見つからない場合、パネルは 1.2 より古いバージョンです。[ComfyUI Manager](/ja/panel#セットアップ) で更新してください。
 2. パネルのツールバーから **Calliope** を開き、**Calliope をインストール**（Install Calliope）を押します。各手順が表示され、終わると Calliope が開きます。
 3. 最初は、Calliope にワークフローが入っていません。付属のサンプルを 1 つ追加して、必要なモデルファイルを教えるよう、エージェントに頼んでください。サンプルでは、画像に Krea 2、動画に MiniMax H3 を使います。自分のワークフローを追加することもできます。
 4. 小さなものから頼んでみてください。「灯台守の短編映画を作って。主人公は Mara という名前の年老いた女性。ビートを 3 つと 2 シーンの脚本を書いたら、私が生成できるように主人公の画像を準備して。」
@@ -64,4 +64,4 @@ Calliope は Benji 氏の作品で、オープンソースです。パネルが�
   <img src="/images/blog/calliope-about.webp" alt="Calliope の About ページ。Benji 氏の YouTube、Discord、X、GitHub へのリンクがある" />
 </Frame>
 
-Comfy にも独自のエージェントがあります。[違いを見る](/docs/ja/local-vs-comfy-cloud)。
+Comfy にも独自のエージェントがあります。[違いを見る](/ja/local-vs-comfy-cloud)。

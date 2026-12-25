@@ -18,12 +18,12 @@ ComfyUI-MCP 是独立的开源项目，不是 Comfy Org 的产品。
 
 | | ComfyUI-MCP | Comfy MCP | Comfy Agent |
 |---|---|---|---|
-| 用哪种 AI | [你自己的](/docs/zh/backends)：Claude、ChatGPT 或 Gemini 套餐、API 密钥，或本地模型 | [你自己的](https://docs.comfy.org/agent-tools/mcp)：任何支持 MCP 的应用，MCP 是把 AI 应用连接到其他程序的标准 | [Comfy 提供的模型](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| 用哪种 AI | [你自己的](/zh/backends)：Claude、ChatGPT 或 Gemini 套餐、API 密钥，或本地模型 | [你自己的](https://docs.comfy.org/agent-tools/mcp)：任何支持 MCP 的应用，MCP 是把 AI 应用连接到其他程序的标准 | [Comfy 提供的模型](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
 | 费用 | 按你的套餐或服务商收费。本地模型免费运行 | 按你的 AI 应用收费。在 Comfy Cloud 上生成图片还需要[订阅](https://docs.comfy.org/agent-tools/mcp)。新用户有 5 次免费运行。在你自己的电脑上免费，合作伙伴模型除外 | 对话需要 Comfy 账号和 [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs)。Comfy Cloud 起步时附带少量免费额度，本地安装没有。在 Comfy Cloud 上生成图片还需要[订阅](https://www.comfy.org/cloud/pricing)。新用户有 5 次免费运行。在你自己的电脑上免费，合作伙伴模型除外 |
-| 可用的电脑 | 适用于 Mac、Windows 和 Linux 的[应用](/docs/zh/blog/desktop-app)。还需要 ComfyUI 和一个 AI 智能体 | Comfy Cloud：除了你的 AI 应用，[无需安装任何东西](https://docs.comfy.org/agent-tools/mcp)。在你自己的电脑上：Python、comfy-cli 和 ComfyUI | Comfy Cloud：无需安装任何东西。Comfy Desktop：[Windows 和 Apple silicon Mac](https://docs.comfy.org/agent-tools/in-app-agent-installation)，有少数例外。Git 和便携版安装：需手动设置 |
-| 在你打开的画布上工作 | [可以，在面板里](/docs/zh/panel) | 不可以。本地服务器处理[工作流文件和模板](https://github.com/Comfy-Org/comfy-mcp)。云端连接可以给你[一个打开工作流的链接](https://docs.comfy.org/agent-tools/mcp)，在 Comfy Cloud 画布上打开 | [可以](https://docs.comfy.org/agent-tools/in-app-agent) |
-| 在哪里生成图片 | 你的电脑、[另一台电脑](/docs/zh/cloud-deployment)或 [Comfy Cloud](/docs/zh/configuration) | [Comfy Cloud、你的电脑](https://docs.comfy.org/agent-tools/mcp)，或你连接的另一台电脑 | [Comfy Cloud 或你的电脑](https://docs.comfy.org/agent-tools/in-app-agent) |
-| 另一台电脑上的 ComfyUI | [`http://` 或 `https://`](/docs/zh/configuration)，设置后可使用登录令牌 | 本地服务器支持[无需登录的 `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | 文档中没有说明 |
+| 可用的电脑 | 适用于 Mac、Windows 和 Linux 的[应用](/zh/blog/desktop-app)。还需要 ComfyUI 和一个 AI 智能体 | Comfy Cloud：除了你的 AI 应用，[无需安装任何东西](https://docs.comfy.org/agent-tools/mcp)。在你自己的电脑上：Python、comfy-cli 和 ComfyUI | Comfy Cloud：无需安装任何东西。Comfy Desktop：[Windows 和 Apple silicon Mac](https://docs.comfy.org/agent-tools/in-app-agent-installation)，有少数例外。Git 和便携版安装：需手动设置 |
+| 在你打开的画布上工作 | [可以，在面板里](/zh/panel) | 不可以。本地服务器处理[工作流文件和模板](https://github.com/Comfy-Org/comfy-mcp)。云端连接可以给你[一个打开工作流的链接](https://docs.comfy.org/agent-tools/mcp)，在 Comfy Cloud 画布上打开 | [可以](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 在哪里生成图片 | 你的电脑、[另一台电脑](/zh/cloud-deployment)或 [Comfy Cloud](/zh/configuration) | [Comfy Cloud、你的电脑](https://docs.comfy.org/agent-tools/mcp)，或你连接的另一台电脑 | [Comfy Cloud 或你的电脑](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 另一台电脑上的 ComfyUI | [`http://` 或 `https://`](/zh/configuration)，设置后可使用登录令牌 | 本地服务器支持[无需登录的 `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | 文档中没有说明 |
 | 你的消息发到哪里 | 发给你选择的 AI。如果模型和 ComfyUI 都在你的电脑上，对话本身就留在电脑里。搜索、下载和语音输入仍可能联网 | 发给你使用的 AI 应用。云端连接还会用到 Comfy Cloud | [经过 Comfy 的在线服务](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
 | 查看改动 | 从 1.2 版起：每次请求后列出改动过的值、节点和连线，可选择保留（Keep）或还原（Go back）。Ctrl+Z 也可用 | 本地：修改工作流设置时，默认返回一份改过的副本。云端：可以恢复已保存工作流的[早期版本](https://docs.comfy.org/agent-tools/mcp) | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts)。它会[在删除节点前询问](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions)，也可以在每次运行前询问 |
 | 开发者 | 独立项目 | Comfy Org | Comfy Org |
@@ -39,9 +39,9 @@ ComfyUI-MCP 是独立的开源项目，不是 Comfy Org 的产品。
 ## 这些情况请选 ComfyUI-MCP
 
 - 你希望画布旁边的对话使用你已有的 AI 套餐。
-- 你希望它使用你自己电脑上的模型。[本地模型如何工作](/docs/zh/local-llms)。
+- 你希望它使用你自己电脑上的模型。[本地模型如何工作](/zh/local-llms)。
 - 你想看到每次请求改了什么，再决定保留还是还原（从面板 1.2 版起）。
-- 你的 ComfyUI 运行在租用的电脑上，例如 [Runpod Pod](/docs/zh/cloud-deployment)，使用 `https://` 地址。设置后可以使用登录令牌。
+- 你的 ComfyUI 运行在租用的电脑上，例如 [Runpod Pod](/zh/cloud-deployment)，使用 `https://` 地址。设置后可以使用登录令牌。
 
 ## 须知
 
@@ -49,13 +49,13 @@ ComfyUI-MCP 是独立的开源项目，不是 Comfy Org 的产品。
 
 **本地模型需要显存。** 它与 ComfyUI 共用显卡，小模型处理较难的请求会吃力。
 
-**编辑画布的是面板。** 如果把其他 AI 应用连接到我们的 MCP 服务器，它可以运行和保存工作流。我们提供给其他 AI 应用的连接可以[查看打开的画布](/docs/panel-observer)，但不能编辑。
+**编辑画布的是面板。** 如果把其他 AI 应用连接到我们的 MCP 服务器，它可以运行和保存工作流。我们提供给其他 AI 应用的连接可以[查看打开的画布](/panel-observer)，但不能编辑。
 
-**两者可以同时使用。** ComfyUI-MCP 服务器也可以[把任务发送到 Comfy Cloud](/docs/zh/configuration)。
+**两者可以同时使用。** ComfyUI-MCP 服务器也可以[把任务发送到 Comfy Cloud](/zh/configuration)。
 
 ## 从这里开始
 
-- [设置 Agent Panel](/docs/zh/panel#设置)
-- [选择你的 AI](/docs/zh/backends)
-- [使用自己电脑上的模型](/docs/zh/local-llms)
+- [设置 Agent Panel](/zh/panel#设置)
+- [选择你的 AI](/zh/backends)
+- [使用自己电脑上的模型](/zh/local-llms)
 - [Comfy 的智能体工具](https://docs.comfy.org/agent-tools)

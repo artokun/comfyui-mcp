@@ -4,7 +4,7 @@ description: "패널 에이전트는 어떤 LLM에서든 실행됩니다: 자신
 icon: "shuffle"
 ---
 
-[사이드바 패널](/docs/ko/panel) 에이전트는 **제공자에 중립적**입니다. **Claude**,
+[사이드바 패널](/ko/panel) 에이전트는 **제공자에 중립적**입니다. **Claude**,
 **ChatGPT**, **Gemini**, 또는 <strong>Ollama (로컬)</strong>을 고르면 맞는 에이전트가
 백그라운드에서 실행됩니다 — 구독은 API 키가 필요 없고, 로컬 모델은
 계정이 전혀 필요 없습니다. Ollama 백엔드는 또한 **어떤 OpenAI 호환
@@ -12,7 +12,7 @@ icon: "shuffle"
 그래서 "직접 모델을 가져오기"가 자신의 GPU의 무료 4B부터 프런티어까지
 모든 것을 커버합니다. 모든 제공자가 같은 라이브 캔버스 도구, 같은 모델 지식,
 같은 원샷 워크플로우 불러오기, 같은 비용 가드레일을 공유합니다.
-[LLM 아레나](/docs/ko/arena)가 실제 ComfyUI 작업으로 어느 것이든 점수를 매깁니다.
+[LLM 아레나](/ko/arena)가 실제 ComfyUI 작업으로 어느 것이든 점수를 매깁니다.
 
 {/* video: episode 3 */}
 
@@ -94,9 +94,9 @@ OpenRouter / 커스텀 엔드포인트
   엔드포인트에서 어떤 OpenAI 호환 `/v1`이든 가리키세요 (vLLM, DeepSeek, Together,
   Azure, 원격 llama-server). 서버가 키를 필요로 하면 거기에 API 키를 추가하세요
   (마스킹된 입력, 오케스트레이터가 0600으로 저장). 
-  [로컬 LLM → 커스텀 엔드포인트](/docs/ko/local-llms#커스텀-엔드포인트-openai-호환-서버라면-무엇이든)를
+  [로컬 LLM → 커스텀 엔드포인트](/ko/local-llms#커스텀-엔드포인트-openai-호환-서버라면-무엇이든)를
   참고하세요.
-  Ollama나 커스텀 엔드포인트의 주소가 ComfyUI 설정에서 온 것이고 `localhost`, `127.0.0.1`, `[::1]`이 아니면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/docs/ko/panel#주소-확인).
+  Ollama나 커스텀 엔드포인트의 주소가 ComfyUI 설정에서 온 것이고 `localhost`, `127.0.0.1`, `[::1]`이 아니면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/ko/panel#주소-확인).
 
 ### 연결 시점의 준비 상태와 온보딩
 
@@ -127,7 +127,7 @@ OpenRouter / 커스텀 엔드포인트
 |---|---|---|---|---|
 | 드라이버 | Claude Agent SDK — 지속 스트리밍 세션 | `codex app-server` JSON-RPC | `gemini --acp` (Agent Client Protocol) | 직접 HTTP — Ollama `/api/chat` 또는 어떤 OpenAI 호환 `/v1/chat/completions`. 백엔드가 전체 에이전트 루프를 소유 |
 | 인증 | claude.ai OAuth | ChatGPT 로그인 | Google 로그인 | 없음 (로컬) / bearer 키 (호스팅) |
-| 라이브 캔버스 도구 | 인프로세스 SDK MCP 서버 | 루프백 streamable-HTTP MCP | 루프백 streamable-HTTP MCP | 같은 루프백 MCP 위의 [6도구 라우터](/docs/ko/local-llms) |
+| 라이브 캔버스 도구 | 인프로세스 SDK MCP 서버 | 루프백 streamable-HTTP MCP | 루프백 streamable-HTTP MCP | 같은 루프백 MCP 위의 [6도구 라우터](/ko/local-llms) |
 | 헤드리스 `comfyui` MCP | 인프로세스 | 설정 선언 stdio | 설정 선언 stdio | 라우터 뒤의 컴팩트 모드 stdio 서브프로세스 |
 
 `panel_*` 도구 정의는 **공유 목록 하나**에 살며, 모든 경로에
@@ -135,7 +135,7 @@ OpenRouter / 커스텀 엔드포인트
 파괴적 확인 게이팅 포함)이 제공자 사이에
 동일합니다. 패리티는 자동입니다 — 어떤 경로도 도구를 다시 구현하지 않습니다. Ollama/어떤-LLM
 백엔드는 추가로 두 도구 표면을 라우터 도구 여섯 개 뒤에 감싸
-작은 모델이 스키마에 빠지지 않게 합니다 — [로컬 LLM과 다른 에이전트](/docs/ko/local-llms)를 참고하세요.
+작은 모델이 스키마에 빠지지 않게 합니다 — [로컬 LLM과 다른 에이전트](/ko/local-llms)를 참고하세요.
 
 ## 기능 매트릭스
 
@@ -270,12 +270,12 @@ Claude만 네이티브 스킬을 로드할 수 있으므로, 번들된 전문 �
 스킬 (`skill_list`, `skill_read`), 설치 팩 (`list`,
 `read_workflow`), 서버의 템플릿 (`list_templates`)을 커버합니다 — 더하기
 로컬 GPU 대 유료 API 가드레일 (`action: "check_runtime"`)과 원샷
-`panel_load_workflow`. [스킬, 팩 & 런타임 비용](/docs/tools/skills-knowledge)을 참고하세요.
+`panel_load_workflow`. [스킬, 팩 & 런타임 비용](/tools/skills-knowledge)을 참고하세요.
 
 ## 참고
 
-- [사이드바 패널](/docs/ko/panel) — 전체 패널 UX
-- [로컬 LLM과 다른 에이전트](/docs/ko/local-llms) — 6도구 라우터, 모델 요구 사항, Hermes/OpenClaw/Copilot 설정
-- [LLM 아레나](/docs/ko/arena) — 실제 ComfyUI 작업으로 자신의 모델 점수 매기기
-- [스킬, 팩 & 런타임 비용](/docs/tools/skills-knowledge) — 패리티 + 비용 도구
+- [사이드바 패널](/ko/panel) — 전체 패널 UX
+- [로컬 LLM과 다른 에이전트](/ko/local-llms) — 6도구 라우터, 모델 요구 사항, Hermes/OpenClaw/Copilot 설정
+- [LLM 아레나](/ko/arena) — 실제 ComfyUI 작업으로 자신의 모델 점수 매기기
+- [스킬, 팩 & 런타임 비용](/tools/skills-knowledge) — 패리티 + 비용 도구
 - 설계 문서: [`design/agent-backend-injection.md`](https://github.com/artokun/comfyui-mcp/blob/main/design/agent-backend-injection.md)

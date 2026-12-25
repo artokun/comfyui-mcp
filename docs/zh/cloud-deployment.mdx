@@ -11,7 +11,7 @@ icon: "cloud"
 
 <Note>
 实例只提供 **ComfyUI + Manager + 智能体面板 UI**。智能体的大脑
-（[面板编排器](/docs/zh/panel)）跑在**你自己的机器上**，用你自己的订阅 —— 所以云实例
+（[面板编排器](/zh/panel)）跑在**你自己的机器上**，用你自己的订阅 —— 所以云实例
 绝不会把 GPU 小时烧掉在 LLM 上，API 密钥和智能体登录也永远不会碰到那台盒子。见
 [拓扑](#拓扑智能体跑在哪)。
 </Note>
@@ -42,8 +42,8 @@ ComfyUI-Manager v2 已经烤进去，不用再配置：
 ## 从智能体面板部署并控制（v0.44+）
 
 从 **comfyui-mcp 0.44** 起，你完全不用碰 RunPod 控制台，也不用跑 CLI ——
-[智能体面板](/docs/zh/panel) 里有一块 **RunPod 控制面板**，替你部署、连接、监视和停止
-实例，同一张控制表也随 [移动端 App](/docs/zh/mobile) 一起发货。
+[智能体面板](/zh/panel) 里有一块 **RunPod 控制面板**，替你部署、连接、监视和停止
+实例，同一张控制表也随 [移动端 App](/zh/mobile) 一起发货。
 
 1. **密钥设一次。** 在面板的 **API 密钥** 卡片里粘贴你的 `RUNPOD_API_KEY`。它保存在
    服务端的 `~/.comfyui-mcp/.env` —— 绝不会进浏览器。
@@ -76,7 +76,7 @@ comfyui-mcp 自己没了（或实例退出）时才会开火。监视狗用 **Ru
 
 <Note>
 第一次租 GPU 跑 ComfyUI？博客把整条流程从头走到尾：
-[在租来的云 GPU 上运行 ComfyUI](/docs/blog/runpod-comfyui)。
+[在租来的云 GPU 上运行 ComfyUI](/blog/runpod-comfyui)。
 </Note>
 
 本页剩下的是**手动 / CLI 路径** —— 仍然完全支持，也是控制面板在底层驱动的东西。
@@ -114,7 +114,7 @@ HTTPS 页面到达智能体时**没有浏览器提示、不用复制任何东西
 `CF_ACCESS_CLIENT_SECRET` —— 两者会骑在每一次 ComfyUI 请求上（HTTP + 队列监视器
 WebSocket），于是连接器能过门，而给人看的登录页仍然留给浏览器。
 
-如果需要登录的 ComfyUI 的地址来自 ComfyUI 的设置，面板在使用之前会[在每个浏览器中询问一次](/docs/zh/panel#确认地址)。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
+如果需要登录的 ComfyUI 的地址来自 ComfyUI 的设置，面板在使用之前会[在每个浏览器中询问一次](/zh/panel#确认地址)。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
 </Note>
 
 ### 全部留在你的机器上（不用 Cloudflare）
@@ -132,7 +132,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 `ws://127.0.0.1:9199` 的路径）。
 
 想要默认 Cloudflare 快速隧道之外的**稳定、自建替代** —— 你自己的域名、没有临时主机名、
-完全拥有那一跳 —— 而不是上面两种？见 [自建中继](/docs/zh/self-hosted-relay)。
+完全拥有那一跳 —— 而不是上面两种？见 [自建中继](/zh/self-hosted-relay)。
 
 ## 拓扑：智能体跑在哪
 
@@ -148,7 +148,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 
 实例故意**不带 Node.js 智能体、不带 Agent SDK、也不带 LLM 客户端** —— 它们只会白白烧掉
 GPU 小时。推理循环住在你的机器上；实例是纯 ComfyUI 后端。这和本地智能体面板用的是同一套
-[远程驱动模型](/docs/zh/panel)，只是 ComfyUI 在云 GPU 上而不是 localhost。
+[远程驱动模型](/zh/panel)，只是 ComfyUI 在云 GPU 上而不是 localhost。
 
 ## 什么会持久化（什么不会）
 
@@ -211,4 +211,4 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 ```
 
 要把 **comfyui-mcp 本身**暴露成托管、带认证的 MCP 服务器（而不是部署 ComfyUI），见
-[远程 / 托管连接器](/docs/zh/remote-connector)。
+[远程 / 托管连接器](/zh/remote-connector)。

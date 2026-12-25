@@ -4,7 +4,7 @@ description: "工具是什么，为什么你从不自己调用，以及它说不
 icon: "hand-pointer"
 ---
 
-[工具参考](/docs/tools/image-generation) 按 AI 阅读的形式列出这个项目能做的一切。本页是
+[工具参考](/tools/image-generation) 按 AI 阅读的形式列出这个项目能做的一切。本页是
 给你看的版本。
 
 <Note>
@@ -90,7 +90,7 @@ ComfyUI。
 
 <Tip>
   **如果你是新手，用面板。** 一次安装，就在节点图旁边，也不需要单独的应用。见
-  [面板指南](/docs/zh/panel) 完成设置。等你想让智能体插手不是画布的事情时，再加外面的
+  [面板指南](/zh/panel) 完成设置。等你想让智能体插手不是画布的事情时，再加外面的
   客户端。
 </Tip>
 
@@ -260,7 +260,7 @@ ComfyUI。
 <Steps>
   <Step title="更新面板">
     让智能体更新它（`install_comfyui(action:'panel', panel_action:'update')`），或从
-    ComfyUI Manager 更新。[该选哪个版本](/docs/zh/panel#设置)。
+    ComfyUI Manager 更新。[该选哪个版本](/zh/panel#设置)。
   </Step>
   <Step title="重启 ComfyUI">
     更新自己不会重启任何东西。让智能体做，或你自己重启。
@@ -281,7 +281,7 @@ ComfyUI。
   回来。
 - ComfyUI-MCP（1.2.2 及更早版本：智能体）标签页开着，但从未连接过。面板在你选一个服务商并点**连接**时才附着，从不在
   加载时附着，所以刚打开、什么都没显示的标签页是普通状态，不是故障。
-- 面板还没装。见 [面板指南](/docs/zh/panel)。
+- 面板还没装。见 [面板指南](/zh/panel)。
 
 消息会帮你把这些分成两组 —— 它区分「以前连过、后来掉了」和「还什么都没连过」。它不
 再往下走，并且会这么说，而不是挑一个它没法观察的原因。以前连过的标签页证明面板已安装
@@ -393,7 +393,7 @@ MCP 工具以带命名空间的名字出现在那里，`mcp__comfyui__<tool>`。
 工具看起来像在工作，恰恰因为他们在找的错误永远不会出现。
 
 **不在，而且能修 —— 从没接上。** 客户端会说 MCP，但从没被告知这台服务器，或被告知了
-但条目是错的。这是常见的那种，改一份配置就行；见 [快速开始](/docs/zh/quickstart)
+但条目是错的。这是常见的那种，改一份配置就行；见 [快速开始](/zh/quickstart)
 了解你的客户端期望的条目。
 
 **不在，而且修不了 —— 一台根本没有 MCP 客户端的主机。** 有些智能体不说 MCP，再怎么
@@ -431,7 +431,7 @@ npx -y comfyui-mcp --full
 也可以用 `COMFYUI_MCP_TOOL_MODE=compact` 或 `COMFYUI_MCP_TOOL_MODE=full` 设置。
 
 代价是第一次真正动作之前多一两轮往返，换来模型还剩思考的空间。大模型通常更喜欢
-`--full`。哪些模型扛得住哪种，见 [本地 LLM](/docs/zh/local-llms)。
+`--full`。哪些模型扛得住哪种，见 [本地 LLM](/zh/local-llms)。
 
 ## 接下来去哪
 

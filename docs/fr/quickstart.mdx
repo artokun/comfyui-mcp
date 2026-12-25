@@ -9,7 +9,7 @@ icon: "rocket"
     Installez [ComfyUI Desktop](https://www.comfy.org/download) ou lancez-le
     [depuis les sources](https://github.com/comfyanonymous/ComfyUI), puis démarrez-le. ComfyUI-MCP
     détecte automatiquement une installation locale et son port (8188 / 8000). Pour cibler une
-    instance distante, voir [Configuration](/docs/configuration).
+    instance distante, voir [Configuration](/configuration).
   </Step>
 
   <Step title="Ajouter le serveur MCP à Claude Code">
@@ -41,10 +41,10 @@ icon: "rocket"
 
     > Génère une image d'un renard à l'aquarelle dans une forêt brumeuse.
 
-    En coulisses, cela appelle [`generate_image`](/docs/tools/image-generation), qui construit un
+    En coulisses, cela appelle [`generate_image`](/tools/image-generation), qui construit un
     workflow txt2img, sélectionne automatiquement un checkpoint, le met en file d'attente et
     renvoie un `prompt_id`. L'image terminée arrive via la notification de fin — affichez-la avec
-    [`get_image (action:"view")`](/docs/tools/assets-images).
+    [`get_image (action:"view")`](/tools/assets-images).
   </Step>
 </Steps>
 

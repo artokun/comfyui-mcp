@@ -4,7 +4,7 @@ description: "El agente del panel se ejecuta en CUALQUIER LLM: Claude, ChatGPT, 
 icon: "shuffle"
 ---
 
-El agente del [panel lateral](/docs/es/panel) es **agnóstico respecto al
+El agente del [panel lateral](/es/panel) es **agnóstico respecto al
 proveedor**. Elige **Claude**, **ChatGPT**, **Gemini** u **Ollama (local)**
 y el agente correspondiente se ejecuta en segundo plano — las
 suscripciones no necesitan clave API, y los modelos locales no necesitan
@@ -14,7 +14,7 @@ LM Studio), así que «trae tu propio modelo» cubre desde un 4B gratuito en
 tu propia GPU hasta el frontier. Todos los proveedores comparten las
 mismas herramientas de lienzo en vivo, el mismo conocimiento de modelos,
 las mismas cargas de flujo de trabajo de un solo disparo, la misma
-barrera de coste. La [Arena de LLM](/docs/es/arena) puntúa a cualquiera
+barrera de coste. La [Arena de LLM](/es/arena) puntúa a cualquiera
 de ellos en tareas reales de ComfyUI.
 
 {/* video: episode 3 */}
@@ -112,8 +112,8 @@ lo dice. El marcador de posición del compositor sigue al backend activo
   Azure, un llama-server remoto) en Ajustes → Endpoint personalizado;
   añade una clave API ahí si el servidor la necesita (entrada
   enmascarada, guardada 0600 por el orquestador). Consulta
-  [LLMs locales → Endpoint personalizado](/docs/es/local-llms#endpoint-personalizado-cualquier-servidor-compatible-con-openai).
-  Si la dirección de Ollama o del endpoint personalizado viene de los ajustes de ComfyUI y no es `localhost`, `127.0.0.1` ni `[::1]`, el panel [pregunta una vez en cada navegador](/docs/es/panel#confirmar-una-dirección) antes de usarla.
+  [LLMs locales → Endpoint personalizado](/es/local-llms#endpoint-personalizado-cualquier-servidor-compatible-con-openai).
+  Si la dirección de Ollama o del endpoint personalizado viene de los ajustes de ComfyUI y no es `localhost`, `127.0.0.1` ni `[::1]`, el panel [pregunta una vez en cada navegador](/es/panel#confirmar-una-dirección) antes de usarla.
 
 ### Preparación y onboarding al conectar
 
@@ -151,7 +151,7 @@ adaptador:
 |---|---|---|---|---|
 | Controlador | Claude Agent SDK — sesión persistente en flujo | JSON-RPC de `codex app-server` | `gemini --acp` (Agent Client Protocol) | HTTP directo — Ollama `/api/chat` o cualquier `/v1/chat/completions` compatible con OpenAI; el backend posee todo el bucle agentic |
 | Auth | OAuth de claude.ai | inicio de sesión de ChatGPT | inicio de sesión de Google | ninguna (local) / clave bearer (alojado) |
-| Herramientas de lienzo en vivo | servidor MCP SDK en proceso | MCP streamable-HTTP de loopback | MCP streamable-HTTP de loopback | el [router de 6 herramientas](/docs/es/local-llms) sobre el mismo MCP de loopback |
+| Herramientas de lienzo en vivo | servidor MCP SDK en proceso | MCP streamable-HTTP de loopback | MCP streamable-HTTP de loopback | el [router de 6 herramientas](/es/local-llms) sobre el mismo MCP de loopback |
 | MCP `comfyui` headless | en proceso | stdio declarado en config | stdio declarado en config | subproceso stdio en modo compacto detrás del router |
 
 Las definiciones de herramientas `panel_*` viven en **una lista
@@ -162,7 +162,7 @@ La paridad es automática — ningún camino reimplementa una herramienta.
 El backend de Ollama/cualquier-LLM además envuelve ambas superficies de
 herramientas detrás de seis herramientas router para que los modelos
 pequeños no se ahoguen en esquemas — consulta
-[LLMs locales y otros agentes](/docs/es/local-llms).
+[LLMs locales y otros agentes](/es/local-llms).
 
 ## Matriz de capacidades
 
@@ -316,12 +316,12 @@ publica como una herramienta MCP que cualquier backend puede llamar —
 plantillas del servidor (`list_templates`) — más la barrera
 GPU-local-vs-API-de-pago (`action: "check_runtime"`) y
 `panel_load_workflow` de un solo disparo. Consulta
-[Skills, packs y coste de ejecución](/docs/tools/skills-knowledge).
+[Skills, packs y coste de ejecución](/tools/skills-knowledge).
 
 ## Ver también
 
-- [Panel lateral](/docs/es/panel) — la UX completa del panel
-- [LLMs locales y otros agentes](/docs/es/local-llms) — el router de 6 herramientas, requisitos de modelo, configuración de Hermes/OpenClaw/Copilot
-- [Arena de LLM](/docs/es/arena) — puntúa TU modelo en tareas reales de ComfyUI
-- [Skills, packs y coste de ejecución](/docs/tools/skills-knowledge) — las herramientas de paridad + coste
+- [Panel lateral](/es/panel) — la UX completa del panel
+- [LLMs locales y otros agentes](/es/local-llms) — el router de 6 herramientas, requisitos de modelo, configuración de Hermes/OpenClaw/Copilot
+- [Arena de LLM](/es/arena) — puntúa TU modelo en tareas reales de ComfyUI
+- [Skills, packs y coste de ejecución](/tools/skills-knowledge) — las herramientas de paridad + coste
 - Documento de diseño: [`design/agent-backend-injection.md`](https://github.com/artokun/comfyui-mcp/blob/main/design/agent-backend-injection.md)

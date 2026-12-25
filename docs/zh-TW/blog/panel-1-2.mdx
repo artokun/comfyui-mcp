@@ -37,13 +37,13 @@ Agent Panel 在 ComfyUI 的側邊欄裡放進一個 AI 代理，能直接編輯�
 
 ## 畫布一直都在眼前
 
-媒體（Media）、[CivitAI](/docs/blog/civitai-in-comfyui)、[應用](/docs/blog/micro-apps)（Apps）、[訓練](/docs/blog/lora-trainer-p1)（Training）與[雲端](/docs/blog/runpod-comfyui)（Cloud）現在都是有文字標籤的按鈕，放在聊天旁邊；面板較窄時，會改在聊天上方排成一列。每個按鈕都會在面板旁邊開啟一個抽屜，所以你還是看得到畫布和工作流程分頁。需要更多空間時，可以按一個按鈕把抽屜加寬。
+媒體（Media）、[CivitAI](/blog/civitai-in-comfyui)、[應用](/blog/micro-apps)（Apps）、[訓練](/blog/lora-trainer-p1)（Training）與[雲端](/blog/runpod-comfyui)（Cloud）現在都是有文字標籤的按鈕，放在聊天旁邊；面板較窄時，會改在聊天上方排成一列。每個按鈕都會在面板旁邊開啟一個抽屜，所以你還是看得到畫布和工作流程分頁。需要更多空間時，可以按一個按鈕把抽屜加寬。
 
 <Frame>
   <img src="/images/blog/panel-drawer.webp" alt="「應用」（Apps）抽屜在聊天與畫布之間開啟" />
 </Frame>
 
-你還可以再加一個按鈕：[Calliope](/docs/zh-TW/blog/calliope)，這是 Benji 開發的故事轉影片應用程式。請在 ComfyUI 裡開啟**設定**（Settings），選擇 **Comfy MCP Agent**，找到**功能**（Features），再開啟**顯示 Calliope**（Show Calliope）。
+你還可以再加一個按鈕：[Calliope](/zh-TW/blog/calliope)，這是 Benji 開發的故事轉影片應用程式。請在 ComfyUI 裡開啟**設定**（Settings），選擇 **Comfy MCP Agent**，找到**功能**（Features），再開啟**顯示 Calliope**（Show Calliope）。
 
 面板頂端會顯示你正在跟哪個代理、哪個模型對話。綠點代表已連線。代理連線之後，面板就不會再要你選擇代理。
 
@@ -51,11 +51,11 @@ Agent Panel 在 ComfyUI 的側邊欄裡放進一個 AI 代理，能直接編輯�
 
 如果你已經裝了面板：
 
-1. 把面板更新到 1.3.0 或更高版本。在 ComfyUI Manager 裡點選面板卡片上的版本號，選擇版本號最大的那一項，然後按該清單裡的**安裝**。不要對面板使用**更新**或**全部更新**：它們可能會安裝較舊的版本。詳細步驟（包括 Manager 3.x）請見[設定](/docs/zh-TW/panel#設定)。如果你是用每夜建置版或 git 安裝的，請改在它的資料夾裡執行 `git pull`。然後重新啟動 ComfyUI。
+1. 把面板更新到 1.3.0 或更高版本。在 ComfyUI Manager 裡點選面板卡片上的版本號，選擇版本號最大的那一項，然後按該清單裡的**安裝**。不要對面板使用**更新**或**全部更新**：它們可能會安裝較舊的版本。詳細步驟（包括 Manager 3.x）請見[設定](/zh-TW/panel#設定)。如果你是用每夜建置版或 git 安裝的，請改在它的資料夾裡執行 `git pull`。然後重新啟動 ComfyUI。
 2. 更新 ComfyUI-MCP，也就是負責執行代理的程式。如果你是從終端機啟動它，請先停掉，再執行 `npx -y comfyui-mcp@latest connect`。如果你用的是應用程式，請打開它的 **Settings**（設定），看到 **Update**（更新）時按下去。如果 ComfyUI 在另一台電腦上執行，這兩項更新都需要。
 
-如果你是第一次使用，[應用程式](/docs/zh-TW/blog/desktop-app)會幫你安裝 ComfyUI-MCP 並加入面板。
+如果你是第一次使用，[應用程式](/zh-TW/blog/desktop-app)會幫你安裝 ComfyUI-MCP 並加入面板。
 
 各項修正都寫在[完整的更新日誌](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md)裡，包括聊天再長也能保持反應靈敏，以及工作流程重新開啟後仍可編輯。如果代理改了某個值或某條連線，聊天裡卻沒有列出來，請[回報 issue](https://github.com/artokun/comfyui-mcp-panel/issues)，並附上能重現問題的最小工作流程。
 
-Comfy 也有自家的代理。[看看兩者有何不同](/docs/zh-TW/local-vs-comfy-cloud)。
+Comfy 也有自家的代理。[看看兩者有何不同](/zh-TW/local-vs-comfy-cloud)。

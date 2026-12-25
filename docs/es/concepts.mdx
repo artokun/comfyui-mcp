@@ -47,7 +47,7 @@ local, remoto (`--comfyui-url`) o [Comfy Cloud](https://cloud.comfy.org)
   en cualquier modo; todo lo que **instala software o toca archivos en disco**
   necesita una instalación local. La matriz completa de paridad de funciones
   está en
-  [Configuración → Modos de despliegue](/docs/es/configuration#modos-de-despliegue).
+  [Configuración → Modos de despliegue](/es/configuration#modos-de-despliegue).
 </Note>
 
 ## Autorreparación: el watchdog de cola/render
@@ -61,12 +61,12 @@ ciegas detrás de un render atascado:
   ya hay un render en marcha, para que el agente no apile detrás.
 - **Detección de atasco** — un WebSocket pasivo hacia ComfyUI sigue el prompt /
   nodo / progreso en curso; un paso que deja de avanzar más allá del umbral
-  ([`COMFYUI_MCP_STALL_S`](/docs/es/configuration#el-orquestador-del-panel-y-el-puente),
+  ([`COMFYUI_MCP_STALL_S`](/es/configuration#el-orquestador-del-panel-y-el-puente),
   180 s por defecto) antepone una nota STALL/BACKLOG de una línea al siguiente
   turno del agente.
 - **Cancelación que escala** — `queue` (action:"cancel") interrumpe,
   **verifica** que el trabajo se detuvo de verdad
-  (dentro de [`COMFYUI_MCP_INTERRUPT_S`](/docs/es/configuration#vigilancia-de-trabajos),
+  (dentro de [`COMFYUI_MCP_INTERRUPT_S`](/es/configuration#vigilancia-de-trabajos),
   30 s por defecto), luego escala a `/free` y reporta el render WEDGED
   (sugiriendo `restart_comfyui`) si sigue sin morir; `clear_pending` tira
   todos los trabajos pendientes en la misma llamada.

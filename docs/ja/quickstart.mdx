@@ -9,7 +9,7 @@ icon: "rocket"
     [ComfyUI Desktop](https://www.comfy.org/download) をインストールするか、
     [ソースから実行](https://github.com/comfyanonymous/ComfyUI)して起動してください。ComfyUI-MCP は
     ローカルインストールとそのポート（8188 / 8000）を自動検出します。リモートインスタンスを対象にする場合は、
-    [設定](/docs/configuration)を参照してください。
+    [設定](/configuration)を参照してください。
   </Step>
 
   <Step title="Claude Code に MCP サーバーを追加する">
@@ -41,9 +41,9 @@ icon: "rocket"
 
     > 霧の森にいる水彩画風のキツネの画像を生成して。
 
-    内部では [`generate_image`](/docs/tools/image-generation) が呼び出され、txt2img のワークフローを
+    内部では [`generate_image`](/tools/image-generation) が呼び出され、txt2img のワークフローを
     組み立て、チェックポイントを自動選択し、キューに追加して `prompt_id` を返します。完成した画像は
-    完了通知で届きます — [`get_image (action:"view")`](/docs/tools/assets-images) で表示してください。
+    完了通知で届きます — [`get_image (action:"view")`](/tools/assets-images) で表示してください。
   </Step>
 </Steps>
 

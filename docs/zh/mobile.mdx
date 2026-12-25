@@ -11,7 +11,7 @@ icon: "mobile"
 - **iOS** — [TestFlight](https://testflight.apple.com/join/ws65s4a2)
 </Note>
 
-移动端 App 是驱动 [侧边栏面板](/docs/zh/panel) 的同一个智能体的手机原生前端。它连到面板编排器
+移动端 App 是驱动 [侧边栏面板](/zh/panel) 的同一个智能体的手机原生前端。它连到面板编排器
 的桥接，所以面板能做的事 —— 生成图片、运行并检查工作流、切换模型 —— 都可以从手机完成，
 真正干活的仍是桌面上的 ComfyUI。
 
@@ -19,8 +19,8 @@ icon: "mobile"
 
 App 通过面板桥接和智能体主机通信，所以配对一次就能用：
 
-1. 在桌面上安装并运行 [comfyui-mcp](/docs/zh/quickstart)，并装上
-   [智能体面板](/docs/zh/panel)。
+1. 在桌面上安装并运行 [comfyui-mcp](/zh/quickstart)，并装上
+   [智能体面板](/zh/panel)。
 2. 在 ComfyUI 的**设置**里打开 **「通过移动端 App 控制（测试版）」** —— **默认关闭**，
    打开之前配对按钮会一直隐藏。
 3. 打开面板，点标题栏里的 **QR** 按钮，显示**配对二维码**。
@@ -32,8 +32,8 @@ App 还为落地页的 **在 App 中打开** 按钮注册了 `comfyui-mcp://pair
 
 <Note>
 手机和桌面之间需要有网络通路 —— 简单情况下是同一局域网，主机不能直达时则用
-[安全中继](/docs/zh/self-hosted-relay) /
-[云端部署](/docs/zh/cloud-deployment)。
+[安全中继](/zh/self-hosted-relay) /
+[云端部署](/zh/cloud-deployment)。
 </Note>
 
 ## App 里有什么
@@ -51,6 +51,6 @@ App 还为落地页的 **在 App 中打开** 按钮注册了 `comfyui-mcp://pair
 
 ## 参见
 
-- [侧边栏面板](/docs/zh/panel) —— App 所配对的 ComfyUI 内智能体
-- [云端部署](/docs/zh/cloud-deployment) —— 驱动远程 ComfyUI 实例
-- [自建中继](/docs/zh/self-hosted-relay) —— 自己拥有安全桥接路径
+- [侧边栏面板](/zh/panel) —— App 所配对的 ComfyUI 内智能体
+- [云端部署](/zh/cloud-deployment) —— 驱动远程 ComfyUI 实例
+- [自建中继](/zh/self-hosted-relay) —— 自己拥有安全桥接路径

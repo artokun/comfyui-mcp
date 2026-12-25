@@ -39,7 +39,7 @@ ComfyUI-MCP는 **실행 중인 ComfyUI 인스턴스** 위의 얇고 잘 기술�
 <Note>
   경험 법칙: 연결된 서버를 **읽거나 실행**하는 것은 어떤 모드에서든 동작하고,
   **소프트웨어를 설치하거나 디스크의 파일을 건드리는** 것은 로컬 설치가 필요합니다.
-  전체 기능 대응표는 [설정 → 배포 모드](/docs/ko/configuration#배포-모드)에 있습니다.
+  전체 기능 대응표는 [설정 → 배포 모드](/ko/configuration#배포-모드)에 있습니다.
 </Note>
 
 ## 자가 치유: 대기열/렌더 워치독
@@ -52,12 +52,12 @@ ComfyUI-MCP는 **실행 중인 ComfyUI 인스턴스** 위의 얇고 잘 기술�
   붙여, 에이전트가 그 뒤에 쌓지 않게 합니다.
 - **정체 감지** — ComfyUI로의 수동 WebSocket이 실행 중인 프롬프트 / 노드 /
   진행률을 추적합니다. 임계값
-  ([`COMFYUI_MCP_STALL_S`](/docs/ko/configuration#패널-오케스트레이터와-브리지), 기본값 180초)
+  ([`COMFYUI_MCP_STALL_S`](/ko/configuration#패널-오케스트레이터와-브리지), 기본값 180초)
   을 넘겨 더 이상 나아가지 않는 단계는 에이전트의 다음 턴 앞에 한 줄
   STALL/BACKLOG 노트를 붙입니다.
 - **단계적 취소** — `queue` (action:"cancel")는 중단하고, 작업이 실제로
   멈췄는지 **확인**한 뒤
-  ([`COMFYUI_MCP_INTERRUPT_S`](/docs/ko/configuration#작업-감시) 이내, 기본값 30초)
+  ([`COMFYUI_MCP_INTERRUPT_S`](/ko/configuration#작업-감시) 이내, 기본값 30초)
   `/free`로 격상하고 그래도 죽지 않으면 렌더를 WEDGED로 보고합니다
   (`restart_comfyui` 제안). `clear_pending`은 같은 호출에서 대기 중인 작업을 모두 버립니다.
 

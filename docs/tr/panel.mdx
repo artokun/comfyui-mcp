@@ -14,8 +14,8 @@ değişiklik isteyin — kendi ComfyUI'niz üzerinde çalışır ve yanıtı tam
 sağlayıcı seçin — **Claude**, **ChatGPT**, **Gemini** ya da **Ollama (yerel)** — ve
 eşleşen ajan arka planda çalışsın: aboneliklerde **API anahtarı gerekmez**, yerel
 modellerde ise **hiç hesap gerekmez** (ayrıca Ollama arka ucu, barındırılan ve OpenAI
-uyumlu her uç noktaya da erişir). Matris için [Arka uçlar](/docs/backends), her model
-sınıfının gerçekte nasıl iş gördüğü için [LLM Arena](/docs/arena) sayfasına bakın.
+uyumlu her uç noktaya da erişir). Matris için [Arka uçlar](/backends), her model
+sınıfının gerçekte nasıl iş gördüğü için [LLM Arena](/arena) sayfasına bakın.
 
 {/* video: episode 1 */}
 
@@ -32,7 +32,7 @@ seçer. Köprü yalnızca loopback üzerindedir ve panel, grafik komutlarından 
 **sabit bir izin listesini** çalıştırır (rastgele JavaScript yok).
 
 <Note>
-  Buraya yeni mi geldiniz: [Arka uçlar / sağlayıcılar](/docs/backends) sayfası seçiciyi,
+  Buraya yeni mi geldiniz: [Arka uçlar / sağlayıcılar](/backends) sayfası seçiciyi,
   sağlayıcıdan bağımsız `AgentBackend` portunu ve yetenek matrisini (Claude ile ChatGPT
   arasında birebir aynı olanları ve farklılaşan birkaç noktayı) anlatır.
 </Note>
@@ -41,7 +41,7 @@ seçer. Köprü yalnızca loopback üzerindedir ve panel, grafik komutlarından 
 
 En hızlı yol, Mac, Windows ve Linux için [uygulamadır](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). Önce bu bilgisayarda hazır bir yapay zekâ ajanı gerekir, örneğin oturumu açılmış Claude Code; aşağıdaki diğer adımları uygulama sizin için yapar.
 
-**Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/docs/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
+**Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
 
 Elle kurmak için:
 
@@ -59,7 +59,7 @@ Elle kurmak için:
 
    Paneli daha önce **Gecelik** ile ya da git ile kurduysanız, klasöründe (`custom_nodes/comfyui-mcp-panel`) `git pull` çalıştırarak güncelleyin ve ComfyUI'yi yeniden başlatın.
 
-   `git pull` dosyaların üzerine yazılacağını söylerse ComfyUI'yi kapatın, `comfyui-mcp-panel` klasörünü `custom_nodes` dışına taşıyın ve `custom_nodes` içinde `git clone https://github.com/artokun/comfyui-mcp-panel` komutunu yeniden çalıştırın. Ardından ComfyUI'yi başlatın. İçinde dosya değiştirmiş olabileceğiniz için yeni klasör çalışana kadar eskisini saklayın. Klasör bir bağlantıysa taşımayın; [Kurulum](/docs/tr/installation) sayfasındaki “Panelin iki kopyası” bölümünde anlatıldığı gibi adını `comfyui-mcp-panel.disabled` yapın.
+   `git pull` dosyaların üzerine yazılacağını söylerse ComfyUI'yi kapatın, `comfyui-mcp-panel` klasörünü `custom_nodes` dışına taşıyın ve `custom_nodes` içinde `git clone https://github.com/artokun/comfyui-mcp-panel` komutunu yeniden çalıştırın. Ardından ComfyUI'yi başlatın. İçinde dosya değiştirmiş olabileceğiniz için yeni klasör çalışana kadar eskisini saklayın. Klasör bir bağlantıysa taşımayın; [Kurulum](/tr/installation) sayfasındaki “Panelin iki kopyası” bölümünde anlatıldığı gibi adını `comfyui-mcp-panel.disabled` yapın.
    </Warning>
 
 2. Arka plandaki ajanın aboneliğinizi kullanabilmesi için **istediğiniz sağlayıcıya bir
@@ -71,7 +71,7 @@ Elle kurmak için:
    ```
 
 3. **Orkestratörü** kendi makinenizde **başlatın** ve çalışır durumda bırakın — bkz.
-   [Panel orkestratörünü başlatma](/docs/tr/installation#3-panel-orkestratörünü-başlatma):
+   [Panel orkestratörünü başlatma](/tr/installation#3-panel-orkestratörünü-başlatma):
 
    ```bash
    npx -y comfyui-mcp@latest connect
@@ -95,7 +95,7 @@ PATH'inizde Node.js/`npx` ve yukarıdaki sağlayıcı girişi gerekir. Köprü b
 Yukarıdaki kurulum yine geçerlidir, ama orkestratörü uzak makinede değil **kendi
 makinenizde** çalıştırın: `npx -y comfyui-mcp@latest connect <remote-url>`, podun HTTPS
 sayfasına açılan güvenli tünel dahil gerisini halleder. Sonra panelde Bağlan'a tıklayın.
-Baştan sona anlatım için [Bulut dağıtımı](/docs/cloud-deployment) sayfasına bakın.
+Baştan sona anlatım için [Bulut dağıtımı](/cloud-deployment) sayfasına bakın.
 </Note>
 
 <Note>
@@ -105,12 +105,12 @@ Baştan sona anlatım için [Bulut dağıtımı](/docs/cloud-deployment) sayfas�
   seçiminiz kullanılabilir değilse panel **hazır bir sağlayıcıya kendiliğinden geçer**
   (kayıtlı tercihiniz korunur) ve hazır olmayan sağlayıcının satırında, tek seferlik
   `claude` / `codex login` adımını hazırlayan bir **"kur"** eylemi sunulur. Bkz.
-  [Arka uçlar → hazır olma durumu ve ilk kurulum](/docs/backends#connect-time-readiness--onboarding).
+  [Arka uçlar → hazır olma durumu ve ilk kurulum](/backends#connect-time-readiness--onboarding).
 </Note>
 
-Düzenleyiciyi başlatan uygulama, bekleyen iş kalmadığında [`--control-stdio`](/docs/orchestrator-stop) ile düzenleyiciyi durdurabilir. İşler devam ediyorsa uygulama isteğin neden reddedildiğini öğrenir. ComfyUI çalışmaya devam eder.
+Düzenleyiciyi başlatan uygulama, bekleyen iş kalmadığında [`--control-stdio`](/orchestrator-stop) ile düzenleyiciyi durdurabilir. İşler devam ediyorsa uygulama isteğin neden reddedildiğini öğrenir. ComfyUI çalışmaya devam eder.
 
-Harici bir kodlama ajanının grafiği düzenlemeden veya çalıştırmadan canlı tuvali incelemesi için [gözlemci profilini](/docs/panel-observer) kullanın.
+Harici bir kodlama ajanının grafiği düzenlemeden veya çalıştırmadan canlı tuvali incelemesi için [gözlemci profilini](/panel-observer) kullanın.
 
 ## Paneli güncelleme
 
@@ -138,7 +138,7 @@ ComfyUI-MCP'yi başlatırken verdiğiniz bir adres, örneğin `COMFYUI_URL` ile,
 Ajan (Claude *ya da* ChatGPT) ComfyUI-MCP'nin model becerilerini (IDEOGRAM, WAN, LTX,
 Qwen ve daha fazlası) yükler, böylece çalıştırdığınız modelleri zaten bilir — Claude
 bunları doğrudan, ChatGPT ise aynı bilginin MCP araçları olarak sunulmuş hâliyle kullanır
-([bilgi paritesi](/docs/tools/skills-knowledge)). Görsel, video ve ses üretebilir,
+([bilgi paritesi](/tools/skills-knowledge)). Görsel, video ve ses üretebilir,
 ComfyUI'nizi inceleyip yönetebilir ve kurulumunuz hakkında akıl yürütebilir — sonra da
 panel sohbetinde yanıt verir.
 
@@ -146,7 +146,7 @@ Ayrıca **bütün bir iş akışını ya da kurulum paketini tek seferde yükley
 (`panel_load_workflow pack:<name>`) ve **maliyete duyarlıdır**: birlikte gelen paketler
 yerel GPU / ücretsizdir; kendiliğinden oluşturulan bir grafik içinse ajan çalışma zamanını
 denetler (`list_packs` ile `action:"check_runtime"`) ve **ücretli API kredisi harcamadan
-önce sorar**. Bkz. [Beceriler, Paketler ve Çalışma Zamanı Maliyeti](/docs/tools/skills-knowledge).
+önce sorar**. Bkz. [Beceriler, Paketler ve Çalışma Zamanı Maliyeti](/tools/skills-knowledge).
 
 ## Canlı grafiği sürme
 
@@ -155,7 +155,7 @@ Otonom ajan, canlı ComfyUI'nizi `panel_*` komutlarından oluşan **sabit bir iz
 değişiklik takibinden geçer, dolayısıyla her biri **Ctrl+Z** ile geri alınabilir. Aynı
 `panel_*` yüzeyi her iki arka uca da birebir aynı biçimde sunulur (Claude için süreç
 içinde, ChatGPT/Codex için loopback HTTP MCP üzerinden), böylece
-[parite](/docs/backends) kendiliğinden sağlanır.
+[parite](/backends) kendiliğinden sağlanır.
 
 ### Okuma
 
@@ -228,7 +228,7 @@ görüntüsünü** alır. Bir `workflow-layout` becerisi bunları bağımlılık
 
 Ajan, birlikte gelen uzmanlığı keşfeder ve kredi harcamadan önce çalışma zamanı
 maliyetini denetler (her iki arka uçta da aynı araçlar — bkz.
-[Beceriler, Paketler ve Çalışma Zamanı Maliyeti](/docs/tools/skills-knowledge)):
+[Beceriler, Paketler ve Çalışma Zamanı Maliyeti](/tools/skills-knowledge)):
 
 | Araç | Etki |
 |---|---|
@@ -295,7 +295,7 @@ Yaygın durumları iki kısayol karşılar:
   görüntüler hâlinde orkestratörde yaşar. **Konuşma** geri alma (sohbeti geçmiş bir tura
   çatallamak) şu anda **yalnızca Claude'da** vardır; ChatGPT/Codex arka ucu yalnızca
   bütün dizileri sürdürebildiği için panel bu kapsamı onda kapatır. Bkz.
-  [yetenek matrisi](/docs/backends#capability-matrix).
+  [yetenek matrisi](/backends#capability-matrix).
 </Note>
 
 ## Bekleyen mesaj tepsisi
@@ -354,7 +354,7 @@ ajan, sıkışmış bir işin arkasına körlemesine iş yığmayı bırakır). 
 MCP Agent → Genel** altındaki **İşleme takılma uyarısı (saniye)** ayarıdır (varsayılan
 180 sn, aralık 15–3600). Bağlan sırasında gönderilir ve **canlı** olarak iletilir — onu
 değiştirmek yeniden bağlanmadan uygulanır. Bkz.
-[Yapılandırma → `COMFYUI_MCP_STALL_S`](/docs/configuration#panel-orchestrator--the-bridge).
+[Yapılandırma → `COMFYUI_MCP_STALL_S`](/configuration#panel-orchestrator--the-bridge).
 
 ## Arka plan sekmesi güvenilirliği
 
@@ -379,8 +379,8 @@ sormalıdır. Yereli kullan podu durdurmaz. API Anahtarları kartında
 `RUNPOD_API_KEY` değerini bir kez ayarlayın; RunPod konsoluna hiç dokunmadan bir bulut
 GPU'yu dağıtabilir, izleyebilir, yerel⇄pod arasında geçebilir ve durdurabilirsiniz —
 host rozeti bir sonraki işlemenin nerede çalışacağını her zaman size söyler. Bkz.
-[Bulut dağıtımı](/docs/cloud-deployment) ve blog yazısı
-[ComfyUI'yi kiralık bir bulut GPU'da çalıştırın](/docs/blog/runpod-comfyui).
+[Bulut dağıtımı](/cloud-deployment) ve blog yazısı
+[ComfyUI'yi kiralık bir bulut GPU'da çalıştırın](/blog/runpod-comfyui).
 
 ## CivitAI tarayıcısı
 
@@ -388,15 +388,15 @@ Araç çubuğundaki **Civitai** düğmesi eksiksiz bir CivitAI tarayıcısı aç
 filtreler ve tam ekran görüntüleyiciyle görseller, videolar, checkpoint'ler, LoRA'lar ve
 iş akışları. Bir sonucu seçip **ajanla paylaşın**, **makinenize indirin** ya da **gömülü
 bir iş akışını** tuvale **kaydedin**. Hikâyesi:
-[ComfyUI içinde CivitAI](/docs/blog/civitai-in-comfyui).
+[ComfyUI içinde CivitAI](/blog/civitai-in-comfyui).
 
 ## Ayrıca bakın
 
-- [Mobil uygulama (beta)](/docs/mobile) — telefonunuzu panelle eşleştirin ve yoldayken ajanla sohbet edin
-- [Arka uçlar / sağlayıcılar](/docs/backends) — Claude'a karşı ChatGPT, seçici, yetenek paritesi
-- [Beceriler, Paketler ve Çalışma Zamanı Maliyeti](/docs/tools/skills-knowledge) — bilgi paritesi + maliyet koruması
-- [Köprü yapılandırması](/docs/configuration)
-- [Bulut dağıtımı](/docs/cloud-deployment) — paneli uzak bir ComfyUI poduna (RunPod vb.) karşı sürün
-- [Kendi barındırdığınız röle](/docs/self-hosted-relay) — köprü için kendi tünel altyapınızı çalıştırın
-- [Claude Code eklentisi](/docs/plugin) — model becerileri, eğik çizgi komutları, ajanlar
+- [Mobil uygulama (beta)](/mobile) — telefonunuzu panelle eşleştirin ve yoldayken ajanla sohbet edin
+- [Arka uçlar / sağlayıcılar](/backends) — Claude'a karşı ChatGPT, seçici, yetenek paritesi
+- [Beceriler, Paketler ve Çalışma Zamanı Maliyeti](/tools/skills-knowledge) — bilgi paritesi + maliyet koruması
+- [Köprü yapılandırması](/configuration)
+- [Bulut dağıtımı](/cloud-deployment) — paneli uzak bir ComfyUI poduna (RunPod vb.) karşı sürün
+- [Kendi barındırdığınız röle](/self-hosted-relay) — köprü için kendi tünel altyapınızı çalıştırın
+- [Claude Code eklentisi](/plugin) — model becerileri, eğik çizgi komutları, ajanlar
 - [GitHub'da ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub'da comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

@@ -40,7 +40,7 @@ ComfyUI-MCP は、**動いている ComfyUI インスタンス** の上に載っ
   目安: 接続先サーバーを **読む、または動かす** ものはどのモードでも動きます。
   **ソフトウェアをインストールする、またはディスク上のファイルに触れる** ものはローカル
   インストールが必要です。機能対応表の全体は
-  [設定 → デプロイモード](/docs/ja/configuration#デプロイモード) にあります。
+  [設定 → デプロイモード](/ja/configuration#デプロイモード) にあります。
 </Note>
 
 ## 自己修復: キュー / レンダーのウォッチドッグ
@@ -53,11 +53,11 @@ ComfyUI-MCP は、**動いている ComfyUI インスタンス** の上に載っ
   を付け、エージェントがその後ろに積まないようにします。
 - **停滞検出** — ComfyUI への受動的な WebSocket が実行中のプロンプト / ノード / 進捗を追跡し、
   しきい値を超えて進まなくなったステップ
-  （[`COMFYUI_MCP_STALL_S`](/docs/ja/configuration#パネルオーケストレーターとブリッジ)、既定 180 秒）
+  （[`COMFYUI_MCP_STALL_S`](/ja/configuration#パネルオーケストレーターとブリッジ)、既定 180 秒）
   は、エージェントの次のターンの先頭に 1 行の STALL/BACKLOG メモを付けます。
 - **段階的なキャンセル** — `queue`（action:"cancel"）は割り込み、ジョブが本当に止まったかを
   **検証** し
-  （[`COMFYUI_MCP_INTERRUPT_S`](/docs/ja/configuration#ジョブの監視) 以内、既定 30 秒）、
+  （[`COMFYUI_MCP_INTERRUPT_S`](/ja/configuration#ジョブの監視) 以内、既定 30 秒）、
   それでも死ななければ `/free` へエスカレートしてレンダーを WEDGED と報告します
   （`restart_comfyui` を提案）。`clear_pending` は同じ呼び出しで保留中のジョブをすべて落とします。
 

@@ -37,13 +37,13 @@ Un chat vide affichait toujours les quatre mêmes exemples. Désormais, le chat 
 
 ## Votre canevas reste visible
 
-Médias (Media), [CivitAI](/docs/blog/civitai-in-comfyui), [Apps](/docs/blog/micro-apps), [Entraînement](/docs/blog/lora-trainer-p1) (Training) et [Cloud](/docs/blog/runpod-comfyui) sont maintenant des boutons avec leur nom, à côté du chat, ou sur une ligne au-dessus quand le panneau est étroit. Chacun s'ouvre dans un volet à côté du panneau : vous voyez donc toujours le canevas et vos onglets de workflow. S'il vous faut plus de place, un bouton élargit le volet.
+Médias (Media), [CivitAI](/blog/civitai-in-comfyui), [Apps](/blog/micro-apps), [Entraînement](/blog/lora-trainer-p1) (Training) et [Cloud](/blog/runpod-comfyui) sont maintenant des boutons avec leur nom, à côté du chat, ou sur une ligne au-dessus quand le panneau est étroit. Chacun s'ouvre dans un volet à côté du panneau : vous voyez donc toujours le canevas et vos onglets de workflow. S'il vous faut plus de place, un bouton élargit le volet.
 
 <Frame>
   <img src="/images/blog/panel-drawer.webp" alt="Le volet Apps ouvert entre le chat et le canevas" />
 </Frame>
 
-Vous pouvez ajouter un bouton de plus : [Calliope](/docs/fr/blog/calliope), une application de Benji qui transforme une histoire en vidéo. Dans ComfyUI, ouvrez les **Réglages** (Settings), choisissez **Comfy MCP Agent**, repérez **Fonctionnalités** (Features) et activez **Afficher Calliope** (Show Calliope).
+Vous pouvez ajouter un bouton de plus : [Calliope](/fr/blog/calliope), une application de Benji qui transforme une histoire en vidéo. Dans ComfyUI, ouvrez les **Réglages** (Settings), choisissez **Comfy MCP Agent**, repérez **Fonctionnalités** (Features) et activez **Afficher Calliope** (Show Calliope).
 
 L'en-tête indique à quel agent et à quel modèle vous parlez. Un point vert signifie que vous êtes connecté. Une fois votre agent connecté, le panneau ne vous demande plus d'en choisir un.
 
@@ -51,11 +51,11 @@ L'en-tête indique à quel agent et à quel modèle vous parlez. Un point vert s
 
 Si vous avez déjà le panneau :
 
-1. Mettez le panneau à jour vers la version 1.3.0 ou plus. Dans ComfyUI Manager, cliquez sur le numéro de version de la carte du panneau, choisissez l'entrée dont le numéro de version est le plus élevé et cliquez sur **Installer** dans cette liste. N'utilisez pas **Mettre à jour** ni **Tout mettre à jour** pour le panneau : ils peuvent installer une version plus ancienne. Les [étapes de mise en place](/docs/fr/panel#mise-en-place) donnent les détails, y compris pour Manager 3.x. Si vous avez installé le panneau avec Nocturne ou git, lancez plutôt `git pull` dans son dossier. Redémarrez ensuite ComfyUI.
+1. Mettez le panneau à jour vers la version 1.3.0 ou plus. Dans ComfyUI Manager, cliquez sur le numéro de version de la carte du panneau, choisissez l'entrée dont le numéro de version est le plus élevé et cliquez sur **Installer** dans cette liste. N'utilisez pas **Mettre à jour** ni **Tout mettre à jour** pour le panneau : ils peuvent installer une version plus ancienne. Les [étapes de mise en place](/fr/panel#mise-en-place) donnent les détails, y compris pour Manager 3.x. Si vous avez installé le panneau avec Nocturne ou git, lancez plutôt `git pull` dans son dossier. Redémarrez ensuite ComfyUI.
 2. Mettez à jour ComfyUI-MCP, le programme qui fait tourner l'agent. Si vous le lancez depuis un terminal, arrêtez-le et exécutez `npx -y comfyui-mcp@latest connect`. Si vous utilisez l'application, ouvrez ses **Settings** (réglages) et cliquez sur **Update** (mettre à jour) quand le bouton est proposé. Si ComfyUI tourne sur un autre ordinateur, il vous faut les deux mises à jour.
 
-Si vous débutez, [l'application](/docs/fr/blog/desktop-app) installe ComfyUI-MCP et ajoute le panneau pour vous.
+Si vous débutez, [l'application](/fr/blog/desktop-app) installe ComfyUI-MCP et ajoute le panneau pour vous.
 
 Le [journal des modifications complet](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md) détaille les corrections, dont les longs chats qui restent réactifs et les workflows qui restent modifiables après réouverture. Si l'agent change une valeur ou une connexion et que le chat ne la liste pas, [ouvrez une issue](https://github.com/artokun/comfyui-mcp-panel/issues) avec le plus petit workflow qui reproduit le problème.
 
-Comfy a aussi son propre agent. [Voyez ce qui les distingue](/docs/fr/local-vs-comfy-cloud).
+Comfy a aussi son propre agent. [Voyez ce qui les distingue](/fr/local-vs-comfy-cloud).

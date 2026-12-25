@@ -18,12 +18,12 @@ ComfyUI-MCP — независимый проект с открытым исхо
 
 | | ComfyUI-MCP | Comfy MCP | Comfy Agent |
 |---|---|---|---|
-| Какой ИИ | [Ваш](/docs/ru/backends): подписка Claude, ChatGPT или Gemini, API-ключ или локальная модель | [Ваш](https://docs.comfy.org/agent-tools/mcp): любое приложение с поддержкой MCP — стандарта, по которому ИИ-приложения подключаются к другим программам | [Модели, которые предлагает Comfy](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| Какой ИИ | [Ваш](/ru/backends): подписка Claude, ChatGPT или Gemini, API-ключ или локальная модель | [Ваш](https://docs.comfy.org/agent-tools/mcp): любое приложение с поддержкой MCP — стандарта, по которому ИИ-приложения подключаются к другим программам | [Модели, которые предлагает Comfy](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
 | Сколько стоит | Столько, сколько берёт ваша подписка или провайдер. Локальные модели бесплатны | Столько, сколько берёт ваше ИИ-приложение. Чтобы создавать изображения в Comfy Cloud, нужна ещё и [подписка](https://docs.comfy.org/agent-tools/mcp). Новые пользователи получают 5 бесплатных запусков. На своём компьютере это бесплатно, кроме партнёрских моделей | [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) за чат, с аккаунтом Comfy. В Comfy Cloud для начала даётся немного бесплатных кредитов, в локальной установке — нет. Чтобы создавать изображения в Comfy Cloud, нужна ещё и [подписка](https://www.comfy.org/cloud/pricing). Новые пользователи получают 5 бесплатных запусков. На своём компьютере это бесплатно, кроме партнёрских моделей |
-| Компьютеры | [Приложение](/docs/ru/blog/desktop-app) для Mac, Windows и Linux. Ещё нужны ComfyUI и ИИ-агент | Comfy Cloud: [ничего устанавливать не нужно](https://docs.comfy.org/agent-tools/mcp), кроме вашего ИИ-приложения. На своём компьютере: Python, comfy-cli и ComfyUI | Comfy Cloud: ничего устанавливать не нужно. Comfy Desktop: [Windows и Mac с Apple silicon](https://docs.comfy.org/agent-tools/in-app-agent-installation), с некоторыми исключениями. Установки через Git и портативные: настройка вручную |
-| Работает на открытом у вас холсте | [Да, в панели](/docs/ru/panel) | Нет. Локальный сервер работает с [файлами воркфлоу и шаблонами](https://github.com/Comfy-Org/comfy-mcp). Облачное подключение может дать [ссылку, открывающую воркфлоу](https://docs.comfy.org/agent-tools/mcp) на холсте Comfy Cloud | [Да](https://docs.comfy.org/agent-tools/in-app-agent) |
-| Где создаются изображения | На вашем компьютере, на [другом компьютере](/docs/ru/cloud-deployment) или в [Comfy Cloud](/docs/ru/configuration) | В [Comfy Cloud, на вашем компьютере](https://docs.comfy.org/agent-tools/mcp) или на другом компьютере, к которому вы подключаетесь | В [Comfy Cloud или на вашем компьютере](https://docs.comfy.org/agent-tools/in-app-agent) |
-| ComfyUI на другом компьютере | [`http://` или `https://`](/docs/ru/configuration), с токеном доступа, если вы его задали | Локальный сервер принимает [`http://` без входа](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | В документации об этом не сказано |
+| Компьютеры | [Приложение](/ru/blog/desktop-app) для Mac, Windows и Linux. Ещё нужны ComfyUI и ИИ-агент | Comfy Cloud: [ничего устанавливать не нужно](https://docs.comfy.org/agent-tools/mcp), кроме вашего ИИ-приложения. На своём компьютере: Python, comfy-cli и ComfyUI | Comfy Cloud: ничего устанавливать не нужно. Comfy Desktop: [Windows и Mac с Apple silicon](https://docs.comfy.org/agent-tools/in-app-agent-installation), с некоторыми исключениями. Установки через Git и портативные: настройка вручную |
+| Работает на открытом у вас холсте | [Да, в панели](/ru/panel) | Нет. Локальный сервер работает с [файлами воркфлоу и шаблонами](https://github.com/Comfy-Org/comfy-mcp). Облачное подключение может дать [ссылку, открывающую воркфлоу](https://docs.comfy.org/agent-tools/mcp) на холсте Comfy Cloud | [Да](https://docs.comfy.org/agent-tools/in-app-agent) |
+| Где создаются изображения | На вашем компьютере, на [другом компьютере](/ru/cloud-deployment) или в [Comfy Cloud](/ru/configuration) | В [Comfy Cloud, на вашем компьютере](https://docs.comfy.org/agent-tools/mcp) или на другом компьютере, к которому вы подключаетесь | В [Comfy Cloud или на вашем компьютере](https://docs.comfy.org/agent-tools/in-app-agent) |
+| ComfyUI на другом компьютере | [`http://` или `https://`](/ru/configuration), с токеном доступа, если вы его задали | Локальный сервер принимает [`http://` без входа](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | В документации об этом не сказано |
 | Куда идут ваши сообщения | К выбранному вами ИИ. Если и модель, и ComfyUI на вашем компьютере, сам чат остаётся на нём. Поиск, загрузки и голосовой ввод всё равно могут обращаться в интернет | В ИИ-приложение, которым вы пользуетесь. Облачное подключение использует ещё и Comfy Cloud | [Через онлайн-сервис Comfy](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
 | Проверка изменений | С версии 1.2: список изменённых значений, узлов и соединений после каждого запроса, с кнопками «Оставить» (Keep) и «Вернуть назад» (Go back). Ctrl+Z тоже работает | Локально: при изменении настроек воркфлоу по умолчанию возвращается изменённая копия. Облако: можно восстановить [прежние версии](https://docs.comfy.org/agent-tools/mcp) сохранённого воркфлоу | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts). [Спрашивает перед удалением узлов](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions) и может спрашивать перед каждым запуском |
 | Кто делает | Независимый проект | Comfy Org | Comfy Org |
@@ -39,9 +39,9 @@ ComfyUI-MCP — независимый проект с открытым исхо
 ## Выбирайте ComfyUI-MCP, если
 
 - Вы хотите, чтобы чат рядом с холстом использовал ИИ-подписку, которая у вас уже есть.
-- Вы хотите, чтобы он использовал модель на вашем компьютере. [Как работают локальные модели](/docs/ru/local-llms).
+- Вы хотите, чтобы он использовал модель на вашем компьютере. [Как работают локальные модели](/ru/local-llms).
 - Вы хотите видеть, что изменил каждый запрос, а затем оставить это или вернуть назад (с версии 1.2 панели).
-- Ваш ComfyUI работает на арендованном компьютере, например на [поде Runpod](/docs/ru/cloud-deployment), с адресом `https://`. Можно использовать токен доступа, если вы его задали.
+- Ваш ComfyUI работает на арендованном компьютере, например на [поде Runpod](/ru/cloud-deployment), с адресом `https://`. Можно использовать токен доступа, если вы его задали.
 
 ## Полезно знать
 
@@ -49,13 +49,13 @@ ComfyUI-MCP — независимый проект с открытым исхо
 
 **Локальной модели нужна память.** Она делит видеокарту с ComfyUI, а маленькие модели плохо справляются со сложными запросами.
 
-**Редактирование холста — задача панели.** Если подключить к нашему MCP-серверу другое ИИ-приложение, оно сможет запускать и сохранять воркфлоу. Подключение, которое мы предлагаем другим ИИ-приложениям, позволяет [смотреть на открытый холст](/docs/panel-observer), но не редактировать его.
+**Редактирование холста — задача панели.** Если подключить к нашему MCP-серверу другое ИИ-приложение, оно сможет запускать и сохранять воркфлоу. Подключение, которое мы предлагаем другим ИИ-приложениям, позволяет [смотреть на открытый холст](/panel-observer), но не редактировать его.
 
-**Можно использовать и то и другое.** Сервер ComfyUI-MCP тоже может [отправлять работу в Comfy Cloud](/docs/ru/configuration).
+**Можно использовать и то и другое.** Сервер ComfyUI-MCP тоже может [отправлять работу в Comfy Cloud](/ru/configuration).
 
 ## С чего начать
 
-- [Настройте Agent Panel](/docs/ru/panel#настройка)
-- [Выберите ИИ](/docs/ru/backends)
-- [Используйте модель на своём компьютере](/docs/ru/local-llms)
+- [Настройте Agent Panel](/ru/panel#настройка)
+- [Выберите ИИ](/ru/backends)
+- [Используйте модель на своём компьютере](/ru/local-llms)
 - [Инструменты Comfy для агентов](https://docs.comfy.org/agent-tools)

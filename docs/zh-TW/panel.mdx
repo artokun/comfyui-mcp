@@ -13,8 +13,8 @@ icon: "comments"
 動手，並就地回覆你。挑一個供應商 —— **Claude**、**ChatGPT**、**Gemini** 或
 **Ollama（本機）** —— 對應的代理就會在背景執行：訂閱制供應商**不需要 API 金鑰**，
 本機模型**連帳號都不用**（而且 Ollama 後端也連得上任何託管的 OpenAI 相容端點）。
-能力對照表請看[後端](/docs/backends)，各級模型實際跑起來如何請看
-[LLM 競技場](/docs/arena)。
+能力對照表請看[後端](/backends)，各級模型實際跑起來如何請看
+[LLM 競技場](/arena)。
 
 {/* video: episode 1 */}
 
@@ -28,7 +28,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 裡的節點圖指令（不執行任意 JavaScript）。
 
 <Note>
-  第一次接觸嗎？[後端／供應商](/docs/backends)會說明選擇器、與供應商無關的
+  第一次接觸嗎？[後端／供應商](/backends)會說明選擇器、與供應商無關的
   `AgentBackend` 介面，以及能力對照表（Claude 與 ChatGPT 之間哪些完全一致，
   又有哪幾處不同）。
 </Note>
@@ -37,7 +37,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 最快的方法是使用適用於 Mac、Windows 和 Linux 的[應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)。你需要先在這台電腦上準備好一個 AI 代理，例如已經登入的 Claude Code；以下的其他步驟由應用程式替你完成。
 
-**在 Windows 上**：應用程式和安裝檔都已簽署，但在這個版本剛推出時，Windows 仍可能出現警告。如果出現，請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以[改用終端機](/docs/zh-TW/blog/desktop-app#如果你偏好使用終端機)。
+**在 Windows 上**：應用程式和安裝檔都已簽署，但在這個版本剛推出時，Windows 仍可能出現警告。如果出現，請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以[改用終端機](/zh-TW/blog/desktop-app#如果你偏好使用終端機)。
 
 若要手動設定：
 
@@ -55,7 +55,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
    如果你已經用**每夜建置版**或 git 安裝了面板，請在它的資料夾 `custom_nodes/comfyui-mcp-panel` 裡執行 `git pull` 來更新，然後重新啟動 ComfyUI。
 
-   如果 `git pull` 提示檔案會被覆寫，請關閉 ComfyUI，把資料夾 `comfyui-mcp-panel` 移出 `custom_nodes`，在 `custom_nodes` 裡重新執行 `git clone https://github.com/artokun/comfyui-mcp-panel`，然後啟動 ComfyUI。你可能在舊資料夾裡改過檔案，請保留它，直到新的可以正常使用。如果該資料夾是連結，請不要移動，而是依照[安裝](/docs/zh-TW/installation)頁面「面板有兩個副本」一節，將它重新命名為 `comfyui-mcp-panel.disabled`。
+   如果 `git pull` 提示檔案會被覆寫，請關閉 ComfyUI，把資料夾 `comfyui-mcp-panel` 移出 `custom_nodes`，在 `custom_nodes` 裡重新執行 `git clone https://github.com/artokun/comfyui-mcp-panel`，然後啟動 ComfyUI。你可能在舊資料夾裡改過檔案，請保留它，直到新的可以正常使用。如果該資料夾是連結，請不要移動，而是依照[安裝](/zh-TW/installation)頁面「面板有兩個副本」一節，將它重新命名為 `comfyui-mcp-panel.disabled`。
    </Warning>
 
 2. 為了讓背景代理能使用你的訂閱，請先**登入你想用的那個供應商**一次：
@@ -66,7 +66,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
 3. 在你自己的電腦上**啟動協調器**並讓它一直執行 —— 請看
-   [啟動面板協調器](/docs/zh-TW/installation#3-啟動面板協調器)：
+   [啟動面板協調器](/zh-TW/installation#3-啟動面板協調器)：
 
    ```bash
    npx -y comfyui-mcp@latest connect
@@ -88,7 +88,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 適用，但協調器要跑在**你自己的電腦上**，而不是那台遠端機器：
 `npx -y comfyui-mcp@latest connect <remote-url>` 會處理好其餘的部分，包括一條通回
 Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流程請看
-[雲端部署](/docs/cloud-deployment)。
+[雲端部署](/cloud-deployment)。
 </Note>
 
 <Note>
@@ -97,12 +97,12 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
   才會出現上手引導卡片。如果你儲存的選擇目前不能用，面板會**自動切換到一個已就緒的
   供應商**（你儲存的偏好會保留），而尚未就緒的供應商那一列會提供一個**「設定」**動作，
   幫你走完一次性的 `claude` / `codex login` 步驟。請看
-  [後端 → 準備狀態與上手引導](/docs/backends#connect-time-readiness--onboarding)。
+  [後端 → 準備狀態與上手引導](/backends#connect-time-readiness--onboarding)。
 </Note>
 
-啟動協調器的應用程式可以使用 [`--control-stdio`](/docs/orchestrator-stop)，在協調器閒置時將其停止。如果仍有待處理的工作，應用程式會收到拒絕原因。ComfyUI 會繼續執行。
+啟動協調器的應用程式可以使用 [`--control-stdio`](/orchestrator-stop)，在協調器閒置時將其停止。如果仍有待處理的工作，應用程式會收到拒絕原因。ComfyUI 會繼續執行。
 
-如需讓外部程式設計代理檢視目前的畫布，而不提供編輯或執行工作流程的工具，請使用 [觀察端點](/docs/panel-observer)。
+如需讓外部程式設計代理檢視目前的畫布，而不提供編輯或執行工作流程的工具，請使用 [觀察端點](/panel-observer)。
 
 ## 更新面板
 
@@ -129,21 +129,21 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
 
 代理（Claude *或* ChatGPT）會載入 ComfyUI-MCP 的模型技能（IDEOGRAM、WAN、LTX、Qwen
 等等），所以它一開始就懂你在跑的那些模型 —— Claude 是原生載入，ChatGPT 則是透過同一
-份知識、以 MCP 工具的形式取得（[知識一致性](/docs/tools/skills-knowledge)）。它能生成
+份知識、以 MCP 工具的形式取得（[知識一致性](/tools/skills-knowledge)）。它能生成
 圖片、影片與音訊，檢視並管理你的 ComfyUI，也能針對你的環境進行推理 —— 然後在面板的
 聊天裡回覆你。
 
 它也能**一次載入整份工作流程或安裝包**（`panel_load_workflow pack:<name>`），而且
 **會考量成本**：內建的安裝包都是本機 GPU／免費的，至於臨時拼出來的節點圖，代理會先
 檢查執行環境（`list_packs` 搭配 `action:"check_runtime"`），並在**花掉付費 API 額度
-前先問過你**。請看[技能、安裝包與執行成本](/docs/tools/skills-knowledge)。
+前先問過你**。請看[技能、安裝包與執行成本](/tools/skills-knowledge)。
 
 ## 驅動即時的節點圖
 
 自主代理是透過一份**固定的 `panel_*` 指令允許清單**來操作你正在跑的 ComfyUI ——
 不會執行任意 JavaScript。每一次節點圖的修改都會經過 LiteGraph 的變更追蹤，所以每一次
 都能用 **Ctrl+Z** 復原。同一套 `panel_*` 介面會以完全相同的方式開放給兩個後端（Claude
-走行程內，ChatGPT/Codex 走回送的 HTTP MCP），所以[一致性](/docs/backends)是自動成立的。
+走行程內，ChatGPT/Codex 走回送的 HTTP MCP），所以[一致性](/backends)是自動成立的。
 
 ### 讀取
 
@@ -213,7 +213,7 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
 ### 知識與成本意識
 
 代理會探索內建的專業知識，並在花掉額度之前先檢查執行成本（兩個後端用的是同一組
-工具 —— 請看[技能、安裝包與執行成本](/docs/tools/skills-knowledge)）：
+工具 —— 請看[技能、安裝包與執行成本](/tools/skills-knowledge)）：
 
 | 工具 | 作用 |
 |---|---|
@@ -276,7 +276,7 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
   **程式碼**（節點圖）還原在**兩個供應商上都能用** —— 它靠協調器裡每回合的快照實作。
   **對話**還原（把聊天分支回過去的某一回合）目前**只有 Claude 能用**；ChatGPT/Codex
   後端只能整條對話續行，所以面板對它關掉了這個範圍。請看
-  [能力對照表](/docs/backends#capability-matrix)。
+  [能力對照表](/backends#capability-matrix)。
 </Note>
 
 ## 待處理訊息匣
@@ -325,7 +325,7 @@ Pod HTTPS 頁面的安全通道。接著在面板裡按「連線」。完整流�
 **停滯**並告知代理（這樣它就不會盲目地把工作繼續堆在一個卡住的工作後面）。門檻值就是
 **設定 → Comfy MCP Agent → 一般**底下的<strong>算圖停滯警告（秒）</strong>設定（預設 180 秒，範圍
 15–3600）。它會在連線時送出，而且是**即時**推送的 —— 改了不用重新連線就會生效。請看
-[設定 → `COMFYUI_MCP_STALL_S`](/docs/configuration#panel-orchestrator--the-bridge)。
+[設定 → `COMFYUI_MCP_STALL_S`](/configuration#panel-orchestrator--the-bridge)。
 
 ## 背景分頁的可靠性
 
@@ -345,23 +345,23 @@ GPU · \$/hr**，點下去會開啟 **RunPod 控制面板**：一張即時狀態
 啟動和部署新的 Pod 會請你的代理去做，它應當在花錢之前先問你。使用本機不會停止 Pod。只要在
 API 金鑰卡片裡設定一次 `RUNPOD_API_KEY`，你就能部署、監看、在本機⇄Pod 之間切換，並
 停掉雲端 GPU，完全不用碰 RunPod 主控台 —— 主機標示隨時都會告訴你下一次算圖會在哪裡
-跑。請看[雲端部署](/docs/cloud-deployment)與部落格文章
-[在租來的雲端 GPU 上執行 ComfyUI](/docs/blog/runpod-comfyui)。
+跑。請看[雲端部署](/cloud-deployment)與部落格文章
+[在租來的雲端 GPU 上執行 ComfyUI](/blog/runpod-comfyui)。
 
 ## CivitAI 瀏覽器
 
 工具列上的 **Civitai** 按鈕會開啟一個完整的 CivitAI 瀏覽器 —— 圖片、影片、主模型、
 LoRA 與工作流程，可以搜尋、篩選，還有全螢幕檢視器。挑一個結果就能**分享給代理**、
 **下載到你的電腦**，或把**內嵌的工作流程存**到畫布上。完整的故事：
-[ComfyUI 裡的 CivitAI](/docs/blog/civitai-in-comfyui)。
+[ComfyUI 裡的 CivitAI](/blog/civitai-in-comfyui)。
 
 ## 參見
 
-- [手機 App（Beta）](/docs/mobile) —— 把手機與面板配對，隨時隨地跟代理聊天
-- [後端／供應商](/docs/backends) —— Claude 與 ChatGPT 的比較、選擇器、能力一致性
-- [技能、安裝包與執行成本](/docs/tools/skills-knowledge) —— 知識一致性＋成本護欄
-- [橋接設定](/docs/configuration)
-- [雲端部署](/docs/cloud-deployment) —— 讓面板對著遠端的 ComfyUI Pod（RunPod 等）運作
-- [自架中繼](/docs/self-hosted-relay) —— 自行運行橋接所需的通道基礎架構
-- [Claude Code 外掛](/docs/plugin) —— 模型技能、斜線指令、代理
+- [手機 App（Beta）](/mobile) —— 把手機與面板配對，隨時隨地跟代理聊天
+- [後端／供應商](/backends) —— Claude 與 ChatGPT 的比較、選擇器、能力一致性
+- [技能、安裝包與執行成本](/tools/skills-knowledge) —— 知識一致性＋成本護欄
+- [橋接設定](/configuration)
+- [雲端部署](/cloud-deployment) —— 讓面板對著遠端的 ComfyUI Pod（RunPod 等）運作
+- [自架中繼](/self-hosted-relay) —— 自行運行橋接所需的通道基礎架構
+- [Claude Code 外掛](/plugin) —— 模型技能、斜線指令、代理
 - [GitHub 上的 ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

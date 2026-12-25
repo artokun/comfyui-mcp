@@ -12,7 +12,7 @@ Claude または ChatGPT サブスクリプションで自然言語操作しま�
 
 <Note>
 ポッドが提供するのは **ComfyUI + Manager + エージェントパネル UI** だけです。エージェントの
-頭脳（[パネルオーケストレーター](/docs/ja/panel)）は **自分のマシン上でローカルに**、自分の
+頭脳（[パネルオーケストレーター](/ja/panel)）は **自分のマシン上でローカルに**、自分の
 サブスクリプションで動きます — なのでクラウドポッドが LLM に GPU 時間を燃やすことはなく、
 API キーもエージェントのログインも箱に触れません。[トポロジー](#トポロジー-エージェントが動く場所)
 を参照してください。
@@ -45,9 +45,9 @@ ComfyUI-Manager v2 が焼き込まれ、セットアップ不要です:
 ## エージェントパネルからデプロイと操作する（v0.44 以降）
 
 **comfyui-mcp 0.44** 以降、RunPod コンソールに触れる必要も CLI コマンドを実行する必要も
-ありません — [エージェントパネル](/docs/ja/panel) に **RunPod のコントロールパネル** があり、
+ありません — [エージェントパネル](/ja/panel) に **RunPod のコントロールパネル** があり、
 ポッドのデプロイ、接続、監視、停止を行い、同じコントロールシートは
-[モバイルアプリ](/docs/ja/mobile) にも載っています。
+[モバイルアプリ](/ja/mobile) にも載っています。
 
 1. **キーを一度設定する。** パネルの **API キー** カードに `RUNPOD_API_KEY` を貼ります。
    サーバー側の `~/.comfyui-mcp/.env` に保存され、ブラウザーには入りません。
@@ -87,7 +87,7 @@ comfyui-mcp がポッドを見守っている間は数秒ごとにハートビ�
 
 <Note>
 ComfyUI 用の GPU レンタルが初めてですか？ ブログが流れ全体を端から端まで歩きます:
-[レンタルしたクラウド GPU で ComfyUI を動かす](/docs/blog/runpod-comfyui)。
+[レンタルしたクラウド GPU で ComfyUI を動かす](/blog/runpod-comfyui)。
 </Note>
 
 このページの残りは **手動 / CLI 経路** です — いまも完全にサポートされ、コントロールパネルが
@@ -131,7 +131,7 @@ Private Network Access）。トンネルはブリッジに有効な TLS の `wss
 ComfyUI リクエスト（HTTP + キューウォッチャーの WebSocket）に乗るので、コネクタはゲートを
 通り、人間のサインインページはブラウザー向けに残ります。
 
-ログインが必要な ComfyUI のアドレスを ComfyUI の設定で指定した場合、パネルは使う前に[ブラウザーごとに 1 回確認します](/docs/ja/panel#アドレスの確認)。シェルで `COMFYUI_URL` を設定した状態で、ComfyUI-MCP が 1.2.7 以前から自動で更新された場合は、ComfyUI-MCP を 1 回再起動してください。
+ログインが必要な ComfyUI のアドレスを ComfyUI の設定で指定した場合、パネルは使う前に[ブラウザーごとに 1 回確認します](/ja/panel#アドレスの確認)。シェルで `COMFYUI_URL` を設定した状態で、ComfyUI-MCP が 1.2.7 以前から自動で更新された場合は、ComfyUI-MCP を 1 回再起動してください。
 </Note>
 
 ### すべてを自分のマシンに置く（Cloudflare なし）
@@ -150,7 +150,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 
 上のどちらかではなく、既定の Cloudflare クイックトンネルに対する **安定したセルフホストの
 代替** — 自分のドメイン、一時的なホスト名なし、そのホップの完全な所有 — が欲しいですか？
-[セルフホストのリレー](/docs/ja/self-hosted-relay) を参照してください。
+[セルフホストのリレー](/ja/self-hosted-relay) を参照してください。
 
 ## トポロジー: エージェントが動く場所
 
@@ -167,7 +167,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 ポッドは意図的に **Node.js エージェントも、Agent SDK も、LLM クライアントも同梱しません** —
 GPU 時間を無駄に燃やすだけです。推論ループは自分のマシンにあり、ポッドは純粋な ComfyUI
 バックエンドです。これはローカルのエージェントパネルが使うのと同じ
-[リモート操作モデル](/docs/ja/panel) で、ComfyUI が localhost ではなくクラウド GPU 上に
+[リモート操作モデル](/ja/panel) で、ComfyUI が localhost ではなくクラウド GPU 上に
 あるだけです。
 
 ## 何が永続するか（しないか）
@@ -235,5 +235,5 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 ```
 
 **comfyui-mcp 自体** をホスト型の認証付き MCP サーバーとして公開する（ComfyUI をデプロイ
-するのではなく）場合は、[リモート / ホスト型コネクタ](/docs/ja/remote-connector) を参照して
+するのではなく）場合は、[リモート / ホスト型コネクタ](/ja/remote-connector) を参照して
 ください。

@@ -110,7 +110,7 @@ WebSocket 和本地 FS / 进程工具会抛出明确的 `CLOUD_UNSUPPORTED` 错�
 `cloud-client` 调度最初由 [@picoSols](https://github.com/picoSols) 贡献。
 
 <Note>
-  Comfy Org 有自己的[智能体工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。两者都能用于 Comfy Cloud，也能用于许多电脑上的 ComfyUI。[查看与 ComfyUI-MCP 的对比](/docs/zh/local-vs-comfy-cloud)。如果你想用一个 MCP 服务器同时覆盖本地、远程和云端，请使用 `comfyui-mcp` 的云端模式。
+  Comfy Org 有自己的[智能体工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。两者都能用于 Comfy Cloud，也能用于许多电脑上的 ComfyUI。[查看与 ComfyUI-MCP 的对比](/zh/local-vs-comfy-cloud)。如果你想用一个 MCP 服务器同时覆盖本地、远程和云端，请使用 `comfyui-mcp` 的云端模式。
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -221,7 +221,7 @@ WebSocket 和本地 FS / 进程工具会抛出明确的 `CLOUD_UNSUPPORTED` 错�
 [comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel) 侧边栏由**面板编排器**
 驱动 —— 一个后台进程，拥有回环 WebSocket 桥接，并在你的 **Claude 订阅**上为每个面板
 标签页跑一个自主 Claude Agent SDK 会话（无需 API 密钥）。面板包会在 ComfyUI 加载时
-自动启动它，所以通常不用手跑任何东西 —— 见 [侧边栏面板](/docs/zh/panel)。要自己跑：
+自动启动它，所以通常不用手跑任何东西 —— 见 [侧边栏面板](/zh/panel)。要自己跑：
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -255,8 +255,8 @@ npx -y comfyui-mcp@latest connect
 当 `connect <url>` 瞄准一台**远程 https** ComfyUI（例如 RunPod 实例）时，实例的 HTTPS
 面板页面没法对你机器上的桥接打开普通 `ws://127.0.0.1` 套接字 —— 浏览器会拦（混合内容 /
 Private Network Access）。编排器会自动升级到安全 `wss://` 隧道，于是不用提示、任何
-浏览器都能用。完整走查见 [云端部署](/docs/zh/cloud-deployment)；要跑自己的隧道基础
-设施而不是默认 cloudflared 快速隧道，见 [自建中继](/docs/zh/self-hosted-relay)。
+浏览器都能用。完整走查见 [云端部署](/zh/cloud-deployment)；要跑自己的隧道基础
+设施而不是默认 cloudflared 快速隧道，见 [自建中继](/zh/self-hosted-relay)。
 
 #### 配对 pod 的面板（每个 pod 一次）
 
@@ -292,7 +292,7 @@ cloudflared 会在 Cloudflare 发布主机名之前就报告快速隧道已创�
 
 让它继续运行。主机名发布后会出现第二行 `quick tunnel <name> is reachable now`；过早查询过该名称的浏览器可能会把“未找到”的结果再保留一两分钟，之后面板即可连接。只有在 10 分钟仍没有主机名时，`connect` 才会更换隧道，且最多更换两次。如果第三条隧道也未发布，日志会提示一次（`Cloudflare has still not published its hostname`），最后一条隧道会保持打开并继续通告，以便它稍后出现时仍可使用。正常工作的隧道每 30 秒复查一次；如果它消失，会报告一次并被替换。
 
-`connect` 绝不会自行切换到不安全的桥接。如果不想等待，可以使用 `--insecure-bridge` 重新启动（当浏览器与 ComfyUI-MCP 运行在同一台机器上，或通过端口转发访问它时），或使用自己托管的中继（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，参见 [自建中继](/docs/zh/self-hosted-relay)）。如果 ComfyUI-MCP 既无法直接访问域名服务器，也无法直接访问隧道（例如处于强制代理之后），它就无法判断隧道的状态；这时它会在日志中写入 `could not confirm`，并把隧道视为可用。
+`connect` 绝不会自行切换到不安全的桥接。如果不想等待，可以使用 `--insecure-bridge` 重新启动（当浏览器与 ComfyUI-MCP 运行在同一台机器上，或通过端口转发访问它时），或使用自己托管的中继（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，参见 [自建中继](/zh/self-hosted-relay)）。如果 ComfyUI-MCP 既无法直接访问域名服务器，也无法直接访问隧道（例如处于强制代理之后），它就无法判断隧道的状态；这时它会在日志中写入 `could not confirm`，并把隧道视为可用。
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驱动远程 https 目标时，也强制使用普通回环 `ws://` 桥接，而不是自动升级到安全
@@ -301,7 +301,7 @@ cloudflared 会在 Cloudflare 发布主机名之前就报告快速隧道已创�
 </ParamField>
 <ParamField path="COMFYUI_MCP_TUNNEL_BACKEND" type="string" default="cloudflared">
   远程目标用哪一种安全桥接后端：`cloudflared`（默认 —— 一条临时快速隧道，零配置）或
-  `relay`（拨到你运维的 [自建中继](/docs/zh/self-hosted-relay)，换稳定域名、没有第三方
+  `relay`（拨到你运维的 [自建中继](/zh/self-hosted-relay)，换稳定域名、没有第三方
   快速隧道依赖）。只在安全模式激活时生效（远程 https 目标，且没有
   `COMFYUI_MCP_INSECURE_BRIDGE`）。
 </ParamField>

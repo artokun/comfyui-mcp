@@ -118,7 +118,7 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 [@picoSols](https://github.com/picoSols) أصلًا في المعمارية وموجّه `cloud-client`.
 
 <Note>
-  لدى Comfy Org [أدوات وكلاء](https://docs.comfy.org/agent-tools) خاصة بها: Comfy MCP وComfy Agent. تعمل كلتاهما مع Comfy Cloud، ومع ComfyUI على كثير من الحواسيب. [قارنهما مع ComfyUI-MCP](/docs/ar/local-vs-comfy-cloud). استخدم وضع السحابة في `comfyui-mcp` إن أردت خادم MCP واحدًا للمحلي والبعيد والسحابة.
+  لدى Comfy Org [أدوات وكلاء](https://docs.comfy.org/agent-tools) خاصة بها: Comfy MCP وComfy Agent. تعمل كلتاهما مع Comfy Cloud، ومع ComfyUI على كثير من الحواسيب. [قارنهما مع ComfyUI-MCP](/ar/local-vs-comfy-cloud). استخدم وضع السحابة في `comfyui-mcp` إن أردت خادم MCP واحدًا للمحلي والبعيد والسحابة.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -243,7 +243,7 @@ ComfyUI-MCP، ويسريان دون إعادة تشغيل، ويُرسَلان �
 Claude Agent SDK مستقلة لكل تبويب لوحة على **اشتراك Claude** لديك (بلا مفاتيح
 API). وتبدأ حزمة اللوحة تشغيله تلقائيًا عند تحميل ComfyUI، لذا لا تشغّل عادة
 شيئًا يدويًا — راجع
-[اللوحة الجانبية](/docs/ar/panel). لتشغيله بنفسك:
+[اللوحة الجانبية](/ar/panel). لتشغيله بنفسك:
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -282,8 +282,8 @@ npx -y comfyui-mcp@latest connect
 لا تستطيع صفحة اللوحة عبر HTTPS على الـ Pod فتح مقبس `ws://127.0.0.1` عادي إلى
 الجسر على جهازك — تحظره المتصفحات (محتوى مختلط / وصول الشبكة الخاصة). فيرقّي
 المنسّق تلقائيًا إلى نفق `wss://` آمن فيعمل بلا موجه، في أي متصفح. راجع
-[النشر السحابي](/docs/ar/cloud-deployment) للشرح الكامل و[المُرحِّل ذاتي
-الاستضافة](/docs/ar/self-hosted-relay) لتشغيل بنية النفق الخاصة بك بدل نفق
+[النشر السحابي](/ar/cloud-deployment) للشرح الكامل و[المُرحِّل ذاتي
+الاستضافة](/ar/self-hosted-relay) لتشغيل بنية النفق الخاصة بك بدل نفق
 cloudflared السريع الافتراضي.
 
 #### إقران لوحة الـ pod (مرة واحدة لكل pod)
@@ -323,7 +323,7 @@ fragment من الرابط، والمتصفحات لا ترسله إلى الخ�
 
 اتركه يعمل. عند نشر اسم المضيف يظهر سطر ثانٍ هو `quick tunnel <name> is reachable now`؛ وقد يحتفظ المتصفح الذي استعلم عن الاسم مبكرًا بإجابة "غير موجود" دقيقة أو دقيقتين إضافيتين، ثم تتصل اللوحة بعد ذلك. لا يستبدل `connect` النفق إلا بعد 10 دقائق بلا اسم مضيف، ومرتين على الأكثر. وإذا لم يُنشر النفق الثالث أيضًا، يذكر السجل ذلك مرة واحدة (`Cloudflare has still not published its hostname`) ويبقى النفق الأخير مفتوحًا ومُعلنًا تحسبًا لظهوره لاحقًا. يُعاد التحقق من النفق العامل كل 30 ثانية؛ وإذا اختفى يُبلَّغ عن ذلك مرة واحدة ويُستبدل.
 
-لا ينتقل `connect` من تلقاء نفسه إلى الجسر غير الآمن أبدًا. إذا كنت لا تريد الانتظار، فأعد التشغيل مع `--insecure-bridge` (عندما يعمل متصفحك على الجهاز نفسه الذي يعمل عليه ComfyUI-MCP، أو يصل إليه عبر إعادة توجيه منفذ) أو استخدم مُرحِّلًا تستضيفه بنفسك (`COMFYUI_MCP_TUNNEL_BACKEND=relay`، راجع [المُرحِّل ذاتي الاستضافة](/docs/ar/self-hosted-relay)). إذا لم يستطع ComfyUI-MCP الوصول مباشرة إلى خوادم الأسماء ولا إلى النفق (خلف وكيل إلزامي مثلًا)، فلا يمكنه الحكم؛ عندها يكتب `could not confirm` في السجل ويعامل النفق على أنه صالح للاستخدام.
+لا ينتقل `connect` من تلقاء نفسه إلى الجسر غير الآمن أبدًا. إذا كنت لا تريد الانتظار، فأعد التشغيل مع `--insecure-bridge` (عندما يعمل متصفحك على الجهاز نفسه الذي يعمل عليه ComfyUI-MCP، أو يصل إليه عبر إعادة توجيه منفذ) أو استخدم مُرحِّلًا تستضيفه بنفسك (`COMFYUI_MCP_TUNNEL_BACKEND=relay`، راجع [المُرحِّل ذاتي الاستضافة](/ar/self-hosted-relay)). إذا لم يستطع ComfyUI-MCP الوصول مباشرة إلى خوادم الأسماء ولا إلى النفق (خلف وكيل إلزامي مثلًا)، فلا يمكنه الحكم؛ عندها يكتب `could not confirm` في السجل ويعامل النفق على أنه صالح للاستخدام.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   افرض جسر `ws://` العادي على العنوان المحلي حتى عند قيادة هدف بعيد عبر https،
@@ -334,7 +334,7 @@ fragment من الرابط، والمتصفحات لا ترسله إلى الخ�
 <ParamField path="COMFYUI_MCP_TUNNEL_BACKEND" type="string" default="cloudflared">
   أي خلفية جسر آمن تُستخدم لهدف بعيد: `cloudflared` (الافتراضي — نفق سريع عابر،
   بلا إعداد) أو `relay` (اتصل بـ
-  [مُرحِّل ذاتي الاستضافة](/docs/ar/self-hosted-relay) تشغّله، لنطاق ثابت وبلا
+  [مُرحِّل ذاتي الاستضافة](/ar/self-hosted-relay) تشغّله، لنطاق ثابت وبلا
   اعتماد على نفق سريع لطرف ثالث). لا يأخذ أثره إلا حين يكون الوضع الآمن نشطًا
   (هدف بعيد عبر https، وليس `COMFYUI_MCP_INSECURE_BRIDGE`).
 </ParamField>

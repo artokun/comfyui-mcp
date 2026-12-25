@@ -29,7 +29,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-A [imagem do RunPod](/docs/cloud-deployment) já vem com o Manager v4.
+A [imagem do RunPod](/cloud-deployment) já vem com o Manager v4.
 
 **Observação sobre `useCmCli: true`:** o fallback do cm-cli executa a CLI do
 Manager como um subprocesso, então ele precisa do **sistema de arquivos local**
@@ -142,7 +142,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Uma mensagem relacionada, `quick tunnel <name> is no longer reachable`, significa que um túnel que funcionava sumiu e está sendo substituído; ela não exige nenhuma ação. Veja [relay auto-hospedado](/docs/pt-BR/self-hosted-relay) para configurar o relay.
+Uma mensagem relacionada, `quick tunnel <name> is no longer reachable`, significa que um túnel que funcionava sumiu e está sendo substituído; ela não exige nenhuma ação. Veja [relay auto-hospedado](/pt-BR/self-hosted-relay) para configurar o relay.
 
 `Cloudflare deleted quick tunnel <name>` significa que a Cloudflare removeu o túnel, o que ela faz depois que a sua máquina fica um tempo offline ou em suspensão. Ela também não exige nenhuma ação: o comfyui-mcp para de anunciar a URL que não funciona mais e abre um túnel novo, e o painel se reconecta sozinho assim que a nova URL é anunciada. Se a Cloudflare remover quatro túneis em 30 minutos, o comfyui-mcp para de substituí-los e registra `has stopped requesting replacements`; verifique se a sua conexão de rede está estável e execute o `connect` de novo.
 
@@ -162,7 +162,7 @@ Verifique também o nó personalizado do painel: se ele estiver em um **volume d
 rede** (`/workspace` no RunPod) vindo de uma instalação antiga, essa cópia
 encobre a da imagem, que se atualiza sozinha. Rode
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`,
-ou reinstale o `comfyui-agent-panel` pelo ComfyUI Manager ([qual versão escolher](/docs/pt-BR/panel#configuração)), depois reinicie o
+ou reinstale o `comfyui-agent-panel` pelo ComfyUI Manager ([qual versão escolher](/pt-BR/panel#configuração)), depois reinicie o
 ComfyUI e recarregue a aba do navegador forçando a atualização (Ctrl+Shift+R).
 
 ## ComfyUI remoto com encaminhamento de porta é detectado por engano como local (dstack, túneis SSH)
@@ -206,13 +206,13 @@ um nome que nunca apareceu. Os três casos parecem idênticos por fora e têm
 soluções opostas, então chutar é pior do que verificar.
 
 Duas perguntas ao seu agente distinguem os casos —
-veja [Quando ele não diz nada](/docs/using-tools#when-it-says-nothing). Note que
+veja [Quando ele não diz nada](/using-tools#when-it-says-nothing). Note que
 um bloqueio de permissão do lado do cliente nunca chega a este servidor, então
 nada nos logs abaixo vai mostrá-lo.
 
 ## Modelos locais: as chamadas de ferramenta falham ou o modelo “não enxerga” as ferramentas
 
-- **Primeiro passo: use [o nosso modelo com fine-tune](/docs/local-llms#our-fine-tuned-local-models-free-recommended)** —
+- **Primeiro passo: use [o nosso modelo com fine-tune](/local-llms#our-fine-tuned-local-models-free-recommended)** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (o padrão de Ollama do painel).
   É o Gemma 4 treinado no próprio conjunto de ferramentas do comfyui-mcp, o que
   elimina de saída a maioria das falhas de “ferramenta errada / argumentos
@@ -221,7 +221,7 @@ nada nos logs abaixo vai mostrá-lo.
 - **o gemma3 não tem chamada de ferramentas nativa no Ollama** — não é
   suportado; use o nosso fine-tune acima, o `gemma4` original (e4b+), `qwen3`
   ou `llama3.1+`.
-- Ative o [modo compacto de ferramentas](/docs/local-llms) para modelos
+- Ative o [modo compacto de ferramentas](/local-llms) para modelos
   pequenos — ele **não** é o padrão, então inicie o servidor com `--compact`
   (ou `COMFYUI_MCP_TOOL_MODE=compact`). Sem ele, a superfície completa dos
   schemas estoura um contexto pequeno e o modelo começa a alucinar nomes de

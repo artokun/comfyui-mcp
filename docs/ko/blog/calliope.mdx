@@ -5,7 +5,7 @@ description: "이야기를 영상으로 만드는 Benji의 앱 Calliope를 이�
 
 _글: [artokun](https://github.com/artokun) · 2026년 12월 25일_
 
-이제 ComfyUI 안에서 단편 영화를 만들 수 있습니다. 이야기를 영상으로 만드는 앱 Calliope가 [Agent Panel](/docs/ko/panel)의 채팅 옆에 열립니다. Agent Panel은 ComfyUI 사이드바에 AI 에이전트를 넣어 주는 확장 기능입니다. 글은 에이전트가 쓰고, 무엇을 렌더링할지는 여러분이 정합니다.
+이제 ComfyUI 안에서 단편 영화를 만들 수 있습니다. 이야기를 영상으로 만드는 앱 Calliope가 [Agent Panel](/ko/panel)의 채팅 옆에 열립니다. Agent Panel은 ComfyUI 사이드바에 AI 에이전트를 넣어 주는 확장 기능입니다. 글은 에이전트가 쓰고, 무엇을 렌더링할지는 여러분이 정합니다.
 
 예를 하나 보겠습니다. 요청한 것은 〈The Last Lamp〉라는 단편 영화였습니다. 나이 든 등대지기 Mara가 병 속에서 편지를 발견하는데, 편지에 적힌 날짜가 내일입니다. 에이전트는 스토리 비트(이야기의 주요 순간) 세 개와 두 장면짜리 대본, 그리고 Mara의 이미지를 만들 프롬프트를 썼습니다.
 
@@ -47,9 +47,9 @@ Calliope는 별도의 앱으로도 실행됩니다. Agent Panel 1.2 이상에서
 
 ## 직접 해 보기
 
-[Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) 최신 버전과, 에이전트를 ComfyUI에 연결하는 프로그램인 [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp) 최신 버전이 필요합니다. 둘 다 없다면 [앱](/docs/ko/blog/desktop-app)이 모두 설치하고 설정해 줍니다. 에이전트는 Claude, ChatGPT, Gemini 요금제나 Ollama를 통한 로컬 모델로 실행됩니다.
+[Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel) 최신 버전과, 에이전트를 ComfyUI에 연결하는 프로그램인 [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp) 최신 버전이 필요합니다. 둘 다 없다면 [앱](/ko/blog/desktop-app)이 모두 설치하고 설정해 줍니다. 에이전트는 Claude, ChatGPT, Gemini 요금제나 Ollama를 통한 로컬 모델로 실행됩니다.
 
-1. ComfyUI에서 **설정**(Settings)을 열고 **Comfy MCP 에이전트**(Comfy MCP Agent)를 선택한 다음, **기능**(Features)에서 **Calliope 표시**(Show Calliope)를 켜세요. 기본적으로 꺼져 있습니다. 항목이 보이지 않으면 패널이 1.2 이전 버전입니다. [ComfyUI Manager](/docs/ko/panel#설정)에서 업데이트하세요.
+1. ComfyUI에서 **설정**(Settings)을 열고 **Comfy MCP 에이전트**(Comfy MCP Agent)를 선택한 다음, **기능**(Features)에서 **Calliope 표시**(Show Calliope)를 켜세요. 기본적으로 꺼져 있습니다. 항목이 보이지 않으면 패널이 1.2 이전 버전입니다. [ComfyUI Manager](/ko/panel#설정)에서 업데이트하세요.
 2. 패널의 도구 모음에서 **Calliope**를 열고 **Calliope 설치**(Install Calliope)를 누르세요. 단계가 하나씩 표시되고, 끝나면 Calliope가 열립니다.
 3. 처음에는 Calliope에 워크플로우가 없습니다. 함께 제공되는 예제 중 하나를 추가하고 어떤 모델 파일이 필요한지 알려 달라고 에이전트에게 요청하세요. 예제는 이미지에 Krea 2를, 영상에 MiniMax H3를 사용합니다. 직접 만든 워크플로우를 추가할 수도 있습니다.
 4. 작은 것부터 요청해 보세요. "Mara라는 할머니 등대지기가 나오는 단편 영화를 만들어 줘. 비트 세 개와 두 장면짜리 대본을 쓴 다음, 내가 생성할 수 있게 주인공 이미지를 준비해 줘."
@@ -64,4 +64,4 @@ Calliope는 Benji의 작품이며 오픈 소스입니다. 패널이 설치하는
   <img src="/images/blog/calliope-about.webp" alt="Calliope의 About 페이지. Benji의 YouTube, Discord, X, GitHub 링크가 있다" />
 </Frame>
 
-Comfy에도 자체 에이전트가 있습니다. [어떻게 다른지 보기](/docs/ko/local-vs-comfy-cloud).
+Comfy에도 자체 에이전트가 있습니다. [어떻게 다른지 보기](/ko/local-vs-comfy-cloud).

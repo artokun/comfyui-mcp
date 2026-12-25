@@ -154,7 +154,7 @@ Refuser refuserait l'audio à chaque endpoint qui n'a simplement pas d'API
 de capacité ; un garde qui ne peut pas tourner n'est pas un verdict —
 mais ce n'est pas non plus une confirmation, et le libellé le dit.
 
-Voir [Backends → Entrée audio](/docs/fr/backends#entrée-audio--quels-backends-honnêtement)
+Voir [Backends → Entrée audio](/fr/backends#entrée-audio--quels-backends-honnêtement)
 pour ce que fait chaque autre fournisseur.
 
 ## Mise en place en une commande
@@ -283,7 +283,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**Mesuré, pas promis** — les scores de l'[Arène des LLM](/docs/fr/arena)
+**Mesuré, pas promis** — les scores de l'[Arène des LLM](/fr/arena)
 sur la vraie échelle à 10 scénarios (meilleur de 3, chaque résultat
 vérifié contre un serveur ComfyUI en direct, RTX 4090) :
 
@@ -400,7 +400,7 @@ personnalisé** :
 1. Réglages ComfyUI → **Comfy MCP Agent → Endpoint personnalisé** →
    définissez l'**URL de base de l'endpoint** (incluez le `/v1`, par ex.
    `http://192.168.1.20:8000/v1`).
-   Sauf si l'adresse est `localhost`, `127.0.0.1` ou `[::1]`, le panel [demande une fois dans chaque navigateur](/docs/fr/panel#confirmer-une-adresse) avant de l'utiliser.
+   Sauf si l'adresse est `localhost`, `127.0.0.1` ou `[::1]`, le panel [demande une fois dans chaque navigateur](/fr/panel#confirmer-une-adresse) avant de l'utiliser.
 2. Si le serveur a besoin d'une clé : **Définir la clé API…** — une
    saisie masquée ; la clé est stockée `0600` par l'orchestrateur dans
    `~/.comfyui-mcp`, jamais dans les réglages ComfyUI ni le chat.
@@ -426,7 +426,7 @@ ComfyUI *en direct* et vérifie chaque résultat contre le serveur, jamais
 les prétentions du modèle.
 
 Scores du palier local sur l'échelle complète à 10 scénarios (RTX 4090,
-ComfyUI 0.27, température 0 — voir la [page Arène](/docs/fr/arena) pour
+ComfyUI 0.27, température 0 — voir la [page Arène](/fr/arena) pour
 l'échelle de tâches et le classement tous paliers y compris les modèles
 frontier et hébergés) :
 
@@ -457,7 +457,7 @@ peuvent pas critiquer visuellement les résultats.
 
 ## Le panneau latéral sur un modèle local
 
-L'[agent du panneau](/docs/fr/panel) gagne un **backend Ollama** à côté
+L'[agent du panneau](/fr/panel) gagne un **backend Ollama** à côté
 de Claude / ChatGPT / Gemini : choisissez **Ollama (local)** dans le
 sélecteur de backend et l'orchestrateur pilote votre graphe en direct
 avec un modèle local — pas de compte, pas de clé
@@ -502,4 +502,4 @@ agents sans cette couche de connaissance puissent encore se retrouver.
 - **ComfyUI injoignable** — le mode compact ne change que
   *l'enregistrement* des outils ; la config de connexion est identique à
   toutes les autres mises en place (voir
-  [Configuration](/docs/fr/configuration)).
+  [Configuration](/fr/configuration)).

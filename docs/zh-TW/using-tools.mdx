@@ -4,7 +4,7 @@ description: "工具是什麼，為什麼你從不自己呼叫，以及它說不
 icon: "hand-pointer"
 ---
 
-[工具參考](/docs/tools/image-generation) 按 AI 閱讀的形式列出這個專案能做的一切。本頁是
+[工具參考](/tools/image-generation) 按 AI 閱讀的形式列出這個專案能做的一切。本頁是
 給你看的版本。
 
 <Note>
@@ -90,7 +90,7 @@ ComfyUI。
 
 <Tip>
   **如果你是新手，用面板。** 一次安裝，就在節點圖旁邊，也不需要單獨的應用。請看
-  [面板指南](/docs/zh-TW/panel) 完成設定。等你想讓代理插手不是畫布的事情時，再加外面的
+  [面板指南](/zh-TW/panel) 完成設定。等你想讓代理插手不是畫布的事情時，再加外面的
   用戶端。
 </Tip>
 
@@ -260,7 +260,7 @@ ComfyUI。
 <Steps>
   <Step title="更新面板">
     讓代理更新它（`install_comfyui(action:'panel', panel_action:'update')`），或從
-    ComfyUI Manager 更新。[該選哪個版本](/docs/zh-TW/panel#設定)。
+    ComfyUI Manager 更新。[該選哪個版本](/zh-TW/panel#設定)。
   </Step>
   <Step title="重新啟動 ComfyUI">
     更新自己不會重新啟動任何東西。讓代理做，或你自己重新啟動。
@@ -281,7 +281,7 @@ ComfyUI。
   回來。
 - ComfyUI-MCP（1.2.2 及更早版本：代理）分頁開著，但從未連線過。面板在你選一個供應商並點**連線**時才附著，從不在
   載入時附著，所以剛開啟、什麼都沒顯示的分頁是普通狀態，不是故障。
-- 面板還沒裝。請看[面板指南](/docs/zh-TW/panel)。
+- 面板還沒裝。請看[面板指南](/zh-TW/panel)。
 
 訊息會幫你把這些分成兩組 —— 它區分「以前連過、後來掉了」和「還什麼都沒連過」。它不
 再往下走，並且會這麼說，而不是挑一個它沒法觀察的原因。以前連過的分頁證明面板已安裝
@@ -393,7 +393,7 @@ MCP 工具以帶命名空間的名字出現在那裡，`mcp__comfyui__<tool>`。
 工具看起來像在工作，恰恰因為他們在找的錯誤永遠不會出現。
 
 **不在，而且能修 —— 從沒接上。** 用戶端會說 MCP，但從沒被告知這台伺服器，或被告知了
-但條目是錯的。這是常見的那種，改一份設定就行；請看[快速上手](/docs/zh-TW/quickstart)
+但條目是錯的。這是常見的那種，改一份設定就行；請看[快速上手](/zh-TW/quickstart)
 瞭解你的用戶端期望的條目。
 
 **不在，而且修不了 —— 一台根本沒有 MCP 用戶端的主機。** 有些代理不說 MCP，再怎麼
@@ -431,7 +431,7 @@ npx -y comfyui-mcp --full
 也可以用 `COMFYUI_MCP_TOOL_MODE=compact` 或 `COMFYUI_MCP_TOOL_MODE=full` 設定。
 
 代價是第一次真正動作之前多一兩輪往返，換來模型還剩思考的空間。大模型通常更喜歡
-`--full`。哪些模型扛得住哪種，請看[本機 LLM](/docs/zh-TW/local-llms)。
+`--full`。哪些模型扛得住哪種，請看[本機 LLM](/zh-TW/local-llms)。
 
 ## 下一步去哪
 

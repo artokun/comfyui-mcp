@@ -110,7 +110,7 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 `cloud-client` 排程最初由 [@picoSols](https://github.com/picoSols) 貢獻。
 
 <Note>
-  Comfy Org 有自己的[代理工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。兩者都能用於 Comfy Cloud，也能用於許多電腦上的 ComfyUI。[查看與 ComfyUI-MCP 的比較](/docs/zh-TW/local-vs-comfy-cloud)。如果你想用一個 MCP 伺服器同時涵蓋本機、遠端和雲端，請使用 `comfyui-mcp` 的雲端模式。
+  Comfy Org 有自己的[代理工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。兩者都能用於 Comfy Cloud，也能用於許多電腦上的 ComfyUI。[查看與 ComfyUI-MCP 的比較](/zh-TW/local-vs-comfy-cloud)。如果你想用一個 MCP 伺服器同時涵蓋本機、遠端和雲端，請使用 `comfyui-mcp` 的雲端模式。
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -221,7 +221,7 @@ WebSocket 和本機 FS / 行程工具會擲出明確的 `CLOUD_UNSUPPORTED` 錯�
 [comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel) 側邊欄由**面板協調器**
 驅動 —— 一個背景行程，擁有回送 WebSocket 橋接，並在你的 **Claude 訂閱**上為每個面板
 分頁跑一個自主 Claude Agent SDK 工作階段（不需要 API 金鑰）。面板包會在 ComfyUI 載入時
-自動啟動它，所以通常不用手跑任何東西 —— 請看[側邊欄面板](/docs/zh-TW/panel)。要自己跑：
+自動啟動它，所以通常不用手跑任何東西 —— 請看[側邊欄面板](/zh-TW/panel)。要自己跑：
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -255,8 +255,8 @@ npx -y comfyui-mcp@latest connect
 當 `connect <url>` 瞄準一台**遠端 https** ComfyUI（例如 RunPod 執行個體）時，執行個體的 HTTPS
 面板頁面沒法對你機器上的橋接開啟普通 `ws://127.0.0.1` 通訊端 —— 瀏覽器會攔（混合內容 /
 Private Network Access）。協調器會自動升級到安全 `wss://` 通道，於是不用提示、任何
-瀏覽器都能用。完整走查請看[雲端部署](/docs/zh-TW/cloud-deployment)；要跑自己的通道基礎
-設施而不是預設 cloudflared 快速通道，請看[自架中繼](/docs/zh-TW/self-hosted-relay)。
+瀏覽器都能用。完整走查請看[雲端部署](/zh-TW/cloud-deployment)；要跑自己的通道基礎
+設施而不是預設 cloudflared 快速通道，請看[自架中繼](/zh-TW/self-hosted-relay)。
 
 #### 配對 pod 的面板（每個 pod 一次）
 
@@ -292,7 +292,7 @@ cloudflared 會在 Cloudflare 發布主機名稱之前就回報快速通道已�
 
 讓它繼續執行。主機名稱發布後會出現第二行 `quick tunnel <name> is reachable now`；過早查詢過該名稱的瀏覽器可能會把「找不到」的結果再保留一兩分鐘，之後面板即可連線。只有在 10 分鐘仍沒有主機名稱時，`connect` 才會更換通道，且最多更換兩次。如果第三條通道也未發布，記錄會提示一次（`Cloudflare has still not published its hostname`），最後一條通道會保持開啟並持續通告，以便它稍後出現時仍可使用。正常運作的通道每 30 秒複查一次；如果它消失，會回報一次並被替換。
 
-`connect` 絕不會自行切換到不安全的橋接。如果不想等待，可以使用 `--insecure-bridge` 重新啟動（當瀏覽器與 ComfyUI-MCP 在同一台機器上執行，或透過連接埠轉送連到它時），或使用自行架設的中繼（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，請參閱 [自架中繼](/docs/zh-TW/self-hosted-relay)）。如果 ComfyUI-MCP 既無法直接連到名稱伺服器，也無法直接連到通道（例如位於強制代理之後），它就無法判斷通道的狀態；這時它會在記錄中寫入 `could not confirm`，並將通道視為可用。
+`connect` 絕不會自行切換到不安全的橋接。如果不想等待，可以使用 `--insecure-bridge` 重新啟動（當瀏覽器與 ComfyUI-MCP 在同一台機器上執行，或透過連接埠轉送連到它時），或使用自行架設的中繼（`COMFYUI_MCP_TUNNEL_BACKEND=relay`，請參閱 [自架中繼](/zh-TW/self-hosted-relay)）。如果 ComfyUI-MCP 既無法直接連到名稱伺服器，也無法直接連到通道（例如位於強制代理之後），它就無法判斷通道的狀態；這時它會在記錄中寫入 `could not confirm`，並將通道視為可用。
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   即使在驅動遠端 https 目標時，也強制使用普通回送 `ws://` 橋接，而不是自動升級到安全
@@ -301,7 +301,7 @@ cloudflared 會在 Cloudflare 發布主機名稱之前就回報快速通道已�
 </ParamField>
 <ParamField path="COMFYUI_MCP_TUNNEL_BACKEND" type="string" default="cloudflared">
   遠端目標用哪一種安全橋接後端：`cloudflared`（預設 —— 一條臨時快速通道，零設定）或
-  `relay`（撥到你運維的 [自架中繼](/docs/zh-TW/self-hosted-relay)，換穩定域名、沒有第三方
+  `relay`（撥到你運維的 [自架中繼](/zh-TW/self-hosted-relay)，換穩定域名、沒有第三方
   快速通道相依）。只在安全模式啟用時生效（遠端 https 目標，且沒有
   `COMFYUI_MCP_INSECURE_BRIDGE`）。
 </ParamField>

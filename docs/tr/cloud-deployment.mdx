@@ -13,7 +13,7 @@ dille sürün.
 
 <Note>
 Pod yalnızca **ComfyUI + Manager + Ajan Paneli arayüzünü** sunar. Ajanın beyni
-([panel orkestratörü](/docs/tr/panel)) **kendi makinenizde**, kendi
+([panel orkestratörü](/tr/panel)) **kendi makinenizde**, kendi
 aboneliğinizde çalışır — böylece bir bulut podu LLM üzerinde GPU-saat yakmaz ve
 hiçbir API anahtarı ya da ajan girişi kutuya dokunmaz. Bkz.
 [Topoloji](#topoloji-ajan-nerede-çalışır).
@@ -47,9 +47,9 @@ Pod durdurulmuşken [diski para tutmaya devam eder](https://docs.runpod.io/pods/
 ## Ajan Panelinden dağıtın ve denetleyin (v0.44+)
 
 **comfyui-mcp 0.44**'ten beri RunPod konsoluna dokunmanız ya da bir CLI komutu
-çalıştırmanız gerekmez — [Ajan Paneli](/docs/tr/panel) sizin için bir podu
+çalıştırmanız gerekmez — [Ajan Paneli](/tr/panel) sizin için bir podu
 dağıtan, bağlayan, izleyen ve durduran bir **RunPod denetim paneline** sahiptir
-ve aynı denetim sayfası [mobil uygulamada](/docs/tr/mobile) da gelir.
+ve aynı denetim sayfası [mobil uygulamada](/tr/mobile) da gelir.
 
 1. **Anahtarınızı bir kez ayarlayın.** Panelin **API Anahtarları** kartına
    `RUNPOD_API_KEY` değerinizi yapıştırın. Sunucu tarafında
@@ -95,7 +95,7 @@ gözcümüzü taşıyorsa geçirin.
 
 <Note>
 ComfyUI için GPU kiralamaya yeni misiniz? Blog bütün akışı baştan sona anlatır:
-[ComfyUI'yi kiralık bir bulut GPU'da çalıştırın](/docs/blog/runpod-comfyui).
+[ComfyUI'yi kiralık bir bulut GPU'da çalıştırın](/blog/runpod-comfyui).
 </Note>
 
 Bu sayfanın geri kalanı **elle / CLI yoludur** — hâlâ tam desteklenir ve denetim
@@ -141,7 +141,7 @@ Access **hizmet token'ı** oluşturun ve `CF_ACCESS_CLIENT_ID` +
 kuyruk izleyici WebSocket) biner, böylece bağlayıcı kapıdan geçer; tarayıcılar
 için insan giriş sayfası ayakta kalır.
 
-Oturum açma gerektiren bir ComfyUI'nin adresi bunun yerine ComfyUI ayarlarından geliyorsa panel, kullanmadan önce [her tarayıcıda bir kez sorar](/docs/tr/panel#bir-adresi-onaylama). `COMFYUI_URL` kabukta ayarlıyken ComfyUI-MCP kendini 1.2.7 veya daha eski bir sürümden güncellediyse ComfyUI-MCP'yi bir kez yeniden başlatın.
+Oturum açma gerektiren bir ComfyUI'nin adresi bunun yerine ComfyUI ayarlarından geliyorsa panel, kullanmadan önce [her tarayıcıda bir kez sorar](/tr/panel#bir-adresi-onaylama). `COMFYUI_URL` kabukta ayarlıyken ComfyUI-MCP kendini 1.2.7 veya daha eski bir sürümden güncellediyse ComfyUI-MCP'yi bir kez yeniden başlatın.
 </Note>
 
 ### Her şeyi kendi makinenizde tutun (Cloudflare yok)
@@ -163,7 +163,7 @@ yolunuzu siz düzenlersiniz).
 Yukarıdakilerin yerine varsayılan Cloudflare hızlı tüneline **kararlı, kendi
 barındırdığınız bir alternatif** mi istiyorsunuz — kendi alan adınız, geçici
 ana makine adı yok, o sıçramanın tam sahipliği? Bkz.
-[Kendi barındırdığınız röle](/docs/tr/self-hosted-relay).
+[Kendi barındırdığınız röle](/tr/self-hosted-relay).
 
 ## Topoloji: ajan nerede çalışır
 
@@ -180,7 +180,7 @@ ana makine adı yok, o sıçramanın tam sahipliği? Bkz.
 Pod kasıtlı olarak **Node.js ajanı, Agent SDK ve LLM istemcisi taşımaz** —
 GPU-saatleri boşuna yakardı. Akıl yürütme döngüsü sizin makinenizde yaşar;
 pod saf bir ComfyUI arka ucudur. Bu, yerel Ajan Panelinin kullandığı aynı
-[uzak sürme modelidir](/docs/tr/panel); yalnızca ComfyUI localhost yerine bir
+[uzak sürme modelidir](/tr/panel); yalnızca ComfyUI localhost yerine bir
 bulut GPU'dadır.
 
 ## Ne kalıcıdır (ne değildir)
@@ -255,4 +255,4 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 
 **comfyui-mcp'nin kendisini** barındırılan, kimlik doğrulamalı bir MCP
 sunucusu olarak dışa açmak için (ComfyUI dağıtmak yerine) bkz.
-[Uzak / barındırılan bağlayıcı](/docs/tr/remote-connector).
+[Uzak / barındırılan bağlayıcı](/tr/remote-connector).

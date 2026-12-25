@@ -28,7 +28,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-تتضمّن [صورة RunPod](/docs/cloud-deployment) بالفعل Manager v4.
+تتضمّن [صورة RunPod](/cloud-deployment) بالفعل Manager v4.
 
 **ملاحظة حول `useCmCli: true`:** يشغّل المسار البديل cm-cli واجهة سطر الأوامر
 الخاصة بـ Manager كعملية فرعية، لذا فهو يحتاج إلى **نظام الملفات المحلي** — ولا
@@ -135,7 +135,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-هناك رسالة ذات صلة، `quick tunnel <name> is no longer reachable`، تعني أن نفقًا كان يعمل قد اختفى ويجري استبداله؛ ولا تتطلب أي إجراء. راجع [المُرحِّل ذاتي الاستضافة](/docs/ar/self-hosted-relay) لإعداد المُرحِّل.
+هناك رسالة ذات صلة، `quick tunnel <name> is no longer reachable`، تعني أن نفقًا كان يعمل قد اختفى ويجري استبداله؛ ولا تتطلب أي إجراء. راجع [المُرحِّل ذاتي الاستضافة](/ar/self-hosted-relay) لإعداد المُرحِّل.
 
 الرسالة `Cloudflare deleted quick tunnel <name>` تعني أن Cloudflare حذفت النفق، وهذا ما تفعله بعد أن يبقى جهازك غير متصل بالشبكة أو في وضع السكون لفترة. وهي أيضًا لا تتطلب أي إجراء: يتوقف comfyui-mcp عن إعلان العنوان الذي لم يعد يعمل ويفتح نفقًا جديدًا، وتعيد اللوحة الاتصال من تلقاء نفسها فور إعلان العنوان الجديد. إذا حذفت Cloudflare أربعة أنفاق خلال 30 دقيقة، يتوقف comfyui-mcp عن استبدالها ويكتب في السجل `has stopped requesting replacements`؛ تأكد من أن اتصالك بالشبكة مستقر ثم شغّل `connect` من جديد.
 
@@ -155,7 +155,7 @@ npx clear-npx-cache
 (`/workspace` على RunPod) من تثبيت أقدم، فإن تلك النسخة تحجب النسخة ذاتية
 التحديث الموجودة في الصورة. نفّذ
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`،
-أو أعد تثبيت `comfyui-agent-panel` من ComfyUI Manager ([أي إصدار تختار](/docs/ar/panel#الإعداد))، ثم أعد تشغيل ComfyUI
+أو أعد تثبيت `comfyui-agent-panel` من ComfyUI Manager ([أي إصدار تختار](/ar/panel#الإعداد))، ثم أعد تشغيل ComfyUI
 وحدّث تبويب المتصفح تحديثًا قسريًا (Ctrl+Shift+R).
 
 ## ComfyUI بعيد مُمرَّر عبر منفذ يُكتشف خطأً كمحلي (dstack، أنفاق SSH)
@@ -198,13 +198,13 @@ docker run --rm -p 9100:9100 -e COMFYUI_MCP_HTTP_TOKEN=changeme comfyui-mcp \
 تبدو متطابقة من الخارج ولها حلول متعاكسة، لذا فالتخمين أسوأ من التحقّق.
 
 وسؤالان توجّههما إلى وكيلك يكفيان للتمييز بينها —
-راجع [عندما لا يقول شيئًا](/docs/using-tools#when-it-says-nothing). وانتبه إلى
+راجع [عندما لا يقول شيئًا](/using-tools#when-it-says-nothing). وانتبه إلى
 أن حجب الأذونات من جانب العميل لا يصل إلى هذا الخادم إطلاقًا، لذا لن يُظهره أي
 من السجلات المذكورة أدناه.
 
 ## النماذج المحلية: استدعاءات الأدوات تفشل أو النموذج «لا يرى» الأدوات
 
-- **أول خطوة: استخدم [نموذجنا المضبوط](/docs/local-llms#our-fine-tuned-local-models-free-recommended)** —
+- **أول خطوة: استخدم [نموذجنا المضبوط](/local-llms#our-fine-tuned-local-models-free-recommended)** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (وهو افتراضي Ollama في اللوحة).
   إنه Gemma 4 مدرَّب على مجموعة أدوات comfyui-mcp نفسها، وهو ما يزيل معظم حالات
   فشل «الأداة الخاطئة / الوسائط المشوَّهة» منذ البداية (استخدم `:e2b` لنحو
@@ -213,7 +213,7 @@ docker run --rm -p 9100:9100 -e COMFYUI_MCP_HTTP_TOKEN=changeme comfyui-mcp \
 - **‏gemma3 لا يدعم استدعاء الأدوات أصلًا في Ollama** — غير مدعوم؛ استخدم
   نسختنا المضبوطة أعلاه، أو `gemma4` الأصلي (e4b وما فوق)، أو `qwen3`، أو
   `llama3.1+`.
-- فعّل [وضع الأدوات المضغوط](/docs/local-llms) مع النماذج الصغيرة — فهو
+- فعّل [وضع الأدوات المضغوط](/local-llms) مع النماذج الصغيرة — فهو
   **ليس** الافتراضي، لذا شغّل الخادم بالخيار `--compact` (أو
   `COMFYUI_MCP_TOOL_MODE=compact`). وبدونه تفيض مساحة المخطط الكاملة عن سياق
   صغير، فيبدأ النموذج في اختلاق أسماء أدوات.

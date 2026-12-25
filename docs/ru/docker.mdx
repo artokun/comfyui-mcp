@@ -29,7 +29,7 @@ ComfyUI по обычному HTTP через `COMFYUI_URL`.
   <Card title="Локальный npx + локальный ComfyUI" icon="laptop">
     По умолчанию. ComfyUI работает прямо на вашей машине; MCP-клиент порождает
     `npx -y comfyui-mcp@latest`, который сам находит локальную установку и её
-    порт. Конфиг не нужен. См. [Установка](/docs/ru/installation).
+    порт. Конфиг не нужен. См. [Установка](/ru/installation).
   </Card>
   <Card title="Локальный npx + ComfyUI в Docker / удалённый" icon="docker">
     ComfyUI работает в контейнере (или на другом хосте); MCP-клиент по-прежнему
@@ -108,10 +108,10 @@ COMFYUI_URL=http://comfyui:8188
   `devices: [/dev/kfd, /dev/dri]`, `group_add: [video]`,
   `security_opt: [seccomp:unconfined]`.
 - У самого `comfyui-mcp` **нет зависимости от GPU/CUDA** — хосты ROCm
-  полностью поддерживаются. [Панель агента](/docs/ru/panel) — это
+  полностью поддерживаются. [Панель агента](/ru/panel) — это
   **расширение ComfyUI**, а не сервис, и она необязательна, если вашей
   поверхностью служит внешний фронтенд.
 - [`docker/runpod/`](https://github.com/artokun/comfyui-mcp/tree/main/docker/runpod)
   в этом репозитории — **CUDA-ориентированный облачный образ RunPod** (см.
-  [Развёртывание в облаке](/docs/ru/cloud-deployment)), а не универсальный
+  [Развёртывание в облаке](/ru/cloud-deployment)), а не универсальный
   образ ComfyUI — пользователям AMD начинать оттуда не стоит.

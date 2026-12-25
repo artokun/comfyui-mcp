@@ -11,14 +11,14 @@ icon: "download"
     O jeito mais fácil de ter uma instalação gerenciada no macOS / Windows.
   </Card>
   <Card title="A partir do código-fonte" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    Clone e execute manualmente — ou use a ferramenta [`install_comfyui`](/docs/tools/install-environment).
+    Clone e execute manualmente — ou use a ferramenta [`install_comfyui`](/tools/install-environment).
   </Card>
 </CardGroup>
 
 <Tip>
-  **Quer o chat dentro do ComfyUI?** [Baixe o aplicativo](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) e abra. Ele instala o ComfyUI-MCP, adiciona o Agent Panel e o mantém em execução, então você pode pular o resto desta página. Antes, você precisa de um agente de IA pronto neste computador, por exemplo o Claude Code, já com login feito. [Veja cada etapa com imagens](/docs/pt-BR/blog/desktop-app).
+  **Quer o chat dentro do ComfyUI?** [Baixe o aplicativo](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) e abra. Ele instala o ComfyUI-MCP, adiciona o Agent Panel e o mantém em execução, então você pode pular o resto desta página. Antes, você precisa de um agente de IA pronto neste computador, por exemplo o Claude Code, já com login feito. [Veja cada etapa com imagens](/pt-BR/blog/desktop-app).
 
-  **No Windows:** o aplicativo e o instalador são assinados, mas o Windows pode mostrar um aviso enquanto esta versão for nova. Se isso acontecer, escolha **Mais informações** (More info) e depois **Executar assim mesmo** (Run anyway). Alguns antivírus podem bloquear o aplicativo. Se isso acontecer com o seu, ou se você preferir não prosseguir depois do aviso, [use o terminal](/docs/pt-BR/blog/desktop-app#se-você-preferir-o-terminal).
+  **No Windows:** o aplicativo e o instalador são assinados, mas o Windows pode mostrar um aviso enquanto esta versão for nova. Se isso acontecer, escolha **Mais informações** (More info) e depois **Executar assim mesmo** (Run anyway). Alguns antivírus podem bloquear o aplicativo. Se isso acontecer com o seu, ou se você preferir não prosseguir depois do aviso, [use o terminal](/pt-BR/blog/desktop-app#se-você-preferir-o-terminal).
 
   **Linux:** no Ubuntu ou Debian, escolha o arquivo `.deb`. Em outros sistemas, escolha o AppImage, abra as Propriedades do arquivo, permita que ele seja executado como programa e clique duas vezes nele. Se nada acontecer, instale o pacote `fuse3`.
 </Tip>
@@ -81,7 +81,7 @@ O ComfyUI-MCP é publicado no npm como `comfyui-mcp` e roda via `npx` — sem pr
       nós personalizados, pela API HTTP do ComfyUI-Manager. O que realmente precisa de um caminho
       de instalação local é instalar o próprio ComfyUI, as operações apoiadas no comfy-cli, ler os
       logs e remover arquivos de modelo; essas retornam um erro claro no modo remoto. Veja
-      [Como funciona](/docs/concepts).
+      [Como funciona](/concepts).
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -110,11 +110,11 @@ O ComfyUI-MCP é publicado no npm como `comfyui-mcp` e roda via `npx` — sem pr
       arquivos lançam `CLOUD_UNSUPPORTED`; as outras degradam em vez de lançar erro —
       `list_local_models` retorna uma lista vazia e `apply_manifest` reporta `skipped`/`failed`
       por item, em vez de falhar de uma vez. Veja a página
-      [Configuração](/docs/configuration#deployment-modes) para a matriz completa de paridade de
+      [Configuração](/configuration#deployment-modes) para a matriz completa de paridade de
       recursos.
     </Note>
     <Note>
-      A Comfy Org faz suas próprias [ferramentas para agentes](https://docs.comfy.org/agent-tools): Comfy MCP e Comfy Agent. As duas funcionam com o Comfy Cloud, e com o ComfyUI em muitos computadores. [Compare com o ComfyUI-MCP](/docs/pt-BR/local-vs-comfy-cloud). Use o modo nuvem do `comfyui-mcp` se quiser um único servidor MCP para local, remoto e nuvem.
+      A Comfy Org faz suas próprias [ferramentas para agentes](https://docs.comfy.org/agent-tools): Comfy MCP e Comfy Agent. As duas funcionam com o Comfy Cloud, e com o ComfyUI em muitos computadores. [Compare com o ComfyUI-MCP](/pt-BR/local-vs-comfy-cloud). Use o modo nuvem do `comfyui-mcp` se quiser um único servidor MCP para local, remoto e nuvem.
     </Note>
   </Tab>
   <Tab title="Claude Code gerenciado / corporativo">
@@ -174,7 +174,7 @@ O ComfyUI-MCP é publicado no npm como `comfyui-mcp` e roda via `npx` — sem pr
       instalação gerenciada — tome-os como pistas do que procurar, não como rótulos exatos.
       Mantenha o endpoint HTTP em loopback: se você o vincular a um host que não seja loopback,
       o servidor se recusa a iniciar enquanto você não definir um segredo compartilhado com
-      `--token`. Veja [Conector remoto](/docs/remote-connector).
+      `--token`. Veja [Conector remoto](/remote-connector).
     </Note>
   </Tab>
 </Tabs>
@@ -208,11 +208,11 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 O login do seu provedor e o agente ficam locais; nada é instalado no host remoto. Veja
-[Implantação na nuvem](/docs/cloud-deployment) para os detalhes do túnel.
+[Implantação na nuvem](/cloud-deployment) para os detalhes do túnel.
 
 ## 4. (Opcional) Tokens
 
-Algumas ferramentas usam tokens de API. Defina-os no bloco `env` do servidor (veja [Configuração](/docs/configuration)):
+Algumas ferramentas usam tokens de API. Defina-os no bloco `env` do servidor (veja [Configuração](/configuration)):
 
 - `CIVITAI_API_TOKEN` — downloads restritos do CivitAI
 - `HUGGINGFACE_TOKEN` — limites de taxa maiores no HuggingFace

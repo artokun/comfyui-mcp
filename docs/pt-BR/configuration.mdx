@@ -129,7 +129,7 @@ originalmente contribuídos por
 [@picoSols](https://github.com/picoSols).
 
 <Note>
-  A Comfy Org faz suas próprias [ferramentas para agentes](https://docs.comfy.org/agent-tools): Comfy MCP e Comfy Agent. As duas funcionam com o Comfy Cloud, e com o ComfyUI em muitos computadores. [Compare com o ComfyUI-MCP](/docs/pt-BR/local-vs-comfy-cloud). Use o modo nuvem do `comfyui-mcp` se quiser um único servidor MCP para local, remoto e nuvem.
+  A Comfy Org faz suas próprias [ferramentas para agentes](https://docs.comfy.org/agent-tools): Comfy MCP e Comfy Agent. As duas funcionam com o Comfy Cloud, e com o ComfyUI em muitos computadores. [Compare com o ComfyUI-MCP](/pt-BR/local-vs-comfy-cloud). Use o modo nuvem do `comfyui-mcp` se quiser um único servidor MCP para local, remoto e nuvem.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -257,7 +257,7 @@ que possui uma ponte WebSocket de loopback e roda uma sessão autônoma do
 Claude Agent SDK por aba do painel na sua **assinatura do Claude** (sem
 chaves de API). O pacote do painel o inicia automaticamente no carregamento
 do ComfyUI, então em geral você não roda nada na mão — veja
-[Painel lateral](/docs/pt-BR/panel). Para rodá-lo você mesmo:
+[Painel lateral](/pt-BR/panel). Para rodá-lo você mesmo:
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -298,8 +298,8 @@ RunPod), a página HTTPS do painel no pod não consegue abrir um socket
 `ws://127.0.0.1` simples para a ponte na sua máquina — os navegadores
 bloqueiam (mixed content / Private Network Access). O orquestrador
 atualiza automaticamente para um túnel `wss://` seguro para funcionar sem
-prompt, em qualquer navegador. Veja [Implantação na nuvem](/docs/pt-BR/cloud-deployment)
-para o passo a passo completo e [Relay auto-hospedado](/docs/pt-BR/self-hosted-relay)
+prompt, em qualquer navegador. Veja [Implantação na nuvem](/pt-BR/cloud-deployment)
+para o passo a passo completo e [Relay auto-hospedado](/pt-BR/self-hosted-relay)
 para rodar a sua própria infraestrutura de túnel em vez do túnel rápido
 padrão do cloudflared.
 
@@ -343,7 +343,7 @@ O `connect` verifica cada túnel novo em segundo plano (uma consulta DNS nos ser
 
 Deixe rodando. Uma segunda linha, `quick tunnel <name> is reachable now`, aparece quando o nome de host é publicado; um navegador que consultou o nome cedo demais pode guardar a resposta "não encontrado" por mais um ou dois minutos, e o painel se conecta depois disso. Só após 10 minutos sem nome de host o `connect` substitui o túnel, no máximo duas vezes. Se o terceiro túnel também não for publicado, o log diz isso uma única vez (`Cloudflare has still not published its hostname`) e o último túnel continua aberto e anunciado, caso acabe aparecendo. Um túnel que funciona é verificado de novo a cada 30 segundos; se ele sumir, isso é informado uma única vez e ele é substituído.
 
-O `connect` nunca muda sozinho para a ponte insegura. Se preferir não esperar, reinicie com `--insecure-bridge` (quando o navegador roda na mesma máquina que o ComfyUI-MCP, ou chega a ela por um redirecionamento de porta) ou use um relay hospedado por você (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, veja [relay auto-hospedado](/docs/pt-BR/self-hosted-relay)). Se o ComfyUI-MCP não consegue alcançar diretamente nem os servidores de nomes nem o túnel (atrás de um proxy obrigatório, por exemplo), ele não tem como saber; nesse caso ele registra `could not confirm` e trata o túnel como utilizável.
+O `connect` nunca muda sozinho para a ponte insegura. Se preferir não esperar, reinicie com `--insecure-bridge` (quando o navegador roda na mesma máquina que o ComfyUI-MCP, ou chega a ela por um redirecionamento de porta) ou use um relay hospedado por você (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, veja [relay auto-hospedado](/pt-BR/self-hosted-relay)). Se o ComfyUI-MCP não consegue alcançar diretamente nem os servidores de nomes nem o túnel (atrás de um proxy obrigatório, por exemplo), ele não tem como saber; nesse caso ele registra `could not confirm` e trata o túnel como utilizável.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Forçar a ponte de loopback `ws://` simples mesmo ao conduzir um alvo https
@@ -354,7 +354,7 @@ O `connect` nunca muda sozinho para a ponte insegura. Se preferir não esperar, 
 <ParamField path="COMFYUI_MCP_TUNNEL_BACKEND" type="string" default="cloudflared">
   Qual backend de ponte segura usar para um alvo remoto: `cloudflared` (padrão
   — um túnel rápido efêmero, zero configuração) ou `relay` (discar um
-  [relay auto-hospedado](/docs/pt-BR/self-hosted-relay) que você opera, para um domínio
+  [relay auto-hospedado](/pt-BR/self-hosted-relay) que você opera, para um domínio
   estável e sem dependência de túnel rápido de terceiros). Só vale quando o modo seguro está
   ativo (alvo https remoto, não `COMFYUI_MCP_INSECURE_BRIDGE`).
 </ParamField>

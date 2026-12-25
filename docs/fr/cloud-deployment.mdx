@@ -13,7 +13,7 @@ Claude ou ChatGPT.
 
 <Note>
 Le pod ne sert que **ComfyUI + Manager + l'UI du panneau agent**. Le cerveau
-de l'agent (l'[orchestrateur du panneau](/docs/fr/panel)) tourne **en local
+de l'agent (l'[orchestrateur du panneau](/fr/panel)) tourne **en local
 sur votre machine** sur votre propre abonnement — donc un pod cloud ne brûle
 jamais d'heures GPU sur le LLM, et aucune clé API ni connexion d'agent ne
 touche jamais la machine. Voir
@@ -49,10 +49,10 @@ Quand un pod est arrêté, [son disque coûte toujours de l'argent](https://docs
 ## Le déployer et le contrôler depuis le panneau agent (v0.44+)
 
 Depuis **comfyui-mcp 0.44**, vous n'avez plus à toucher à la console RunPod
-ni à lancer une commande CLI — le [panneau agent](/docs/fr/panel) a un
+ni à lancer une commande CLI — le [panneau agent](/fr/panel) a un
 **panneau de contrôle RunPod** qui déploie, connecte, surveille et arrête un
 pod pour vous, et la même feuille de contrôle se livre dans
-l'[appli mobile](/docs/fr/mobile).
+l'[appli mobile](/fr/mobile).
 
 1. **Définissez votre clé une fois.** Dans la carte **Clés API** du panneau,
    collez votre `RUNPOD_API_KEY`. Elle est stockée côté serveur dans
@@ -106,7 +106,7 @@ de garde.
 <Note>
 Nouveau dans la location de GPU pour ComfyUI ? Le blog parcourt tout le
 flux de bout en bout :
-[Exécuter ComfyUI sur un GPU cloud loué](/docs/blog/runpod-comfyui).
+[Exécuter ComfyUI sur un GPU cloud loué](/blog/runpod-comfyui).
 </Note>
 
 Le reste de cette page est le **chemin manuel / CLI** — toujours
@@ -157,7 +157,7 @@ chaque requête ComfyUI (HTTP + le WebSocket du surveillant de file), donc
 le connecteur passe la barrière pendant que la page de connexion humaine
 reste debout pour les navigateurs.
 
-Si l'adresse d'un ComfyUI avec connexion vient plutôt des paramètres de ComfyUI, le panel [demande une fois dans chaque navigateur](/docs/fr/panel#confirmer-une-adresse) avant de l'utiliser. Si ComfyUI-MCP s'est mis à jour lui-même depuis la version 1.2.7 ou une version antérieure alors que `COMFYUI_URL` était définie dans le shell, redémarrez ComfyUI-MCP une fois.
+Si l'adresse d'un ComfyUI avec connexion vient plutôt des paramètres de ComfyUI, le panel [demande une fois dans chaque navigateur](/fr/panel#confirmer-une-adresse) avant de l'utiliser. Si ComfyUI-MCP s'est mis à jour lui-même depuis la version 1.2.7 ou une version antérieure alors que `COMFYUI_URL` était définie dans le shell, redémarrez ComfyUI-MCP une fois.
 </Note>
 
 ### Tout garder sur votre machine (pas de Cloudflare)
@@ -179,7 +179,7 @@ la page du pod atteigne `ws://127.0.0.1:9199`).
 Vous voulez une **alternative auto-hébergée et stable** au quick tunnel
 Cloudflare par défaut — votre propre domaine, pas de nom d'hôte éphémère,
 propriété complète de ce saut — au lieu de l'un ou l'autre ci-dessus ?
-Voir [Relais auto-hébergé](/docs/fr/self-hosted-relay).
+Voir [Relais auto-hébergé](/fr/self-hosted-relay).
 
 ## Topologie : où tourne l'agent
 
@@ -196,7 +196,7 @@ Voir [Relais auto-hébergé](/docs/fr/self-hosted-relay).
 Le pod livre volontairement **aucun agent Node.js, aucun Agent SDK, et
 aucun client LLM** — ils brûleraient des heures GPU pour rien. La boucle
 de raisonnement vit sur votre machine ; le pod est un backend ComfyUI
-pur. C'est le même [modèle de pilotage distant](/docs/fr/panel) que le
+pur. C'est le même [modèle de pilotage distant](/fr/panel) que le
 panneau agent local utilise, juste avec ComfyUI sur un GPU cloud au lieu
 de localhost.
 
@@ -277,4 +277,4 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 
 Pour exposer **comfyui-mcp lui-même** comme un serveur MCP hébergé et
 authentifié (plutôt que de déployer ComfyUI), voir
-[Connecteur distant / hébergé](/docs/fr/remote-connector).
+[Connecteur distant / hébergé](/fr/remote-connector).

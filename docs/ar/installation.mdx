@@ -11,14 +11,14 @@ icon: "download"
     أسهل طريقة للحصول على تثبيت مُدار على macOS / Windows.
   </Card>
   <Card title="من المصدر" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    استنسخ المستودع وشغّله يدويًا — أو استخدم أداة [`install_comfyui`](/docs/tools/install-environment).
+    استنسخ المستودع وشغّله يدويًا — أو استخدم أداة [`install_comfyui`](/tools/install-environment).
   </Card>
 </CardGroup>
 
 <Tip>
-  **هل تريد المحادثة داخل ComfyUI؟** [نزّل التطبيق](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) وافتحه. يثبّت ComfyUI-MCP ويضيف Agent Panel ويبقيه قيد التشغيل، لذا يمكنك تخطي بقية هذه الصفحة. تحتاج أولًا إلى وكيل ذكاء اصطناعي جاهز على هذا الحاسوب، مثل Claude Code بعد تسجيل الدخول إليه. [شاهد كل خطوة بالصور](/docs/ar/blog/desktop-app).
+  **هل تريد المحادثة داخل ComfyUI؟** [نزّل التطبيق](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) وافتحه. يثبّت ComfyUI-MCP ويضيف Agent Panel ويبقيه قيد التشغيل، لذا يمكنك تخطي بقية هذه الصفحة. تحتاج أولًا إلى وكيل ذكاء اصطناعي جاهز على هذا الحاسوب، مثل Claude Code بعد تسجيل الدخول إليه. [شاهد كل خطوة بالصور](/ar/blog/desktop-app).
 
-  **على Windows:** التطبيق وبرنامج تثبيته موقَّعان، لكن قد يعرض Windows تحذيرًا ما دام هذا الإصدار جديدًا. إن ظهر، فاختر **More info** (مزيد من المعلومات) ثم **Run anyway** (التشغيل على أي حال). قد تحظر بعض برامج مكافحة الفيروسات التطبيق. إن حدث ذلك لديك، أو كنت تفضّل عدم تجاوز التحذير، [فاستخدم الطرفية بدلًا منه](/docs/ar/blog/desktop-app#إذا-كنت-تفضّل-الطرفية).
+  **على Windows:** التطبيق وبرنامج تثبيته موقَّعان، لكن قد يعرض Windows تحذيرًا ما دام هذا الإصدار جديدًا. إن ظهر، فاختر **More info** (مزيد من المعلومات) ثم **Run anyway** (التشغيل على أي حال). قد تحظر بعض برامج مكافحة الفيروسات التطبيق. إن حدث ذلك لديك، أو كنت تفضّل عدم تجاوز التحذير، [فاستخدم الطرفية بدلًا منه](/ar/blog/desktop-app#إذا-كنت-تفضّل-الطرفية).
 
   **Linux:** على Ubuntu أو Debian، اختر ملف `.deb`. على الأنظمة الأخرى، اختر AppImage، وافتح خصائص الملف، واسمح بتشغيله كبرنامج، ثم انقره نقرًا مزدوجًا. إن لم يحدث شيء، فثبّت حزمة `fuse3`.
 </Tip>
@@ -80,7 +80,7 @@ icon: "download"
       تعمل معظم الأدوات بلا مشكلة مع ComfyUI بعيد — بما في ذلك تثبيت العقد المخصّصة، عبر
       واجهة ComfyUI-Manager البرمجية على HTTP. أما ما يحتاج فعلًا إلى مسار تثبيت محلي فهو
       تثبيت ComfyUI نفسه، والعمليات المعتمدة على comfy-cli، وقراءة السجلات، وحذف ملفات
-      النماذج؛ وهذه تُرجع خطأً واضحًا في الوضع البعيد. راجع [كيف يعمل](/docs/concepts).
+      النماذج؛ وهذه تُرجع خطأً واضحًا في الوضع البعيد. راجع [كيف يعمل](/concepts).
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -108,11 +108,11 @@ icon: "download"
       الخاصة بالسحابة. الأدوات التي تحتاج إلى عملية محلية أو إلى نظام الملفات تُطلق
       `CLOUD_UNSUPPORTED`؛ أما غيرها فيتراجع أداؤه بدل أن يُطلق خطأً — إذ يُرجع
       `list_local_models` قائمة فارغة، ويبلّغ `apply_manifest` عن `skipped`/`failed` لكل
-      عنصر بدلًا من الفشل الكامل. راجع صفحة [الإعدادات](/docs/configuration#deployment-modes)
+      عنصر بدلًا من الفشل الكامل. راجع صفحة [الإعدادات](/configuration#deployment-modes)
       للاطلاع على مصفوفة تكافؤ الميزات الكاملة.
     </Note>
     <Note>
-      لدى Comfy Org [أدوات وكلاء](https://docs.comfy.org/agent-tools) خاصة بها: Comfy MCP وComfy Agent. تعمل كلتاهما مع Comfy Cloud، ومع ComfyUI على كثير من الحواسيب. [قارنهما مع ComfyUI-MCP](/docs/ar/local-vs-comfy-cloud). استخدم وضع السحابة في `comfyui-mcp` إن أردت خادم MCP واحدًا للمحلي والبعيد والسحابة.
+      لدى Comfy Org [أدوات وكلاء](https://docs.comfy.org/agent-tools) خاصة بها: Comfy MCP وComfy Agent. تعمل كلتاهما مع Comfy Cloud، ومع ComfyUI على كثير من الحواسيب. [قارنهما مع ComfyUI-MCP](/ar/local-vs-comfy-cloud). استخدم وضع السحابة في `comfyui-mcp` إن أردت خادم MCP واحدًا للمحلي والبعيد والسحابة.
     </Note>
   </Tab>
   <Tab title="Claude Code المُدار / في المؤسسات">
@@ -166,7 +166,7 @@ icon: "download"
       أسماء القوائم والمسارات الخاصة بـ Claude أعلاه رُصدت على نسخة مُدارة واحدة — فاعتبرها
       دليلًا لما تبحث عنه لا تسميات دقيقة. أبقِ نقطة نهاية HTTP على العنوان المحلي (loopback):
       فإن ربطتها بمضيف غير محلي، يرفض الخادم الإقلاع ما لم تضبط سرًّا مشتركًا عبر `--token`.
-      راجع [الموصّل البعيد](/docs/remote-connector).
+      راجع [الموصّل البعيد](/remote-connector).
     </Note>
   </Tab>
 </Tabs>
@@ -199,11 +199,11 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 يبقى تسجيل دخولك لدى المزوّد ويبقى الوكيل محليَّين؛ ولا يُثبَّت شيء على المضيف البعيد. راجع
-[النشر السحابي](/docs/cloud-deployment) لتفاصيل النفق.
+[النشر السحابي](/cloud-deployment) لتفاصيل النفق.
 
 ## 4. (اختياري) رموز API
 
-تستخدم بعض الأدوات رموز API. اضبطها في كتلة `env` الخاصة بالخادم (راجع [الإعدادات](/docs/configuration)):
+تستخدم بعض الأدوات رموز API. اضبطها في كتلة `env` الخاصة بالخادم (راجع [الإعدادات](/configuration)):
 
 - `CIVITAI_API_TOKEN` — تنزيلات CivitAI المحجوبة
 - `HUGGINGFACE_TOKEN` — حدود معدّل أعلى على HuggingFace

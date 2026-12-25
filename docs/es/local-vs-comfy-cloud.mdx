@@ -18,12 +18,12 @@ Revisamos esta página el 24 de diciembre de 2026. Estas herramientas cambian r�
 
 | | ComfyUI-MCP | Comfy MCP | Comfy Agent |
 |---|---|---|---|
-| Qué IA | [La tuya](/docs/es/backends): un plan de Claude, ChatGPT o Gemini, una clave API o un modelo local | [La tuya](https://docs.comfy.org/agent-tools/mcp): cualquier aplicación compatible con MCP, el estándar para conectar aplicaciones de IA con otros programas | [Modelos que ofrece Comfy](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| Qué IA | [La tuya](/es/backends): un plan de Claude, ChatGPT o Gemini, una clave API o un modelo local | [La tuya](https://docs.comfy.org/agent-tools/mcp): cualquier aplicación compatible con MCP, el estándar para conectar aplicaciones de IA con otros programas | [Modelos que ofrece Comfy](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
 | Cuánto cuesta | Lo que cobre tu plan o proveedor. Los modelos locales se usan gratis | Lo que cobre tu aplicación de IA. Crear imágenes en Comfy Cloud también requiere [una suscripción](https://docs.comfy.org/agent-tools/mcp). Los usuarios nuevos tienen 5 ejecuciones gratis. En tu propio ordenador es gratis, salvo los modelos de socios | [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) para el chat, con una cuenta de Comfy. Comfy Cloud incluye algunos créditos gratis para empezar; una instalación local no. Crear imágenes en Comfy Cloud también requiere [una suscripción](https://www.comfy.org/cloud/pricing). Los usuarios nuevos tienen 5 ejecuciones gratis. En tu propio ordenador es gratis, salvo los modelos de socios |
-| Ordenadores | [Una aplicación](/docs/es/blog/desktop-app) para Mac, Windows y Linux. También necesitas ComfyUI y un agente de IA | Comfy Cloud: [no hay que instalar nada](https://docs.comfy.org/agent-tools/mcp) aparte de tu aplicación de IA. En tu propio ordenador: Python, comfy-cli y ComfyUI | Comfy Cloud: no hay que instalar nada. Comfy Desktop: [Windows y Mac con Apple silicon](https://docs.comfy.org/agent-tools/in-app-agent-installation), con algunas excepciones. Instalaciones con Git e instalaciones portables: se configura a mano |
-| Trabaja en el lienzo que tienes abierto | [Sí, en el panel](/docs/es/panel) | No. El servidor local trabaja con [archivos de flujo de trabajo y plantillas](https://github.com/Comfy-Org/comfy-mcp). La conexión en la nube puede darte [un enlace que abre un flujo de trabajo](https://docs.comfy.org/agent-tools/mcp) en el lienzo de Comfy Cloud | [Sí](https://docs.comfy.org/agent-tools/in-app-agent) |
-| Dónde se crean las imágenes | En tu ordenador, en [otro ordenador](/docs/es/cloud-deployment) o en [Comfy Cloud](/docs/es/configuration) | En [Comfy Cloud, en tu ordenador](https://docs.comfy.org/agent-tools/mcp) o en otro ordenador al que te conectes | En [Comfy Cloud o en tu ordenador](https://docs.comfy.org/agent-tools/in-app-agent) |
-| ComfyUI en otro ordenador | [`http://` o `https://`](/docs/es/configuration), con un token de acceso si configuras uno | El servidor local acepta [`http://` sin inicio de sesión](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | Su documentación no lo menciona |
+| Ordenadores | [Una aplicación](/es/blog/desktop-app) para Mac, Windows y Linux. También necesitas ComfyUI y un agente de IA | Comfy Cloud: [no hay que instalar nada](https://docs.comfy.org/agent-tools/mcp) aparte de tu aplicación de IA. En tu propio ordenador: Python, comfy-cli y ComfyUI | Comfy Cloud: no hay que instalar nada. Comfy Desktop: [Windows y Mac con Apple silicon](https://docs.comfy.org/agent-tools/in-app-agent-installation), con algunas excepciones. Instalaciones con Git e instalaciones portables: se configura a mano |
+| Trabaja en el lienzo que tienes abierto | [Sí, en el panel](/es/panel) | No. El servidor local trabaja con [archivos de flujo de trabajo y plantillas](https://github.com/Comfy-Org/comfy-mcp). La conexión en la nube puede darte [un enlace que abre un flujo de trabajo](https://docs.comfy.org/agent-tools/mcp) en el lienzo de Comfy Cloud | [Sí](https://docs.comfy.org/agent-tools/in-app-agent) |
+| Dónde se crean las imágenes | En tu ordenador, en [otro ordenador](/es/cloud-deployment) o en [Comfy Cloud](/es/configuration) | En [Comfy Cloud, en tu ordenador](https://docs.comfy.org/agent-tools/mcp) o en otro ordenador al que te conectes | En [Comfy Cloud o en tu ordenador](https://docs.comfy.org/agent-tools/in-app-agent) |
+| ComfyUI en otro ordenador | [`http://` o `https://`](/es/configuration), con un token de acceso si configuras uno | El servidor local acepta [`http://` sin inicio de sesión](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | Su documentación no lo menciona |
 | Adónde van tus mensajes | A la IA que elijas. Si el modelo y ComfyUI están en tu ordenador, el chat en sí se queda ahí. Las búsquedas, las descargas y la entrada por voz pueden seguir usando internet | A la aplicación de IA que uses. La conexión en la nube también usa Comfy Cloud | [Pasan por el servicio en línea de Comfy](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
 | Revisar los cambios | Desde la versión 1.2: una lista de valores, nodos y conexiones cambiados después de cada petición, con Conservar (Keep) y Volver atrás (Go back). Ctrl+Z también funciona | Local: si cambias los ajustes de un flujo de trabajo, por defecto obtienes una copia modificada. Nube: se pueden recuperar [versiones anteriores](https://docs.comfy.org/agent-tools/mcp) de un flujo de trabajo guardado | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts). [Pregunta antes de eliminar nodos](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions) y puede preguntar antes de cada ejecución |
 | Quién lo hace | Un proyecto independiente | Comfy Org | Comfy Org |
@@ -39,9 +39,9 @@ Revisamos esta página el 24 de diciembre de 2026. Estas herramientas cambian r�
 ## Elige ComfyUI-MCP si
 
 - Quieres que el chat al lado de tu lienzo use un plan de IA que ya tienes.
-- Quieres que use un modelo en tu propio ordenador. [Cómo funcionan los modelos locales](/docs/es/local-llms).
+- Quieres que use un modelo en tu propio ordenador. [Cómo funcionan los modelos locales](/es/local-llms).
 - Quieres ver qué cambió cada petición y luego conservarlo o volver atrás (desde la versión 1.2 del panel).
-- Tu ComfyUI funciona en un ordenador alquilado, como [un pod de Runpod](/docs/es/cloud-deployment), con una dirección `https://`. Puede usar un token de acceso si configuras uno.
+- Tu ComfyUI funciona en un ordenador alquilado, como [un pod de Runpod](/es/cloud-deployment), con una dirección `https://`. Puede usar un token de acceso si configuras uno.
 
 ## Conviene saber
 
@@ -49,13 +49,13 @@ Revisamos esta página el 24 de diciembre de 2026. Estas herramientas cambian r�
 
 **Un modelo local necesita memoria.** Comparte tu tarjeta gráfica con ComfyUI, y a los modelos pequeños les cuestan las peticiones más difíciles.
 
-**El lienzo se edita desde el panel.** Si conectas otra aplicación de IA a nuestro servidor MCP, puede ejecutar y guardar flujos de trabajo. La conexión que ofrecemos a otras aplicaciones de IA puede [ver el lienzo abierto](/docs/panel-observer), pero no editarlo.
+**El lienzo se edita desde el panel.** Si conectas otra aplicación de IA a nuestro servidor MCP, puede ejecutar y guardar flujos de trabajo. La conexión que ofrecemos a otras aplicaciones de IA puede [ver el lienzo abierto](/panel-observer), pero no editarlo.
 
-**Puedes usar ambos.** El servidor ComfyUI-MCP también puede [enviar trabajo a Comfy Cloud](/docs/es/configuration).
+**Puedes usar ambos.** El servidor ComfyUI-MCP también puede [enviar trabajo a Comfy Cloud](/es/configuration).
 
 ## Empieza aquí
 
-- [Configura el Agent Panel](/docs/es/panel#configuración)
-- [Elige tu IA](/docs/es/backends)
-- [Usa un modelo en tu propio ordenador](/docs/es/local-llms)
+- [Configura el Agent Panel](/es/panel#configuración)
+- [Elige tu IA](/es/backends)
+- [Usa un modelo en tu propio ordenador](/es/local-llms)
 - [Herramientas para agentes de Comfy](https://docs.comfy.org/agent-tools)

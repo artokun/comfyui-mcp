@@ -128,7 +128,7 @@ yönlenir; WebSocket ve yerel dosya sistemi/süreç araçları açık bir
 olarak [@picoSols](https://github.com/picoSols) tarafından katkılandı.
 
 <Note>
-  Comfy Org'un kendi [ajan araçları](https://docs.comfy.org/agent-tools) var: Comfy MCP ve Comfy Agent. İkisi de Comfy Cloud ile ve birçok bilgisayarda ComfyUI ile çalışır. [ComfyUI-MCP ile karşılaştırın](/docs/tr/local-vs-comfy-cloud). Yerel, uzak ve bulut için tek bir MCP sunucusu istiyorsanız `comfyui-mcp`'nin bulut kipini kullanın.
+  Comfy Org'un kendi [ajan araçları](https://docs.comfy.org/agent-tools) var: Comfy MCP ve Comfy Agent. İkisi de Comfy Cloud ile ve birçok bilgisayarda ComfyUI ile çalışır. [ComfyUI-MCP ile karşılaştırın](/tr/local-vs-comfy-cloud). Yerel, uzak ve bulut için tek bir MCP sunucusu istiyorsanız `comfyui-mcp`'nin bulut kipini kullanın.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -264,7 +264,7 @@ sahip olan ve her panel sekmesi için **Claude aboneliğinizde** (API anahtarı
 yok) otonom bir Claude Agent SDK oturumu çalıştıran bir arka plan sürecidir.
 Panel paketi ComfyUI yüklenirken onu kendiliğinden başlatır; dolayısıyla
 normalde elle hiçbir şey çalıştırmazsınız — bkz.
-[Kenar Çubuğu Paneli](/docs/tr/panel). Kendiniz çalıştırmak için:
+[Kenar Çubuğu Paneli](/tr/panel). Kendiniz çalıştırmak için:
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -306,9 +306,9 @@ podun HTTPS panel sayfası makinenizdeki köprüye düz bir `ws://127.0.0.1` sok
 açamaz — tarayıcılar bunu engeller (karışık içerik / Private Network Access).
 Orkestratör otomatik olarak güvenli bir `wss://` tüneline yükselir; böylece
 istem olmadan, herhangi bir tarayıcıda çalışır. Tam anlatım için
-[Bulut dağıtımı](/docs/tr/cloud-deployment), varsayılan cloudflared hızlı tüneli
+[Bulut dağıtımı](/tr/cloud-deployment), varsayılan cloudflared hızlı tüneli
 yerine kendi tünel altyapınızı çalıştırmak için
-[Kendi barındırdığınız röle](/docs/tr/self-hosted-relay) sayfalarına bakın.
+[Kendi barındırdığınız röle](/tr/self-hosted-relay) sayfalarına bakın.
 
 #### Bir pod'un panelini eşleştirme (pod başına bir kez)
 
@@ -351,7 +351,7 @@ cloudflared, Cloudflare ana makine adını yayımlamadan önce hızlı tünelin 
 
 Çalışır durumda bırakın. Ana makine adı yayımlandığında ikinci bir satır gelir: `quick tunnel <name> is reachable now`. Adı çok erken sorgulamış bir tarayıcı "bulunamadı" yanıtını bir iki dakika daha saklayabilir; panel bundan sonra bağlanır. `connect` tüneli ancak ana makine adı olmadan 10 dakika geçtikten sonra, en fazla iki kez değiştirir. Üçüncü tünel de yayımlanmazsa günlük bunu bir kez bildirir (`Cloudflare has still not published its hostname`) ve son tünel, sonradan ortaya çıkma ihtimaline karşı açık ve duyurulmuş kalır. Çalışan bir tünel her 30 saniyede bir yeniden denetlenir; kaybolursa bu bir kez bildirilir ve tünel değiştirilir.
 
-`connect` kendiliğinden güvensiz köprüye asla geçmez. Beklemek istemiyorsanız `--insecure-bridge` ile yeniden başlatın (tarayıcınız ComfyUI-MCP ile aynı makinede çalışıyorsa ya da ona bir port yönlendirmesiyle ulaşıyorsa) veya kendi barındırdığınız bir röle kullanın (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay)). ComfyUI-MCP ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez; bu durumda günlüğe `could not confirm` yazar ve tüneli kullanılabilir sayar.
+`connect` kendiliğinden güvensiz köprüye asla geçmez. Beklemek istemiyorsanız `--insecure-bridge` ile yeniden başlatın (tarayıcınız ComfyUI-MCP ile aynı makinede çalışıyorsa ya da ona bir port yönlendirmesiyle ulaşıyorsa) veya kendi barındırdığınız bir röle kullanın (`COMFYUI_MCP_TUNNEL_BACKEND=relay`, bkz. [kendi barındırdığınız röle](/tr/self-hosted-relay)). ComfyUI-MCP ne ad sunucularına ne de tünele doğrudan ulaşabiliyorsa (örneğin zorunlu bir proxy arkasında), durumu belirleyemez; bu durumda günlüğe `could not confirm` yazar ve tüneli kullanılabilir sayar.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   Uzak bir https hedefi sürülürken bile güvenli tünele otomatik yükselmek yerine
@@ -363,7 +363,7 @@ cloudflared, Cloudflare ana makine adını yayımlamadan önce hızlı tünelin 
   Uzak bir hedef için hangi güvenli köprü arka ucunun kullanılacağı:
   `cloudflared` (varsayılan — geçici bir hızlı tünel, sıfır kurulum) ya da
   `relay` (kararlı bir alan adı ve üçüncü taraf hızlı tünel bağımlılığı olmadan
-  sizin işlettiğiniz bir [kendi barındırdığınız röleyi](/docs/tr/self-hosted-relay)
+  sizin işlettiğiniz bir [kendi barındırdığınız röleyi](/tr/self-hosted-relay)
   ara). Yalnızca güvenli kip etkinken işe yarar (uzak https hedefi, 
   `COMFYUI_MCP_INSECURE_BRIDGE` değil).
 </ParamField>

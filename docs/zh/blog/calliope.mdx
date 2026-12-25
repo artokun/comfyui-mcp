@@ -5,7 +5,7 @@ description: "Benji 的故事转视频应用 Calliope，现在可以在 ComfyUI 
 
 _作者：[artokun](https://github.com/artokun) · 2026 年 12 月 25 日_
 
-现在你可以在 ComfyUI 里制作短片了。[Agent Panel](/docs/zh/panel) 是一个把 AI 智能体放进 ComfyUI 侧边栏的扩展，而故事转视频应用 Calliope 就在它的对话旁边打开。智能体负责写，渲染什么由你决定。
+现在你可以在 ComfyUI 里制作短片了。[Agent Panel](/zh/panel) 是一个把 AI 智能体放进 ComfyUI 侧边栏的扩展，而故事转视频应用 Calliope 就在它的对话旁边打开。智能体负责写，渲染什么由你决定。
 
 举个例子。这次的请求是做一部名为《The Last Lamp》的短片：年迈的灯塔看守人 Mara 捡到一封装在瓶子里的信，信上的日期是明天。智能体写了三个故事节拍（故事的主要节点）、一份两场戏的剧本，以及用来生成 Mara 图片的提示词。
 
@@ -47,9 +47,9 @@ Calliope 也可以作为独立应用运行。在 Agent Panel 1.2 或更新版本
 
 ## 试一试
 
-你需要最新版本的 [Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel)，以及最新版本的 [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp)，后者是把智能体连接到 ComfyUI 的程序。如果两个都没有，[应用](/docs/zh/blog/desktop-app)会帮你全部装好。智能体使用你的 Claude、ChatGPT 或 Gemini 套餐，也可以通过 Ollama 使用本地模型。
+你需要最新版本的 [Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel)，以及最新版本的 [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp)，后者是把智能体连接到 ComfyUI 的程序。如果两个都没有，[应用](/zh/blog/desktop-app)会帮你全部装好。智能体使用你的 Claude、ChatGPT 或 Gemini 套餐，也可以通过 Ollama 使用本地模型。
 
-1. 在 ComfyUI 中打开**设置**（Settings），选择 **Comfy MCP Agent**，找到**功能**（Features），然后开启**显示 Calliope**（Show Calliope）。它默认是关闭的。如果找不到这一项，说明你的面板版本低于 1.2。请[在 ComfyUI Manager 里](/docs/zh/panel#设置)更新。
+1. 在 ComfyUI 中打开**设置**（Settings），选择 **Comfy MCP Agent**，找到**功能**（Features），然后开启**显示 Calliope**（Show Calliope）。它默认是关闭的。如果找不到这一项，说明你的面板版本低于 1.2。请[在 ComfyUI Manager 里](/zh/panel#设置)更新。
 2. 在面板的工具栏中打开 **Calliope**，点击**安装 Calliope**（Install Calliope）。它会显示每个步骤，完成后自动打开。
 3. Calliope 一开始没有任何工作流。让智能体从自带的示例中添加一个，并告诉你需要哪些模型文件。这些示例用 Krea 2 生成图片，用 MiniMax H3 生成视频。你也可以添加自己的工作流。
 4. 先提一个小要求：“做一部关于灯塔看守人的短片，主角是一位名叫 Mara 的老妇人。写三个故事节拍和一份两场戏的剧本，然后准备好她的图片，由我来生成。”
@@ -64,4 +64,4 @@ Calliope 是 Benji 的作品，并且是开源的。面板安装的版本是[一
   <img src="/images/blog/calliope-about.webp" alt="Calliope 的 About 页面，上面有 Benji 的 YouTube、Discord、X 和 GitHub 链接" />
 </Frame>
 
-Comfy 也有自家的智能体。[看看两者有何不同](/docs/zh/local-vs-comfy-cloud)。
+Comfy 也有自家的智能体。[看看两者有何不同](/zh/local-vs-comfy-cloud)。

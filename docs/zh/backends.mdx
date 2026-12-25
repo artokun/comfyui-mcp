@@ -4,12 +4,12 @@ description: "面板智能体可以跑在任意 LLM 上：用你自己的订阅 
 icon: "shuffle"
 ---
 
-[侧边栏面板](/docs/zh/panel) 智能体是**与服务商无关的**。选 **Claude**、**ChatGPT**、
+[侧边栏面板](/zh/panel) 智能体是**与服务商无关的**。选 **Claude**、**ChatGPT**、
 **Gemini** 或 **Ollama（本地）**，对应的智能体就会在后台跑 —— 订阅类不需要 API 密钥，
 本地模型连账号都不需要。Ollama 后端还能说**任何兼容 OpenAI 的端点**（OpenRouter、
 DeepSeek、GLM、MiMo、vLLM、LM Studio），所以「带上你自己的模型」覆盖从自己 GPU 上
 免费的 4B 到前沿的一切。所有服务商共享同一套实时画布工具、同一份模型知识、同一种
-一次性工作流加载、同一道成本护栏。[LLM 竞技场](/docs/zh/arena) 用真实 ComfyUI 任务
+一次性工作流加载、同一道成本护栏。[LLM 竞技场](/zh/arena) 用真实 ComfyUI 任务
 给其中任何一个打分。
 
 {/* video: episode 3 */}
@@ -79,8 +79,8 @@ GLM / Ollama / LM Studio / llama.cpp / OpenRouter / 自定义端点
 - **自定义端点** — 没有登录流程。在 设置 → 自定义端点 把它指向任何兼容 OpenAI 的
   `/v1`（vLLM、DeepSeek、Together、Azure、远程 llama-server）；服务器需要密钥就在那里
   加上（遮罩输入，由编排器按 0600 保存）。见
-  [本地 LLM → 自定义端点](/docs/zh/local-llms#自定义端点任何兼容-openai-的服务器)。
-  如果 Ollama 或自定义端点的地址来自 ComfyUI 的设置，并且不是 `localhost`、`127.0.0.1` 或 `[::1]`，面板在使用之前会[在每个浏览器中询问一次](/docs/zh/panel#确认地址)。
+  [本地 LLM → 自定义端点](/zh/local-llms#自定义端点任何兼容-openai-的服务器)。
+  如果 Ollama 或自定义端点的地址来自 ComfyUI 的设置，并且不是 `localhost`、`127.0.0.1` 或 `[::1]`，面板在使用之前会[在每个浏览器中询问一次](/zh/panel#确认地址)。
 
 ### 连接时的就绪与引导
 
@@ -106,14 +106,14 @@ Ollama 是存在的二进制（守护进程停了会在连接时体面降级）�
 |---|---|---|---|---|
 | 驱动 | Claude Agent SDK —— 持久流式会话 | `codex app-server` JSON-RPC | `gemini --acp`（Agent Client Protocol） | 直接 HTTP —— Ollama `/api/chat` 或任何兼容 OpenAI 的 `/v1/chat/completions`；后端拥有整个智能体循环 |
 | 认证 | claude.ai OAuth | ChatGPT 登录 | Google 登录 | 无（本地）/ bearer 密钥（托管） |
-| 实时画布工具 | 进程内 SDK MCP 服务器 | 回环 streamable-HTTP MCP | 回环 streamable-HTTP MCP | 同一回环 MCP 上的 [6 工具路由器](/docs/zh/local-llms) |
+| 实时画布工具 | 进程内 SDK MCP 服务器 | 回环 streamable-HTTP MCP | 回环 streamable-HTTP MCP | 同一回环 MCP 上的 [6 工具路由器](/zh/local-llms) |
 | 无界面 `comfyui` MCP | 进程内 | 配置声明的 stdio | 配置声明的 stdio | 路由器后面的紧凑模式 stdio 子进程 |
 
 `panel_*` 工具定义住在**一份共享列表**里，注册到每一条路径上，所以实时画布面
 （包括 `panel_clear` / `panel_restart_comfyui` 的破坏性确认门禁）在各服务商之间
 完全一样。对等是自动的 —— 没有哪条路径重新实现一个工具。Ollama / 任意 LLM 后端还会
 把两套工具面都包在六个路由器工具后面，免得小型模型被 schema 淹死 —— 见
-[本地 LLM 与其他智能体](/docs/zh/local-llms)。
+[本地 LLM 与其他智能体](/zh/local-llms)。
 
 ## 能力矩阵
 
@@ -222,12 +222,12 @@ Grok、Antigravity、pi、Copilot）跑的是它们自己的智能体二进制�
 发布 —— `list_packs`，它的动作覆盖技能（`skill_list`、`skill_read`）、安装包
 （`list`、`read_workflow`）和服务器的模板（`list_templates`）—— 再加上本地 GPU vs
 付费 API 护栏（`action: "check_runtime"`）以及一次性 `panel_load_workflow`。见
-[技能、包与运行成本](/docs/tools/skills-knowledge)。
+[技能、包与运行成本](/tools/skills-knowledge)。
 
 ## 参见
 
-- [侧边栏面板](/docs/zh/panel) —— 完整的面板体验
-- [本地 LLM 与其他智能体](/docs/zh/local-llms) —— 6 工具路由器、模型要求、Hermes / OpenClaw / Copilot 设置
-- [LLM 竞技场](/docs/zh/arena) —— 用真实 ComfyUI 任务给你的模型打分
-- [技能、包与运行成本](/docs/tools/skills-knowledge) —— 对等 + 成本工具
+- [侧边栏面板](/zh/panel) —— 完整的面板体验
+- [本地 LLM 与其他智能体](/zh/local-llms) —— 6 工具路由器、模型要求、Hermes / OpenClaw / Copilot 设置
+- [LLM 竞技场](/zh/arena) —— 用真实 ComfyUI 任务给你的模型打分
+- [技能、包与运行成本](/tools/skills-knowledge) —— 对等 + 成本工具
 - 设计文档：[`design/agent-backend-injection.md`](https://github.com/artokun/comfyui-mcp/blob/main/design/agent-backend-injection.md)

@@ -9,7 +9,7 @@ icon: "rocket"
     Установите [ComfyUI Desktop](https://www.comfy.org/download) или запустите ComfyUI
     [из исходников](https://github.com/comfyanonymous/ComfyUI). ComfyUI-MCP автоматически
     определяет локальную установку и её порт (8188 / 8000). Чтобы подключиться к удалённому
-    экземпляру, см. [Настройки](/docs/configuration).
+    экземпляру, см. [Настройки](/configuration).
   </Step>
 
   <Step title="Добавьте MCP-сервер в Claude Code">
@@ -41,10 +41,10 @@ icon: "rocket"
 
     > Сгенерируй изображение акварельной лисы в туманном лесу.
 
-    Под капотом это вызывает [`generate_image`](/docs/tools/image-generation): инструмент
+    Под капотом это вызывает [`generate_image`](/tools/image-generation): инструмент
     собирает воркфлоу txt2img, автоматически выбирает чекпоинт, ставит его в очередь и
     возвращает `prompt_id`. Готовое изображение приходит с уведомлением о завершении —
-    посмотреть его можно через [`get_image (action:"view")`](/docs/tools/assets-images).
+    посмотреть его можно через [`get_image (action:"view")`](/tools/assets-images).
   </Step>
 </Steps>
 

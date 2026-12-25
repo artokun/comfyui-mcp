@@ -27,7 +27,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-[RunPod イメージ](/docs/cloud-deployment)には Manager v4 が同梱済みです。
+[RunPod イメージ](/cloud-deployment)には Manager v4 が同梱済みです。
 
 **`useCmCli: true` についての補足:** cm-cli フォールバックは Manager の CLI をサブ
 プロセスとして実行するため、**ローカルのファイルシステム**が必要です — リモートや
@@ -139,7 +139,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-関連するメッセージ `quick tunnel <name> is no longer reachable` は、動作していたトンネルが消え、置き換え中であることを意味します。対処は不要です。リレーの設定については [セルフホストリレー](/docs/ja/self-hosted-relay) を参照してください。
+関連するメッセージ `quick tunnel <name> is no longer reachable` は、動作していたトンネルが消え、置き換え中であることを意味します。対処は不要です。リレーの設定については [セルフホストリレー](/ja/self-hosted-relay) を参照してください。
 
 `Cloudflare deleted quick tunnel <name>` は、Cloudflare がトンネルを削除したことを意味します。マシンがしばらくオフラインまたはスリープ状態だった後に起こります。これも対処は不要です。comfyui-mcp は使えなくなった URL の通知をやめて新しいトンネルを開き、新しい URL が通知され次第、パネルは自動的に再接続します。Cloudflare が 30 分以内に 4 つのトンネルを削除した場合、comfyui-mcp は置き換えをやめ、`has stopped requesting replacements` とログに出力します。ネットワーク接続が安定していることを確認してから、`connect` をもう一度実行してください。
 
@@ -158,7 +158,7 @@ npx clear-npx-cache
 パネルのカスタムノードも確認してください。以前のインストールで**ネットワークボリューム**
 （RunPod の `/workspace`）に置かれたものが残っていると、そのコピーがイメージ側の自動更新
 されるものを覆い隠します。`git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`
-を実行するか、ComfyUI Manager から `comfyui-agent-panel` を再インストールし（[選ぶバージョン](/docs/ja/panel#セットアップ)）、そのあと
+を実行するか、ComfyUI Manager から `comfyui-agent-panel` を再インストールし（[選ぶバージョン](/ja/panel#セットアップ)）、そのあと
 ComfyUI を再起動してブラウザーのタブをハードリロード（Ctrl+Shift+R）してください。
 
 ## ポートフォワードしたリモートの ComfyUI がローカルと誤検出される（dstack、SSH トンネル）
@@ -202,13 +202,13 @@ stdio モード（既定であり、MCP クライアントが使う方式）に�
 なので、推測するより確認したほうが確実です。
 
 エージェントに 2 つ質問すれば見分けられます —
-[何も言わないとき](/docs/using-tools#when-it-says-nothing)を参照してください。なお、
+[何も言わないとき](/using-tools#when-it-says-nothing)を参照してください。なお、
 クライアント側の権限によるブロックはこのサーバーまで届かないため、以下のどのログにも
 現れません。
 
 ## ローカルモデル: ツール呼び出しが失敗する、またはモデルがツールを「認識できない」
 
-- **まず試すこと: [当プロジェクトのファインチューニング済みモデル](/docs/local-llms#our-fine-tuned-local-models-free-recommended)を使う** —
+- **まず試すこと: [当プロジェクトのファインチューニング済みモデル](/local-llms#our-fine-tuned-local-models-free-recommended)を使う** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b`（パネルの Ollama の既定値）。
   comfyui-mcp のツール群そのもので学習させた Gemma 4 で、「ツールの選択ミス／引数の形式
   不正」による失敗のほとんどを、そのままの状態で解消します（VRAM 約 2 GB なら `:e2b`、
@@ -217,7 +217,7 @@ stdio モード（既定であり、MCP クライアントが使う方式）に�
 - **gemma3 は Ollama でネイティブのツール呼び出しに対応していません** — 非対応です。
   上のファインチューニング済みモデルか、素の `gemma4`（e4b 以上）、`qwen3`、
   `llama3.1+` を使ってください。
-- 小さいモデルでは[コンパクトツールモード](/docs/local-llms)を有効にしてください —
+- 小さいモデルでは[コンパクトツールモード](/local-llms)を有効にしてください —
   これは既定では**オフ**なので、サーバーを `--compact`（または
   `COMFYUI_MCP_TOOL_MODE=compact`）付きで起動します。有効にしないと、スキーマ全体が
   小さいコンテキストからあふれ、モデルがツール名を作り出し始めます。

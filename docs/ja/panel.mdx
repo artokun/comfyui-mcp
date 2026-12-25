@@ -14,8 +14,8 @@ ComfyUI を相手に作業してその場で返答します。プロバイダー
 **ChatGPT**、**Gemini**、**Ollama（ローカル）** のいずれか — 対応するエージェントが
 バックグラウンドで動きます: サブスクリプションなら **API キー不要**、ローカルモデルなら
 **アカウントすら不要** です（Ollama バックエンドは OpenAI 互換のホスト型エンドポイントにも
-接続できます）。対応表は [バックエンド](/docs/backends) を、各モデルクラスが実際にどれだけ
-動くのかは [LLM アリーナ](/docs/arena) を参照してください。
+接続できます）。対応表は [バックエンド](/backends) を、各モデルクラスが実際にどれだけ
+動くのかは [LLM アリーナ](/arena) を参照してください。
 
 {/* video: episode 1 */}
 
@@ -32,7 +32,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 **固定された許可リスト** だけを実行します（任意の JavaScript は実行しません）。
 
 <Note>
-  はじめての方へ: [バックエンド / プロバイダー](/docs/backends) では、プロバイダーの
+  はじめての方へ: [バックエンド / プロバイダー](/backends) では、プロバイダーの
   選択 UI、プロバイダーに依存しない `AgentBackend` ポート、機能対応表（Claude と
   ChatGPT で同一の部分と、いくつかある相違点）を説明しています。
 </Note>
@@ -41,7 +41,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 いちばん早いのは、Mac、Windows、Linux 用の[アプリ](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)です。先に、このパソコンですぐに使える AI エージェント（サインイン済みの Claude Code など）が必要です。以下の残りの手順はアプリが代わりに行います。
 
-**Windows の場合:** アプリとインストーラーは署名済みですが、このバージョンが新しいうちは Windows の警告が出ることがあります。その場合は、**詳細情報**（More info）、**実行**（Run anyway）の順に選んでください。ウイルス対策ソフトによっては、アプリがブロックされることもあります。その場合や、警告を越えて進めたくない場合は、[代わりにターミナルを使ってください](/docs/ja/blog/desktop-app#ターミナルを使いたい場合)。
+**Windows の場合:** アプリとインストーラーは署名済みですが、このバージョンが新しいうちは Windows の警告が出ることがあります。その場合は、**詳細情報**（More info）、**実行**（Run anyway）の順に選んでください。ウイルス対策ソフトによっては、アプリがブロックされることもあります。その場合や、警告を越えて進めたくない場合は、[代わりにターミナルを使ってください](/ja/blog/desktop-app#ターミナルを使いたい場合)。
 
 手動で設定する場合：
 
@@ -59,7 +59,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
    すでに **ナイトリー** または git でパネルを入れている場合は、パネルのフォルダー `custom_nodes/comfyui-mcp-panel` で `git pull` を実行して更新し、ComfyUI を再起動してください。
 
-   `git pull` でファイルが上書きされると表示された場合は、ComfyUI を終了し、フォルダー `comfyui-mcp-panel` を `custom_nodes` の外に移動してから、`custom_nodes` の中でもう一度 `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。古いフォルダーでファイルを変更していた場合に備えて、新しいほうが動くまで残しておいてください。そのフォルダーがリンクの場合は移動せず、[インストール](/docs/ja/installation)ページの「パネルが 2 つある場合」のとおり、名前を `comfyui-mcp-panel.disabled` に変えてください。
+   `git pull` でファイルが上書きされると表示された場合は、ComfyUI を終了し、フォルダー `comfyui-mcp-panel` を `custom_nodes` の外に移動してから、`custom_nodes` の中でもう一度 `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。古いフォルダーでファイルを変更していた場合に備えて、新しいほうが動くまで残しておいてください。そのフォルダーがリンクの場合は移動せず、[インストール](/ja/installation)ページの「パネルが 2 つある場合」のとおり、名前を `comfyui-mcp-panel.disabled` に変えてください。
    </Warning>
 
 2. バックグラウンドのエージェントがサブスクリプションを使えるように、**使いたいプロバイダーに
@@ -71,7 +71,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
 3. 自分のマシンで **オーケストレーターを起動** し、そのまま実行し続けてください — 詳しくは
-   [パネルオーケストレーターを起動する](/docs/ja/installation#3-パネルオーケストレーターを起動する)
+   [パネルオーケストレーターを起動する](/ja/installation#3-パネルオーケストレーターを起動する)
    を参照:
 
    ```bash
@@ -98,7 +98,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 **自分のマシンで** 実行してください: `npx -y comfyui-mcp@latest connect <remote-url>` を
 実行すれば、ポッドの HTTPS ページへ戻る安全なトンネルを含め、残りは自動で処理されます。
 あとはパネルで接続をクリックするだけです。手順の全体は
-[クラウドデプロイ](/docs/cloud-deployment) を参照してください。
+[クラウドデプロイ](/cloud-deployment) を参照してください。
 </Note>
 
 <Note>
@@ -108,13 +108,13 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
   保存された選択が使えない場合、パネルは **準備できているプロバイダーへ自動で切り替え**
   （保存した設定はそのまま保持されます）、準備できていないプロバイダーの行には、一度きりの
   `claude` / `codex login` の手順を始める **「セットアップ」** アクションが表示されます。
-  詳しくは [バックエンド → 準備状況とオンボーディング](/docs/backends#connect-time-readiness--onboarding)
+  詳しくは [バックエンド → 準備状況とオンボーディング](/backends#connect-time-readiness--onboarding)
   を参照してください。
 </Note>
 
-オーケストレーターを起動したアプリは、[`--control-stdio`](/docs/orchestrator-stop) を使って待機中のオーケストレーターを停止できます。未完了の処理がある場合は、停止できない理由が返ります。ComfyUI はそのまま動作します。
+オーケストレーターを起動したアプリは、[`--control-stdio`](/orchestrator-stop) を使って待機中のオーケストレーターを停止できます。未完了の処理がある場合は、停止できない理由が返ります。ComfyUI はそのまま動作します。
 
-外部のコーディングエージェントがグラフを編集、実行せずに現在のキャンバスを確認するには、[観察用エンドポイント](/docs/panel-observer) を使います。
+外部のコーディングエージェントがグラフを編集、実行せずに現在のキャンバスを確認するには、[観察用エンドポイント](/panel-observer) を使います。
 
 ## パネルの更新
 
@@ -142,14 +142,14 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 エージェント（Claude *または* ChatGPT）は ComfyUI-MCP のモデルスキル（IDEOGRAM、WAN、
 LTX、Qwen など）を読み込むため、あなたが動かしているモデルをすでに把握しています —
 Claude はネイティブに、ChatGPT は同じ知識を MCP ツールとして公開した形で利用します
-（[知識のパリティ](/docs/tools/skills-knowledge)）。画像・動画・音声を生成し、ComfyUI を
+（[知識のパリティ](/tools/skills-knowledge)）。画像・動画・音声を生成し、ComfyUI を
 調べて管理し、あなたの環境について推論したうえで、パネルのチャットで返答できます。
 
 さらに **ワークフローやインストーラーパック全体を一度に読み込む** ことができ
 （`panel_load_workflow pack:<name>`）、**コストも意識** します: 同梱パックはローカル GPU /
 無料で、その場で組んだグラフについてはエージェントがランタイムを確認し（`list_packs` の
 `action:"check_runtime"`）、**有料の API クレジットを使う前に確認します**。
-[スキル・パック・ランタイムコスト](/docs/tools/skills-knowledge) を参照してください。
+[スキル・パック・ランタイムコスト](/tools/skills-knowledge) を参照してください。
 
 ## ライブグラフの操作
 
@@ -157,7 +157,7 @@ Claude はネイティブに、ChatGPT は同じ知識を MCP ツールとして
 ComfyUI を操作します — 任意の JavaScript は実行しません。グラフへの変更はすべて
 LiteGraph の変更追跡を経由するため、いずれも **Ctrl+Z** で取り消せます。同じ `panel_*`
 の面が両方のバックエンドに同一に公開されるので（Claude はインプロセス、ChatGPT/Codex は
-ループバックの HTTP MCP 経由）、[パリティ](/docs/backends) は自動的に保たれます。
+ループバックの HTTP MCP 経由）、[パリティ](/backends) は自動的に保たれます。
 
 ### 読み取り
 
@@ -229,7 +229,7 @@ LiteGraph の変更追跡を経由するため、いずれも **Ctrl+Z** で取�
 
 エージェントは同梱された専門知識を見つけ出し、クレジットを使う前にランタイムのコストを
 確認します（両方のバックエンドで同じツールを使います — 詳しくは
-[スキル・パック・ランタイムコスト](/docs/tools/skills-knowledge) を参照）:
+[スキル・パック・ランタイムコスト](/tools/skills-knowledge) を参照）:
 
 | ツール | 動作 |
 |---|---|
@@ -296,7 +296,7 @@ LiteGraph の変更追跡を経由するため、いずれも **Ctrl+Z** で取�
   スナップショットとしてオーケストレーターの中にあるためです。**会話** のロールバック
   （過去のターンへチャットをフォークすること）は現在 **Claude 専用** です。ChatGPT/Codex
   バックエンドはスレッド全体の再開しかできないため、パネルはこの範囲を無効にしています。
-  [機能対応表](/docs/backends#capability-matrix) を参照してください。
+  [機能対応表](/backends#capability-matrix) を参照してください。
 </Note>
 
 ## 保留メッセージのトレイ
@@ -353,7 +353,7 @@ LiteGraph の変更追跡を経由するため、いずれも **Ctrl+Z** で取�
 しきい値は **設定 → Comfy MCP Agent → 一般** にある **レンダー停滞の警告（秒）** の
 設定です（既定 180 秒、範囲 15–3600）。この値は接続時に送られ、**ライブで** 反映されます —
 変更しても再接続は不要です。
-[設定 → `COMFYUI_MCP_STALL_S`](/docs/configuration#panel-orchestrator--the-bridge)
+[設定 → `COMFYUI_MCP_STALL_S`](/configuration#panel-orchestrator--the-bridge)
 を参照してください。
 
 ## バックグラウンドタブでの安定性
@@ -379,8 +379,8 @@ URL / アイドル自動停止までのカウントダウン）、ポッドを *
 カードで `RUNPOD_API_KEY` を一度設定しておけば、RunPod のコンソールに触れることなく、
 デプロイ・監視・ローカル⇄ポッドの切り替え・クラウド GPU の停止ができます —
 ホストピルは常に、次のレンダリングがどこで走るのかを教えてくれます。
-[クラウドデプロイ](/docs/cloud-deployment) とブログ記事
-[レンタルしたクラウド GPU で ComfyUI を動かす](/docs/blog/runpod-comfyui) を参照してください。
+[クラウドデプロイ](/cloud-deployment) とブログ記事
+[レンタルしたクラウド GPU で ComfyUI を動かす](/blog/runpod-comfyui) を参照してください。
 
 ## CivitAI ブラウザー
 
@@ -388,15 +388,15 @@ URL / アイドル自動停止までのカウントダウン）、ポッドを *
 画像、動画、チェックポイント、LoRA、ワークフローを検索・フィルタし、全画面のビューアーで
 見られます。結果を選んで **エージェントと共有** する、**自分のマシンにダウンロード** する、
 **埋め込まれたワークフローをキャンバスに保存** する、といったことができます。詳しくは:
-[ComfyUI の中の CivitAI](/docs/blog/civitai-in-comfyui)。
+[ComfyUI の中の CivitAI](/blog/civitai-in-comfyui)。
 
 ## 関連情報
 
-- [モバイルアプリ（ベータ）](/docs/mobile) — スマートフォンをパネルとペアリングして、外出先でもエージェントと会話
-- [バックエンド / プロバイダー](/docs/backends) — Claude と ChatGPT、選択 UI、機能のパリティ
-- [スキル・パック・ランタイムコスト](/docs/tools/skills-knowledge) — 知識のパリティ + コストのガードレール
-- [ブリッジの設定](/docs/configuration)
-- [クラウドデプロイ](/docs/cloud-deployment) — リモートの ComfyUI ポッド（RunPod など）に対してパネルを使う
-- [セルフホストのリレー](/docs/self-hosted-relay) — ブリッジ用のトンネル基盤を自前で運用する
-- [Claude Code プラグイン](/docs/plugin) — モデルスキル、スラッシュコマンド、エージェント
+- [モバイルアプリ（ベータ）](/mobile) — スマートフォンをパネルとペアリングして、外出先でもエージェントと会話
+- [バックエンド / プロバイダー](/backends) — Claude と ChatGPT、選択 UI、機能のパリティ
+- [スキル・パック・ランタイムコスト](/tools/skills-knowledge) — 知識のパリティ + コストのガードレール
+- [ブリッジの設定](/configuration)
+- [クラウドデプロイ](/cloud-deployment) — リモートの ComfyUI ポッド（RunPod など）に対してパネルを使う
+- [セルフホストのリレー](/self-hosted-relay) — ブリッジ用のトンネル基盤を自前で運用する
+- [Claude Code プラグイン](/plugin) — モデルスキル、スラッシュコマンド、エージェント
 - [GitHub の ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub の comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

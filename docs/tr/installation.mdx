@@ -11,14 +11,14 @@ icon: "download"
     macOS / Windows'ta yönetilen bir kurulum edinmenin en kolay yolu.
   </Card>
   <Card title="Kaynaktan" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    Klonlayıp elle çalıştırın — ya da [`install_comfyui`](/docs/tools/install-environment) aracını kullanın.
+    Klonlayıp elle çalıştırın — ya da [`install_comfyui`](/tools/install-environment) aracını kullanın.
   </Card>
 </CardGroup>
 
 <Tip>
-  **Sohbeti ComfyUI içinde mi istiyorsunuz?** [Uygulamayı indirin](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) ve açın. ComfyUI-MCP'yi kurar, Agent Panel'i ekler ve çalışır durumda tutar; bu sayfanın geri kalanını atlayabilirsiniz. Önce bu bilgisayarda hazır bir yapay zekâ ajanı gerekir, örneğin oturumu açılmış Claude Code. [Her adımı resimlerle görün](/docs/tr/blog/desktop-app).
+  **Sohbeti ComfyUI içinde mi istiyorsunuz?** [Uygulamayı indirin](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) ve açın. ComfyUI-MCP'yi kurar, Agent Panel'i ekler ve çalışır durumda tutar; bu sayfanın geri kalanını atlayabilirsiniz. Önce bu bilgisayarda hazır bir yapay zekâ ajanı gerekir, örneğin oturumu açılmış Claude Code. [Her adımı resimlerle görün](/tr/blog/desktop-app).
 
-  **Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/docs/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
+  **Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
 
   **Linux:** Ubuntu veya Debian'da `.deb` dosyasını seçin. Diğer sistemlerde AppImage'ı seçin, dosyanın Özellikler penceresini açın, program olarak çalışmasına izin verin ve dosyaya çift tıklayın. Hiçbir şey olmazsa `fuse3` paketini kurun.
 </Tip>
@@ -80,7 +80,7 @@ ComfyUI-MCP, npm'de `comfyui-mcp` olarak yayımlanır ve `npx` ile çalışır �
       üzerinden özel düğüm kurulumu da buna dahildir. Gerçekten yerel bir kurulum yolu
       gerektirenler şunlardır: ComfyUI'nin kendisini kurmak, comfy-cli tabanlı işlemler,
       günlükleri okumak ve model dosyalarını silmek; bunlar uzak kipte açık bir hata döndürür.
-      Bkz. [Nasıl çalışır](/docs/concepts).
+      Bkz. [Nasıl çalışır](/concepts).
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -109,10 +109,10 @@ ComfyUI-MCP, npm'de `comfyui-mcp` olarak yayımlanır ve `npx` ile çalışır �
       `CLOUD_UNSUPPORTED` fırlatır; diğerleri hata fırlatmak yerine kısıtlı çalışır —
       `list_local_models` boş bir liste döndürür, `apply_manifest` ise topluca hata vermek
       yerine öğe başına `skipped`/`failed` bildirir. Tam özellik denklik tablosu için
-      [Yapılandırma](/docs/configuration#deployment-modes) sayfasına bakın.
+      [Yapılandırma](/configuration#deployment-modes) sayfasına bakın.
     </Note>
     <Note>
-      Comfy Org'un kendi [ajan araçları](https://docs.comfy.org/agent-tools) var: Comfy MCP ve Comfy Agent. İkisi de Comfy Cloud ile ve birçok bilgisayarda ComfyUI ile çalışır. [ComfyUI-MCP ile karşılaştırın](/docs/tr/local-vs-comfy-cloud). Yerel, uzak ve bulut için tek bir MCP sunucusu istiyorsanız `comfyui-mcp`'nin bulut kipini kullanın.
+      Comfy Org'un kendi [ajan araçları](https://docs.comfy.org/agent-tools) var: Comfy MCP ve Comfy Agent. İkisi de Comfy Cloud ile ve birçok bilgisayarda ComfyUI ile çalışır. [ComfyUI-MCP ile karşılaştırın](/tr/local-vs-comfy-cloud). Yerel, uzak ve bulut için tek bir MCP sunucusu istiyorsanız `comfyui-mcp`'nin bulut kipini kullanın.
     </Note>
   </Tab>
   <Tab title="Yönetilen / kurumsal Claude Code">
@@ -172,7 +172,7 @@ ComfyUI-MCP, npm'de `comfyui-mcp` olarak yayımlanır ve `npx` ile çalışır �
       bunları kesin etiketler değil, neye bakacağınıza dair ipuçları sayın. HTTP uç noktasını
       loopback üzerinde tutun: loopback dışı bir ana makineye bağlarsanız, `--token` ile bir
       paylaşılan gizli anahtar tanımlamadıkça sunucu başlamayı reddeder. Bkz.
-      [Uzak bağlayıcı](/docs/remote-connector).
+      [Uzak bağlayıcı](/remote-connector).
     </Note>
   </Tab>
 </Tabs>
@@ -206,11 +206,11 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 Sağlayıcı girişiniz ve ajan yerelde kalır; uzak ana makineye hiçbir şey kurulmaz. Tünel
-ayrıntıları için [Bulut dağıtımı](/docs/cloud-deployment) sayfasına bakın.
+ayrıntıları için [Bulut dağıtımı](/cloud-deployment) sayfasına bakın.
 
 ## 4. (İsteğe bağlı) Token'lar
 
-Bazı araçlar API token'ları kullanır. Bunları sunucunun `env` bloğunda ayarlayın (bkz. [Yapılandırma](/docs/configuration)):
+Bazı araçlar API token'ları kullanır. Bunları sunucunun `env` bloğunda ayarlayın (bkz. [Yapılandırma](/configuration)):
 
 - `CIVITAI_API_TOKEN` — kısıtlı CivitAI indirmeleri
 - `HUGGINGFACE_TOKEN` — daha yüksek HuggingFace hız sınırları

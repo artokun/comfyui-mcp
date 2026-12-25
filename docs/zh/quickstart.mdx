@@ -9,7 +9,7 @@ icon: "rocket"
     安装 [ComfyUI Desktop](https://www.comfy.org/download)，或者
     [从源码运行](https://github.com/comfyanonymous/ComfyUI)，然后启动它。ComfyUI-MCP
     会自动检测本地安装及其端口（8188 / 8000）。要连接远程实例，请参见
-    [配置](/docs/configuration)。
+    [配置](/configuration)。
   </Step>
 
   <Step title="把 MCP 服务器添加到 Claude Code">
@@ -41,9 +41,9 @@ icon: "rocket"
 
     > 生成一张雾气森林中水彩风格狐狸的图片。
 
-    在底层，这会调用 [`generate_image`](/docs/tools/image-generation)：它构建一个 txt2img
+    在底层，这会调用 [`generate_image`](/tools/image-generation)：它构建一个 txt2img
     工作流，自动选择大模型，把它加入队列，并返回一个 `prompt_id`。生成完成的图片会通过
-    完成通知送达 —— 用 [`get_image (action:"view")`](/docs/tools/assets-images) 查看。
+    完成通知送达 —— 用 [`get_image (action:"view")`](/tools/assets-images) 查看。
   </Step>
 </Steps>
 

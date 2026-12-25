@@ -26,7 +26,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-[RunPod 镜像](/docs/cloud-deployment)已经自带 Manager v4。
+[RunPod 镜像](/cloud-deployment)已经自带 Manager v4。
 
 **关于 `useCmCli: true` 的说明：** cm-cli 回退方式会以子进程运行 Manager 的
 CLI，因此需要**本地文件系统**——它无法用于远程/`--tunnel` 目标；并且当
@@ -128,7 +128,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-相关消息 `quick tunnel <name> is no longer reachable` 表示一条原本正常的隧道已消失，正在被替换；无需任何操作。中继的配置方法参见 [自建中继](/docs/zh/self-hosted-relay)。
+相关消息 `quick tunnel <name> is no longer reachable` 表示一条原本正常的隧道已消失，正在被替换；无需任何操作。中继的配置方法参见 [自建中继](/zh/self-hosted-relay)。
 
 `Cloudflare deleted quick tunnel <name>` 表示 Cloudflare 已删除这条隧道；你的机器离线或休眠一段时间后就会发生这种情况。这同样无需任何操作：comfyui-mcp 会停止通告已失效的 URL 并打开新隧道，新 URL 一通告，面板就会自动重新连接。如果 Cloudflare 在 30 分钟内删除了四条隧道，comfyui-mcp 会停止替换并在日志中写入 `has stopped requesting replacements`；请确认网络连接稳定，然后重新运行 `connect`。
 
@@ -147,7 +147,7 @@ npx clear-npx-cache
 也检查一下面板自定义节点：如果它来自较早的安装、位于**网络卷**上
 （RunPod 的 `/workspace`），那份副本会遮蔽镜像中会自动更新的那一份。执行
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`，
-或从 ComfyUI Manager 重新安装 `comfyui-agent-panel`（[该选哪个版本](/docs/zh/panel#设置)），然后重启 ComfyUI 并
+或从 ComfyUI Manager 重新安装 `comfyui-agent-panel`（[该选哪个版本](/zh/panel#设置)），然后重启 ComfyUI 并
 强制刷新浏览器标签页（Ctrl+Shift+R）。
 
 ## 端口转发的远程 ComfyUI 被误判为本地（dstack、SSH 隧道）
@@ -187,12 +187,12 @@ stdio 模式（默认方式，也是 MCP 客户端使用的方式）完全不需
 一样，解决办法却截然相反，所以猜测不如动手确认。
 
 向你的智能体提两个问题就能区分它们——参见
-[当它什么都不说时](/docs/using-tools#when-it-says-nothing)。注意：客户端侧的
+[当它什么都不说时](/using-tools#when-it-says-nothing)。注意：客户端侧的
 权限拦截根本不会到达本服务器，因此下面提到的任何日志中都不会出现它。
 
 ## 本地模型：工具调用失败，或模型“看不到”工具
 
-- **第一步：使用[我们的微调模型](/docs/local-llms#our-fine-tuned-local-models-free-recommended)**——
+- **第一步：使用[我们的微调模型](/local-llms#our-fine-tuned-local-models-free-recommended)**——
   `ollama pull artokun/gemma4-comfyui-mcp:e4b`（面板的 Ollama 默认模型）。
   它是在 comfyui-mcp 工具集本身上训练的 Gemma 4，开箱即用地消除了大部分
   “选错工具 / 参数格式错误”的失败（约 2 GB VRAM 用 `:e2b`，约 8 GB 用
@@ -200,7 +200,7 @@ stdio 模式（默认方式，也是 MCP 客户端使用的方式）完全不需
   平衡点）。
 - **gemma3 在 Ollama 中没有原生工具调用**——不受支持；请改用上面的微调
   模型、原版 `gemma4`（e4b 及以上）、`qwen3` 或 `llama3.1+`。
-- 小模型请开启[紧凑工具模式](/docs/local-llms)——它**不是**默认设置，
+- 小模型请开启[紧凑工具模式](/local-llms)——它**不是**默认设置，
   因此启动服务器时要加上 `--compact`（或
   `COMFYUI_MCP_TOOL_MODE=compact`）。不开启的话，完整的 schema 会撑爆
   小上下文，模型就会开始编造工具名。

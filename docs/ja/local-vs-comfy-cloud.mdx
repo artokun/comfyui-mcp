@@ -18,12 +18,12 @@ ComfyUI-MCP は独立したオープンソースプロジェクトです。Comfy
 
 | | ComfyUI-MCP | Comfy MCP | Comfy Agent |
 |---|---|---|---|
-| 使う AI | [自分の AI](/docs/ja/backends)：Claude、ChatGPT、Gemini のプラン、API キー、またはローカルモデル | [自分の AI](https://docs.comfy.org/agent-tools/mcp)：MCP（AI アプリをほかのプログラムにつなぐ標準規格）に対応したアプリなら何でも | [Comfy が提供するモデル](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| 使う AI | [自分の AI](/ja/backends)：Claude、ChatGPT、Gemini のプラン、API キー、またはローカルモデル | [自分の AI](https://docs.comfy.org/agent-tools/mcp)：MCP（AI アプリをほかのプログラムにつなぐ標準規格）に対応したアプリなら何でも | [Comfy が提供するモデル](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
 | 費用 | プランやプロバイダーの料金。ローカルモデルは無料で動かせます | AI アプリの料金。Comfy Cloud で画像を作る場合は、[サブスクリプション](https://docs.comfy.org/agent-tools/mcp)も必要です。新規ユーザーは 5 回まで無料で実行できます。自分のコンピューターでは、パートナーモデルを除いて無料です | チャットには Comfy アカウントと [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) が必要です。Comfy Cloud には最初に使える無料クレジットが少し付きますが、ローカルインストールには付きません。Comfy Cloud で画像を作る場合は、[サブスクリプション](https://www.comfy.org/cloud/pricing)も必要です。新規ユーザーは 5 回まで無料で実行できます。自分のコンピューターでは、パートナーモデルを除いて無料です |
-| 使えるコンピューター | Mac、Windows、Linux 用の[アプリ](/docs/ja/blog/desktop-app)。ComfyUI と AI エージェントも必要です | Comfy Cloud：AI アプリのほかに[インストールは不要](https://docs.comfy.org/agent-tools/mcp)。自分のコンピューター：Python、comfy-cli、ComfyUI | Comfy Cloud：インストール不要。Comfy Desktop：[Windows と Apple silicon 搭載 Mac](https://docs.comfy.org/agent-tools/in-app-agent-installation)（一部例外あり）。Git 版とポータブル版：手動で設定 |
-| 開いているキャンバスで作業できるか | [はい、パネルで](/docs/ja/panel) | いいえ。ローカルサーバーは[ワークフローファイルとテンプレート](https://github.com/Comfy-Org/comfy-mcp)を扱います。クラウド接続では、Comfy Cloud のキャンバスで[ワークフローを開くリンク](https://docs.comfy.org/agent-tools/mcp)を受け取れます | [はい](https://docs.comfy.org/agent-tools/in-app-agent) |
-| 画像を作る場所 | 自分のコンピューター、[別のコンピューター](/docs/ja/cloud-deployment)、または [Comfy Cloud](/docs/ja/configuration) | [Comfy Cloud、自分のコンピューター](https://docs.comfy.org/agent-tools/mcp)、または接続先の別のコンピューター | [Comfy Cloud または自分のコンピューター](https://docs.comfy.org/agent-tools/in-app-agent) |
-| 別のコンピューターの ComfyUI | [`http://` または `https://`](/docs/ja/configuration)。設定すればログイントークンも使えます | ローカルサーバーは[ログインなしの `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) に対応 | ドキュメントに記載なし |
+| 使えるコンピューター | Mac、Windows、Linux 用の[アプリ](/ja/blog/desktop-app)。ComfyUI と AI エージェントも必要です | Comfy Cloud：AI アプリのほかに[インストールは不要](https://docs.comfy.org/agent-tools/mcp)。自分のコンピューター：Python、comfy-cli、ComfyUI | Comfy Cloud：インストール不要。Comfy Desktop：[Windows と Apple silicon 搭載 Mac](https://docs.comfy.org/agent-tools/in-app-agent-installation)（一部例外あり）。Git 版とポータブル版：手動で設定 |
+| 開いているキャンバスで作業できるか | [はい、パネルで](/ja/panel) | いいえ。ローカルサーバーは[ワークフローファイルとテンプレート](https://github.com/Comfy-Org/comfy-mcp)を扱います。クラウド接続では、Comfy Cloud のキャンバスで[ワークフローを開くリンク](https://docs.comfy.org/agent-tools/mcp)を受け取れます | [はい](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 画像を作る場所 | 自分のコンピューター、[別のコンピューター](/ja/cloud-deployment)、または [Comfy Cloud](/ja/configuration) | [Comfy Cloud、自分のコンピューター](https://docs.comfy.org/agent-tools/mcp)、または接続先の別のコンピューター | [Comfy Cloud または自分のコンピューター](https://docs.comfy.org/agent-tools/in-app-agent) |
+| 別のコンピューターの ComfyUI | [`http://` または `https://`](/ja/configuration)。設定すればログイントークンも使えます | ローカルサーバーは[ログインなしの `http://`](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) に対応 | ドキュメントに記載なし |
 | メッセージの送信先 | 選んだ AI。モデルも ComfyUI も自分のコンピューターにある場合、チャットそのものはその中にとどまります。検索、ダウンロード、音声入力はインターネットを使うことがあります | 使っている AI アプリ。クラウド接続では Comfy Cloud も使います | [Comfy のオンラインサービスを経由](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
 | 変更の確認 | バージョン 1.2 以降：依頼ごとに、変わった値、ノード、接続の一覧が表示され、保持（Keep）と元に戻す（Go back）を選べます。Ctrl+Z も使えます | ローカル：ワークフローの設定を変えると、標準では変更済みのコピーが返されます。クラウド：保存したワークフローの[以前のバージョン](https://docs.comfy.org/agent-tools/mcp)を復元できます | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts)。[ノードを削除する前に確認](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions)し、実行のたびに確認させることもできます |
 | 開発元 | 独立したプロジェクト | Comfy Org | Comfy Org |
@@ -39,9 +39,9 @@ ComfyUI-MCP は独立したオープンソースプロジェクトです。Comfy
 ## ComfyUI-MCP が向いている場合
 
 - キャンバスの横のチャットで、すでに契約している AI プランを使いたい。
-- 自分のコンピューター上のモデルを使いたい。[ローカルモデルの仕組み](/docs/ja/local-llms)。
+- 自分のコンピューター上のモデルを使いたい。[ローカルモデルの仕組み](/ja/local-llms)。
 - 依頼ごとに何が変わったかを見て、保持するか元に戻すかを決めたい（パネルのバージョン 1.2 以降）。
-- ComfyUI を [Runpod の Pod](/docs/ja/cloud-deployment) のようなレンタルのコンピューターで、`https://` アドレスで動かしている。設定すればログイントークンも使えます。
+- ComfyUI を [Runpod の Pod](/ja/cloud-deployment) のようなレンタルのコンピューターで、`https://` アドレスで動かしている。設定すればログイントークンも使えます。
 
 ## 知っておきたいこと
 
@@ -49,13 +49,13 @@ ComfyUI-MCP は独立したオープンソースプロジェクトです。Comfy
 
 **ローカルモデルにはメモリが必要です。** グラフィックカードを ComfyUI と共有します。小さなモデルは難しい依頼が苦手です。
 
-**キャンバスを編集するのはパネルです。** 別の AI アプリを ComfyUI-MCP の MCP サーバーにつなぐと、ワークフローの実行と保存ができます。ほかの AI アプリ向けの接続では、[開いているキャンバスを見る](/docs/panel-observer)ことはできますが、編集はできません。
+**キャンバスを編集するのはパネルです。** 別の AI アプリを ComfyUI-MCP の MCP サーバーにつなぐと、ワークフローの実行と保存ができます。ほかの AI アプリ向けの接続では、[開いているキャンバスを見る](/panel-observer)ことはできますが、編集はできません。
 
-**両方を使うこともできます。** ComfyUI-MCP サーバーから [Comfy Cloud に処理を送る](/docs/ja/configuration)こともできます。
+**両方を使うこともできます。** ComfyUI-MCP サーバーから [Comfy Cloud に処理を送る](/ja/configuration)こともできます。
 
 ## ここから始める
 
-- [Agent Panel をセットアップする](/docs/ja/panel#セットアップ)
-- [AI を選ぶ](/docs/ja/backends)
-- [自分のコンピューター上のモデルを使う](/docs/ja/local-llms)
+- [Agent Panel をセットアップする](/ja/panel#セットアップ)
+- [AI を選ぶ](/ja/backends)
+- [自分のコンピューター上のモデルを使う](/ja/local-llms)
 - [Comfy のエージェントツール](https://docs.comfy.org/agent-tools)

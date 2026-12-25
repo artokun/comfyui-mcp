@@ -12,7 +12,7 @@ icon: "cloud"
 
 <Note>
 파드는 **ComfyUI + Manager + 에이전트 패널 UI**만 제공합니다. 에이전트의 뇌
-([패널 오케스트레이터](/docs/ko/panel))는 **자신의 머신에서 로컬로** 자신의
+([패널 오케스트레이터](/ko/panel))는 **자신의 머신에서 로컬로** 자신의
 구독으로 실행됩니다 — 그래서 클라우드 파드가 LLM에 GPU 시간을 태우지 않고,
 API 키나 에이전트 로그인이 상자에 닿지 않습니다. [토폴로지](#토폴로지-에이전트가-실행되는-곳)를
 참고하세요.
@@ -45,9 +45,9 @@ ComfyUI-Manager v2가 구워져 있고, 설정이 없습니다:
 ## 에이전트 패널에서 배포하고 제어하기 (v0.44+)
 
 **comfyui-mcp 0.44**부터, RunPod 콘솔을 건드리거나 CLI
-명령을 실행할 필요가 전혀 없습니다 — [에이전트 패널](/docs/ko/panel)에 파드를
+명령을 실행할 필요가 전혀 없습니다 — [에이전트 패널](/ko/panel)에 파드를
 배포, 연결, 감시, 정지하는 **RunPod 제어판**이 있고, 같은 제어 시트가
-[모바일 앱](/docs/ko/mobile)에도 실립니다.
+[모바일 앱](/ko/mobile)에도 실립니다.
 
 1. **키를 한 번 설정하세요.** 패널의 **API 키** 카드에
    `RUNPOD_API_KEY`를 붙여넣으세요. `~/.comfyui-mcp/.env`에 서버 측으로 저장됩니다 — 브라우저에는
@@ -91,7 +91,7 @@ comfyui-mcp 자체가 사라졌을 때만 발동합니다 (또는 파드가 종�
 
 <Note>
 ComfyUI용 GPU 임대가 처음이신가요? 블로그가 전체 흐름을 처음부터 끝까지 걷습니다:
-[임대한 클라우드 GPU에서 ComfyUI 실행하기](/docs/blog/runpod-comfyui).
+[임대한 클라우드 GPU에서 ComfyUI 실행하기](/blog/runpod-comfyui).
 </Note>
 
 이 페이지의 나머지는 **수동 / CLI 경로**입니다 — 여전히 완전히 지원되며,
@@ -135,7 +135,7 @@ Private Network Access). 터널이 브리지에 유효 TLS `wss://` URL을 줍�
 ComfyUI 요청(HTTP + 대기열 감시자 WebSocket)을 타므로, 커넥터가 게이트를
 통과하는 동안 사람 로그인 페이지는 브라우저용으로 그대로 있습니다.
 
-로그인이 필요한 ComfyUI의 주소를 ComfyUI 설정에서 지정했다면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/docs/ko/panel#주소-확인). 셸에 `COMFYUI_URL`이 설정된 상태에서 ComfyUI-MCP가 1.2.7 이하 버전에서 스스로 업데이트했다면 ComfyUI-MCP를 한 번 다시 시작하세요.
+로그인이 필요한 ComfyUI의 주소를 ComfyUI 설정에서 지정했다면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/ko/panel#주소-확인). 셸에 `COMFYUI_URL`이 설정된 상태에서 ComfyUI-MCP가 1.2.7 이하 버전에서 스스로 업데이트했다면 ComfyUI-MCP를 한 번 다시 시작하세요.
 </Note>
 
 ### 모든 것을 자신의 컴퓨터에 두기 (Cloudflare 없이)
@@ -155,7 +155,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 
 위의 어느 쪽 대신, 기본 Cloudflare 퀵 터널에 대한 **안정적인, 셀프호스팅
 대안** — 자체 도메인, 일시적 호스트명 없음, 그 홉의 완전한 소유 — 을
-원하나요? [셀프호스팅 릴레이](/docs/ko/self-hosted-relay)를 참고하세요.
+원하나요? [셀프호스팅 릴레이](/ko/self-hosted-relay)를 참고하세요.
 
 ## 토폴로지: 에이전트가 실행되는 곳
 
@@ -172,7 +172,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 파드는 의도적으로 **Node.js 에이전트, Agent SDK, LLM 클라이언트를 싣지 않습니다** —
 GPU 시간을 아무것도 아닌 데 태울 것입니다. 추론 루프는 머신에 살고,
 파드는 순수한 ComfyUI 백엔드입니다. 이것이 로컬 에이전트 패널이 쓰는 같은
-[원격 구동 모델](/docs/ko/panel)이며, ComfyUI가 localhost 대신 클라우드 GPU에
+[원격 구동 모델](/ko/panel)이며, ComfyUI가 localhost 대신 클라우드 GPU에
 있을 뿐입니다.
 
 ## 남는 것과 남지 않는 것
@@ -242,5 +242,5 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 ```
 
 ComfyUI를 배포하는 것이 아니라 **comfyui-mcp 자체**를 호스팅되고 인증된
-MCP 서버로 노출하려면, [원격 / 호스팅 커넥터](/docs/ko/remote-connector)를
+MCP 서버로 노출하려면, [원격 / 호스팅 커넥터](/ko/remote-connector)를
 참고하세요.
