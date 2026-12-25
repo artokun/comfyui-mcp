@@ -210,6 +210,9 @@
       "missing": "El modelo que elegiste, {model}, no está disponible en {server}. Elige otro en el menú de modelos: {models}. Para seguir con {model}, instálalo en {server} y luego Desconectar → Conectar.",
       "no_tools": "Ninguno de los modelos instalados en Ollama puede usar herramientas, así que el agente no puede trabajar con ellos: {models}. Ejecuta `ollama pull artokun/gemma4-comfyui-mcp:e4b` en una terminal; después Desconectar → Conectar."
     },
+    "message_dropped": "El agente de {provider} se detuvo dos veces de forma inesperada con el mensaje de abajo. No se le vuelve a enviar, tampoco junto con el siguiente. Puedes seguir escribiendo aquí. Si aún necesitas una respuesta, envíalo otra vez. Si el agente vuelve a detenerse, escribe el mensaje de otra forma o sin sus archivos adjuntos.",
+    "message_dropped_fresh": "Además, el agente empieza ahora una conversación nueva, porque la anterior hacía que se detuviera. Ya no sabe lo que se dijo aquí antes.",
+    "message_dropped_notice": "El agente de {provider} se detuvo dos veces de forma inesperada con un aviso que el panel le había enviado por su cuenta, por ejemplo sobre una ejecución terminada. Puedes seguir escribiendo aquí.",
     "message_queued_during_render": "Hay un render en marcha, así que he puesto tu mensaje en cola para dejar la GPU libre. Te respondo en cuanto termine.",
     "message_queued_opt_out": "Si prefieres chatear durante los renders, pon COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 en ~/.comfyui-mcp/.env y reinicia — el modelo local y ComfyUI compartirán la GPU, lo que puede ralentizar un render o dejarlo sin VRAM.",
     "new_chat_durable_clear_failed": "Se ha iniciado un chat nuevo, pero no se pudo borrar del disco la sesión guardada de la conversación anterior (falló la escritura — ¿sistema de archivos lleno o bloqueado?). Si el orquestador se reinicia antes de completarse el primer intercambio de esta conversación, puede reanudarse la conversación ANTIGUA; en ese caso inicia otro chat nuevo.",
@@ -218,12 +221,22 @@
     "options_change_failed": "No se pudo cambiar el modelo o el esfuerzo: {message}",
     "panel_heal": {
       "blocked": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y el nivel de seguridad de ComfyUI Manager no permite actualizarlo desde aquí. Quien administra este ComfyUI debe actualizar «{pack}» a la versión {version} o posterior y reiniciar ComfyUI. Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
-      "checkout": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y ComfyUI Manager no puede actualizarlo, porque su carpeta es una copia de git con una rama propia o cambios propios. Mueve esa carpeta fuera de custom_nodes, a otro lugar, para que no se pierda nada de lo que contiene. No basta con cambiarle el nombre dentro de custom_nodes. Reinicia ComfyUI, instala «{pack}» en ComfyUI-Manager y vuelve a reiniciar ComfyUI. O bien, si usas git, deja la carpeta donde está, cámbiala a la rama main, haz un pull y reinicia ComfyUI. Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
-      "download": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y ComfyUI Manager no pudo descargar la nueva versión. Comprueba que el equipo donde se ejecuta ComfyUI tiene acceso a internet. Después, actualiza «{pack}» en ComfyUI-Manager a la versión {version} o posterior, reinicia ComfyUI y recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
-      "failed": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y no se pudo actualizar automáticamente. En ComfyUI-Manager, reinstala «{pack}» en la versión {version} o posterior y reinicia ComfyUI. Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
-      "forked": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura. Es una copia modificada, así que no se ha tocado. Actualiza tu copia a la versión {version} del panel o posterior y reinicia ComfyUI. O bien, para usar el panel original, elimina primero tu copia de la carpeta custom_nodes, para que nunca haya dos, y después instala «{pack}» en ComfyUI-Manager y reinicia ComfyUI. Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
-      "manual": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y ComfyUI Manager no puede actualizarlo, porque no instaló esta copia o porque la copia está dañada. Mueve su carpeta fuera de custom_nodes, a otro lugar. No basta con cambiarle el nombre dentro de custom_nodes. Reinicia ComfyUI, instala «{pack}» en ComfyUI-Manager y vuelve a reiniciar ComfyUI. Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
-      "waiting": "Actualizando el panel Agent. Esperando a ComfyUI Manager; puede tardar unos 3 minutos."
+      "checkout": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y ComfyUI Manager no puede actualizarlo, porque su carpeta es una copia de git con una rama propia o cambios propios. Si usas git, deja la carpeta donde está, cámbiala a la rama main, haz un pull y reinicia ComfyUI. Si git dice que tienes cambios locales, ejecuta antes `git stash`. Si no usas git: {move} Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
+      "download": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y ComfyUI Manager no pudo descargar la nueva versión. Comprueba que el equipo donde se ejecuta ComfyUI tiene acceso a internet. {install} Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
+      "failed": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y no se pudo actualizar automáticamente. {install} Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
+      "forked": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura. Es una copia modificada, así que no se ha tocado. Actualiza tu copia a la versión {version} del panel o posterior y reinicia ComfyUI. O bien, para usar el panel original: {move} Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
+      "git_copy": "La carpeta de este panel es una copia de git. Si habías cambiado sus archivos, es posible que ComfyUI Manager haya apartado tus cambios. Si no están en la carpeta, mira en `git stash list`, en las ramas cuyo nombre empieza por `backup_` y en `git reflog`.",
+      "install": "En ComfyUI-Manager, busca «{pack}». Haz clic en el número de versión de su tarjeta, elige {version} o posterior (guíate por el número), baja hasta el final de esa lista y pulsa el botón «Instalar» que hay allí. Después reinicia ComfyUI.",
+      "manual": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura y ComfyUI Manager no puede actualizarlo, porque no instaló esta copia o porque la copia está dañada. {move} Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac).",
+      "move": "Lee estos pasos hasta el final antes de empezar, porque este chat no está disponible mientras el panel esté fuera de su sitio. Mueve la carpeta del panel fuera de custom_nodes, a otro lugar. No basta con cambiarle el nombre dentro de custom_nodes. Reinicia ComfyUI. {install} Si no se puede instalar la nueva versión, devuelve la carpeta a su sitio y reinicia ComfyUI: así se recupera el estado anterior.",
+      "reload": "El panel está actualizado. Recarga esta página; si has cambiado tu flujo de trabajo, guárdalo antes.",
+      "waiting": "Actualizando el panel Agent. Esperando a ComfyUI Manager; puede tardar unos 3 minutos.",
+      "outdated": "⚠️ Este panel es demasiado antiguo para conectarse de forma segura. ComfyUI Manager no ha permitido actualizar el panel, así que no se ha cambiado nada. Quien administra este ComfyUI debe actualizar primero ComfyUI, después «{pack}» a la versión {version} o posterior, y reiniciar ComfyUI. Después, recarga esta página con Ctrl+Mayús+R (Cmd+Mayús+R en Mac)."
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager no ha permitido actualizar el panel, así que no se ha cambiado nada.",
+      "git": "Detén ComfyUI. En la carpeta \"{folder}\", ejecuta `git pull`. Si git dice que se sobrescribirían archivos, añade .disabled al nombre de la carpeta y ejecuta en su lugar `git clone https://github.com/artokun/comfyui-mcp-panel` en custom_nodes. Después inicia ComfyUI.",
+      "registry": "Para actualizarlo tú, necesitas Git. Detén ComfyUI y mueve la carpeta \"{folder}\" fuera de custom_nodes, a otro lugar. Después ejecuta `git clone https://github.com/artokun/comfyui-mcp-panel` en custom_nodes y vuelve a iniciar ComfyUI."
     },
     "pi_no_credential": "pi no tiene ninguna credencial de proveedor utilizable — la conexión saludaría como lista y luego fallaría con tu primer mensaje. Configura un proveedor: define una clave API de proveedor (por ejemplo OPENAI_API_KEY / CEREBRAS_API_KEY) y reinicia el orquestador, o ejecuta `pi` una vez y `/login` (se guarda en ~/.pi/agent/auth.json); después Desconectar → Conectar. Si ya hiciste alguna de las dos cosas, comprueba que la entrada esté completa — un registro de ~/.pi/agent/auth.json sin `key`, un proveedor de models.json sin `apiKey`, o GOOGLE_APPLICATION_CREDENTIALS apuntando a un archivo inexistente no pueden autenticarse. https://pi.dev",
     "restart_lost": {
@@ -245,6 +258,20 @@
     "update": {
       "incomplete": "Una actualización de ComfyUI-MCP no ha terminado después de un minuto, así que el agente no pudo iniciarse. Tu mensaje se conserva y se enviará junto con el siguiente. Espera un poco y vuelve a escribir. Si sigue así, instala ComfyUI-MCP de nuevo y reinícialo.",
       "waiting": "Se está instalando una actualización de ComfyUI-MCP. Tu mensaje se conserva y se enviará en cuanto termine, normalmente en menos de un minuto."
+    },
+    "stopped_mid_action": "El agente de {provider} se detuvo de forma inesperada después de haber empezado una acción. La tarea no se le vuelve a enviar automáticamente, porque la acción podría ejecutarse dos veces. Comprueba qué ha ocurrido ya, por ejemplo en el lienzo y en la cola. Después envía tu mensaje de nuevo o escribe cómo seguir.",
+    "switch": {
+      "unanswered": "Lo último que escribiste a {provider} se quedó sin respuesta, porque antes se cambió de proveedor. Lo encontrarás en tu chat con {provider}. Envíalo de nuevo si todavía quieres una respuesta."
+    },
+    "panel_update": {
+      "prepared": "Hay una actualización del panel lista. Reinicia ComfyUI para completarla y después recarga esta página.",
+      "missed": "Hay un panel más reciente, pero ComfyUI Manager no lo ha instalado.",
+      "older": "ComfyUI Manager ha instalado una versión más antigua del panel: {version}.",
+      "copies": "Hay dos copias de este panel instaladas. Conserva custom_nodes/{own}. Cierra ComfyUI, cambia el nombre de custom_nodes/{other} a {other}.disabled y vuelve a abrir ComfyUI.",
+      "copies_unsure": "Este panel está dos veces en custom_nodes: {own} y {other}. Cierra ComfyUI. Si una de las dos es un enlace a la otra, cambia solo el nombre del enlace; si no, el de la que no necesites. Añade .disabled al final del nombre y vuelve a abrir ComfyUI.",
+      "outdated": "Hay un panel más reciente, pero ComfyUI Manager no puede instalarlo porque este ComfyUI es demasiado antiguo. Primero actualiza ComfyUI y reinícialo.",
+      "gone": "Se pidió a ComfyUI Manager que actualizara el panel y ahora la carpeta \"{folder}\" ya no está. Para recuperar el panel, necesitas Git. Detén ComfyUI, ejecuta `git clone https://github.com/artokun/comfyui-mcp-panel` en custom_nodes y vuelve a iniciar ComfyUI.",
+      "gone_off": "El panel ya no está en \"{folder}\", pero hay una copia desactivada. Para usar esa copia, detén ComfyUI, cambia el nombre de \"{off}\" a \"{folder}\" y vuelve a iniciar ComfyUI."
     }
   }
 }

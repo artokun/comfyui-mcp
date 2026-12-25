@@ -18,6 +18,7 @@ import { parseSessionIdleMs, startHttpServer } from "./transport/http.js";
 import { resolveToolSurfacePolicy } from "./tools/tool-surface-filter.js";
 import { applyConnectUrl, isLocalMode } from "./config.js";
 import { ensurePanelInstalled } from "./services/panel-installer.js";
+import { SECOND_COPY_STEPS } from "./services/panel-recovery.js";
 import { adoptOrphanedDownloadJobs } from "./services/download-jobs.js";
 import { checkAndSelfUpdate } from "./services/self-update.js";
 import { tr } from "./i18n/index.js";
@@ -107,7 +108,7 @@ function ensurePanelOnLoad(): void {
         case "shadowed":
           logger.warn(
             "Panel auto-install: a SHADOW copy in custom_nodes may be served instead of the real panel (#641). " +
-              "Move the backup dir OUT of custom_nodes and hard-refresh the ComfyUI tab.",
+              SECOND_COPY_STEPS,
             res,
           );
           break;

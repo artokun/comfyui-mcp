@@ -221,6 +221,7 @@ function makeDeps(opts: {
       const i = counters.liveQueueProbes++;
       const seq = opts.liveQueue;
       if (seq && i < seq.length) return seq[i];
+      if (opts.managerQueueAvailability === "absent") return undefined;
       return { pending: 0, inProgress: 0, processing: false };
     },
     probeManagerQueueAvailability: async () => opts.managerQueueAvailability ?? "available",
@@ -646,11 +647,28 @@ describe("runPanelAction", () => {
     });
     const r = await runPanelAction("update", h.deps);
     expect(r.action).toBe("update");
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(r.previousVersion).toBe("0.11.28");
     expect(r.installedVersion).toBe("0.11.32");
     expect(r.restartRequired).toBe(true);
     expect(r.message).toMatch(/0\.11\.28.*0\.11\.32/);
+  });
+
+  it.each([[true, true], [false, false]])("says where edits are only for a git copy (%s)", async (gitCheckout, said) => {
+    const dir = join(CUSTOM_NODES, "comfyui-mcp-panel");
+    const pyPath = join(dir, "pyproject.toml");
+    const h = makeDeps({
+      comfyuiPath: COMFY,
+      files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.28") },
+      updateDetails: { total_count: 1, done_count: 1, is_processing: false },
+      onUpdate: ({ files }) => {
+        files[pyPath] = pyproject(PANEL_REGISTRY_ID, "0.11.32");
+      },
+    });
+    const update = h.deps.update;
+    const r = await runPanelAction("update", { ...h.deps, update: async (o) => ({ ...(await update(o)), gitCheckout }) });
+    expect(r.message.includes("git stash list")).toBe(said);
+    expect(r.result.gitCheckout).toBe(gitCheckout);
   });
 
   it("#639: git-HEAD advances WITHOUT a version bump (nightly) → updated + restart", async () => {
@@ -697,7 +715,7 @@ describe("runPanelAction", () => {
       PanelInstallError,
     );
     // The update was actually attempted (not short-circuited).
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     // And the diagnostic names the stale-Manager cause + the still-installed version.
     await expect(runPanelAction("update", h.deps)).rejects.toThrow(
       /did NOT apply|stale ComfyUI-Manager|0\.11\.28/,
@@ -1073,9 +1091,24 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
       },
     });
     const r = await runPanelAction("update", h.deps);
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.installedVersion).toBe("0.11.35");
+  });
+
+  it.each([true, false])("a Manager that is there keeps the git fallback from merging (it answered the update: %s)", async (answered) => {
+    const h = makeDeps({
+      comfyuiPath: COMFY,
+      files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
+      revs: { [dir]: REV_A },
+      ...(answered ? { updateDetails: LEGACY_NOOP } : { updateThrows: "ComfyUI-Manager answered 500" }),
+      upstreamRev: REV_B,
+      onGitPull: () => "Updating aaaaaaaa..bbbbbbbb\nFast-forward",
+    });
+    const err = await runPanelAction("update", h.deps).catch((e) => e);
+    expect(err).toMatchObject({ name: "PanelUpdateRefusedError", news: { outcome: "missed", dir, gitCopy: true } });
+    expect(err.message).toMatch(/Nothing else was tried.*run `git pull`\. If git says that files would be overwritten, add \.disabled .* run `git clone /);
+    expect(h.gitPulls).toEqual([]);
   });
 
   it("an unreadable Manager probe still refuses the git fallback", async () => {
@@ -1109,7 +1142,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     expect(String(err?.message ?? err)).toMatch(/did NOT apply/);
     expect(String(err?.message ?? err)).toMatch(/v2/);
     // On a non-legacy host an empty queue is an outage/failed enqueue: no git mutation.
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([]);
   });
 
@@ -1167,6 +1200,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824: the report's exact signature (total 0, done 1) + HEAD BEHIND upstream → pinned ff-only applies the update, verified", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1180,7 +1214,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
       },
     });
     const r = await runPanelAction("update", h.deps);
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.previousVersion).toBe("0.11.32");
     expect(r.installedVersion).toBe("0.11.35");
@@ -1195,6 +1229,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824: incoherent-but-idle signature on a v2 (Manager 4.x) host → verification still fires (its warrant is git's proof, not the Manager signature)", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1223,6 +1258,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#2916: our own untracked .comfyui-mcp-integrity.json does not make the checkout dirty", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1460,6 +1496,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // discloses rather than refuses — but an unreadable HEAD is not evidence
     // that another writer touched the tree, and must not be reported as such.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1512,6 +1549,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824: unreadable HEAD AND a dirty worktree AFTER the merge -> the DIRTY evidence wins", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1556,6 +1594,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824 P0: a write lands DURING the merge -> the merge is disclosed, never reported as success", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1582,12 +1621,13 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824 P0: a Manager task appears DURING the merge -> disclosed, never reported as success", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
       updateDetails: IDLE_SNAPSHOT,
       upstreamRev: REV_B,
-      liveQueue: [{ pending: 0, inProgress: 0, processing: false }, WORKING],
+      liveQueue: [undefined, undefined, WORKING],
       onGitPull: ({ files, revs }) => {
         files[pyPath] = pyproject(PANEL_REGISTRY_ID, "0.11.35");
         revs[dir] = REV_B;
@@ -1601,7 +1641,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     expect(msg).toMatch(/did not hold all the way through/);
     expect(msg).toMatch(/is_processing=true/);
     expect(h.gitPulls).toEqual([dir]);
-    expect(h.counters.liveQueueProbes).toBe(2);
+    expect(h.counters.liveQueueProbes).toBe(3);
   });
 
   it("#824 P0: the merge leaves a THIRD HEAD on a clean tree -> disclosed, never reported as success", async () => {
@@ -1610,6 +1650,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // REV_B leaves HEAD at REV_B (or, if it was already there, unmoved) — a
     // third revision means somebody else's commit landed inside the window.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1638,6 +1679,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // not "nothing else did" — and the merge has run, so the honest register is
     // disclosure, not a claim that nothing happened.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1667,6 +1709,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // likeliest cause of the failure (another writer in this checkout) is
     // precisely the case where the second is FALSE.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1699,6 +1742,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // tells the user the directory is no longer in its pre-update state, which
     // nothing established.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1724,6 +1768,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824: a failed merge with an unreadable HEAD AND a dirty tree reports the DIRTY evidence", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1753,6 +1798,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // not determine whether the merge applied partially", which is not "it did
     // not apply" — and it must not swallow the merge error either.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1779,6 +1825,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     // what licenses the reassuring wording, so it must still be given. A fix
     // that refused to say anything here would have overshot into alarm.
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1820,6 +1867,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("#824: a genuinely quiescent window brackets the merge - probed before AND after", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1835,7 +1883,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     expect(r.installedVersion).toBe("0.11.35");
     expect(h.gitPulls).toEqual([dir]);
     // Both halves of the bracket ran: the snapshot alone never authorized it.
-    expect(h.counters.liveQueueProbes).toBe(2);
+    expect(h.counters.liveQueueProbes).toBe(3);
   });
 
   it("#824: the legacy-3.x entry brackets its merge TOO - a stale-3.x verdict is not an idle checkout", async () => {
@@ -1960,6 +2008,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("legacy no-op + real git checkout + pull advances it → updated via the fallback (verified)", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -1976,7 +2025,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     });
     const r = await runPanelAction("update", h.deps);
     // The Manager path was tried first, then the fallback ran on the panel dir.
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     expect(r.action).toBe("update");
     expect(r.previousVersion).toBe("0.11.32");
@@ -1988,6 +2037,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("fallback moves git-HEAD only (nightly, no version bump) → updated", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },
       revs: { [dir]: REV_A },
@@ -2016,7 +2066,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     await expect(runPanelAction("update", h.deps)).rejects.toBeInstanceOf(
       PanelInstallError,
     );
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([dir]);
     await expect(runPanelAction("update", h.deps)).rejects.toThrow(
       /did NOT apply|git fallback.*failed|0\.11\.32/,
@@ -2036,7 +2086,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     expect(err).toBeInstanceOf(PanelInstallError);
     expect(String(err?.message ?? err)).toMatch(/worktree root|DIFFERENT checkout|REFUSED/);
     // The Manager was tried, but the fallback never fired a mutation anywhere.
-    expect(h.updates).toEqual([{ id: PANEL_REGISTRY_ID }]);
+    expect(h.updates).toMatchObject([{ id: PANEL_REGISTRY_ID }]);
     expect(h.gitPulls).toEqual([]);
   });
 
@@ -2298,6 +2348,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
 
   it("locally-AHEAD checkout (HEAD ≠ upstream): NOT 'at tip', throws unverifiable", async () => {
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.35") },
       revs: { [dir]: REV_A },
@@ -2455,6 +2506,7 @@ describe("runPanelAction #724 git fallback (legacy Manager 3.x no-op)", () => {
     const bak = ".comfyui-agent-panel.bak-0.11.28";
     const dirs: string[] = [];
     const h = makeDeps({
+      managerQueueAvailability: "absent",
       comfyuiPath: COMFY,
       dirs,
       files: { [pyPath]: pyproject(PANEL_REGISTRY_ID, "0.11.32") },

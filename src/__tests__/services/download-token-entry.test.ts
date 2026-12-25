@@ -34,7 +34,7 @@ describe("tokenEntryPlaces", () => {
     expect(card).toBeGreaterThan(-1);
     expect(legacy).toBeGreaterThan(card);
     expect(env).toBeGreaterThan(legacy);
-    expect(civitai).toContain("status pill");
+    expect(civitai).toContain("gear at the top");
 
     const hf = tokenEntryPlaces("HF_TOKEN");
     expect(hf).toContain("Settings › “Set HuggingFace token…”");

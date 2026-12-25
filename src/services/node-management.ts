@@ -45,6 +45,7 @@ import {
   resolveComfyCliExecutable,
   runComfyCliSync,
 } from "./comfy-cli.js";
+import { assertNotOlder, readOfferedPanel } from "./panel-offer.js";
 import { withPanelMutationLock, withPanelPinGuard, targetsPanelPackExactly } from "./panel-pin-guard.js";
 import {
   ambiguousBareNameRefusal,
@@ -115,6 +116,9 @@ import { MANAGER_VERSION_ROUTES, parseManagerMajor } from "./manager-version.js"
 const MANAGER_CLIENT_ID = "comfyui-mcp";
 
 export class NodeManagementError extends ComfyUIError {
+  /** Manager took the order to update a pack, and only the check afterwards failed. This is what
+   *  the result would have been. */
+  accepted?: NodeOpResult;
   constructor(message: string, details?: unknown) {
     super(message, "NODE_MANAGEMENT_ERROR", details);
     this.name = "NodeManagementError";
@@ -2400,6 +2404,7 @@ async function enqueueV2BatchTask(
           `ComfyUI-Manager batch reported the ${op} of "${String(body.id ?? "?")}" as failed ` +
             "(check the ComfyUI server log for the underlying error — security_level " +
             "gating is a common cause).",
+          { kind: MANAGER_BATCH_REFUSED },
         );
       }
       return res;
@@ -3059,7 +3064,9 @@ export function findPackOnDisk(id: string, comfyuiBase: string): DiskPackPresenc
     };
   }
   const wanted = packDirNameCandidates(id);
-  for (const entry of entries) {
+  // A copy that ComfyUI doesn't load counts only when there is no other one.
+  const off = (entry: import("node:fs").Dirent): number => Number(entry.name.endsWith(".disabled"));
+  for (const entry of [...entries].sort((a, b) => off(a) - off(b))) {
     if (!(entry.isDirectory() || entry.isSymbolicLink())) continue;
     if (entry.name.startsWith(".")) continue;
     const dirName = entry.name.toLowerCase().replace(/\.disabled$/, "");
@@ -3364,11 +3371,11 @@ export type PackPresence =
    * the tracking claim is unknown — callers must not assert "Manager does not
    * track it" or that a queued op resolved to nothing.
    */
-  | { state: "on-disk"; dir: string; managerListReadable: boolean; listError?: string }
+  | { state: "on-disk"; dir: string; managerListReadable: boolean; listError?: string; listFailure?: unknown }
   /** Every source that could be consulted agrees the pack is not there. */
   | { state: "absent"; evidence: "manager-only" | "manager+disk"; scanned?: string; unmatched?: boolean }
   /** No consulted source could answer — never reported as absence. */
-  | { state: "unverifiable"; reason: string };
+  | { state: "unverifiable"; reason: string; listFailure?: unknown };
 
 /**
  * The disk half of a presence answer, captured at OPERATION ENTRY. Every
@@ -3428,13 +3435,18 @@ export async function resolvePackPresence(
 
   let installed: InstalledNode[] | undefined;
   let listError: string | undefined;
+  let listFailure: unknown;
   try {
     installed = await listInstalledNodesAt(base);
   } catch (err) {
     listError = err instanceof Error ? err.message : String(err);
+    listFailure = err;
   }
   if (installed) {
-    const node = findInstalledNode(id, installed);
+    // A second copy of the panel that is switched off is not the one in use.
+    const node =
+      (targetsPanelPackExactly(id) ? findInstalledNode(id, installed.filter((n) => n.enabled !== false)) : undefined) ??
+      findInstalledNode(id, installed);
     if (node) return { state: "manager-listed", node };
   }
 
@@ -3445,6 +3457,7 @@ export async function resolvePackPresence(
       dir: disk.dir,
       managerListReadable: installed !== undefined,
       listError,
+      listFailure,
     };
   }
 
@@ -3462,6 +3475,7 @@ export async function resolvePackPresence(
       state: "unverifiable",
       reason:
         `ComfyUI-Manager's installed-pack list could not be read (${listError}).` + diskNote,
+      listFailure,
     };
   }
   // Until Manager has loaded its catalogue, minutes after ComfyUI starts, it lists a git
@@ -3911,6 +3925,38 @@ function discardFailedClone(
  */
 const LEGACY_MANAGER_SECURITY_ERROR =
   "A security error has occurred. Please check the terminal logs";
+
+const MANAGER_BATCH_REFUSED = "manager-batch-refused";
+
+/**
+ * ComfyUI-Manager turned a change down for its security settings, so nothing here may make that
+ * change another way. A batch that was turned down says no reason before Manager 4.7; for an
+ * update, the security level is the only one there is.
+ */
+export function isManagerSecurityRefusal(err: unknown): boolean {
+  if (!(err instanceof NodeManagementError)) return false;
+  const details = err.details as { kind?: unknown; status?: unknown; body?: unknown } | undefined;
+  return (
+    details?.kind === MANAGER_BATCH_REFUSED ||
+    details?.status === 403 ||
+    isManagerOwnedGitPolicy403(details?.body)
+  );
+}
+
+/** The refusal is about the age of ComfyUI, not about settings. */
+export function isOutdatedComfyUIRefusal(err: unknown): boolean {
+  if (!(err instanceof NodeManagementError)) return false;
+  // Manager says it as early as when its list of packs is read.
+  if (err.cause) return isOutdatedComfyUIRefusal(err.cause);
+  const body = (err.details as { body?: unknown } | undefined)?.body;
+  return typeof body === "string" && /"error"\s*:\s*"comfyui_outdated"/.test(body);
+}
+
+/** The same for the result of a Manager task. Installs and updates answer a bare "failed" only
+ *  when the security level forbids them. */
+export function isSecurityRefusalResult(result: string | undefined): boolean {
+  return result === "failed" || /security (configuration|level|policy|error)/i.test(result ?? "");
+}
 
 /**
  * Keep the old plain-text Manager response working without treating arbitrary
@@ -5500,8 +5546,10 @@ export class PackNotResolvedError extends NodeManagementError {
     message: string,
     /** Manager may still find it: its list could not be read, or shows the pack unmatched. */
     readonly notYet: boolean,
+    cause?: unknown,
   ) {
     super(message);
+    if (cause !== undefined) this.cause = cause;
   }
 }
 
@@ -5539,6 +5587,7 @@ async function resolveTrackedForOp(
             `Manager can ${op} it could NOT be determined and NOTHING was queued. Check ` +
             `that ComfyUI-Manager is reachable, then retry.`,
         !presence.managerListReadable,
+        presence.listFailure,
       );
     case "absent":
       throw new PackNotResolvedError(
@@ -5559,6 +5608,7 @@ async function resolveTrackedForOp(
           `the ${op} was NOT queued — a ${op} queued blind would drain silently whether ` +
           `or not it did anything. Check that ComfyUI-Manager is reachable, then retry.`,
         true,
+        presence.listFailure,
       );
   }
 }
@@ -5580,6 +5630,8 @@ export interface UpdateOptions {
    *  ComfyUI starts. An install task for a version needs no catalogue. A git checkout
    *  has no registry version to move to, so it is updated as usual. */
   version?: string;
+  /** The panel's version on disk, where the caller has read it. */
+  installed?: string;
 }
 
 /** Does this update target refer to ComfyUI-Manager itself (any spelling)? */
@@ -5760,6 +5812,17 @@ export async function updateCustomNode(opts: UpdateOptions): Promise<NodeOpResul
   );
 }
 
+/** The version that the panel on this ComfyUI names itself. */
+async function servedPanelVersion(base: string): Promise<string | undefined> {
+  try {
+    const res = await comfyuiFetch(`${base}/comfyui_mcp_panel/version`, { signal: AbortSignal.timeout(10_000) });
+    const { version } = res.ok ? ((await res.json()) as { version?: unknown }) : {};
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function updateCustomNodeImpl(
   opts: UpdateOptions,
 ): Promise<NodeOpResult> {
@@ -5821,6 +5884,13 @@ async function updateCustomNodeImpl(
     // Single-pack update → unified task; UpdatePackParams uses node_name/node_ver.
     const registryVersion = /^\d+\.\d+/.test(tracked.version ?? "");
     gitCheckout = tracked.version !== undefined && !registryVersion;
+    // Manager installs whatever the registry offers. It pulls a git copy, except up to 3.x.
+    if (targetsPanelPackExactly(tracked.cnrId ?? "") && (registryVersion || (await detectManagerApi(base)) === "legacy")) {
+      assertNotOlder(
+        opts.version ?? (await readOfferedPanel())?.version,
+        opts.installed ?? (registryVersion ? tracked.version : await servedPanelVersion(base)),
+      );
+    }
     const queued =
       opts.version && tracked.cnrId && registryVersion
         ? await queueManagerTaskTracked(
@@ -5834,7 +5904,14 @@ async function updateCustomNodeImpl(
     // VERIFY (#730): the drain passes trivially for an id Manager never
     // enqueued (total_count 0 — the "Queued + updated" lie in the issue).
     // Require the pack to resolve SOMEWHERE post-op before claiming success.
-    await assertPackPresentAfterOp(id, "update", base, status, presenceCtx);
+    try {
+      await assertPackPresentAfterOp(id, "update", base, status, presenceCtx);
+    } catch (err) {
+      if (err instanceof NodeManagementError) {
+        err.accepted = { mechanism: "manager-http", message: err.message, details: status, managerBase: base, taskUiId, gitCheckout };
+      }
+      throw err;
+    }
   }
   return {
     mechanism: "manager-http",

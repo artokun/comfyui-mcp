@@ -1,5 +1,11 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import type { Locale } from "../../i18n/index.js";
+import { pairingFilePath, PROOF_PANEL_VERSION } from "../../services/bridge-pairing.js";
 import { PackNotResolvedError } from "../../services/node-management.js";
+import { updateInManager } from "../../services/panel-version-step.js";
 import { createPanelHealer, readUpdateResult, type PanelHealDeps, type Refusal, type UpdateAnswer } from "../../services/panel-remote-heal.js";
 
 const BASE = "https://pod.example";
@@ -29,8 +35,11 @@ function setup(over: Partial<PanelHealDeps> = {}) {
     sleep: async (ms) => void (clock += ms),
     now: () => clock,
     tell: (m) => void calls.push(`tell: ${m}`),
+    gitCopyUpdated: (base) => void calls.push(`git copy: ${base}`),
     ...over,
   };
+  // `undefined` in `over` asks for the real one.
+  for (const key of Object.keys(over) as Array<keyof PanelHealDeps>) if (over[key] === undefined) delete deps[key];
   const page = (tabId = "t", panelVersion: string | undefined = "1.2.1") => ({
     tabId,
     panelVersion,
@@ -86,14 +95,14 @@ describe("createPanelHealer", () => {
     expect(calls).toEqual(["update", "restart"]);
   });
 
-  it("asks for the version it read, and keeps asking while Manager is still loading", async () => {
+  it("only ever asks for the version it read, and keeps asking while Manager is still loading", async () => {
     const asked: Array<string | undefined> = [];
     const { heal, calls, page } = setup({
       update: async (_target, version) => (asked.push(version) === 4 ? OK : LOADING),
     });
     const p = page();
     await heal(p);
-    expect(asked).toEqual(["1.2.2", undefined, "1.2.2", undefined]);
+    expect(asked).toEqual(["1.2.2", "1.2.2", "1.2.2", "1.2.2"]);
     expect(calls).toEqual(["restart"]);
     expect(p.reload).toHaveBeenCalledOnce();
   });
@@ -141,23 +150,6 @@ describe("createPanelHealer", () => {
     const { heal, calls, page } = setup({ target: () => ({ base, holds: () => true }) });
     await heal({ ...page(), origin: base });
     expect(calls).toEqual([]);
-  });
-
-  it("restarts once for a version that does not take, even in a new process", async () => {
-    let remembered: string | undefined;
-    const over = {
-      restart: async () => (calls.push("restart"), undefined),
-      restartedFor: () => remembered,
-      noteRestart: (_b: string, v?: string) => void (remembered = v),
-    };
-    const calls: string[] = [];
-    const first = setup(over);
-    await first.heal(first.page());
-    first.advance(60 * 60_000);
-    await first.heal(first.page());
-    const second = setup(over);
-    await second.heal(second.page());
-    expect(calls).toEqual(["restart"]);
   });
 
   it("does not restart when it cannot remember that it did", async () => {
@@ -229,18 +221,31 @@ describe("createPanelHealer", () => {
 
   it("does not count a reload that never reached the page", async () => {
     const { heal, page } = setup({ installedVersion: async () => "1.3.0" });
-    const gone = { ...page(), reload: vi.fn(async () => false) };
+    const gone = { ...page(), here: () => false, reload: vi.fn(async () => false) };
     for (let i = 0; i < 4; i += 1) await heal(gone);
+    expect(gone.say).not.toHaveBeenCalled();
     const p = page();
     await heal(p);
     expect(p.reload).toHaveBeenCalledOnce();
   });
 
+  it("says once to save and reload when the page refuses, and still reloads it later", async () => {
+    const { heal, page } = setup({ installedVersion: async () => "1.3.0" });
+    const unsaved = { ...page(), locale: "fr" as const, reload: vi.fn(async () => false) };
+    await heal(unsaved);
+    await heal(unsaved);
+    expect(unsaved.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Rechargez cette page ; si vous avez modifié votre workflow, enregistrez-le/));
+    unsaved.reload.mockResolvedValue(true);
+    await heal(unsaved);
+    expect(unsaved.reload).toHaveBeenCalledTimes(3);
+    expect(unsaved.say).toHaveBeenCalledOnce();
+  });
+
   it("holds the restart back for a job queued while it was being prepared", async () => {
     let looks = 0;
     let sent = 0;
-    let remembered: string | undefined;
-    const heard: Array<string | undefined> = [];
+    let remembered = "";
+    const heard: string[] = [];
     const { heal, page } = setup({
       idle: async () => ++looks !== 4, // the look right before the first reboot
       restartedFor: () => remembered,
@@ -262,7 +267,7 @@ describe("createPanelHealer", () => {
   });
 
   it("does not remember a restart it never sent", async () => {
-    let remembered: string | undefined;
+    let remembered = "";
     const { heal, calls, page } = setup({
       restartedFor: () => remembered,
       noteRestart: (_b, v) => void (remembered = v),
@@ -271,7 +276,7 @@ describe("createPanelHealer", () => {
     });
     await heal(page());
     expect(calls).toEqual(["update", expect.stringMatching(/stayed busy/)]);
-    expect(remembered).toBeFalsy();
+    expect(remembered).toBe("");
   });
 
   it("keeps asking a Manager that needs ten minutes to load", async () => {
@@ -301,7 +306,7 @@ describe("createPanelHealer", () => {
     await heal(p);
     expect(calls).toEqual(["update", "restart", expect.stringMatching(/still the old version/)]);
     expect(p.reload).not.toHaveBeenCalled();
-    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/reinstall "comfyui-agent-panel" in version 1\.2\.2/));
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/could not be updated automatically\. In ComfyUI-Manager, search for "comfyui-agent-panel".*choose 1\.2\.2 or newer/));
     // The same tab hears it once, a new one hears it too, and neither hears the reason.
     await heal(p);
     advance(31 * 60_000);
@@ -363,9 +368,9 @@ describe("createPanelHealer", () => {
   });
 
   it.each([
-    ["at once when Manager knows its packs and the panel is not one", false, 1, /automatically: not in the list\./],
-    ["after 15 minutes when Manager never gets that far", true, 46, /did not accept the update: not in the list\./],
-  ])("gives up %s, and says why", async (_name, notYet, asked, message) => {
+    ["at once when Manager knows its packs and the panel is not one", false, 1, /not in the list\. Move the panel's folder out of custom_nodes/, /didn't install this copy.*Move the panel's folder out of custom_nodes/],
+    ["after 15 minutes when Manager never gets that far", true, 46, /did not accept the update: not in the list\./, /could not be updated automatically/],
+  ])("gives up %s, and says why", async (_name, notYet, asked, message, line) => {
     const update = vi.fn(async () => {
       throw new PackNotResolvedError("not in the list", notYet);
     });
@@ -376,7 +381,7 @@ describe("createPanelHealer", () => {
     expect(calls).toEqual([expect.stringMatching(message)]);
     expect(p.say.mock.calls.map(([line]) => line)).toEqual([
       ...(notYet ? [expect.stringMatching(/^Updating the Agent panel/)] : []),
-      expect.stringMatching(/could not be updated automatically/),
+      expect.stringMatching(line),
     ]);
   });
 
@@ -389,12 +394,12 @@ describe("createPanelHealer", () => {
     });
     const p = page();
     await heal(p);
-    expect(calls).toEqual([expect.stringMatching(/modified copy, so it was left alone.*remove it from custom_nodes before installing/)]);
+    expect(calls).toEqual([expect.stringMatching(/modified copy, so it was left alone.*Move the panel's folder out of custom_nodes.*search for "comfyui-agent-panel"/)]);
     expect(p.say).toHaveBeenCalledOnce();
     const line = p.say.mock.calls[0]![0];
     expect(line).toMatch(/It is a modified copy, so it was left alone\. Bring your copy up to panel version 1\.2\.2/);
     expect(line).not.toMatch(/reinstall/);
-    expect(line.indexOf("remove your copy")).toBeLessThan(line.indexOf('install "comfyui-agent-panel"'));
+    expect(line.indexOf("Move the panel's folder")).toBeLessThan(line.indexOf('search for "comfyui-agent-panel"'));
   });
 
   it("tells a page that opens during the wait too, in its own language", async () => {
@@ -423,7 +428,7 @@ describe("createPanelHealer", () => {
   });
 
   it.each<[Refusal, RegExp]>([
-    ["checkout", /Move that folder out of custom_nodes to another place/],
+    ["checkout", /its own changes\. If you use git, leave the folder where it is.*run `git stash` first\. If you don't use git: Read these steps to the end.*Move the panel's folder out of custom_nodes to another place/],
     ["manual", /didn't install this copy or the copy is damaged/],
   ])("says what to do at once, without waiting, for a %s refusal", async (why, line) => {
     const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why, said: "no" }));
@@ -437,26 +442,105 @@ describe("createPanelHealer", () => {
 
   it.each<[Refusal, RegExp]>([
     ["blocked", /security level of ComfyUI Manager/],
-    ["download", /couldn't download the new version/],
+    ["outdated", /needs to update ComfyUI first/],
     ["other", /could not be updated automatically/],
-  ])("tries once more, and never says it waits, for a %s refusal", async (why, line) => {
-    let at = 0;
-    const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why }));
-    const { heal, page } = setup({ update, now: () => at, sleep: async (ms) => void (at += ms) });
+  ])("takes a %s refusal as final: no other order, no restart, one message", async (why, line) => {
+    const update = vi.fn(async (_target: unknown, _version?: string): Promise<UpdateAnswer> => ({ ok: false, why }));
+    const { heal, calls, page } = setup({ update });
     const p = page();
     await heal(p);
-    expect(update).toHaveBeenCalledTimes(2);
-    expect(at).toBeLessThanOrEqual(10_000);
+    await heal(p);
+    expect(update.mock.calls.map(([, version]) => version)).toEqual(["1.2.2"]);
+    expect(calls).toEqual([expect.stringMatching(/^tell: /)]);
+    expect(p.reload).not.toHaveBeenCalled();
     expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(line));
   });
 
-  it("keeps trying the plain update when only the exact version is forbidden", async () => {
-    let tries = 0;
-    const { heal, calls, page } = setup({
-      update: async (_target, version) => (version ? { ok: false, why: "blocked" } : ++tries === 4 ? OK : LOADING),
-    });
+  // Manager's plain Install can offer an old version, so every text names the version step.
+  it.each(["checkout", "manual", "blocked", "outdated", "download", "other", "forked"] as const)(
+    "says how to choose the version, in every language and in the log, for %s",
+    async (why) => {
+      const moves = why === "checkout" || why === "manual" || why === "forked";
+      for (const locale of readdirSync(new URL("../../../locales", import.meta.url)) as Locale[]) {
+        const { heal, calls, page } = setup({
+          update: async () => ({ ok: false, why: why === "forked" ? "other" : why, said: "no" }),
+          forked: async () => why === "forked",
+        });
+        const p = { ...page(), locale };
+        await heal(p);
+        const line = p.say.mock.calls.at(-1)![0];
+        const steps = JSON.parse(readFileSync(new URL(`../../../locales/${locale}/main.json`, import.meta.url), "utf8")).say.panel_heal;
+        const install = steps.install.replace("{pack}", "comfyui-agent-panel").replace("{version}", PROOF_PANEL_VERSION);
+        // Manager would refuse these steps, too.
+        const refused = why === "blocked" || why === "outdated";
+        if (refused) expect(line).not.toContain(install);
+        else expect(line).toContain(moves ? steps.move.replace("{install}", install) : install);
+        if (why === "checkout") expect(line.indexOf("git stash")).toBeLessThan(line.indexOf(install));
+        expect(line).not.toMatch(/[{}]|&quot;/);
+        if (refused) expect(calls.at(-1)).not.toMatch(/Click the version number/);
+        else expect(calls.at(-1)).toMatch(/Click the version number on its card, choose 1\.2\.2 or newer \(go by the number\), scroll down in that list and press the Install button there/);
+        expect(/Move the panel's folder out.*Moving the folder back restores/.test(calls.at(-1)!)).toBe(moves);
+      }
+    },
+  );
+
+  it("names the newest version the registry has offered", async () => {
+    const { heal, page } = setup({ availableVersion: async () => "1.4.0", update: async () => ({ ok: false, why: "download", said: "no" }) });
+    const p = page();
+    await heal(p);
+    expect(p.say.mock.calls.at(-1)![0]).toContain("choose 1.4.0 or newer");
+    expect(updateInManager("0.9.1")).toContain("choose 0.9.1 or newer");
+  });
+
+  it("restarts once for a version, also when the bridge starts again and again", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "panel-heal-"));
+    vi.stubEnv("COMFYUI_MCP_BRIDGE_PAIRING_FILE", join(dir, "bridge-pairing.json"));
+    try {
+      const restart = vi.fn(async () => undefined);
+      const over = { restart, restartedFor: undefined, noteRestart: undefined };
+      const first = setup(over);
+      for (let i = 0; i < 3; i += 1) {
+        await first.heal(first.page());
+        first.advance(31 * 60_000);
+      }
+      for (let i = 0; i < 3; i += 1) {
+        const next = setup(over);
+        await next.heal(next.page());
+        expect(next.calls).toEqual([expect.stringMatching(/an earlier update and restart did not change/)]);
+      }
+      expect(restart).toHaveBeenCalledTimes(1);
+      const newer = setup({ ...over, availableVersion: async () => "1.3.0" });
+      await newer.heal(newer.page());
+      expect(restart).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("doesn't ask again an hour after a refusal, but notices a panel updated by hand", async () => {
+    let installed = "1.2.1";
+    const update = vi.fn(async (): Promise<UpdateAnswer> => ({ ok: false, why: "blocked" }));
+    const { heal, page, advance } = setup({ update, installedVersion: async () => installed });
+    const p = page();
+    await heal(p);
+    advance(60 * 60_000);
+    await heal(p);
+    expect(update).toHaveBeenCalledOnce();
+    expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/security level of ComfyUI Manager/));
+    installed = "1.2.2";
+    advance(60 * 60_000);
+    await heal(p);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("stops at a refusal that comes after a wait", async () => {
+    const update = vi.fn(async (_target: unknown, _version?: string): Promise<UpdateAnswer> =>
+      update.mock.calls.length < 3 ? LOADING : { ok: false, why: "blocked" });
+    const { heal, calls, page } = setup({ update });
     await heal(page());
-    expect(calls).toEqual(["restart"]);
+    expect(update.mock.calls.map(([, version]) => version)).toEqual(["1.2.2", "1.2.2", "1.2.2"]);
+    expect(calls).toEqual([expect.stringMatching(/did not accept the update/)]);
   });
 
   it("stops after five minutes when Manager never gives a reason for a git checkout", async () => {
@@ -491,8 +575,133 @@ describe("createPanelHealer", () => {
     });
     const p = page();
     await heal(p);
-    expect(calls).toEqual(["restart"]);
+    // Told once the new panel connects; this page is about to reload.
+    expect(calls).toEqual(["restart", `git copy: ${BASE}`]);
+    expect(p.say).not.toHaveBeenCalled();
     expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  const SKIP: UpdateAnswer = { ok: false, why: "checkout", said: "skip", gitCheckout: true };
+  const NOTE = /This panel's folder is a git copy.*`git stash list`.*`backup_`.*`git reflog`/;
+
+  it("restarts after a skip that did bring the new files: a detached copy went back to its main branch", async () => {
+    let version = "1.2.1";
+    const { heal, calls, page } = setup({
+      installedVersion: async () => version,
+      update: async () => ((version = "1.2.2"), SKIP),
+    });
+    const p = page();
+    await heal(p);
+    // Commits of one's own on the detached copy are left behind.
+    expect(calls).toEqual(["restart", `git copy: ${BASE}`]);
+    expect(p.reload).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a quiet ComfyUI after such a skip too", async () => {
+    let version = "1.2.1";
+    const { heal, calls, page } = setup({
+      installedVersion: async () => version,
+      update: async () => ((version = "1.2.2"), SKIP),
+      idle: async () => false,
+    });
+    await heal(page());
+    expect(calls).toEqual([expect.stringMatching(/stayed busy/)]);
+  });
+
+  it.each([["old", "1.2.1"], ["unreadable", undefined], ["not told", null]])(
+    "refuses after a skip when the version is %s",
+    async (_name, after) => {
+      let version: string | null | undefined = "1.2.1";
+      const { heal, calls, page } = setup({
+        installedVersion: async () => version,
+        update: async () => ((version = after), SKIP),
+      });
+      const p = page();
+      await heal(p);
+      expect(calls).toEqual([expect.stringMatching(/did not accept the update: skip/)]);
+      expect(p.say).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/its own branch or its own changes/));
+      expect(p.say.mock.calls[0]![0]).not.toMatch(NOTE);
+    },
+  );
+
+  it("says where edits are when a pull failed for good, in the page's language", async () => {
+    let at = 0;
+    const { heal, page } = setup({
+      update: async () => ({ ok: false, why: "unclear", gitCheckout: true }),
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+    });
+    const en = page("en");
+    const fr = { ...page("fr"), locale: "fr" as const };
+    await Promise.all([heal(en), heal(fr)]);
+    expect(en.say.mock.calls.at(-1)![0]).toMatch(NOTE);
+    expect(fr.say.mock.calls.at(-1)![0]).toMatch(/copie git.*`git stash list`.*`backup_`/);
+  });
+
+  it("remembers a pull from an earlier try, and one whose restart came later", async () => {
+    let version = "1.2.1";
+    let tries = 0;
+    const { heal, calls, page, advance } = setup({
+      installedVersion: async () => version,
+      update: async () =>
+        ++tries === 1 ? { ok: false, why: "unclear", gitCheckout: true } : ((version = "1.2.2"), SKIP),
+      idle: async () => false,
+    });
+    await heal(page());
+    expect(calls).toEqual([expect.stringMatching(/stayed busy/)]);
+    advance(31 * 60_000); // the user has restarted ComfyUI by now
+    await heal(page());
+    await heal(page());
+    expect(calls.filter((c) => c.startsWith("git copy"))).toHaveLength(1);
+  });
+
+  it("never mentions git for a registry copy", async () => {
+    const { heal, calls, page } = setup({ update: async () => ({ ok: false, why: "other" }) });
+    const p = page();
+    await heal(p);
+    expect(p.say.mock.calls[0]![0]).not.toMatch(NOTE);
+    expect(calls).not.toContain(`git copy: ${BASE}`);
+  });
+
+  it("tries a failed download again for five minutes, also after a long wait for Manager", async () => {
+    let at = 0;
+    const { heal, page } = setup({
+      update: async () => ({ ok: false, why: at < 6 * 60_000 ? "loading" : "download" }),
+      now: () => at,
+      sleep: async (ms) => void (at += ms),
+    });
+    const p = page();
+    await heal(p);
+    expect(at).toBe(11 * 60_000);
+    expect(p.say.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(/^Updating the Agent panel/),
+      expect.stringMatching(/couldn't download the new version/),
+    ]);
+  });
+
+  it("updates when the second download works", async () => {
+    let tries = 0;
+    const { heal, calls, page } = setup({ update: async () => (++tries === 1 ? { ok: false, why: "download" } : OK) });
+    await heal(page());
+    expect(calls).toEqual(["restart"]);
+  });
+
+  it.each<[Refusal, RegExp]>([
+    ["unclear", /git checkout/],
+    ["download", /couldn't download/],
+  ])("doesn't give the %s reason of the first try when the second one breaks off", async (why, stale) => {
+    let tries = 0;
+    const { heal, page } = setup({
+      update: async () => {
+        if (++tries === 1) return { ok: false, why };
+        throw new Error("socket hang up");
+      },
+    });
+    const p = page();
+    await heal(p);
+    const line = p.say.mock.calls.at(-1)![0];
+    expect(line).toMatch(/could not be updated automatically/);
+    expect(line).not.toMatch(stale);
   });
 });
 
