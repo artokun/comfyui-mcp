@@ -6,7 +6,7 @@
 // ComfyUI-Manager applies a registry update when ComfyUI restarts, so this restarts
 // it too. A stranger with the pod's URL can also set this off, so it acts only on the
 // ComfyUI the page came from, only while that one is in use here and idle, and it
-// restarts it for a given panel version MAX_RESTARTS times at most, ever.
+// restarts it for a given panel version once, ever.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -24,9 +24,6 @@ import { isNewer } from "./self-update.js";
 import type { WaitingPage } from "./ui-bridge.js";
 
 const RETRY_AFTER_MS = 30 * 60_000;
-/** Manager downloads the new version while ComfyUI starts. If that fails, ComfyUI comes back with
- *  the old one, and only another update and restart can help. */
-const MAX_RESTARTS = 3;
 const POLL_MS = 5_000;
 const ANSWER_LIMIT_MS = 2 * 60_000;
 const IDLE_LIMIT_MS = 60 * 60_000;
@@ -103,9 +100,9 @@ export interface PanelHealDeps {
   /** Why the restart was refused, or undefined when it went ahead. It asks `ready` right
    *  before it sends the reboot, and sends nothing when that says no. */
   restart: (target: HealTarget, ready: () => Promise<boolean>) => Promise<string | undefined>;
-  /** How often this ComfyUI was restarted for this panel version, kept across restarts of this process. */
-  restartsFor: (base: string, version: string) => number;
-  noteRestarts: (base: string, version: string, count: number) => void;
+  /** The panel version this ComfyUI was last restarted for, kept across restarts of this process. */
+  restartedFor: (base: string) => string | undefined;
+  noteRestart: (base: string, version: string) => void;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   tell: (message: string) => void;
@@ -125,13 +122,10 @@ async function getJson(url: string): Promise<Record<string, unknown> | undefined
 
 const restartsFile = (): string => join(dirname(pairingFilePath()), "panel-heal.json");
 
-/** Up to 1.2.6 an entry was the version alone, for its one restart. */
-type Restarts = Record<string, string | { version: string; count: number }>;
-
-function readRestarts(): Restarts {
+function readRestarts(): Record<string, string> {
   try {
     const parsed = JSON.parse(readFileSync(restartsFile(), "utf8")) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Restarts) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
   } catch {
     return {};
   }
@@ -203,13 +197,9 @@ const defaultDeps: PanelHealDeps = {
     const r = await restartComfyUI({ targetFence: fence, stillWanted: ready });
     return r.stopped || r.started ? undefined : r.message;
   },
-  restartsFor: (base, version) => {
-    const last = readRestarts()[base];
-    if (typeof last === "string") return last === version ? 1 : 0;
-    return last?.version === version ? last.count : 0;
-  },
-  noteRestarts: (base, version, count) => {
-    const all: Restarts = { ...readRestarts(), [base]: { version, count } };
+  restartedFor: (base) => readRestarts()[base],
+  noteRestart: (base, version) => {
+    const all = { ...readRestarts(), [base]: version };
     mkdirSync(dirname(restartsFile()), { recursive: true, mode: 0o700 });
     writeFileSync(restartsFile(), JSON.stringify(all, null, 2) + "\n", { mode: 0o600 });
   },
@@ -389,8 +379,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
     const version = await deps.availableVersion();
     if (version) noteNewestPanel(version);
     if (!version || !current(version)) return `the Comfy Registry does not offer panel ${PROOF_PANEL_VERSION} yet`;
-    const restarts = deps.restartsFor(base, version);
-    if (restarts >= MAX_RESTARTS) return "earlier updates and restarts did not change the panel's version";
+    if (deps.restartedFor(base) === version) return "an earlier update and restart did not change the panel's version";
     const moved = "another ComfyUI was chosen before the update finished";
     if (!target.holds()) return moved;
     started();
@@ -443,11 +432,7 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       if (!target.holds()) return moved;
     }
     refusals.delete(base);
-    // Without Manager's own word that it went through, one restart has to be enough.
-    if (restarts > 0 && answer.said !== "success") {
-      deps.noteRestarts(base, version, MAX_RESTARTS);
-      return "an earlier update and restart did not change the panel's version";
-    }
+    const lastRestart = deps.restartedFor(base) ?? "";
     const busyUntil = deps.now() + IDLE_LIMIT_MS;
     let refused: string | undefined;
     for (;;) {
@@ -457,18 +442,15 @@ export function createPanelHealer(overrides: Partial<PanelHealDeps> = {}): (page
       }
       if (!target.holds()) return moved;
       // Written first: if this cannot be remembered, there is no restart.
-      deps.noteRestarts(base, version, restarts + 1);
+      deps.noteRestart(base, version);
       // Preparing the restart takes a moment, and a job may be queued in it.
       let jobCame = false;
       refused = await deps.restart(target, async () => !(jobCame = !(await deps.idle(base))));
       if (!jobCame) break;
-      deps.noteRestarts(base, version, restarts);
+      deps.noteRestart(base, lastRestart);
     }
-    if (refused) {
-      // It can be an unreadable answer from a pod that did restart, so nothing is sent again.
-      deps.noteRestarts(base, version, MAX_RESTARTS);
-      return `ComfyUI was not restarted: ${refused}`;
-    }
+    // A refusal can be an unreadable answer from a pod that did restart, so it counts too.
+    if (refused) return `ComfyUI was not restarted: ${refused}`;
     if (!(await waitFor(async () => current(await deps.installedVersion(base)), RESTART_LIMIT_MS))) {
       return "the panel was still the old version after ComfyUI restarted";
     }
