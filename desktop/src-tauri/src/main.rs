@@ -2,9 +2,13 @@
 mod agent;
 #[cfg(target_os = "linux")]
 mod linux;
+mod pods;
 
 use agent::{ADDING, AgentInfo, Comfy, Paths};
+use pods::{Doing, Note, Pod, Pods};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::borrow::Cow;
 use std::process::Child;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -89,6 +93,8 @@ struct Inner {
     no_route: bool,
     /// The ComfyUI the agent works in, when a page moved it to another than the one picked.
     works_in: Option<String>,
+    /// The Agent panel hasn't connected yet since the agent began to work in this ComfyUI.
+    unconnected: bool,
     /// Why "Start when I log in" didn't turn on.
     login_note: Option<&'static str>,
     update: Option<String>,
@@ -97,6 +103,9 @@ struct Inner {
     update_error: Option<&'static str>,
     /// A newer agent, downloaded and ready to swap in.
     agent_update: Option<String>,
+    pods: Pods,
+    /// Quitting waits for a word about this pod, which is still running.
+    leaving: Option<String>,
     settings: Settings,
     child: Option<Child>,
     /// Goes up whenever a running flow is replaced, so the older one stops.
@@ -114,8 +123,11 @@ struct App {
     token: String,
     /// Held while a download is on disk, so two never share the folder.
     download: Mutex<()>,
+    pods: pods::Client,
 }
 struct LoginItem(CheckMenuItem<tauri::Wry>);
+/// The menu's Start or Stop, which is only there while a pod is in use.
+struct PodItem { menu: Menu<tauri::Wry>, item: MenuItem<tauri::Wry>, shown: Mutex<Option<String>> }
 type Shared = Arc<App>;
 
 impl App {
@@ -126,13 +138,26 @@ impl App {
     }
 }
 
-type Action = (&'static str, &'static str);
+type Action = (&'static str, Cow<'static, str>);
+fn act(command: &'static str, label: impl Into<Cow<'static, str>>) -> Option<Action> { Some((command, label.into())) }
 
 #[derive(Serialize, Clone)]
-struct RowView { state: &'static str, text: String }
+struct RowView { state: &'static str, text: String, title: Option<String> }
 
 #[derive(Serialize, Clone)]
-struct Place { url: Option<String>, name: String, current: bool }
+struct Place { url: Option<String>, name: String, current: bool, pod: Option<PodView>, details: Option<String> }
+
+/// A pod in the list of ComfyUIs. `asks`: its note asks whether to stop anyway.
+/// `again`: it has the start button.
+#[derive(Serialize, Clone)]
+struct PodView { id: String, line: String, since: Option<u64>, load: Option<String>, start: Option<String>, stop: bool, note: Option<String>, asks: bool, site: bool, again: bool, before_stop: Option<&'static str> }
+
+/// A pod on the account that isn't in the list yet. `no`: why it can't be.
+#[derive(Serialize, Clone)]
+struct OtherPod { id: String, name: String, about: String, no: Option<&'static str> }
+
+#[derive(Serialize, Clone)]
+struct PodsView { key: Option<String>, note: Option<String>, checking: bool, others: Vec<OtherPod>, count: usize }
 
 #[derive(Serialize, Clone)]
 struct Steps { agent: RowView, ai: RowView, comfy: RowView }
@@ -141,11 +166,15 @@ struct Steps { agent: RowView, ai: RowView, comfy: RowView }
 struct AiView { id: String, label: String, ready: bool, current: bool }
 
 /// A heading, a line under it, up to two buttons, and a page that helps.
+/// `since`: when what it describes began, for a clock beside the line. `equal`: neither
+/// button is the obvious one.
 #[derive(Serialize, Clone, Default)]
-struct Card { title: String, lead: String, action: Option<Action>, second: Option<Action>, link: Option<Action> }
+struct Card { title: String, lead: String, action: Option<Action>, second: Option<Action>, link: Option<Action>, since: Option<u64>, equal: bool }
 
 #[derive(Serialize, Clone)]
 struct View {
+    /// None when this agent version can't manage pods.
+    pods: Option<PodsView>,
     status: &'static str, status_label: &'static str, version: Option<String>, app_version: String,
     home: Card, setup: bool, steps: Steps, ais: Vec<AiView>, note: Option<String>, progress: Option<u64>,
     offered: Option<String>, places: Vec<Place>, autostart: bool, login_note: Option<&'static str>, update: Option<&'static str>, update_error: Option<&'static str>,
@@ -153,7 +182,7 @@ struct View {
 
 fn row(r: &Row) -> RowView {
     let state = match r.step { Step::Wait => "wait", Step::Busy => "busy", Step::Ok => "ok", Step::Bad => "bad", Step::Ask => "ask" };
-    RowView { state, text: r.text.clone() }
+    RowView { state, text: r.text.clone(), title: None }
 }
 
 fn place_name(url: &str) -> String {
@@ -165,7 +194,10 @@ fn place_name(url: &str) -> String {
 fn status(i: &Inner) -> (&'static str, &'static str) {
     if i.updating { return ("busy", "Updating"); }
     if i.agent.step == Step::Bad { return ("stopped", "Stopped"); }
-    if is_ready(i) { return if needs_key(i) || needs_pairing(i) { ("action", "Needs you") } else { ("ok", "Running") }; }
+    if i.leaving.is_some() { return ("action", "Needs you"); }
+    if i.agent.step == Step::Ok && i.comfy.step == Step::Bad && pod_here(i).is_some_and(|p| p.state == "stopped") { return ("off", "Pod stopped"); }
+    if i.agent.step == Step::Ok && i.comfy.step != Step::Ok && pod_at_home(i).is_some_and(|p| on_its_way(i, p)) { return ("busy", "Starting"); }
+    if is_ready(i) { return if needs_key(i) || needs_pairing(i) || needs_model(i) { ("action", "Needs you") } else if i.unconnected { ("busy", "Waiting") } else { ("ok", "Running") }; }
     if i.comfy.step == Step::Ask || i.ai.step == Step::Bad || i.comfy.step == Step::Bad { return ("action", "Needs you"); }
     ("busy", "Setting up")
 }
@@ -176,6 +208,7 @@ fn tray_icon(status: &str) -> tauri::Result<tauri::image::Image<'static>> {
         "ok" => include_bytes!("../icons/tray-ok.png"),
         "busy" => include_bytes!("../icons/tray-busy.png"),
         "action" => include_bytes!("../icons/tray-action.png"),
+        "off" => include_bytes!("../icons/tray-off.png"),
         _ => include_bytes!("../icons/tray-stopped.png"),
     };
     tauri::image::Image::from_bytes(bytes)
@@ -192,10 +225,24 @@ fn is_ready(i: &Inner) -> bool { [&i.agent, &i.ai, &i.comfy].iter().all(|r| r.st
 /// Setup waits for a Claude login, made outside this app.
 fn needs_claude(i: &Inner) -> bool { i.ai.step == Step::Bad && i.ai.text == NO_CLAUDE }
 
-fn needs_key(i: &Inner) -> bool { i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some("key")) }
+fn needs(i: &Inner, what: &str) -> bool { i.agents.iter().any(|a| a.id == ai(i) && a.needs.as_deref() == Some(what)) }
+
+fn needs_key(i: &Inner) -> bool { needs(i, "key") }
+
+/// Its local server runs, without a model to answer with. The panel says which one to get.
+fn needs_model(i: &Inner) -> bool { needs(i, "model") }
 
 /// The ComfyUI in use, which a page can change.
 fn here(i: &Inner) -> Option<&str> { i.works_in.as_deref().or(i.settings.url.as_deref()) }
+
+/// The pod the agent works in, once Runpod has told about it.
+fn pod_here(i: &Inner) -> Option<&Pod> { i.pods.get(pods::pod_id(here(i)?)?) }
+
+/// It was started from here, and its ComfyUI isn't there yet.
+fn on_its_way(i: &Inner, p: &Pod) -> bool { i.pods.doing.get(&p.id) == Some(&Doing::Starting) || p.state == "starting" || p.up() && i.pods.waits_for(&p.id) }
+
+/// The pod Home is about: one that was started from here and isn't up yet, or the one in use.
+fn pod_at_home(i: &Inner) -> Option<&Pod> { i.pods.list.iter().find(|p| on_its_way(i, p) && (i.pods.waits_for(&p.id) || i.pods.doing.contains_key(&p.id))).or_else(|| pod_here(i)) }
 
 /// The browser hasn't been to this remote ComfyUI through the pairing link yet.
 fn needs_pairing(i: &Inner) -> bool {
@@ -225,37 +272,86 @@ const OUTSIDE: &str = "Already running, started outside this app";
 /// thing that matters now.
 fn home(i: &Inner) -> Card {
     let first = !i.settings.set_up;
-    let card = |title: &str, lead: &str, action, second| Card { title: title.into(), lead: lead.into(), action, second, link: None };
-    let other = Some(("tab:agents", "Use another agent"));
+    let card = |title: &str, lead: &str, action, second| Card { title: title.into(), lead: lead.into(), action, second, link: None, since: None, equal: false };
+    let other = act("tab:agents", "Use another agent");
+    if let Some(p) = i.leaving.as_ref().and_then(|id| i.pods.get(id)) {
+        let note = i.pods.notes.get(&p.id);
+        let lead = match note {
+            Some(n) => n.text.clone(),
+            None if i.pods.doing.contains_key(&p.id) => "Stopping the pod…".into(),
+            None => pods::price(p).map_or("It costs money until it stops.".into(), |c| format!("It costs {c}.")) + " " + pods::before_stop(p),
+        };
+        let stop = if note.is_some_and(|n| n.ask) { "Stop anyway" } else { "Stop the pod" };
+        let title = if i.pods.list.iter().filter(|p| p.up()).count() > 1 { format!("{} is still running", p.name) } else { "Your pod is still running".into() };
+        return card(&title, &lead, act("stop_and_quit", stop).filter(|_| !i.pods.doing.contains_key(&p.id)), act("quit_anyway", "Leave it running"));
+    }
     if i.agent.step == Step::Bad {
-        return card(&format!("{NAME} {}", if i.port_taken { "can't start" } else if first { "didn't install" } else { "stopped" }), &i.agent.text, Some(("retry", "Try again")), None);
+        return card(&format!("{NAME} {}", if i.port_taken { "can't start" } else if first { "didn't install" } else { "stopped" }), &i.agent.text, act("retry", "Try again"), None);
     }
     if i.agent.step == Step::Ok {
         if i.ai.step == Step::Bad {
-            let check = Some(("retry", "Check again"));
+            let check = act("retry", "Check again");
             if needs_claude(i) {
-                let link = Some(("open_claude_setup", "How to set up Claude Code"));
+                let link = act("open_claude_setup", "How to set up Claude Code");
                 return Card { link, ..card("Claude Code isn't signed in", NO_CLAUDE, check, other) };
             }
             return card(&format!("{} isn't ready", ai_label(i, ai(i))), &i.ai.text, check, other);
         }
+        if let Some(p) = pod_at_home(i).filter(|_| matches!(i.comfy.step, Step::Bad | Step::Busy)) {
+            let place = act("tab:places", "Use another one");
+            let note = i.pods.notes.get(&p.id).filter(|n| !n.ask);
+            let line = match note {
+                Some(n) => n.text.clone(),
+                None if p.state == "stopped" => pods::stopped(p),
+                None => i.pods.line(p, true),
+            };
+            let site = note.filter(|n| n.site).and_then(|_| act("open_runpod", "Open Runpod"));
+            if i.pods.doing.get(&p.id) == Some(&Doing::Stopping) { return card("Stopping your pod", &pods::stopped(p), None, None); }
+            if on_its_way(i, p) {
+                // A sentence means something is off, and then stopping what costs money matters as much.
+                return Card { equal: line.ends_with('.'), since: i.pods.waiting.as_ref().filter(|w| w.pod == p.id && !line.ends_with('.')).map(|w| w.since), ..card("Starting your pod", &line, act("pod_details", "Show details").filter(|_| i.pods.waits_for(&p.id)), act("stop_pod", "Stop the pod").filter(|_| p.can_stop && !i.pods.doing.contains_key(&p.id))) }; }
+            if p.state == "stopped" {
+                let again = note.is_some_and(|n| n.again);
+                return Card { link: site, ..card(if again { "Your pod can't start yet" } else { "Your pod is stopped" }, &line, act("start_pod", pods::start_label(p, again)), place) };
+            }
+        }
         match i.comfy.step {
-            Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", Some(("add_panel", "Add and restart")), None),
-            Step::Bad if i.no_route => return card("Can't reach ComfyUI on your network", &i.comfy.text, Some(("open_network_settings", "Open System Settings")), Some(("tab:places", "Use another one"))),
-            Step::Bad => return card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, Some(("retry", "Check again")), Some(("tab:places", "Use another one"))),
+            Step::Ask => return card("Add the Agent panel", "It's the chat inside ComfyUI. Adding it restarts ComfyUI.", act("add_panel", "Add and restart"), None),
+            Step::Bad if i.no_route => return card("Can't reach ComfyUI on your network", &i.comfy.text, act("open_network_settings", "Open System Settings"), act("tab:places", "Use another one")),
+            Step::Bad => {
+                // Without a key the app can't know that the pod is stopped.
+                let link = here(i).and_then(pods::pod_id).filter(|_| i.pods.key.as_deref() == Some("none")).and_then(|_| act("tab:places", "Start and stop this pod from here"));
+                if !i.comfy_found && here(i).and_then(pods::pod_id).is_some() {
+                    let place = act("tab:places", "Use another one");
+                    match pod_here(i) {
+                        // It may also be gone for good. The address alone doesn't tell.
+                        None => return Card { link, ..card("Your pod isn't answering", "It may be stopped. Start it on Runpod's website, and the app connects by itself. If you deleted it, use another one.", act("open_runpod", "Open Runpod"), place) },
+                        Some(p) if p.up() => return card("Your pod isn't answering", "It's running, but ComfyUI on it doesn't answer. The app connects by itself when it does.", act("retry", "Check again"), place),
+                        _ => {}
+                    }
+                }
+                return Card { link, ..card(if i.comfy_found { "The panel wasn't added" } else { "Can't find ComfyUI" }, &i.comfy.text, act("retry", "Check again"), act("tab:places", "Use another one")) };
+            }
             Step::Ok => {
                 if needs_key(i) {
-                    return card(&format!("{} needs a key", ai_label(i, ai(i))), "Paste it on the page that opens. It stays on this computer.", Some(("open_keys", "Add the key")), other);
+                    return card(&format!("{} needs a key", ai_label(i, ai(i))), "Paste it on the page that opens. It stays on this computer.", act("open_keys", "Add the key"), other);
                 }
                 if needs_pairing(i) {
-                    return card("Pair your browser", "Open ComfyUI from here the first time. Its Agent panel then connects to this computer, and to no one else's.", Some(("open_comfy", "Open ComfyUI")), None);
+                    return card("Pair your browser", "Open ComfyUI from here the first time. Its Agent panel then connects to this computer, and to no one else's.", act("open_comfy", "Open ComfyUI"), None);
+                }
+                if needs_model(i) {
+                    return card(&format!("{} needs a model", ai_label(i, ai(i))), "Open ComfyUI. The Agent panel says which one to get.", act("open_comfy", "Open ComfyUI"), other);
+                }
+                let reload = if i.panel_added.is_some() && i.panel_added.as_deref() == here(i) { RELOAD } else { "" };
+                if i.unconnected {
+                    let how = if here(i).and_then(agent::pairing_origin).is_some() { "Open it from here: that also pairs the browser." } else { "Open it in your browser. If its Agent panel says Connect, press it." };
+                    return card("Waiting for ComfyUI to connect", &format!("{how}{reload}"), act("open_comfy", "Open ComfyUI"), None);
                 }
                 let more = if i.agent.text == OUTSIDE { "The agent was started outside this app, which leaves it running." }
-                    // The app can't see whether pairing worked, or that a browser forgot it.
+                    // Another browser may not be paired, and older bridges don't say whether one is connected.
                     else if here(i).and_then(agent::pairing_origin).is_some() { "If it isn't connected, or you changed browser, open ComfyUI from here again: that pairs the browser." }
                     else { "If it says Connect, press it." };
-                let reload = if i.panel_added.is_some() && i.panel_added.as_deref() == here(i) { RELOAD } else { "" };
-                return card(&format!("{NAME} is ready"), &format!("{WHERE} {more}{reload}"), Some(("open_comfy", "Open ComfyUI")), None);
+                return card(&format!("{NAME} is ready"), &format!("{WHERE} {more}{reload}"), act("open_comfy", "Open ComfyUI"), None);
             }
             _ => {}
         }
@@ -284,9 +380,34 @@ fn view(app: &AppHandle) -> View {
     let here = here(&i);
     let mut comfy = row(&i.comfy);
     // Afterwards the heading says what's wrong; this row says which ComfyUI.
-    if i.settings.set_up || i.comfy.step == Step::Ok { comfy.text = here.map_or("This computer".into(), place_name); }
+    if i.settings.set_up || i.comfy.step == Step::Ok {
+        comfy.text = here.map_or("This computer".into(), place_name);
+        // A pod has a name. Its address is there for whoever looks for it.
+        if let Some(p) = pod_here(&i) { comfy.title = here.map(place_name); comfy.text = p.name.clone(); }
+    }
     if matches!(i.comfy.step, Step::Ask | Step::Bad) && !i.settings.set_up { comfy.text = if i.comfy_found { "No panel yet" } else { "Not found" }.into(); }
+    let pod_view = |url: &str| i.pods.get(pods::pod_id(url)?).map(|p| {
+        let note = i.pods.notes.get(&p.id);
+        let free = !i.pods.doing.contains_key(&p.id);
+        PodView {
+            id: p.id.clone(), line: i.pods.line(p, here == Some(url)), load: pods::load(p),
+            since: i.pods.waiting.as_ref().filter(|w| w.pod == p.id && free && !i.pods.line(p, true).ends_with('.')).map(|w| w.since),
+            start: (free && p.can_start).then(|| pods::start_label(p, note.is_some_and(|n| n.again))), stop: free && p.can_stop,
+            note: note.map(|n| n.text.clone()), asks: note.is_some_and(|n| n.ask), site: note.is_some_and(|n| n.site), again: note.is_some_and(|n| n.again),
+            before_stop: (free && p.can_stop).then(|| pods::before_stop(p)),
+        }
+    });
+    let added = |id: &str| i.settings.places.iter().any(|u| pods::pod_id(u) == Some(id));
     View {
+        pods: shared.paths.has_pods().then(|| PodsView {
+            key: i.pods.key.clone(), checking: i.pods.checking, count: i.pods.list.len(),
+            note: i.pods.key_note.clone().or(i.pods.problem.map(Into::into)),
+            others: i.pods.list.iter().filter(|p| !added(&p.id)).map(|p| OtherPod {
+                id: p.id.clone(), name: p.name.clone(),
+                about: [p.gpu.clone(), pods::price(p)].into_iter().flatten().collect::<Vec<_>>().join(", "),
+                no: p.url.is_none().then_some("Can't be added: ComfyUI's port (3000 or 8188) isn't open on this pod."),
+            }).collect(),
+        }),
         status, status_label,
         version: shared.paths.version(),
         app_version: app.package_info().version.to_string(),
@@ -297,8 +418,16 @@ fn view(app: &AppHandle) -> View {
         note: i.note.clone(),
         progress: i.progress,
         offered: i.offered.clone(),
-        places: std::iter::once(Place { url: None, name: "This computer".into(), current: here.is_none_or(agent::is_local) })
-            .chain(i.settings.places.iter().map(|p| Place { url: Some(p.clone()), name: place_name(p), current: here == Some(p.as_str()) }))
+        places: std::iter::once(Place { url: None, name: "This computer".into(), current: here.is_none_or(agent::is_local), pod: None, details: None })
+            .chain(i.settings.places.iter().map(|p| {
+                let pod = pod_view(p);
+                let name = pod.as_ref().and_then(|v| i.pods.get(&v.id)).map_or_else(|| place_name(p), |p| p.name.clone());
+                let current = here == Some(p.as_str());
+                // Without a key only ComfyUI's own log can be read, once it's up.
+                let own = || (current && i.comfy.step == Step::Ok && pods::pod_id(p).is_some() && i.pods.key.as_deref() == Some("none")).then(|| p.clone());
+                let details = pod.as_ref().and_then(|v| i.pods.get(&v.id)).filter(|p| p.up()).map(|p| p.id.clone()).or_else(own);
+                Place { url: Some(p.clone()), name, current, pod, details }
+            }))
             .collect(),
         autostart,
         login_note: i.login_note,
@@ -318,6 +447,31 @@ fn push(app: &AppHandle) {
         }
     }
     let _ = app.emit("state", v);
+    show_pod_item(app);
+}
+
+/// Keeps the menu's Start or Stop in step with the pod in use.
+fn show_pod_item(app: &AppHandle) {
+    let Some(menu) = app.try_state::<PodItem>() else { return };
+    let (text, on) = {
+        let shared = app.state::<Shared>();
+        let i = shared.lock();
+        match pod_here(&i) {
+            Some(p) if i.pods.doing.contains_key(&p.id) => (Some(i.pods.line(p, true)), false),
+            Some(p) if p.can_stop => (Some(format!("Stop pod {}", p.name)), true),
+            Some(p) if p.can_start => (Some(format!("Start pod {} ({})", p.name, pods::price(p).unwrap_or_else(|| "price unknown".into()))), true),
+            _ => (None, false),
+        }
+    };
+    let was = {
+        let mut shown = menu.shown.lock().unwrap_or_else(|e| e.into_inner());
+        if *shown == text { return; }
+        std::mem::replace(&mut *shown, text.clone())
+    };
+    match &text {
+        Some(t) => { let _ = menu.item.set_text(t); let _ = menu.item.set_enabled(on); if was.is_none() { let _ = menu.menu.insert(&menu.item, 1); } }
+        None => { let _ = menu.menu.remove(&menu.item); }
+    }
 }
 
 fn change(app: &AppHandle, f: impl FnOnce(&mut Inner)) {
@@ -378,7 +532,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
     if p.can_swap(agent::agent_listening) {
         go(step(app, g, |i| { i.agent = Row::new(Step::Busy, "Installing…"); i.agent_update = None; }))?;
         let _one = shared.download.lock().unwrap_or_else(|e| e.into_inner());
-        if let Err(e) = p.swap() {
+        if let Err(e) = shared.pods.closed(|| p.swap()) {
             if !p.installed() { step(app, g, |i| i.agent = Row::new(Step::Bad, e)); return None; }
         }
     }
@@ -473,7 +627,9 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             go(step(app, g, |i| { i.port_taken = false; i.agent = Row::new(Step::Ok, "Installed"); }))?;
         }
         if matches!(port, agent::Port::Bridge) {
+            let unconnected = panel_missing();
             go(step(app, g, |i| {
+                i.unconnected = unconnected;
                 i.comfy = Row::new(Step::Ok, url.clone());
                 i.agent = Row::new(Step::Ok, OUTSIDE);
             }))?;
@@ -517,7 +673,9 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
             if trial && up && started.elapsed() > TRIAL { p.accept(); trial = false; }
             if !up && agent::agent_listening() {
                 up = true;
+                let unconnected = panel_missing();
                 go(step(app, g, |i| {
+                    i.unconnected = unconnected;
                     i.comfy = Row::new(Step::Ok, url.clone());
                     i.agent = Row::new(Step::Ok, "Running on this computer");
                     i.settings.set_up = true;
@@ -537,7 +695,7 @@ fn flow(app: &AppHandle, shared: &Shared, g: u64) -> Option<()> {
         }
         shared.lock().child = None;
         if asked.is_some() && p.waiting().is_some() { begin(app); return None; }
-        if trial && p.roll_back().is_ok() {
+        if trial && shared.pods.closed(|| p.roll_back()).is_ok() {
             shared.lock().settings.refused = Some(std::mem::take(&mut version));
             shared.save();
             version = p.version().unwrap_or_default();
@@ -576,8 +734,17 @@ struct ComfyWatch { missed: u8 }
 
 impl ComfyWatch {
     fn look(&mut self, app: &AppHandle, shared: &Shared, g: u64, url: &str) -> bool {
-        let works_in = agent::bridge_comfy().filter(|u| u != url && !agent::same_local(u, url));
-        if works_in != shared.lock().works_in && !step(app, g, |i| i.works_in = works_in.clone()) { return false; }
+        let (before, unconnected) = { let i = shared.lock(); (i.works_in.clone(), i.unconnected) };
+        // No answer this time says nothing new.
+        let (works_in, now) = match agent::bridge_status() {
+            Some((comfy, panel)) => {
+                let works_in = Some(comfy).filter(|u| u != url && !agent::same_local(u, url));
+                let now = still_unconnected(unconnected, before != works_in, panel);
+                (works_in, now)
+            }
+            None => (before.clone(), unconnected),
+        };
+        if (before != works_in || now != unconnected) && !step(app, g, |i| { i.works_in = works_in.clone(); i.unconnected = now; }) { return false; }
         let url = works_in.as_deref().unwrap_or(url);
         let was_missing = self.missed >= 2;
         // A busy ComfyUI can miss one answer.
@@ -595,6 +762,13 @@ impl ComfyWatch {
             };
         })
     }
+}
+
+fn panel_missing() -> bool { agent::bridge_status().is_some_and(|(_, panel)| panel == Some(false)) }
+
+/// Once the panel has connected, closing its page doesn't take that back.
+fn still_unconnected(before: bool, moved: bool, panel: Option<bool>) -> bool {
+    match panel { Some(true) | None => false, Some(false) => before || moved }
 }
 
 fn needs_text(a: &AgentInfo) -> String {
@@ -637,17 +811,374 @@ fn wait_for_claude(app: AppHandle) {
     });
 }
 
+/// A login can end while everything runs, and then nothing the person asks for works.
+/// Looks when the window opens and every two minutes.
+fn watch_login(app: AppHandle) {
+    std::thread::spawn(move || {
+        let (mut looked, mut seen) = (Instant::now(), false);
+        loop {
+            std::thread::sleep(Duration::from_secs(3));
+            let shared = app.state::<Shared>().inner().clone();
+            let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+            let opened = !std::mem::replace(&mut seen, visible) && visible;
+            let before = {
+                let i = shared.lock();
+                let elsewhere = login_matters_no_more(&i);
+                if !elsewhere && !(works_with_claude(&i) && i.ai.step == Step::Ok && (opened || looked.elapsed().as_secs() >= 120)) { continue; }
+                (i.generation, elsewhere)
+            };
+            if before.1 { change(&app, |i| if login_matters_no_more(i) { i.ai = Row::new(Step::Ok, ""); }); continue; }
+            looked = Instant::now();
+            // Twice, since Claude rewrites its login when it renews it.
+            let gone = || shared.paths.signed_in() == Ok(false);
+            if !gone() { continue; }
+            std::thread::sleep(Duration::from_secs(3));
+            if gone() { change(&app, |i| if i.generation == before.0 && works_with_claude(i) { i.ai = Row::new(Step::Bad, NO_CLAUDE); }); }
+        }
+    });
+}
+
+fn connected(i: &Inner) -> bool { i.agent.step == Step::Ok && i.comfy.step == Step::Ok }
+
+/// Connected, with Claude doing the work.
+fn works_with_claude(i: &Inner) -> bool { connected(i) && ai(i) == "claude" }
+
+/// Claude's login ended while connected, and another agent was picked in the panel since.
+fn login_matters_no_more(i: &Inner) -> bool { needs_claude(i) && connected(i) && ai(i) != "claude" }
+
 /// The agent can also be changed in the panel, so keep up with it while visible.
 fn follow_panel(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(3));
         let shared = app.state::<Shared>().inner().clone();
         let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
-        if !visible || !is_ready(&shared.lock()) { continue; }
+        if !visible || !connected(&shared.lock()) { continue; }
         let now = agent::current_agent(&shared.token);
         if now.is_some() && now != shared.lock().in_use { change(&app, |i| i.in_use = now); }
     });
 }
+
+fn ask_pods(shared: &Shared, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    shared.pods.ask(|| shared.paths.pods(), request)
+}
+
+/// Keeps up with the pods: often while one is starting or the window is open, now and
+/// then while one is in use, and not at all for someone who has none.
+fn watch_pods(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut looked = None::<Instant>;
+        let (events, coming) = std::sync::mpsc::channel();
+        app.state::<Shared>().pods.on_event(events);
+        let listener = app.clone();
+        std::thread::spawn(move || for event in coming { take_log(&listener, &event); });
+        let (mut following, mut read) = (None, None);
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let shared = app.state::<Shared>().inner().clone();
+            let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+            follow_log(&app, &shared, visible, &mut following, &mut read);
+            let every = {
+                let i = shared.lock();
+                let moving = i.pods.waiting.is_some() || i.pods.list.iter().any(|p| p.state == "starting");
+                if i.quitting || i.agent.step == Step::Busy || i.pods.checking || !i.pods.doing.is_empty() { None }
+                else if moving { Some(4) }
+                else if visible { Some(15) }
+                else if i.settings.url.iter().chain(&i.settings.places).any(|u| pods::pod_id(u).is_some()) { Some(60) }
+                else { None }
+            };
+            let due = every.is_some_and(|s| looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(s)));
+            if !due || !shared.paths.has_pods() { if following.is_none() { shared.pods.close_if_idle(); } continue; }
+            look_at_pods(&app, &shared);
+            looked = Some(Instant::now());
+        }
+    });
+}
+
+/// Follows the log of the pod that is starting, or whose details are open, and no other.
+fn follow_log(app: &AppHandle, shared: &Shared, visible: bool, following: &mut Option<(String, Option<u32>)>, read: &mut Option<Instant>) {
+    let (want, since, address) = {
+        let mut i = shared.lock();
+        if !visible { i.pods.details = None; }
+        let open = i.pods.details.clone();
+        let address = open.clone().filter(|d| d.starts_with("http"));
+        let wait = i.pods.waiting.clone();
+        // The details come first: someone is looking at them.
+        let want = open.filter(|d| i.pods.get(d).is_some_and(Pod::up)).or(wait.as_ref().map(|w| w.pod.clone()));
+        (want.clone(), wait.filter(|w| Some(&w.pod) == want.as_ref()).map(|w| w.since), address)
+    };
+    if let Some(url) = address.filter(|_| read.is_none_or(|t| t.elapsed().as_secs() >= 3)) {
+        own_log(app, shared, &url);
+        *read = Some(Instant::now());
+    }
+    let run = shared.pods.run();
+    if want.as_ref() == following.as_ref().map(|(p, _)| p) && (want.is_none() || following.as_ref().is_some_and(|(_, r)| *r == run)) { return; }
+    if let Some((old, _)) = following.take().filter(|(_, r)| r.is_some() && *r == run) { let _ = ask_pods(shared, json!({ "do": "unfollow", "pod": old })); }
+    let Some(pod) = want else { return };
+    shared.lock().pods.log.begin(Some(pod.clone()));
+    let _ = app.emit("pod_log", json!({ "all": [] }));
+    if ask_pods(shared, json!({ "do": "follow", "pod": pod, "since": since })).is_ok() { *following = Some((pod, shared.pods.run())); }
+}
+
+const NO_LOG: &str = "Runpod doesn't let this key read the pod's log.";
+
+fn take_log(app: &AppHandle, event: &serde_json::Value) {
+    let shared = app.state::<Shared>();
+    let (new, shown, moved, refused) = {
+        let mut i = shared.lock();
+        let before = (i.pods.log.phase.clone(), i.pods.log.open, i.pods.log.refused);
+        let new = i.pods.log.take(event);
+        (new, i.pods.details.is_some() && i.pods.details == i.pods.log.pod, before != (i.pods.log.phase.clone(), i.pods.log.open, i.pods.log.refused), i.pods.log.refused)
+    };
+    if shown && !new.is_empty() { let _ = app.emit("pod_log", json!({ "more": new })); }
+    if shown && refused { let _ = app.emit("pod_log", json!({ "note": NO_LOG })); }
+    if moved { push(app); }
+}
+
+/// ComfyUI's own log, for a pod nobody gave a key for.
+fn own_log(app: &AppHandle, shared: &Shared, url: &str) {
+    let Ok(v) = ask_pods(shared, json!({ "do": "comfyui_log", "url": url })) else { return };
+    let lines: std::collections::VecDeque<String> = v["lines"].as_array().into_iter().flatten().filter_map(|l| Some(l.as_str()?.to_owned())).collect();
+    {
+        let mut i = shared.lock();
+        if i.pods.details.as_deref() != Some(url) || i.pods.log.lines == lines { return; }
+        i.pods.log.begin(None);
+        i.pods.log.lines = lines.clone();
+    }
+    let _ = app.emit("pod_log", json!({ "all": lines }));
+}
+
+/// Opens the log in the window, or closes it. Without a pod: the one that is starting.
+#[tauri::command]
+fn pod_details(app: AppHandle, id: Option<String>, open: Option<bool>) {
+    let shared = app.state::<Shared>();
+    let (id, name, note, lines) = {
+        let mut i = shared.lock();
+        let id = if open == Some(false) { None } else { id.or_else(|| i.pods.waiting.as_ref().map(|w| w.pod.clone())) };
+        i.pods.details = id.clone();
+        let Some(id) = id else { return };
+        let same = i.pods.log.pod.as_deref() == Some(&id);
+        let address = id.starts_with("http");
+        let note = if address { Some("This is ComfyUI's own log. A Runpod key shows more: the pod's log while it starts, too.") }
+            else if same && i.pods.log.refused { Some(NO_LOG) } else { None };
+        let name = i.pods.get(&id).map_or_else(|| place_name(&id), |p| p.name.clone());
+        (id, name, note, if same { i.pods.log.lines.clone() } else { Default::default() })
+    };
+    let _ = app.emit("pod_log", json!({ "id": id, "name": name, "note": note, "all": lines }));
+}
+
+fn look_at_pods(app: &AppHandle, shared: &Shared) {
+    let Ok(key) = ask_pods(shared, json!({ "do": "key" })) else { return };
+    let key = key["key"].as_str().map(str::to_owned);
+    if key.as_deref() == Some("none") {
+        let old = shared.lock().pods.key.clone();
+        if old != key { change(app, |i| i.pods = Pods { key, key_note: i.pods.key_note.take(), ..Default::default() }); }
+        return;
+    }
+    let list = ask_pods(shared, json!({ "do": "list" })).and_then(|v| serde_json::from_value::<Vec<Pod>>(v["pods"].clone()).map_err(|_| "refused".into()));
+    let mut list = match list {
+        Ok(l) => l,
+        // The last list stays: a short network fault doesn't make the pods go away.
+        Err(code) => return change(app, |i| { i.pods.key = key; i.pods.problem = Some(pods::problem(&code)); }),
+    };
+    // Only a pod itself knows its idle stop, so ask the one in use and the one on its way.
+    let ids: Vec<String> = {
+        let i = shared.lock();
+        here(&i).and_then(pods::pod_id).map(str::to_owned).into_iter().chain(i.pods.waiting.as_ref().map(|w| w.pod.clone())).collect()
+    };
+    for p in list.iter_mut().filter(|p| ids.contains(&p.id) && p.state == "running") {
+        if let Ok(v) = ask_pods(shared, json!({ "do": "get", "pod": p.id })) {
+            if let Ok(now) = serde_json::from_value::<Pod>(v["pod"].clone()) { *p = Pod { asked: true, ..now }; }
+        }
+    }
+    let (connect, stopped) = {
+        let mut i = shared.lock();
+        // Something was clicked meanwhile, and its answer is newer than this list.
+        if !i.pods.doing.is_empty() || i.pods.checking { return; }
+        let was_up = pod_here(&i).is_some_and(Pod::up);
+        (i.pods.key, i.pods.problem) = (key, None);
+        for p in &mut list {
+            let Some(old) = i.pods.get(&p.id).cloned() else { continue };
+            // A pod that was too busy to answer this time still stops as it said before.
+            if p.state == "running" && old.state == "running" && p.idle_stop_minutes.is_none() { (p.idle_stop_minutes, p.asked) = (old.idle_stop_minutes, p.asked || old.asked); }
+            // What went wrong before is no news once the pod has moved on.
+            if p.state != old.state { i.pods.notes.remove(&p.id); }
+        }
+        i.pods.list = list;
+        let stopped = was_up && !pod_here(&i).is_some_and(Pod::up);
+        let waiting = i.pods.waiting.as_ref().map(|w| w.pod.clone());
+        if waiting.as_ref().is_some_and(|w| !i.pods.get(w).is_some_and(Pod::up)) { i.pods.waiting = None; }
+        fix_ports(&mut i);
+        (i.pods.waiting.as_ref().and_then(|w| i.pods.get(&w.pod)).filter(|p| p.state == "running").and_then(|p| p.url.clone()), stopped)
+    };
+    push(app);
+    if stopped { begin(app); }
+    if let Some(url) = connect { if agent::comfy_answers(&url) { pod_is_up(app, shared, &url); } }
+}
+
+/// RunPod doesn't tell an older key which port a stopped pod uses, so it was added with
+/// the usual one. Once it runs, the right one is known.
+fn fix_ports(i: &mut Inner) {
+    let known: Vec<_> = i.pods.list.iter().filter(|p| p.state == "running").filter_map(|p| Some((p.id.clone(), p.url.clone()?))).collect();
+    for (id, url) in known.iter().filter(|(_, u)| u.contains("-8188.")) {
+        let usual = format!("https://{id}-3000.proxy.runpod.net");
+        for u in i.settings.places.iter_mut().chain(i.settings.url.iter_mut()).filter(|u| **u == usual) { *u = url.clone(); }
+    }
+}
+
+/// ComfyUI answers on the pod that was started from here, so work there from now on.
+fn pod_is_up(app: &AppHandle, shared: &Shared, url: &str) {
+    {
+        let mut i = shared.lock();
+        let Some(pods::Wait { pod: id, .. }) = i.pods.waiting.take() else { return };
+        // Another start, or another ComfyUI, was picked while this one was asked.
+        if pods::pod_id(url) != Some(id.as_str()) { return; }
+        if i.settings.url.as_deref() == Some(url) && i.child.is_some() { return; }
+        // The agent is at work in another ComfyUI, perhaps in the middle of a reply.
+        if is_ready(&i) {
+            i.pods.notes.insert(id, Note::new(pods::READY));
+            drop(i);
+            return push(app);
+        }
+        i.settings.url = Some(url.to_owned());
+    }
+    shared.save();
+    begin(app);
+}
+
+/// The pod a command is about: the one named, or the one in use.
+fn which_pod(i: &Inner, id: Option<String>) -> Option<Pod> {
+    match id { Some(id) => i.pods.get(&id).cloned(), None => pod_here(i).cloned() }
+}
+
+#[tauri::command]
+fn start_pod(app: AppHandle, id: Option<String>) {
+    let shared = app.state::<Shared>().inner().clone();
+    let pod = {
+        let mut i = shared.lock();
+        let Some(pod) = which_pod(&i, id).filter(|p| p.can_start && !i.pods.doing.contains_key(&p.id)) else { return };
+        i.pods.notes.remove(&pod.id);
+        i.pods.doing.insert(pod.id.clone(), Doing::Starting);
+        pod
+    };
+    push(&app);
+    std::thread::spawn(move || {
+        let since = pods::now_ms();
+        let answer = ask_pods(&shared, json!({ "do": "start", "pod": pod.id }));
+        if answer.is_ok() { shared.lock().pods.waiting = Some(pods::Wait { pod: pod.id.clone(), since }); }
+        pod_done(&app, &shared, &pod, Doing::Starting, answer);
+    });
+}
+
+/// Stops a pod, after asking when that would lose work.
+#[tauri::command]
+fn stop_pod(app: AppHandle, id: Option<String>, anyway: Option<bool>) {
+    let shared = app.state::<Shared>().inner().clone();
+    let (pod, sure) = {
+        let mut i = shared.lock();
+        let Some(pod) = which_pod(&i, id).filter(|p| p.can_stop && !i.pods.doing.contains_key(&p.id)) else { return };
+        // Its ComfyUI hasn't been there yet, so nobody could give it work.
+        let sure = anyway == Some(true) || pod.state != "running" || i.pods.waits_for(&pod.id);
+        i.pods.notes.remove(&pod.id);
+        i.pods.doing.insert(pod.id.clone(), Doing::Stopping);
+        (pod, sure)
+    };
+    push(&app);
+    std::thread::spawn(move || {
+        if let Some(text) = (!sure).then(|| pods::question(&pod, pod.url.as_ref().and_then(|u| pods::loses(agent::comfy_jobs(u))))).flatten() {
+            change(&app, |i| {
+                i.pods.doing.remove(&pod.id);
+                i.pods.notes.insert(pod.id.clone(), Note { ask: true, ..Note::new(text) });
+            });
+            return if shared.lock().leaving.is_none() { show_pods(&app) };
+        }
+        let answer = ask_pods(&shared, json!({ "do": "stop", "pod": pod.id }));
+        pod_done(&app, &shared, &pod, Doing::Stopping, answer);
+    });
+}
+
+fn pod_done(app: &AppHandle, shared: &Shared, pod: &Pod, doing: Doing, answer: Result<serde_json::Value, String>) {
+    let here = pod_here(&shared.lock()).is_some_and(|p| p.id == pod.id);
+    let (ok, leaving) = {
+        let mut i = shared.lock();
+        i.pods.doing.remove(&pod.id);
+        let ok = answer.is_ok();
+        match answer {
+            Ok(v) => {
+                if let Ok(now) = serde_json::from_value::<Pod>(v["pod"].clone()) { i.pods.put(now); }
+                if doing == Doing::Stopping && i.pods.waits_for(&pod.id) { i.pods.waiting = None; }
+            }
+            Err(code) => {
+                if matches!(code.as_str(), "no_gpu" | "no_room" | "account_limit") { i.pods.waiting = None; }
+                i.pods.notes.insert(pod.id.clone(), pods::failed(&code, doing, pod));
+            }
+        }
+        (ok, i.leaving.is_some())
+    };
+    push(app);
+    if ok && doing == Doing::Stopping {
+        if leaving { return leave(app); }
+        // The agent has nothing left to work in.
+        if here { begin(app); }
+    } else if !ok && !leaving { show_pods(app); }
+}
+
+/// Opens the window where the pods are, for an answer or a problem that came from the menu.
+fn show_pods(app: &AppHandle) {
+    if app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) { return; }
+    let _ = app.emit("open", "places");
+    let h = app.clone();
+    let _ = app.run_on_main_thread(move || show(&h));
+}
+
+/// "Keep running", in answer to a question about stopping.
+#[tauri::command]
+fn keep_pod(app: AppHandle, id: String) { change(&app, |i| { i.pods.notes.remove(&id); }); }
+
+#[tauri::command]
+fn add_pod(app: AppHandle, id: String) {
+    change(&app, |i| {
+        let Some(url) = i.pods.get(&id).and_then(|p| p.url.clone()) else { return };
+        if !i.settings.places.contains(&url) { i.settings.places.push(url); }
+    });
+    app.state::<Shared>().save();
+}
+
+/// Checks a Runpod key and hands it to the bridge's store. The app keeps no copy.
+#[tauri::command]
+async fn save_pod_key(app: AppHandle, key: String) -> bool { change_key(app, json!({ "do": "save_key", "key": key })).await }
+
+#[tauri::command]
+async fn remove_pod_key(app: AppHandle) -> bool { change_key(app, json!({ "do": "remove_key" })).await }
+
+async fn change_key(app: AppHandle, request: serde_json::Value) -> bool {
+    change(&app, |i| { i.pods.checking = true; i.pods.key_note = None; });
+    let shared = app.state::<Shared>().inner().clone();
+    let answer = tauri::async_runtime::spawn_blocking(move || ask_pods(&shared, request)).await.unwrap_or_else(|_| Err("refused".into()));
+    let ok = answer.is_ok();
+    change(&app, |i| {
+        i.pods.checking = false;
+        match answer {
+            Ok(v) => {
+                let list: Vec<Pod> = serde_json::from_value(v["pods"].clone()).unwrap_or_default();
+                let key = v["key"].as_str().map(str::to_owned);
+                let key_note = (key.as_deref() == Some("saved")).then(|| match list.len() {
+                    0 => "Key works. There are no pods on this account yet.".into(),
+                    1 => "Key works. 1 pod found.".into(),
+                    n => format!("Key works. {n} pods found."),
+                });
+                i.pods = Pods { key, list, key_note, ..Default::default() };
+            }
+            Err(code) => i.pods.key_note = Some(pods::problem(&code).into()),
+        }
+    });
+    ok
+}
+
+#[tauri::command]
+fn open_runpod(app: AppHandle) { open(&app, pods::SITE); }
+
+#[tauri::command]
+fn open_pod_keys(app: AppHandle) { open(&app, pods::KEYS); }
 
 /// Looks for a new agent and a new app for as long as the app runs. The agent is
 /// only downloaded here: swapping it in restarts it, so that waits until it is idle,
@@ -704,6 +1235,7 @@ fn connect(app: AppHandle, url: String) -> bool {
             let shared = app.state::<Shared>();
             {
                 let mut i = shared.lock();
+                leaves_pod(&mut i, &u);
                 // Keep it even if it isn't answering yet.
                 if !agent::is_local(&u) && !i.settings.places.contains(&u) { i.settings.places.push(u.clone()); }
                 i.settings.url = Some(u);
@@ -717,10 +1249,20 @@ fn connect(app: AppHandle, url: String) -> bool {
     }
 }
 
+/// Another ComfyUI was picked. A pod left behind goes on costing money, so say so next
+/// to its Stop button, and don't move back to one that was still starting.
+fn leaves_pod(i: &mut Inner, url: &str) {
+    if pods::pod_id(url).is_none_or(|id| !i.pods.waits_for(id)) { i.pods.waiting = None; }
+    if let Some(p) = pod_here(i).filter(|p| p.up() && pods::pod_id(url) != Some(&p.id)).cloned() {
+        i.pods.notes.insert(p.id.clone(), Note::new(pods::still_running(&p)));
+    }
+    if let Some(id) = pods::pod_id(url) { i.pods.notes.remove(id); }
+}
+
 #[tauri::command]
 fn use_local(app: AppHandle) {
     let shared = app.state::<Shared>();
-    { let mut i = shared.lock(); i.settings.url = None; i.offered = None; }
+    { let mut i = shared.lock(); leaves_pod(&mut i, ""); i.settings.url = None; i.offered = None; }
     shared.save();
     begin(&app);
 }
@@ -857,7 +1399,11 @@ fn set_autostart(app: AppHandle, on: bool) {
 
 /// Folds the window away. The agent keeps running, and the icon shows how it is.
 #[tauri::command]
-fn hide(app: AppHandle) { if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); } }
+fn hide(app: AppHandle) {
+    // Folding the window away is not an answer to "quit?", so that question is gone.
+    if app.state::<Shared>().lock().leaving.take().is_some() { push(&app); }
+    if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); }
+}
 
 #[tauri::command]
 fn show_log(app: AppHandle) {
@@ -865,8 +1411,50 @@ fn show_log(app: AppHandle) {
     open(&app, &log.to_string_lossy());
 }
 
+/// Quits, unless a pod in the list would go on costing money unnoticed.
 #[tauri::command]
-fn quit(app: AppHandle) { app.exit(0); }
+fn quit(app: AppHandle) {
+    let first = {
+        let shared = app.state::<Shared>();
+        let mut i = shared.lock();
+        let first = i.leaving.is_none();
+        i.leaving = pod_left_on(&i);
+        if i.leaving.is_none() { drop(i); return app.exit(0); }
+        first
+    };
+    push(&app);
+    // Asking to quit twice means it.
+    if !first { return app.exit(0); }
+    let _ = app.emit("open", "home");
+    show(&app);
+}
+
+/// A running pod from the list, the one in use first.
+fn pod_left_on(i: &Inner) -> Option<String> {
+    let listed = |p: &&Pod| i.settings.places.iter().chain(&i.settings.url).any(|u| pods::pod_id(u) == Some(&p.id));
+    pod_here(i).into_iter().chain(i.pods.list.iter().filter(listed)).find(|p| p.up()).map(|p| p.id.clone())
+}
+
+/// A pod was stopped on the way out. Quits, or goes on to the next one.
+fn leave(app: &AppHandle) {
+    let next = { let shared = app.state::<Shared>(); let mut i = shared.lock(); i.leaving = pod_left_on(&i); i.leaving.is_some() };
+    if next { push(app); } else { app.exit(0); }
+}
+
+#[tauri::command]
+fn stop_and_quit(app: AppHandle) {
+    let (id, asked) = {
+        let shared = app.state::<Shared>();
+        let i = shared.lock();
+        let Some(id) = i.leaving.clone() else { return };
+        let asked = i.pods.notes.get(&id).is_some_and(|n| n.ask);
+        (id, asked)
+    };
+    stop_pod(app, Some(id), Some(asked));
+}
+
+#[tauri::command]
+fn quit_anyway(app: AppHandle) { app.exit(0); }
 
 /// One update for the person, whichever part is new. A waiting agent is swapped
 /// in when the flow starts again, so an app update brings it along.
@@ -999,6 +1587,7 @@ fn shut_down(app: &AppHandle) {
         i.child.take()
     };
     if let Some(c) = child { agent::stop(c); }
+    app.state::<Shared>().pods.closed(|| ());
 }
 
 /// Opens the window against the menu-bar or taskbar icon, whichever edge it is on.
@@ -1035,7 +1624,8 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![get_state, retry, connect, use_local, forget, add_panel, open_claude_setup,
-            look_for_agents, choose_agent, open_keys, open_network_settings, open_comfy, set_autostart, install_update, show_log, hide, quit])
+            look_for_agents, choose_agent, open_keys, open_network_settings, open_comfy, set_autostart, install_update, show_log, hide, quit,
+            start_pod, stop_pod, keep_pod, pod_details, add_pod, save_pod_key, remove_pod_key, open_runpod, open_pod_keys, stop_and_quit, quit_anyway])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -1065,7 +1655,7 @@ fn main() {
                 comfy: Row::new(Step::Wait, "Next"),
                 ..Default::default()
             };
-            app.manage::<Shared>(Arc::new(App { inner: Mutex::new(inner), token, download: Mutex::new(()), paths }));
+            app.manage::<Shared>(Arc::new(App { inner: Mutex::new(inner), token, download: Mutex::new(()), pods: Default::default(), paths }));
 
             // Linux trays don't report clicks or a position, so it gets a normal window there.
             let popover = !cfg!(target_os = "linux");
@@ -1078,10 +1668,10 @@ fn main() {
                 // Once set up it behaves like a menu; during setup it stays put.
                 WindowEvent::Focused(false) if popover && is_ready(&handle.state::<Shared>().lock()) => {
                     // Moving between the window and the page in it also reports this.
-                    let window = window.clone();
+                    let (window, app) = (window.clone(), handle.clone());
                     std::thread::spawn(move || {
                         std::thread::sleep(Duration::from_millis(150));
-                        if !window.is_focused().unwrap_or(false) { let _ = window.hide(); }
+                        if !window.is_focused().unwrap_or(false) { hide(app); }
                     });
                 }
                 _ => {}
@@ -1097,6 +1687,7 @@ fn main() {
                 &item("quit", "Quit ComfyUI MCP")?,
             ])?;
             app.manage(LoginItem(login));
+            app.manage(PodItem { menu: menu.clone(), item: item("pod", "")?, shown: Mutex::new(None) });
             let icon = tray_icon("busy")?;
             TrayIconBuilder::with_id("main").icon(icon)
                 .menu(&menu).show_menu_on_left_click(false)
@@ -1110,7 +1701,11 @@ fn main() {
                     }
                     "restart" => begin(app),
                     "log" => show_log(app.clone()),
-                    "quit" => app.exit(0),
+                    "pod" => {
+                        let stop = pod_here(&app.state::<Shared>().lock()).is_some_and(|p| p.can_stop);
+                        if stop { stop_pod(app.clone(), None, None) } else { start_pod(app.clone(), None) }
+                    }
+                    "quit" => quit(app.clone()),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, e| {
@@ -1154,6 +1749,8 @@ fn main() {
             }
             follow_panel(app.handle().clone());
             wait_for_claude(app.handle().clone());
+            watch_login(app.handle().clone());
+            watch_pods(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -1211,9 +1808,63 @@ mod tests {
         assert_eq!(status(&i).0, "ok");
         // The browser may have forgotten it since.
         let again = home(&i);
-        assert!(again.lead.starts_with(WHERE) && again.lead.contains("pairs the browser") && again.action == Some(("open_comfy", "Open ComfyUI")));
+        assert!(again.lead.starts_with(WHERE) && again.lead.contains("pairs the browser") && again.action == act("open_comfy", "Open ComfyUI"));
         i.settings.url = Some("https://other.example.com".into());
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn ready_only_once_the_panel_has_connected() {
+        for (url, word) in [("http://127.0.0.1:8188", "Connect"), ("https://pod.example.com", "pairs")] {
+            let mut i = running(url);
+            i.settings.paired.push("https://pod.example.com".into());
+            i.unconnected = true;
+            let c = home(&i);
+            assert_eq!((status(&i), c.title.as_str(), c.action), (("busy", "Waiting"), "Waiting for ComfyUI to connect", act("open_comfy", "Open ComfyUI")));
+            assert!(c.lead.contains(word));
+            i.unconnected = false;
+            assert_eq!((status(&i).0, home(&i).title), ("ok", format!("{NAME} is ready")));
+        }
+        // Closing the page keeps it ready, moving to another ComfyUI doesn't.
+        assert!(!still_unconnected(false, false, Some(false)) && still_unconnected(false, true, Some(false)));
+        assert!(still_unconnected(true, false, Some(false)) && !still_unconnected(true, false, Some(true)));
+        // A bridge that doesn't say it must not look stuck.
+        assert!(!still_unconnected(true, true, None));
+    }
+
+    #[test]
+    fn a_pod_that_does_not_answer_may_have_to_be_started() {
+        let mut i = running("https://abc123-3000.proxy.runpod.net");
+        i.comfy = Row::new(Step::Bad, format!("No answer. {NO_ANSWER}"));
+        i.pods.key = Some("none".into());
+        let c = home(&i);
+        assert_eq!((status(&i).0, c.title.as_str(), c.action), ("action", "Your pod isn't answering", act("open_runpod", "Open Runpod")));
+        assert!(c.lead.contains("Start it on Runpod's website") && c.link.is_some());
+        // Runpod says it runs, so starting it is no advice.
+        i.pods.list = vec![Pod { id: "abc123".into(), state: "running".into(), ..Default::default() }];
+        let c = home(&i);
+        assert_eq!((c.title.as_str(), c.action), ("Your pod isn't answering", act("retry", "Check again")));
+        assert!(!c.lead.contains("Start it"));
+        // Any other ComfyUI, and a pod whose ComfyUI only lacks the panel, read as before.
+        i.comfy_found = true;
+        assert_eq!(home(&i).title, "The panel wasn't added");
+        i.comfy_found = false;
+        i.settings.url = Some("http://192.168.1.20:8188".into());
+        assert_eq!(home(&i).title, "Can't find ComfyUI");
+    }
+
+    #[test]
+    fn a_login_that_ends_while_connected_is_not_green() {
+        let mut i = running("http://127.0.0.1:8188");
+        assert!(works_with_claude(&i));
+        i.ai = Row::new(Step::Bad, NO_CLAUDE);
+        assert_eq!((status(&i).0, home(&i).title.as_str()), ("action", "Claude Code isn't signed in"));
+        assert!(!login_matters_no_more(&i));
+        i.in_use = Some("codex".into());
+        assert!(login_matters_no_more(&i) && !works_with_claude(&i));
+        // Before ComfyUI is connected, picking another agent starts over by itself.
+        i.comfy = Row::default();
+        assert!(!login_matters_no_more(&i));
     }
 
     #[test]
@@ -1221,6 +1872,18 @@ mod tests {
         let mut i = running("http://127.0.0.1:8188");
         i.agents = vec![AgentInfo { id: "claude".into(), label: "Claude".into(), ready: false, needs: Some("key".into()) }];
         assert_eq!(status(&i).0, "action");
+    }
+
+    #[test]
+    fn a_local_server_without_a_model_is_not_ready() {
+        let mut i = running("http://127.0.0.1:8188");
+        i.settings.ai = Some(("ollama".into(), 0));
+        i.agents = vec![AgentInfo { id: "ollama".into(), label: "Ollama".into(), ready: true, needs: Some("model".into()) }];
+        let c = home(&i);
+        assert_eq!((status(&i).0, c.title.as_str()), ("action", "Ollama needs a model"));
+        assert_eq!(c.action, act("open_comfy", "Open ComfyUI"));
+        i.agents[0].needs = None;
+        assert_eq!((status(&i).0, home(&i).title), ("ok", format!("{NAME} is ready")));
     }
 
     #[test]
