@@ -1,6 +1,6 @@
 ---
 title: "클라우드 배포 (RunPod)"
-description: "에이전트 패널을 떠나지 않고 ComfyUI용 클라우드 GPU 파드를 배포, 연결, 감시, 정지하세요 — 원탭 배포, 정직한 로컬⇄파드 호스트 전환, 실시간 비용/GPU 상태, 유휴 자동 정지. 또는 명령 하나로 기존 파드를 제어하세요."
+description: "에이전트 패널을 떠나지 않고 ComfyUI용 클라우드 GPU 파드를 배포, 연결, 감시, 정지하세요 — 에이전트를 통한 배포, 정직한 로컬⇄파드 호스트 전환, 실시간 비용/GPU 상태, 유휴 자동 정지. 또는 명령 하나로 기존 파드를 제어하세요."
 icon: "cloud"
 ---
 
@@ -8,9 +8,11 @@ icon: "cloud"
 **클라우드 GPU 파드**에 배포하고, **자신의** 머신에서 실행되는 에이전트로
 자신의 Claude 또는 ChatGPT 구독으로 자연어로 제어하세요.
 
+{/* video: Runpod */}
+
 <Note>
 파드는 **ComfyUI + Manager + 에이전트 패널 UI**만 제공합니다. 에이전트의 뇌
-([패널 오케스트레이터](/docs/ko/panel))는 **자신의 머신에서 로컬로** 자신의
+([패널 오케스트레이터](/ko/panel))는 **자신의 머신에서 로컬로** 자신의
 구독으로 실행됩니다 — 그래서 클라우드 파드가 LLM에 GPU 시간을 태우지 않고,
 API 키나 에이전트 로그인이 상자에 닿지 않습니다. [토폴로지](#토폴로지-에이전트가-실행되는-곳)를
 참고하세요.
@@ -26,38 +28,47 @@ ComfyUI-Manager v2가 구워져 있고, 설정이 없습니다:
 
 1. **Deploy on RunPod**를 클릭하고 GPU를 고르세요 (RTX 5090 / 어떤 Blackwell 또는 Ada
    카드든 동작합니다 — 이미지가 cu128 torch를 싣습니다).
-2. 템플릿 기본값을 유지하세요: HTTP 포트 **3000**이 노출되고 네트워크 볼륨이
-   **`/workspace`**에 마운트됩니다.
+2. 템플릿 기본값을 유지하세요: HTTP 포트 **3000**이 노출되고 볼륨이
+   `/workspace`에 마운트됩니다.
+   **컨테이너 디스크**는 **30 GB** 이상으로 설정하세요.
 3. 파드가 올라올 때까지 기다리세요. 자동 새로고침되는 "ComfyUI is starting…" 페이지가
    준비될 때까지 제공됩니다 (~30–60초 ComfyUI 초기화).
 
 그런 다음 [자신의 컴퓨터에서 연결하기](#자신의-컴퓨터에서-연결하기)로 건너뛰세요.
 
+<Warning>
+**남는 것.** `/workspace`의 파일은 파드를 중지했다가 다시 시작해도 남습니다.
+파드를 삭제하면 파일도 삭제됩니다. [네트워크 볼륨](https://docs.runpod.io/storage/network-volumes)으로 만든 파드만 예외입니다.
+파드가 중지되어 있어도 [디스크 비용은 계속 나갑니다](https://docs.runpod.io/pods/pricing).
+</Warning>
+
 ## 에이전트 패널에서 배포하고 제어하기 (v0.44+)
 
 **comfyui-mcp 0.44**부터, RunPod 콘솔을 건드리거나 CLI
-명령을 실행할 필요가 전혀 없습니다 — [에이전트 패널](/docs/ko/panel)에 파드를
+명령을 실행할 필요가 전혀 없습니다 — [에이전트 패널](/ko/panel)에 파드를
 배포, 연결, 감시, 정지하는 **RunPod 제어판**이 있고, 같은 제어 시트가
-[모바일 앱](/docs/ko/mobile)에도 실립니다.
+[모바일 앱](/ko/mobile)에도 실립니다.
 
 1. **키를 한 번 설정하세요.** 패널의 **API 키** 카드에
    `RUNPOD_API_KEY`를 붙여넣으세요. `~/.comfyui-mcp/.env`에 서버 측으로 저장됩니다 — 브라우저에는
    절대 없습니다.
 2. 패널 툴바의 호스트 표시에서 **RunPod 제어판을 여세요** (처음에는
    **🟢 로컬 · 사용자의 장비**로 읽힙니다).
-3. **배포하거나 연결하세요.** 원탭 파드를 위해 **배포**를 누르세요 (템플릿의
-   배포 링크를 거치며 GPU 타입 / COMMUNITY→SECURE를 용량이 빠듯할 때
-   폴백합니다). 또는 드롭다운에서 기존 파드를 **이름으로** 고르고
-   **연결**하세요.
-4. **실시간으로 보세요.** 상태 카드가 GPU / VRAM / 가동 시간 / **$·hr**과
+3. **배포하거나 연결하세요.** 패널 1.3.0부터 **새 파드 배포**와 **시작**은 에이전트에게
+   요청합니다. 에이전트는 카드와 시간당 가격을 알려주고, 무엇이든 시작하기 전에 물어봐야
+   합니다. 용량이 빠듯하면 새 파드는 다른 GPU 타입을 시도하고 COMMUNITY에서 SECURE
+   클라우드로 넘어갑니다. 거기서 RunPod 페이지를 직접 열거나, 기존 파드를 **이름으로**
+   고르고 **연결**할 수도 있습니다.
+4. **실시간으로 보세요.** 상태 카드가 GPU / VRAM / 가동 시간 / **\$·hr**과
    **유휴 자동 정지** 카운트다운을 보여 주고, 호스트 표시가 **🔵 RunPod · `<pod>` ·
-   GPU · $/hr**로 뒤집힙니다 — 그래서 렌더가 어디서 실행되는지 모호하지 않습니다. 에이전트가
+   GPU · \$/hr**로 뒤집힙니다 — 그래서 렌더가 어디서 실행되는지 모호하지 않습니다. 에이전트가
    커스텀 노드 + LoRA를 설치하고 모델을 파드에 다운로드하므로,
    로컬 장비와 **정확한 캔버스 패리티**를 얻습니다.
-5. **다시 전환하고 정지하세요.** **로컬 사용**이 렌더를 즉시 자신의 장비로
-   다시 겨냥합니다. **정지**가 파드를 끕니다. 유휴 자동 정지
-   (`RUNPOD_IDLE_STOP_MINUTES`, 기본값 15. 파드에서 실제로
-   렌더하는 동안에만 셉니다)가 잊었을 때의 비용 안전장치입니다.
+5. **다시 전환하고 중지하세요.** **로컬 사용**은 렌더를 즉시 자신의 장비로 되돌립니다.
+   파드를 중지하지는 않습니다. **중지**를 누를 때까지 파드는 계속 실행되고 비용이 나갑니다.
+   유휴 자동 정지(`RUNPOD_IDLE_STOP_MINUTES`, 기본값 15)는 잊었을 때의 안전장치입니다.
+   사용 중인 파드에만 적용되며 RunPod 키가 필요합니다.
+   주소로 추가한 파드는 여기에 RunPod 키가 저장되어 있지 않으면 절대 스스로 멈추지 않습니다.
 
 **데드맨 스위치 (v0.47+).** 유휴 자동 정지는 comfyui-mcp 프로세스 안에
 있습니다 — 그 프로세스가 죽으면 (충돌, 닫힌 노트북), 안전장치가 함께 죽어
@@ -80,7 +91,7 @@ comfyui-mcp 자체가 사라졌을 때만 발동합니다 (또는 파드가 종�
 
 <Note>
 ComfyUI용 GPU 임대가 처음이신가요? 블로그가 전체 흐름을 처음부터 끝까지 걷습니다:
-[임대한 클라우드 GPU에서 ComfyUI 실행하기](/docs/blog/runpod-comfyui).
+[임대한 클라우드 GPU에서 ComfyUI 실행하기](/blog/runpod-comfyui).
 </Note>
 
 이 페이지의 나머지는 **수동 / CLI 경로**입니다 — 여전히 완전히 지원되며,
@@ -105,7 +116,7 @@ Claude/ChatGPT 로그인 — 는 **자신의** 머신에서만 실행됩니다. 
 설치되지 않습니다.
 
 마치려면, 자신의 머신에서 `connect`가 계속 실행 중인 채로, 브라우저에서 파드의
-ComfyUI를 열고 **에이전트 패널** 사이드바를 연 뒤 **연결**을 클릭하세요.
+ComfyUI를 열고 사이드바의 **ComfyUI-MCP** (버전 1.2.2까지: **에이전트**) 탭을 연 뒤 **연결**을 클릭하세요.
 
 이제 자연어로 그래프를 제어하세요.
 
@@ -123,6 +134,8 @@ Private Network Access). 터널이 브리지에 유효 TLS `wss://` URL을 줍�
 `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET`을 설정하세요 — 둘 다 모든
 ComfyUI 요청(HTTP + 대기열 감시자 WebSocket)을 타므로, 커넥터가 게이트를
 통과하는 동안 사람 로그인 페이지는 브라우저용으로 그대로 있습니다.
+
+로그인이 필요한 ComfyUI의 주소를 ComfyUI 설정에서 지정했다면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/ko/panel#주소-확인). 셸에 `COMFYUI_URL`이 설정된 상태에서 ComfyUI-MCP가 1.2.7 이하 버전에서 스스로 업데이트했다면 ComfyUI-MCP를 한 번 다시 시작하세요.
 </Note>
 
 ### 모든 것을 자신의 컴퓨터에 두기 (Cloudflare 없이)
@@ -136,13 +149,13 @@ ssh <pod-ssh> -L 3000:localhost:3000   # grab the SSH command from RunPod → Co
 npx -y comfyui-mcp@latest connect http://localhost:3000
 ```
 
-그런 다음 **http://localhost:3000**을 여세요. 또는 파드의 직접 https URL로
-연결하되 **`--insecure-bridge`**로 평범한 루프백 브리지를 강제하세요 (그다음
+그런 다음 `http://localhost:3000`을 여세요. 또는 파드의 직접 https URL로
+연결하되 `--insecure-bridge`로 평범한 루프백 브리지를 강제하세요 (그다음
 파드 페이지가 `ws://127.0.0.1:9199`에 닿는 경로를 직접 마련합니다).
 
 위의 어느 쪽 대신, 기본 Cloudflare 퀵 터널에 대한 **안정적인, 셀프호스팅
 대안** — 자체 도메인, 일시적 호스트명 없음, 그 홉의 완전한 소유 — 을
-원하나요? [셀프호스팅 릴레이](/docs/ko/self-hosted-relay)를 참고하세요.
+원하나요? [셀프호스팅 릴레이](/ko/self-hosted-relay)를 참고하세요.
 
 ## 토폴로지: 에이전트가 실행되는 곳
 
@@ -159,7 +172,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 파드는 의도적으로 **Node.js 에이전트, Agent SDK, LLM 클라이언트를 싣지 않습니다** —
 GPU 시간을 아무것도 아닌 데 태울 것입니다. 추론 루프는 머신에 살고,
 파드는 순수한 ComfyUI 백엔드입니다. 이것이 로컬 에이전트 패널이 쓰는 같은
-[원격 구동 모델](/docs/ko/panel)이며, ComfyUI가 localhost 대신 클라우드 GPU에
+[원격 구동 모델](/ko/panel)이며, ComfyUI가 localhost 대신 클라우드 GPU에
 있을 뿐입니다.
 
 ## 남는 것과 남지 않는 것
@@ -177,6 +190,8 @@ venv, Manager v2 — 는 불변 이미지에 구워져 `/opt/ComfyUI`에서 실�
 | 입력 / 출력 | 볼륨 `/workspace/input`, `/output` | **예** |
 | **커스텀 노드** (에이전트/Manager 설치) | 볼륨 `/workspace/custom_nodes` (심볼릭 링크) | **예** |
 | ComfyUI 설치 + venv + Manager | 이미지 `/opt/ComfyUI` | 이미지와 함께 다시 받아짐 |
+
+파드를 삭제하면 표에서 볼륨에 있는 항목도 삭제됩니다. `/workspace`가 네트워크 볼륨이면 남습니다.
 
 <Note>
 **런타임에 설치한 커스텀 노드는 재시작을 견딥니다.** `custom_nodes`는
@@ -208,7 +223,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 ```
 
 빌드 시점에는 GPU가 필요 없습니다. 그런 다음 **HTTP 포트 3000**이 노출되고
-**`/workspace`에 네트워크 볼륨**이 있는, 이미지를 가리키는 RunPod **파드 템플릿**을
+**`/workspace`에 볼륨 디스크**이 있는, 이미지를 가리키는 RunPod **파드 템플릿**을
 만드세요.
 
 [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)가
@@ -227,5 +242,5 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 ```
 
 ComfyUI를 배포하는 것이 아니라 **comfyui-mcp 자체**를 호스팅되고 인증된
-MCP 서버로 노출하려면, [원격 / 호스팅 커넥터](/docs/ko/remote-connector)를
+MCP 서버로 노출하려면, [원격 / 호스팅 커넥터](/ko/remote-connector)를
 참고하세요.

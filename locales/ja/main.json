@@ -210,6 +210,9 @@
       "missing": "選択したモデル {model} は {server} で利用できません。モデルメニューで別のモデルを選んでください: {models}。{model} を使い続けるには {server} にインストールし、切断 → 接続してください。",
       "no_tools": "Ollama にインストールされているモデルはどれもツールを使えないため、エージェントは動作できません: {models}。ターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行し、切断 → 接続してください。"
     },
+    "message_dropped": "{provider} エージェントは、下のメッセージの処理中に 2 回、予期せず停止しました。このメッセージは、次のメッセージと一緒の場合も含めて再送信されません。このまま続けて書き込めます。まだ回答が必要な場合は、もう一度送信してください。それでも停止する場合は、書き方を変えるか、添付ファイルを外してください。",
+    "message_dropped_fresh": "以前の会話が停止の原因になっていたため、エージェントは新しい会話を始めます。これまでここで話した内容は覚えていません。",
+    "message_dropped_notice": "{provider} エージェントは、パネルが自動で送った通知（実行の完了など）の処理中に 2 回、予期せず停止しました。このまま続けて書き込めます。",
     "message_queued_during_render": "レンダー中なので、GPU を空けておくためにメッセージをキューに入れました。終わり次第すぐにお答えします。",
     "message_queued_opt_out": "レンダー中もチャットしたい場合は、~/.comfyui-mcp/.env に COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 を設定して再起動してください。ローカルモデルと ComfyUI が GPU を共有するようになるため、レンダーが遅くなったり VRAM が足りなくなったりすることがあります。",
     "new_chat_durable_clear_failed": "新しいチャットを開始しましたが、前の会話の保存済みセッションをディスクから削除できませんでした（書き込みに失敗 — ディスクがいっぱいか、ロックされている可能性があります）。この会話の最初のやり取りが終わる前にオーケストレーターが再起動すると、古い会話が復元されることがあります。そのときはもう一度新しいチャットを開始してください。",
@@ -218,12 +221,22 @@
     "options_change_failed": "モデル / 推論の強さを変更できませんでした: {message}",
     "panel_heal": {
       "blocked": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager のセキュリティレベルにより、ここからは更新できません。この ComfyUI の管理者が「{pack}」をバージョン {version} 以降に更新し、ComfyUI を再起動する必要があります。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
-      "checkout": "⚠️ このパネルは古いため安全に接続できません。フォルダーが独自のブランチまたは独自の変更を含む git のコピーのため、ComfyUI Manager では更新できません。中身を失わないように、そのフォルダーを custom_nodes の外の別の場所へ移動してください。custom_nodes の中で名前を変えるだけでは不十分です。ComfyUI を再起動し、ComfyUI-Manager で「{pack}」をインストールしてから、もう一度 ComfyUI を再起動してください。git をお使いの場合は、フォルダーをそのままの場所に置き、main ブランチに切り替えて pull し、ComfyUI を再起動する方法もあります。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
-      "download": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager は新しいバージョンをダウンロードできませんでした。ComfyUI を実行しているコンピューターがインターネットに接続できるか確認してください。その後、ComfyUI-Manager で「{pack}」をバージョン {version} 以降に更新し、ComfyUI を再起動してから、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
-      "failed": "⚠️ このパネルは古いため安全に接続できず、自動更新もできませんでした。ComfyUI-Manager で「{pack}」のバージョン {version} 以降を再インストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
-      "forked": "⚠️ このパネルは古いため安全に接続できません。改変されたコピーのため、変更せずそのままにしてあります。お使いのコピーをパネルのバージョン {version} 以降に更新し、ComfyUI を再起動してください。元のパネルを使う場合は、パネルが 2 つにならないよう、先に custom_nodes フォルダーからそのコピーを削除してから、ComfyUI-Manager で「{pack}」をインストールし、ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
-      "manual": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager がインストールしたコピーではないか、コピーが壊れているため、ComfyUI Manager では更新できません。フォルダーを custom_nodes の外の別の場所へ移動してください。custom_nodes の中で名前を変えるだけでは不十分です。ComfyUI を再起動し、ComfyUI-Manager で「{pack}」をインストールしてから、もう一度 ComfyUI を再起動してください。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
-      "waiting": "Agent パネルを更新しています。ComfyUI Manager の準備を待っています。3 分ほどかかることがあります。"
+      "checkout": "⚠️ このパネルは古いため安全に接続できません。フォルダーが独自のブランチまたは独自の変更を含む git のコピーのため、ComfyUI Manager では更新できません。git をお使いの場合は、フォルダーをそのままの場所に置き、main ブランチに切り替えて pull し、ComfyUI を再起動してください。ローカルの変更があると git に表示されたら、先に `git stash` を実行してください。git をお使いでない場合：{move}その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "download": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager は新しいバージョンをダウンロードできませんでした。ComfyUI を実行しているコンピューターがインターネットに接続できるか確認してください。{install}その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "failed": "⚠️ このパネルは古いため安全に接続できず、自動更新もできませんでした。{install}その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "forked": "⚠️ このパネルは古いため安全に接続できません。改変されたコピーのため、変更せずそのままにしてあります。お使いのコピーをパネルのバージョン {version} 以降に更新し、ComfyUI を再起動してください。元のパネルを使う場合: {move}その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "git_copy": "このパネルのフォルダーは git のコピーです。ファイルを変更していた場合、ComfyUI Manager がその変更を退避した可能性があります。変更がフォルダーに見当たらないときは、`git stash list`、名前が `backup_` で始まるブランチ、`git reflog` を確認してください。",
+      "install": "ComfyUI-Manager で「{pack}」を検索してください。カードのバージョン番号をクリックし、{version} 以降を選び（番号で判断してください）、そのリストを下までスクロールして、そこにある「インストール」ボタンを押してください。そのあと ComfyUI を再起動してください。",
+      "manual": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager がインストールしたコピーではないか、コピーが壊れているため、ComfyUI Manager では更新できません。{move}その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。",
+      "move": "パネルを移動している間はこのチャットを使えないため、始める前に手順を最後まで読んでください。パネルのフォルダーを custom_nodes の外の別の場所へ移動してください。custom_nodes の中で名前を変えるだけでは不十分です。ComfyUI を再起動してください。{install}新しいバージョンをインストールできない場合は、フォルダーを元の場所に戻して ComfyUI を再起動すると、元の状態に戻ります。",
+      "reload": "パネルを更新しました。このページを再読み込みしてください。ワークフローを変更した場合は、先に保存してください。",
+      "waiting": "Agent パネルを更新しています。ComfyUI Manager の準備を待っています。3 分ほどかかることがあります。",
+      "outdated": "⚠️ このパネルは古いため安全に接続できません。ComfyUI Manager がパネルの更新を許可しなかったため、何も変更されていません。この ComfyUI の管理者が、まず ComfyUI を更新し、次に「{pack}」をバージョン {version} 以降に更新して、ComfyUI を再起動する必要があります。その後、Ctrl+Shift+R（Mac は Cmd+Shift+R）でこのページを再読み込みしてください。"
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager がパネルの更新を許可しなかったため、何も変更されていません。",
+      "git": "ComfyUI を停止してください。フォルダー \"{folder}\" で `git pull` を実行します。ファイルが上書きされると git が表示した場合は、フォルダー名の末尾に .disabled を付け、代わりに custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行してください。その後、ComfyUI を起動してください。",
+      "registry": "ご自分で更新するには Git が必要です。ComfyUI を停止し、フォルダー \"{folder}\" を custom_nodes の外の別の場所へ移動してください。次に custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行し、ComfyUI を起動してください。"
     },
     "pi_no_credential": "pi に使えるプロバイダーの資格情報がありません — 接続は準備完了と挨拶しますが、最初のメッセージで失敗します。プロバイダーを設定してください: プロバイダーの API キーを設定して（例: OPENAI_API_KEY / CEREBRAS_API_KEY ）オーケストレーターを再起動するか、`pi` を一度実行して `/login` してください（~/.pi/agent/auth.json に保存されます）。そのあと切断 → 接続してください。すでに行っている場合は、項目が完全か確認してください — `key` のない ~/.pi/agent/auth.json のレコード、`apiKey` のない models.json のプロバイダー、存在しないファイルを指す GOOGLE_APPLICATION_CREDENTIALS では認証できません。https://pi.dev",
     "restart_lost": {
@@ -245,6 +258,35 @@
     "update": {
       "incomplete": "ComfyUI-MCP の更新が 1 分たっても終わらないため、エージェントを起動できませんでした。メッセージは保存されており、次のメッセージと一緒に送信されます。少し待ってから、もう一度入力してください。それでも直らない場合は、ComfyUI-MCP を再インストールして再起動してください。",
       "waiting": "ComfyUI-MCP の更新をインストールしています。メッセージは保存されており、完了し次第送信されます。通常は 1 分以内です。"
+    },
+    "stopped_mid_action": "{provider} エージェントは、操作を開始した後に予期せず停止しました。同じ操作が 2 回実行されるおそれがあるため、タスクは自動では再送信されません。キャンバスやキューなどで、すでに何が行われたかを確認してください。そのうえで、メッセージをもう一度送信するか、どう続けるかを書いてください。",
+    "switch": {
+      "unanswered": "{provider} への最後のメッセージは、先にプロバイダーが変更されたため回答されていません。{provider} とのチャットに残っています。回答が必要な場合は、もう一度送信してください。"
+    },
+    "panel_update": {
+      "prepared": "パネルの更新の準備ができました。ComfyUI を再起動して更新を完了し、その後このページを再読み込みしてください。",
+      "missed": "新しいパネルがありますが、ComfyUI Manager はそれをインストールしませんでした。",
+      "older": "ComfyUI Manager が古いバージョンのパネルをインストールしました: {version}。",
+      "copies": "このパネルが 2 つインストールされています。 custom_nodes/{own} は残してください。ComfyUI を終了し、 custom_nodes/{other} の名前を {other}.disabled に変更してから、ComfyUI をもう一度起動してください。",
+      "copies_unsure": "このパネルが custom_nodes に 2 つあります: {own} と {other}。ComfyUI を終了してください。一方がもう一方へのリンクなら、リンクの名前だけを変更します。そうでなければ、不要なほうの名前を変更します。名前の末尾に .disabled を付けてから、ComfyUI をもう一度起動してください。",
+      "outdated": "新しいパネルがありますが、この ComfyUI が古すぎるため、ComfyUI Manager はそれをインストールできません。まず ComfyUI を更新し、再起動してください。",
+      "gone": "ComfyUI Manager にパネルの更新を依頼しましたが、フォルダー \"{folder}\" がなくなっています。パネルを元に戻すには Git が必要です。ComfyUI を停止し、custom_nodes で `git clone https://github.com/artokun/comfyui-mcp-panel` を実行してから、ComfyUI を起動してください。",
+      "gone_off": "パネルは \"{folder}\" にはもうありませんが、無効にされたコピーがあります。そのコピーを使うには、ComfyUI を停止し、\"{off}\" の名前を \"{folder}\" に変更してから、ComfyUI を起動してください。"
+    },
+    "key_address": {
+      "comfyui_how": "これが自分の ComfyUI なら、パネル（1.3.0 以降）でアドレスを確認するか、ComfyUI MCP アプリで選ぶか、{command} で、または {variable} にこのアドレスを設定してエージェントを起動してください。",
+      "enter_login": "ログイン情報をもう一度入力することもできます。",
+      "held": "{to} は確認されていないアドレスのため、{key} は送信されません。そこで使うには、ComfyUI-MCP パネルを更新してアドレスを確認するか、キーをもう一度入力してください。このアドレスを自分で設定していない場合は、設定で直してください。",
+      "held_env": "{to} は確認されていないアドレスのため、{key} は送信されません。そこで使うには、ComfyUI-MCP パネルを更新してアドレスを確認するか、キーと同じ場所でアドレスを設定して ComfyUI-MCP を再起動してください。このアドレスを自分で設定していない場合は、設定で直してください。",
+      "held_login": "{to} は確認されていないアドレスのため、{key} は送信されません。",
+      "openrouter": "{key} は {openrouter} 専用で、{to} には送信されません。このサーバーにキーが必要な場合は、{key} と同じ場所で {own} を設定し、ComfyUI-MCP を再起動してください。",
+      "pairing": "アドレスが確認されていないため、このエージェントは {to} のエージェントパネル用の安全な接続を開きません。",
+      "redirect": "{from} は {to} に転送しますが、{key} はそこへ送信されません。{to} が正しいアドレスなら、ComfyUI のアドレスとして設定してください。",
+      "redirect_signin": "{from} がサインインを求めているため、送信したログイン情報は受け付けられていません。{key} を確認してください。",
+      "restart": "更新後の ComfyUI-MCP は、このアドレスで起動されたかどうかを判断できません。このアドレスで起動していた場合は、ComfyUI-MCP を一度再起動してください。",
+      "runpod_open": "{to} のポッドが自分のものかどうか、RunPod からまだ回答がありません。それまでエージェントはそこへログイン情報を送信せず、パネル用の安全な接続も開きません。エージェントは確認を続け、回答があれば自動で続行します。",
+      "saved": "{key} を {to} 用に保存しました。意図したアドレスと違う場合は、アドレスを直してからキーをもう一度入力してください。",
+      "saved_none": "{key} を保存しましたが、アドレスがまだ設定されていません。アドレスを設定してから、キーをもう一度入力してください。"
     }
   }
 }

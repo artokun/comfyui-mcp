@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **现已上架 Comfy Registry。** 在 ComfyUI-Manager 里安装 **ComfyUI Agent Panel**
-  （`comfyui-agent-panel`），或者用 git 安装以获取最新构建（见下方
-  [设置](#设置)）。
+  **现已上架 Comfy Registry。** [应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)会替你安装面板。你也可以自己添加：通过 ComfyUI Manager 或 git（见下方[设置](#设置)）。
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** 在 ComfyUI 的
@@ -15,25 +13,32 @@ icon: "comments"
 ComfyUI 动手，并就地回复你。选一个服务商 —— **Claude**、**ChatGPT**、**Gemini** 或
 **Ollama（本地）** —— 对应的智能体就会在后台运行：订阅类服务商**不需要 API 密钥**，
 本地模型**连账号都不需要**（Ollama 后端也能接入任何兼容 OpenAI 的云端端点）。能力
-矩阵见[后端](/docs/backends)，各档模型的实际表现见 [LLM 竞技场](/docs/arena)。
+矩阵见[后端](/backends)，各档模型的实际表现见 [LLM 竞技场](/arena)。
+
+{/* video: episode 1 */}
 
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
-订阅类服务商**没有 API 密钥，也没有按 token 计费** —— 本地模型则完全免费、可离线
-运行。智能体用你磁盘上已有的登录信息认证（如果是 Ollama，就直接和本地守护进程通信）。
+订阅类服务商**没有 API 密钥，也没有按 token 计费** —— 本地模型则完全免费。智能体用你磁盘上已有的登录信息认证（如果是 Ollama，就直接和本地守护进程通信）。
 一个编排器在一个回环桥接端口（`ws://127.0.0.1:9199`）上服务所有服务商；每个面板
 标签页在握手时选定自己的服务商。桥接只监听回环地址，而面板只执行一份**固定的允许
 列表**里的节点图命令（不执行任意 JavaScript）。
 
 <Note>
-  刚接触？[后端 / 服务商](/docs/backends)会讲清楚选择器、与服务商无关的
+  刚接触？[后端 / 服务商](/backends)会讲清楚选择器、与服务商无关的
   `AgentBackend` 端口，以及能力矩阵（Claude 和 ChatGPT 之间哪些完全一致，又有哪
   几处不同）。
 </Note>
 
 ## 设置
+
+最快的方法是使用适用于 Mac、Windows 和 Linux 的[应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)。你需要先在这台电脑上准备好一个 AI 智能体，比如已经登录的 Claude Code；下面的其他步骤由应用替你完成。
+
+**在 Windows 上**：应用和安装程序都已签名，但在这个版本刚发布时，Windows 仍可能弹出警告。如果弹出，请点击**更多信息**（More info），再点击**仍要运行**（Run anyway）。有些杀毒软件可能会拦截这个应用。如果你遇到这种情况，或者不想越过警告继续安装，可以[改用终端](/zh/blog/desktop-app#如果你更习惯用终端)。
+
+如需手动设置：
 
 1. **安装节点包** —— 在 ComfyUI-Manager 里搜索 `comfyui-agent-panel`，或者用 git 安装：
 
@@ -43,9 +48,13 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.2.2 或更新），然后点击**安装**。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.2.2)** 或只有 **1.2.2**。已经选中的那一项可能是旧版本。你要选的那一项带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.3.0 或更新）。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.3.0)** 或只有 **1.3.0**。已经选中的那一项可能是旧版本。如果列表里还没有这个版本，请等几分钟：Manager 仍在加载列表。你要选的那一项可能带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+
+   更新时，请按同样的步骤选择版本号最大的那一项，不要选择**最新稳定版**。不要对面板使用 Manager 的**更新**或**全部更新**按钮：它们可能会安装更旧的版本。如果已经发生，请重新按这些步骤操作。您的聊天、设置、应用和密钥都会保留。Manager 3.x 的窗口不同：请在那里点击 **Switch Ver**，再选择版本号。
 
    如果你已经用**每夜**或 git 安装了面板，请在它的文件夹 `custom_nodes/comfyui-mcp-panel` 里运行 `git pull` 来更新，然后重启 ComfyUI。
+
+   如果 `git pull` 提示文件会被覆盖，请关闭 ComfyUI，把文件夹 `comfyui-mcp-panel` 移出 `custom_nodes`，在 `custom_nodes` 里重新运行 `git clone https://github.com/artokun/comfyui-mcp-panel`，然后启动 ComfyUI。你可能在旧文件夹里改过文件，请保留它，直到新的可以正常使用。如果该文件夹是链接，请不要移动，而是按照[安装](/zh/installation)页面“面板有两个副本”一节，将它重命名为 `comfyui-mcp-panel.disabled`。
    </Warning>
 
 2. **在你想用的服务商那里登录一次**，让后台智能体可以使用你的订阅：
@@ -56,26 +65,28 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
 3. 在你自己的机器上**启动编排器**并让它一直运行 —— 见
-   [启动面板编排器](/docs/zh/installation#3-启动面板编排器)：
+   [启动面板编排器](/zh/installation#3-启动面板编排器)：
 
    ```bash
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **重启 ComfyUI**，打开**智能体**标签页，**选一个服务商**（Claude / ChatGPT
+4. **重启 ComfyUI**，打开**ComfyUI-MCP**（1.2.2 及更早版本：**智能体**）标签页，**选一个服务商**（Claude / ChatGPT
    选项按钮），然后点击**连接**。面板会连上编排器的回环桥接。输入一条请求，智能体
    就会回应。**断开连接**会解除链接；编排器会一直运行，直到你手动停止它。
 
-不需要 `claude mcp add`，也不需要 API 密钥。面板是纯前端扩展，无法自己启动编排器，
-所以编排器始终是一个由你启动的进程 —— 面板只会自动连上一个已经在运行的桥接。前置
-条件只有 PATH 里的 Node.js/`npx` 和上面那一步服务商登录。桥接端口可以用
+   ComfyUI 第一次启动时会显示**模板**窗口。请先点击 X 关闭它。
+
+不需要 `claude mcp add`，也不需要 API 密钥。面板是纯前端扩展，无法自己启动编排器。
+应用会替你启动，你也可以从终端启动。如果编排器已经在运行，面板会自动连上。如果你要
+手动设置，需要 PATH 里有 Node.js/`npx`，并完成上面那一步服务商登录。桥接端口可以用
 `COMFYUI_MCP_BRIDGE_PORT` 修改。
 
 <Note>
 **要驱动远程 ComfyUI**（云 GPU 实例、局域网里的另一台机器）？上面的设置同样适用，
 但编排器要跑在**你自己的机器上**，而不是那台远程机器：`npx -y comfyui-mcp@latest connect <remote-url>`
 会处理好其余部分，包括一条通回实例 HTTPS 页面的安全隧道。然后在面板里点击“连接”。
-完整流程见[云端部署](/docs/cloud-deployment)。
+完整流程见[云端部署](/cloud-deployment)。
 </Note>
 
 <Note>
@@ -83,33 +94,54 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
   的 CLI + 磁盘上有登录信息；macOS 钥匙串也已处理）。只有在**两个服务商都**没有
   登录时，才会出现上手引导卡片。如果你保存的选择当前不可用，面板会**自动切换到一个
   已就绪的服务商**（你保存的偏好会保留），而未就绪的服务商那一行会提供一个
-  **“设置”**操作，帮你走完一次性的 `claude` / `codex login` 步骤。见
-  [后端 → 就绪状态与上手引导](/docs/backends#connect-time-readiness--onboarding)。
+  <strong>“设置”</strong>操作，帮你走完一次性的 `claude` / `codex login` 步骤。见
+  [后端 → 就绪状态与上手引导](/backends#connect-time-readiness--onboarding)。
 </Note>
 
-启动编排器的应用可以使用 [`--control-stdio`](/docs/orchestrator-stop) 在编排器空闲时将其停止。如果仍有待处理的工作，应用会收到拒绝原因。ComfyUI 会继续运行。
+启动编排器的应用可以使用 [`--control-stdio`](/orchestrator-stop) 在编排器空闲时将其停止。如果仍有待处理的工作，应用会收到拒绝原因。ComfyUI 会继续运行。
 
-如需让外部编程智能体查看当前画布，而不提供编辑或执行工作流的工具，请使用 [观察端点](/docs/panel-observer)。
+如需让外部编程智能体查看当前画布，而不提供编辑或执行工作流的工具，请使用 [观察端点](/panel-observer)。
+
+## 更新面板
+
+更新步骤见[设置](#设置)。
+
+如果你的面板是 1.2.2 或更旧的版本，而且是 git 副本（git clone 或 Manager 的**每夜**），对话中的更新按钮还无法更新它。提示可能会一直停在“Restarting ComfyUI…”。这不会损坏任何东西。请按那里的说明运行一次 `git pull`，然后重新加载页面。从 1.3.0 起，**Install and restart** 也适用于 git 副本。
+
+<Warning>
+无论手动还是自动，更新都会替换面板自己的文件。如果你改过面板文件夹里的文件，请在别处保留一份，或在自己的 fork 里工作。ComfyUI-MCP 可以自行更新旧面板。要关闭这项功能，请在运行 ComfyUI-MCP 的地方设置 `COMFYUI_MCP_PANEL_AUTOINSTALL=0`。
+</Warning>
+
+## 确认地址
+
+打开同一个 ComfyUI 的所有浏览器共用 ComfyUI 的设置。从面板 1.3.0 起，面板在使用这些设置中的地址之前，会在每个浏览器中询问一次；地址是 `localhost`、`127.0.0.1` 或 `[::1]` 时不询问。这适用于代理、Ollama、自定义端点和远程 ComfyUI 的地址。
+
+通知会显示该地址和两个按钮：
+
+- **使用此地址：** 浏览器会再问一次。按下“确定”后，面板就会使用该地址。
+- **不使用：** 面板不使用该地址。对于 Ollama 和自定义端点，代理也会清除它保存的地址。如需再次询问，请在 ComfyUI 的设置中清除该地址，然后重新输入。
+
+启动 ComfyUI-MCP 时给出的地址（例如通过 `COMFYUI_URL`）不需要确认。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
 
 ## 能做什么
 
-智能体（Claude *或* ChatGPT）会加载 comfyui-mcp 的模型技能（IDEOGRAM、WAN、LTX、
+智能体（Claude *或* ChatGPT）会加载 ComfyUI-MCP 的模型技能（IDEOGRAM、WAN、LTX、
 Qwen 等等），因此它已经了解你在跑的那些模型 —— Claude 是原生加载，ChatGPT 则通过
-以 MCP 工具形式暴露的同一份知识（[知识对等](/docs/tools/skills-knowledge)）。它可以
+以 MCP 工具形式暴露的同一份知识（[知识对等](/tools/skills-knowledge)）。它可以
 生成图片、视频和音频，检视并管理你的 ComfyUI，对你的环境做推理 —— 然后在面板对话
 里回复你。
 
 它还能**一次性加载整条工作流或整个安装包**（`panel_load_workflow pack:<name>`），
 并且**考虑成本**：内置的包都是本地 GPU / 免费的；对于临时拼出来的节点图，智能体会
 先检查运行环境（`list_packs` 配 `action:"check_runtime"`），并在**花掉付费 API 额度
-之前先问你**。见[技能、包与运行成本](/docs/tools/skills-knowledge)。
+之前先问你**。见[技能、包与运行成本](/tools/skills-knowledge)。
 
 ## 驱动实时节点图
 
 自主智能体通过一份**固定的 `panel_*` 命令允许列表**操作你正在运行的 ComfyUI ——
 不执行任意 JavaScript。每一次节点图改动都走 LiteGraph 的变更追踪，所以每一次都可以
 用 **Ctrl+Z** 撤销。同一套 `panel_*` 接口对两个后端完全一致地暴露（Claude 走进程内，
-ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/docs/backends)是自动的。
+ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/backends)是自动的。
 
 ### 读取
 
@@ -179,7 +211,7 @@ ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/docs/backends)是自
 ### 知识与成本意识
 
 智能体会发现内置的专业知识，并在花掉额度之前检查运行成本（两个后端用的是同一套
-工具 —— 见[技能、包与运行成本](/docs/tools/skills-knowledge)）：
+工具 —— 见[技能、包与运行成本](/tools/skills-knowledge)）：
 
 | 工具 | 作用 |
 |---|---|
@@ -242,7 +274,7 @@ ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/docs/backends)是自
   **代码**（节点图）回滚在**两个**服务商上都可用 —— 它靠编排器里的逐轮快照实现。
   **对话**回滚（把聊天分叉回过去某一轮）目前**只支持 Claude**；ChatGPT/Codex 后端
   只能整条线程地恢复，所以面板对它关闭了这个范围。见
-  [能力矩阵](/docs/backends#capability-matrix)。
+  [能力矩阵](/backends#capability-matrix)。
 </Note>
 
 ## 待处理消息托盘
@@ -291,7 +323,7 @@ ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/docs/backends)是自
 **停滞**并告知智能体（这样它就不会盲目地把任务继续堆在一个卡住的任务后面）。阈值就是
 **设置 → Comfy MCP Agent → 通用**下的**渲染停滞警告（秒）**（默认 180 秒，范围
 15–3600）。它会在连接时下发，并且是**实时**推送的 —— 改了立刻生效，不用重连。见
-[配置 → `COMFYUI_MCP_STALL_S`](/docs/configuration#panel-orchestrator--the-bridge)。
+[配置 → `COMFYUI_MCP_STALL_S`](/configuration#panel-orchestrator--the-bridge)。
 
 ## 后台标签页的可靠性
 
@@ -305,28 +337,29 @@ ChatGPT/Codex 走回环 HTTP MCP），因此[能力对等](/docs/backends)是自
 ## RunPod 云端控制
 
 工具栏上的**主机指示**会显示 **🟢 本地 · 你的机器**或 **🔵 RunPod · `<pod>` · GPU ·
-$/hr**，点开会打开一个 **RunPod 控制面板**：一张实时状态卡片（GPU / VRAM / 运行时长 /
-$·hr / ComfyUI URL / 空闲自动停止倒计时）、一个**按名称**列出你所有实例的下拉框、
-连接 / 启动 / 停止 / **使用本地**，以及一个需要二次确认的**部署**按钮。在 API 密钥
+\$/hr**，点开会打开一个 **RunPod 控制面板**：一张实时状态卡片（GPU / VRAM / 运行时长 /
+\$·hr / ComfyUI URL / 空闲自动停止倒计时）、一个**按名称**列出你所有实例的下拉框、
+连接 / 启动 / 停止 / **使用本地**，以及**部署新实例**。从面板 1.3.0 起，
+启动和部署新实例会请你的智能体去做，它应当在花钱之前先问你。使用本地不会停止实例。在 API 密钥
 卡片里设置一次 `RUNPOD_API_KEY`，你就能部署、监控、在本地⇄实例之间切换并停止云端
 GPU，全程不必碰 RunPod 控制台 —— 主机指示始终告诉你下一次渲染会在哪里跑。见
-[云端部署](/docs/cloud-deployment)和博客
-[在租来的云 GPU 上运行 ComfyUI](/docs/blog/runpod-comfyui)。
+[云端部署](/cloud-deployment)和博客
+[在租来的云 GPU 上运行 ComfyUI](/blog/runpod-comfyui)。
 
 ## CivitAI 浏览器
 
 工具栏上的 **Civitai** 按钮会打开一个完整的 CivitAI 浏览器 —— 图片、视频、检查点、
 LoRA 和工作流，带搜索、筛选和全屏查看器。选中一条结果，可以**分享给智能体**、
 **下载到你的机器**，或者把**内嵌的工作流保存**到画布上。故事在这里：
-[ComfyUI 里的 CivitAI](/docs/blog/civitai-in-comfyui)。
+[ComfyUI 里的 CivitAI](/blog/civitai-in-comfyui)。
 
 ## 参见
 
-- [移动端 App（测试版）](/docs/mobile) —— 把手机和面板配对，随时随地和智能体对话
-- [后端 / 服务商](/docs/backends) —— Claude 与 ChatGPT、选择器、能力对等
-- [技能、包与运行成本](/docs/tools/skills-knowledge) —— 知识对等 + 成本护栏
-- [桥接配置](/docs/configuration)
-- [云端部署](/docs/cloud-deployment) —— 让面板驱动远程的 ComfyUI 实例（RunPod 等）
-- [自建中继](/docs/self-hosted-relay) —— 为桥接运行你自己的隧道基础设施
-- [Claude Code 插件](/docs/plugin) —— 模型技能、斜杠命令、智能体
-- [GitHub 上的 comfyui-mcp](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)
+- [移动端 App（测试版）](/mobile) —— 把手机和面板配对，随时随地和智能体对话
+- [后端 / 服务商](/backends) —— Claude 与 ChatGPT、选择器、能力对等
+- [技能、包与运行成本](/tools/skills-knowledge) —— 知识对等 + 成本护栏
+- [桥接配置](/configuration)
+- [云端部署](/cloud-deployment) —— 让面板驱动远程的 ComfyUI 实例（RunPod 等）
+- [自建中继](/self-hosted-relay) —— 为桥接运行你自己的隧道基础设施
+- [Claude Code 插件](/plugin) —— 模型技能、斜杠命令、智能体
+- [GitHub 上的 ComfyUI-MCP](https://github.com/artokun/comfyui-mcp) · [GitHub 上的 comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)

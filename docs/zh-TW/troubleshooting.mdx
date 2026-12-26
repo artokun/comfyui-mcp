@@ -26,7 +26,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-[RunPod 映像檔](/docs/cloud-deployment)已經內建 Manager v4。
+[RunPod 映像檔](/cloud-deployment)已經內建 Manager v4。
 
 **關於 `useCmCli: true`：** cm-cli 備援會以子行程執行 Manager 的 CLI，所以需要
 **本機檔案系統** —— 它無法用在遠端／`--tunnel` 目標上；而且當 `python` 不在 PATH
@@ -126,7 +126,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-相關訊息 `quick tunnel <name> is no longer reachable` 表示一條原本正常的通道已消失，正在被替換；不需要任何操作。中繼的設定方式請參閱 [自架中繼](/docs/zh-TW/self-hosted-relay)。
+相關訊息 `quick tunnel <name> is no longer reachable` 表示一條原本正常的通道已消失，正在被替換；不需要任何操作。中繼的設定方式請參閱 [自架中繼](/zh-TW/self-hosted-relay)。
 
 `Cloudflare deleted quick tunnel <name>` 表示 Cloudflare 已刪除這條通道；你的機器離線或睡眠一段時間後就會發生這種情況。這同樣不需要任何操作：comfyui-mcp 會停止通告已失效的 URL 並開啟新通道，新 URL 一通告，面板就會自動重新連線。如果 Cloudflare 在 30 分鐘內刪除了四條通道，comfyui-mcp 會停止替換並在記錄中寫入 `has stopped requesting replacements`；請確認網路連線穩定，然後重新執行 `connect`。
 
@@ -145,7 +145,7 @@ npx clear-npx-cache
 也順便檢查面板自訂節點：如果它是舊安裝留下來的、位在**網路磁碟區**上
 （RunPod 的 `/workspace`），那份副本會蓋掉映像檔中會自動更新的那一份。請執行
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`，
-或從 ComfyUI Manager 重新安裝 `comfyui-agent-panel`（[該選哪個版本](/docs/zh-TW/panel#設定)），然後重新啟動 ComfyUI 並強制
+或從 ComfyUI Manager 重新安裝 `comfyui-agent-panel`（[該選哪個版本](/zh-TW/panel#設定)），然後重新啟動 ComfyUI 並強制
 重新整理瀏覽器分頁（Ctrl+Shift+R）。
 
 ## 連接埠轉送的遠端 ComfyUI 被誤判為本機（dstack、SSH 通道）
@@ -185,12 +185,12 @@ stdio 模式（預設值，也是 MCP 用戶端使用的方式）完全不需要
 一模一樣，解法卻完全相反，所以用猜的比動手確認更糟。
 
 向你的代理問兩個問題就能分辨它們 ——
-請看[當它什麼都不說時](/docs/using-tools#when-it-says-nothing)。請注意：用戶端側的
+請看[當它什麼都不說時](/using-tools#when-it-says-nothing)。請注意：用戶端側的
 權限封鎖根本不會到達這個伺服器，因此下面提到的任何記錄檔裡都不會出現它。
 
 ## 本機模型：工具呼叫失敗，或模型「看不到」工具
 
-- **第一步：使用[我們的微調模型](/docs/local-llms#our-fine-tuned-local-models-free-recommended)** ——
+- **第一步：使用[我們的微調模型](/local-llms#our-fine-tuned-local-models-free-recommended)** ——
   `ollama pull artokun/gemma4-comfyui-mcp:e4b`（面板的 Ollama 預設模型）。
   它是直接用 comfyui-mcp 的工具組訓練出來的 Gemma 4，開箱就消除了大部分
   「選錯工具／參數格式錯誤」的失敗（約 2 GB VRAM 用 `:e2b`，約 8 GB 用
@@ -198,7 +198,7 @@ stdio 模式（預設值，也是 MCP 用戶端使用的方式）完全不需要
   平衡點）。
 - **gemma3 在 Ollama 中沒有原生的工具呼叫** —— 不支援；請改用上面的微調模型、
   原版 `gemma4`（e4b 以上）、`qwen3` 或 `llama3.1+`。
-- 小模型請開啟[精簡工具模式](/docs/local-llms) —— 它**不是**預設值，所以啟動
+- 小模型請開啟[精簡工具模式](/local-llms) —— 它**不是**預設值，所以啟動
   伺服器時要加上 `--compact`（或 `COMFYUI_MCP_TOOL_MODE=compact`）。沒開的話，
   完整的 schema 會撐爆小型的上下文視窗，模型就會開始亂編工具名稱。
 - 冷啟動載入模型時，第一個 token 可能要等 30 秒以上 —— 面板的監看機制已經把這件事

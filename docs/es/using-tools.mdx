@@ -4,7 +4,7 @@ description: "Qué son las herramientas, por qué nunca llamas a una tú mismo, 
 icon: "hand-pointer"
 ---
 
-La [referencia de herramientas](/docs/tools/image-generation) lista todo lo
+La [referencia de herramientas](/tools/image-generation) lista todo lo
 que este proyecto puede hacer, en la forma que lo lee la IA. Esta página es
 la versión para ti.
 
@@ -78,7 +78,7 @@ Hay dos superficies, y existen porque responden a preguntas distintas.
 
 <CardGroup cols={2}>
   <Card title="El panel lateral" icon="window-maximize">
-    Vive **dentro de ComfyUI**, en la pestaña Agente. Sus herramientas
+    Vive **dentro de ComfyUI**, en la pestaña ComfyUI-MCP (hasta la versión 1.2.2: Agente). Sus herramientas
     (`panel_*`) actúan sobre el grafo que estás mirando ahora — el
     lienzo real, con tus cambios sin guardar encima.
   </Card>
@@ -111,7 +111,7 @@ ComfyUI.
 <Tip>
   **Si eres nuevo, usa el panel.** Es una sola instalación, está justo
   al lado de tu grafo y no necesita una app aparte. Consulta
-  [la guía del panel](/docs/es/panel) para ponerlo en marcha. Añade un
+  [la guía del panel](/es/panel) para ponerlo en marcha. Añade un
   cliente de fuera más tarde, cuando quieras al agente implicado en
   cosas que no son un lienzo.
 </Tip>
@@ -326,7 +326,7 @@ El arreglo son tres pasos, y **el tercero es el que la gente se salta**:
 <Steps>
   <Step title="Actualiza el panel">
     Pídele al agente que lo actualice (`install_comfyui(action:'panel', panel_action:'update')`), o hazlo
-    desde ComfyUI-Manager, donde aparece como `comfyui-agent-panel` ([qué versión elegir](/docs/es/panel#configuración)).
+    desde ComfyUI Manager. [Qué versión elegir](/es/panel#configuración).
   </Step>
   <Step title="Reinicia ComfyUI">
     La actualización no rearranca nada por sí sola. Pídeselo al agente, o
@@ -347,14 +347,14 @@ de fuera no encuentra la pestaña del navegador de tu ComfyUI. Casi
 siempre es una de:
 
 - ComfyUI no está abierto en ningún navegador — ábrelo y mira la pestaña
-  Agente en la barra lateral.
+  ComfyUI-MCP (hasta la versión 1.2.2: Agente) en la barra lateral.
 - ComfyUI se acaba de rearrancar, o recargaste la pestaña. Eso corta la
   conexión. **Recarga la pestaña de ComfyUI** y vuelve al momento.
-- La pestaña Agente está abierta pero nunca se ha conectado. El panel se
+- La pestaña ComfyUI-MCP (hasta la versión 1.2.2: Agente) está abierta pero nunca se ha conectado. El panel se
   adjunta cuando eliges un proveedor y pulsas **Conectar**, nunca al
   cargar, así que una pestaña recién abierta que no muestra nada es el
   estado ordinario más que un fallo.
-- El panel aún no está instalado. Consulta [la guía del panel](/docs/es/panel).
+- El panel aún no está instalado. Consulta [la guía del panel](/es/panel).
 
 El mensaje separa esto en dos grupos por ti — distingue «conectado antes
 y se cortó» de «nada se ha conectado todavía». No va más allá, y lo dice
@@ -520,7 +520,7 @@ aparecer.
 **Ausente, y arreglable — nunca cableado.** El cliente habla MCP pero
 nunca se le dijo de este servidor, o se le dijo y la entrada está mal.
 Este es el habitual y es una edición de configuración; consulta
-[Inicio rápido](/docs/es/quickstart) para la entrada que espera tu
+[Inicio rápido](/es/quickstart) para la entrada que espera tu
 cliente.
 
 **Ausente, y no arreglable — un host sin ningún cliente MCP.** Algunos
@@ -574,7 +574,7 @@ Cualquiera de los dos también se puede definir con
 El trato son un par de idas y vueltas extra antes de la primera acción
 real, a cambio de un modelo al que le queda sitio para pensar. Los
 modelos grandes suelen estar más a gusto con `--full`. Consulta
-[LLMs locales](/docs/es/local-llms) para ver qué modelos aguantan con
+[LLMs locales](/es/local-llms) para ver qué modelos aguantan con
 qué.
 
 ## Adónde ir después

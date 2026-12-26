@@ -1,0 +1,61 @@
+---
+title: "O novo Agent Panel: veja o que mudou e desfaça"
+description: "O Agent Panel 1.2 contorna os nós que o agente alterou, permite desfazer um turno inteiro e diz no chat por que uma execução falhou."
+---
+
+_por [artokun](https://github.com/artokun) · 25 de dezembro de 2026_
+
+O Agent Panel coloca um agente de IA na barra lateral do ComfyUI, onde ele pode editar o workflow que está aberto. Na versão 1.2, você vê no canvas o que ele mudou e desfaz tudo com um botão.
+
+Neste exemplo, pedimos ao agente para deixar a imagem em 1280 por 720, usar 12 passos e não executar o workflow.
+
+<Frame caption="Dois nós contornados, com os valores alterados listados no chat">
+  <img src="/images/blog/panel-changes.webp" alt="Um workflow com KSampler e EmptySD3LatentImage contornados em azul. O chat lista width de 1024 para 1280, height de 1024 para 720 e steps de 8 para 12, com os botões Manter (Keep) e Voltar (Go back)" />
+</Frame>
+
+Os nós em que ele mexeu ficam contornados, e o chat lista cada valor antigo e novo. Nós adicionados, removidos e reconectados também aparecem na lista. Mover ou redimensionar um nó, não. A partir da versão 1.3.0 do painel, essas mudanças aparecem em uma linha só: "Layout alterado".
+
+**Manter** (Keep) aceita as alterações. **Voltar** (Go back) deixa o grafo como estava antes daquele turno. Um turno é um pedido e tudo o que o agente fez em resposta. A partir do painel 1.3.0, **Voltar** pergunta primeiro se você editou o grafo depois disso, porque voltar também remove as suas edições. A versão 1.2 não pergunta depois de todo tipo de edição, como mover um nó ou digitar uma seed. Os botões ficam só no conjunto de alterações mais recente.
+
+## Quando uma execução falha
+
+Quando uma execução falha ou não consegue começar, o chat agora diz o motivo e mostra um botão para o agente corrigir.
+
+<Frame>
+  <img src="/images/blog/panel-failed-run.webp" alt="O chat diz A execução não começou (The run didn't start). Load VAE: ae.safetensors não está disponível para vae_name. Abaixo estão os botões Corrigir (Fix it) e Mostrar nó (Show node)" />
+</Frame>
+
+**Corrigir** (Fix it) faz o agente consertar o workflow e executá-lo de novo. Ele é instruído a fazer a menor alteração que funcione e a perguntar antes de qualquer coisa que custe dinheiro. **Mostrar nó** (Show node) leva o canvas até o problema, para você mesmo corrigir.
+
+## Um ponto de partida
+
+Antes, um chat vazio mostrava sempre os mesmos quatro exemplos. Agora ele lê o workflow aberto e sugere o que faz sentido: criar algo se o canvas estiver em branco, encontrar os nós que faltam, se houver, ou executar e melhorar o que já está lá.
+
+<Frame>
+  <img src="/images/blog/panel-start.webp" alt="Um chat vazio com o título O que vamos criar? (What should we make?) e sugestões como Execute e corrija o que falhar (Run it and fix anything that fails)" />
+</Frame>
+
+## Seu canvas continua visível
+
+Mídia (Media), [CivitAI](/blog/civitai-in-comfyui), [Apps](/blog/micro-apps), [Treino](/blog/lora-trainer-p1) (Training) e [Nuvem](/blog/runpod-comfyui) (Cloud) agora são botões com nome ao lado do chat, ou em uma linha acima dele quando o painel está estreito. Cada um abre em uma gaveta ao lado do painel, então você continua vendo o canvas e as abas dos seus workflows. Se precisar de mais espaço, um botão alarga a gaveta.
+
+<Frame>
+  <img src="/images/blog/panel-drawer.webp" alt="A gaveta de Apps aberta entre o chat e o canvas" />
+</Frame>
+
+Dá para adicionar mais um botão: [Calliope](/pt-BR/blog/calliope), um aplicativo do Benji que transforma histórias em vídeo. No ComfyUI, abra **Configurações** (Settings), escolha **Comfy MCP Agent**, encontre **Recursos** (Features) e ative **Mostrar Calliope** (Show Calliope).
+
+O cabeçalho mostra com qual agente e modelo você está conversando. Um ponto verde significa que você está conectado. Depois que o seu agente está conectado, o painel não pede mais para você escolher um.
+
+## Como obter
+
+Se você já tem o painel:
+
+1. Atualize o painel para a versão 1.3.0 ou superior. No ComfyUI Manager, clique no número da versão no cartão do painel, escolha a entrada com o número de versão mais alto e clique em **Instalar** nessa lista. Não use **Atualizar** nem **Atualizar Todos** para o painel: eles podem instalar uma versão mais antiga. Os [passos de configuração](/pt-BR/panel#configuração) trazem os detalhes, também para o Manager 3.x. Se você instalou o painel pela opção Noturna ou com git, rode `git pull` na pasta dele em vez disso. Depois reinicie o ComfyUI.
+2. Atualize o ComfyUI-MCP, o programa que executa o agente. Se você o inicia pelo terminal, encerre-o e execute `npx -y comfyui-mcp@latest connect`. Se você usa o aplicativo, abra **Settings** (configurações) e clique em **Update** (atualizar) quando essa opção aparecer. Se o ComfyUI roda em outro computador, você precisa das duas atualizações.
+
+Se você está começando agora, [o aplicativo](/pt-BR/blog/desktop-app) instala o ComfyUI-MCP e adiciona o painel para você.
+
+O [changelog completo](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md) traz as correções, incluindo chats longos que não ficam lentos e workflows que continuam editáveis depois de reabertos. Se o agente mudar um valor ou uma conexão e o chat não listar isso, [abra uma issue](https://github.com/artokun/comfyui-mcp-panel/issues) com o menor workflow em que isso acontece.
+
+A Comfy também tem seu próprio agente. [Veja como eles se comparam](/pt-BR/local-vs-comfy-cloud).

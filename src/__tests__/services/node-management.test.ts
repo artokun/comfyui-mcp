@@ -184,6 +184,7 @@ import {
   installCustomNode,
   installModelViaManager,
   parseGitUrl,
+  findPackOnDisk,
   updateCustomNode,
   reinstallCustomNode,
   fixCustomNode,
@@ -2592,6 +2593,16 @@ describe("node-management service", () => {
       expect(taskOf(calls, kind).params).toMatchObject(params);
     });
 
+    it.each([[[]], [["my-pack.disabled"]]])("keeps what Manager was asked when the pack is gone afterwards, on disk: %s", async (names: string[]) => {
+      let queued = false;
+      const installedBody: Record<string, unknown> = { ...installedMyPack };
+      fsCtl.readdirSync = (p) => (queued && p.replace(/\\/g, "/").endsWith("/custom_nodes") ? names.map((n) => dirEnt(n)) : []);
+      stubFetch({ installedBody, onQueue: () => { queued = true; delete installedBody["my-pack"]; } });
+      const err = await updateCustomNode({ id: "my-pack" }).catch((e: Error) => e);
+      expect(err).toBeInstanceOf(NodeManagementError);
+      expect(err).toMatchObject({ accepted: { mechanism: "manager-http", taskUiId: expect.any(String), managerBase: expect.any(String) } });
+    });
+
     it("fails truthfully for an id that resolves NOWHERE — before anything is queued (#730: queue-drain is not proof)", async () => {
       // Live evidence: the Manager drains "done" with total_count 0 for an
       // unknown id, and update used to report "Queued + updated" anyway. The
@@ -2624,6 +2635,17 @@ describe("node-management service", () => {
         .map((c) => c.body as { kind?: string; params?: { node_name?: string } } | undefined)
         .filter((b) => b?.kind === "update");
       expect(sent.map((b) => b?.params?.node_name)).toEqual([cnrId, cnrId]);
+    });
+
+    it("goes by the panel in use, not by a copy that is switched off", async () => {
+      const { calls } = stubFetch({
+        installedBody: {
+          "comfyui-mcp-panel": { ver: "1.0.1", cnr_id: "comfyui-agent-panel", enabled: false },
+          "comfyui-agent-panel": { ver: "0471ecd867e66b8efb0caaac2dd12af08211baca", cnr_id: "comfyui-agent-panel", enabled: true },
+        },
+      });
+      expect((await updateCustomNode({ id: "comfyui-agent-panel" })).gitCheckout).toBe(true);
+      expect(calls.some((c) => (c.body as { kind?: string } | undefined)?.kind === "update")).toBe(true);
     });
 
     it.each([
@@ -3040,6 +3062,16 @@ describe("node-management service", () => {
       );
       expect(err).toBeInstanceOf(NodeManagementError);
       expect((err as Error).message).toMatch(/present on disk/);
+    });
+
+    it.each([
+      ["comfyui-agent-panel.disabled", "comfyui-mcp-panel"],
+      ["comfyui-mcp-panel", "comfyui-mcp-panel.disabled"],
+    ])("finds the copy that ComfyUI loads first (%s, %s)", (...names) => {
+      fsCtl.readdirSync = (p) => (p.replace(/\\/g, "/").endsWith("/custom_nodes") ? names.map((n) => dirEnt(n)) : []);
+      fsCtl.readFileSync = () => '[project]\nname = "comfyui-agent-panel"\nversion = "1.0.0"\n';
+      const found = findPackOnDisk("comfyui-agent-panel", "/c");
+      expect(found.state === "found" && found.dir.replace(/\\/g, "/")).toBe("/c/custom_nodes/comfyui-mcp-panel");
     });
 
     it("matches a Manager-DISABLED pack directory (<name>.disabled) as present", async () => {
@@ -5205,6 +5237,28 @@ describe("node-management service", () => {
       expect(legacyCallTo(calls, "/manager/queue/fix")?.body).toMatchObject({
         id: "comfyui-foo",
       });
+    });
+
+    // [installed, offered, on disk as the caller read it, ordered]
+    it.each([
+      ["1.2.2", "0.15.188", undefined, false],
+      ["1.2.2", "1.2.2", undefined, true],
+      ["1.2.2", "1.3.0", undefined, true],
+      ["1.2.2", undefined, undefined, true],
+      ["3cfbd14a", "0.15.188", undefined, false], // a git copy: 3.x puts the registry's version there, too
+      ["3cfbd14a", "1.3.0", undefined, true],
+      ["3cfbd14a", "1.2.2", "1.3.0", false],
+    ])("the panel at %s, with %s on offer (%s on disk): ordered %s", async (ver, version, installed, ordered) => {
+      const { calls } = stubLegacyFetch({ installedBody: { "comfyui-agent-panel": { ver, cnr_id: "comfyui-agent-panel", enabled: true } } });
+      const manager = globalThis.fetch;
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (String(url) === "https://api.comfy.org/nodes/comfyui-agent-panel/install") return version ? jsonResponse({ version }) : new Response("", { status: 503 });
+        if (String(url).endsWith("/comfyui_mcp_panel/version")) return jsonResponse({ version: "1.2.2" });
+        return manager(url, init);
+      });
+      const done = await updateCustomNode({ id: "comfyui-agent-panel", installed }).then(() => true, (e: Error) => e.name);
+      expect(done).toBe(ordered || "OlderPanelOfferedError");
+      expect(!!legacyCallTo(calls, "/manager/queue/update")).toBe(ordered);
     });
 
     it("update all posts {mode} in the JSON body (legacy reads body, not query)", async () => {

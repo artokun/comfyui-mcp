@@ -50,6 +50,8 @@ import {
 } from "../services/frontend-virtual-types.js";
 import { bridgeProofOk } from "../services/bridge-pairing.js";
 import { createPanelHealer } from "../services/panel-remote-heal.js";
+import { createPanelNotice } from "../services/panel-refusals.js";
+import { gitCopyNote } from "../services/git-copy-note.js";
 import { setupSecureBridge, resolveComfyuiPathForTarget, type SecureBridge } from "../services/secure-bridge.js";
 import { createLocalAdvertiser } from "../services/local-advertise.js";
 import {
@@ -79,7 +81,7 @@ import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
 import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
-import { isPanelAutoInstallDisabled } from "../services/panel-installer.js";
+import { isPanelAutoInstallDisabled, PanelUpdatePendingError, PanelUpdateRefusedError } from "../services/panel-installer.js";
 import { releaseOwnedPanelLock } from "../services/panel-pin-guard.js";
 import { StopAdmission, serveStopControl } from "./stop-control.js";
 import { observeWindowsChildren } from "./stop-windows.js";
@@ -233,7 +235,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerAllTools } from "../tools/index.js";
 import { tryInstallRetiredNameRedirect } from "../tools/retired-redirect.js";
-import { config, isForceRemoteFlagSet, isLoopbackHost, isOwnHostAddress, detectLocalComfyUIPath, setComfyuiTarget, onComfyuiTargetChanged, isTargetingLocal, isTargetingLocalOrLan, isTargetingPod, getComfyUIBaseUrl, getComfyuiTargetGeneration, getLocalComfyuiUrl, rescopeLocalTargetFile } from "../config.js";
+import { config, configuredComfyuiLogin, isForceRemoteFlagSet, isLoopbackHost, isOwnHostAddress, detectLocalComfyUIPath, setComfyuiTarget, onComfyuiTargetChanged, isTargetingLocal, isTargetingLocalOrLan, isTargetingPod, getComfyUIBaseUrl, getComfyuiTargetGeneration, getLocalComfyuiUrl, rescopeLocalTargetFile } from "../config.js";
 import { normalizeInstallPathEnv } from "../utils/install-path-env.js";
 import {
   AGENT_IDENTITY_ENV,
@@ -259,6 +261,7 @@ import { PiBackend } from "./pi-backend.js";
 import { GrokBackend, GROK_DEFAULT_MODEL } from "./grok-backend.js";
 import { QwenBackend, QWEN_DEFAULT_MODEL } from "./qwen-backend.js";
 import {
+  NO_ADDRESS,
   OllamaBackend,
   OLLAMA_SYSTEM_PROMPT,
   parseOllamaContextSetting,
@@ -295,7 +298,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
@@ -341,7 +344,31 @@ import {
   buildQueueStatusFrame,
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
-import { chosenOllamaBaseUrl, ollamaAddress } from "../services/ollama-address.js";
+import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
+import {
+  OPENROUTER_BASE_URL,
+  endpointAddress,
+  endpointKey,
+  heldAtRedirectSay,
+  heldKeySay,
+  heldLoginSay,
+  keySavedSay,
+  KEY_NAME,
+  openrouterKey,
+  panelConfirmsAddresses,
+} from "../services/provider-keys.js";
+import {
+  COMFYUI_LOGIN,
+  COMFYUI_PAIRING,
+  confirmAddress,
+  forgetAddresses,
+  mayCarry,
+  onCredentialEntered,
+  onLoginHeldAtRedirect,
+  setCurrentAddress,
+} from "../services/credential-addresses.js";
+import { addressForApp, createPodPairing, isRemoteHttpsUrl, mayPair } from "../services/pod-pairing.js";
+import { checkOwnPod } from "../services/own-pods.js";
 import {
   DEFAULT_OLLAMA_MODEL,
   lmstudioModelState,
@@ -369,6 +396,7 @@ import {
 } from "../services/local-vram.js";
 import { getAgentSettings, setAgentSettings, normalizePreferredModels } from "../services/panel-settings.js";
 import {
+  BACKEND_LABELS,
   gatherEnvCapabilities,
   buildPanelSystemAppend,
   resolveBackends,
@@ -847,21 +875,6 @@ function startParentWatchdog(onParentGone: () => void): void {
  * Run the panel orchestrator. Never resolves — the bridge and agents keep the
  * process alive until SIGINT/SIGTERM or the parent (ComfyUI) exits.
  */
-/** A non-loopback ComfyUI target served over https — the case where the pod's
- *  browser panel can't reach a plain ws:// loopback bridge (mixed-content / PNA)
- *  and we auto-upgrade to a token-gated wss:// over a cloudflared tunnel. */
-function isRemoteHttpsUrl(u: string): boolean {
-  try {
-    const url = new URL(u);
-    const h = url.hostname.toLowerCase();
-    const loopback =
-      h === "127.0.0.1" || h === "localhost" || h === "::1" || h === "0.0.0.0" || h === "";
-    return !loopback && url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 /** Lazily build ONE in-process MCP client wired to the full comfyui tool surface,
  *  reused across call_tool requests. Reuses the exact tool implementations (same
  *  getClient()/COMFYUI_URL as the agents) — no logic duplication. */
@@ -1254,7 +1267,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const insecureBridge =
     process.env.COMFYUI_MCP_INSECURE_BRIDGE === "1" ||
     process.env.COMFYUI_MCP_INSECURE_BRIDGE === "true";
-  const wantSecureBridge = !insecureBridge && isRemoteHttpsUrl(process.env.COMFYUI_URL ?? "");
+  const wantSecureBridge = !insecureBridge && mayPair(process.env.COMFYUI_URL ?? "");
 
   // LAN bridge (panel #54 — the 24/7 server / standalone OpenClaw topology):
   // COMFYUI_MCP_BRIDGE_HOST binds the bridge on a non-loopback interface so
@@ -1608,6 +1621,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // alive, and ensureSecureBridge treats null as "none yet" and would start a
   // new cloudflared on every 5 s readvertise tick.
   let secureBridge: SecureBridge | null = null;
+  /** Set below, when everything that it needs is there. A hello can come before that. */
+  let pairWithPod: () => Promise<void> = async () => {};
   const printSecureBridgeUrl = (wssUrl: string): void => {
     process.stderr.write(
       [
@@ -1627,7 +1642,25 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   };
   // What pods are given instead of the token; see UiBridge.useTicket.
   const bridgeTicket = randomBytes(24).toString("hex");
-  const healPanel = createPanelHealer();
+  /** The ComfyUI whose git copy of the panel was updated, until its new panel has heard about it. */
+  let gitCopyUpdatedOn: string | undefined;
+  const sayGitCopy = (tab: string): void => {
+    bridge.push({ type: "say", text: gitCopyNote(bridge.tabLocale(tab)) }, tab);
+  };
+  /** A tab can be open on another ComfyUI than the one in use. Phones have no such folder. */
+  const showsGitCopyOf = (tab: string, base: string): boolean => {
+    const at = bridge.tabOrigin(tab);
+    return !headlessTabs.has(tab) && (!at || !URL.canParse(at) || new URL(at).origin === new URL(base).origin);
+  };
+  /** Tabs that have their models frame, on which a panel may clear its chat. */
+  const chatReady = new Set<string>();
+  const panelNotice = createPanelNotice({
+    tabs: () => bridge.tabs().map(({ tab_id }) => tab_id),
+    shows: (tab, base) => chatReady.has(tab) && showsGitCopyOf(tab, base),
+    locale: (tab) => bridge.tabLocale(tab),
+    say: (tab, text) => bridge.push({ type: "say", text }, tab) > 0,
+  });
+  const healPanel = createPanelHealer({ gitCopyUpdated: (base) => (gitCopyUpdatedOn = base) });
   bridge.useTicket({
     value: bridgeTicket,
     proves: (proof) => bridgeProofOk(bridgeTicket, proof),
@@ -1642,6 +1675,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         ticket: bridgeTicket,
         bridge,
         localUrl: localBridgeUrl(lockPort),
+        shouldAdvertise: mayPair,
         // The banner is printed by the bridge itself, and only once its URL is
         // shown to be reachable — a quick tunnel that cloudflared reports as
         // created can still have a hostname Cloudflare never publishes.
@@ -1850,8 +1884,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const copilotModel = process.env.COMFYUI_MCP_COPILOT_MODEL ?? COPILOT_DEFAULT_MODEL;
   // The same backend also speaks any OpenAI-compatible endpoint (OpenRouter,
   // DeepSeek, vLLM, LM Studio): COMFYUI_MCP_OLLAMA_API=openai +
-  // COMFYUI_MCP_OLLAMA_BASE_URL (incl. /v1) + COMFYUI_MCP_OLLAMA_API_KEY
-  // (falls back to OPENROUTER_API_KEY). The chip stays "Ollama (local)".
+  // COMFYUI_MCP_OLLAMA_BASE_URL (incl. /v1) + COMFYUI_MCP_OLLAMA_API_KEY.
+  // services/provider-keys.ts decides which key goes to which address, for this
+  // provider, OpenRouter and Custom. The chip stays "Ollama (local)".
   let ollamaApi: "openai" | "ollama" =
     (process.env.COMFYUI_MCP_OLLAMA_API
       ? process.env.COMFYUI_MCP_OLLAMA_API === "openai"
@@ -1864,24 +1899,37 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // fallback for "auto", so a stale .env line can't lock the panel control.
   // Read through a getter so a change applies to live sessions on the next turn.
   let ollamaNumCtx: OllamaContextSetting = parseOllamaContextSetting(persistedAgent.ollama?.numCtx) ?? "auto";
-  const ollamaApiKey = process.env.COMFYUI_MCP_OLLAMA_API_KEY || process.env.OPENROUTER_API_KEY;
-  const ollamaDeps = () => ({
-    api: ollamaApi,
-    contextSetting: () => ollamaNumCtx,
-    host: ollamaAddress(ollamaBaseUrl),
-    ...(ollamaApi === "openai" && ollamaApiKey ? { apiKey: ollamaApiKey } : {}),
-  });
+  const ollamaAt = () => endpointAddress("ollama", ollamaBaseUrl);
+  /** An address can stop being one of this computer's while a chat is open. */
+  const keyAtEachRequest = (provider: "ollama" | "custom", at: string) => {
+    let had = false;
+    return (): string | undefined => {
+      const key = endpointKey(provider, at);
+      if (had && !key) for (const { tab_id } of bridge.tabs()) sayHeldKey(provider, tab_id);
+      had = key !== undefined;
+      return key;
+    };
+  };
+  const ollamaDeps = () => {
+    const at = ollamaAt();
+    const api = ollamaApi;
+    return {
+      api,
+      contextSetting: () => ollamaNumCtx,
+      host: at,
+      ...(api === "openai" ? { apiKey: keyAtEachRequest("ollama", at) } : {}),
+    };
+  };
   // OpenRouter is a first-class provider = the Ollama backend hard-wired to
   // OpenRouter's OpenAI-compatible endpoint, so its picker leads with the
   // curated arena-winning models (RECOMMENDED_OPENROUTER_MODELS, MiMo/MiniMax
-  // tagged 1M · SOTA). Key comes from OPENROUTER_API_KEY (or the shared ollama
-  // key). Default model = the arena's top open-weight, MiMo v2.5.
-  const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+  // tagged 1M · SOTA). Key comes from OPENROUTER_API_KEY (or the ollama key, if
+  // that one is for OpenRouter). Default model = the arena's top open-weight, MiMo v2.5.
   let openrouterModel = process.env.COMFYUI_MCP_OPENROUTER_MODEL ?? "xiaomi/mimo-v2.5";
   // Read the key FRESH each call (not a startup const) so a key the user sets
   // later via the panel — setAgentSecret hydrates it into env — takes effect on
   // the next backend build without an orchestrator restart.
-  const openrouterApiKey = () => process.env.OPENROUTER_API_KEY || process.env.COMFYUI_MCP_OLLAMA_API_KEY;
+  const openrouterApiKey = () => openrouterKey(ollamaAt());
   const openrouterDeps = () => {
     const key = openrouterApiKey();
     return {
@@ -1924,15 +1972,15 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // Key read FRESH each call (not a startup const) so a key set later via the
   // panel — setAgentSecret hydrates it into env — applies on the next backend
   // build without an orchestrator restart.
-  const customApiKey = () => process.env.COMFYUI_MCP_CUSTOM_API_KEY;
+  const customAt = () => endpointAddress("custom", customBaseUrl);
   const customDeps = () => {
-    const key = customApiKey();
+    const at = customAt();
     return {
       api: "openai" as const,
-      host: customBaseUrl,
+      host: at,
       customContext: true,
       contextSetting: () => customNumCtx,
-      ...(key ? { apiKey: key } : {}),
+      apiKey: keyAtEachRequest("custom", at),
     };
   };
   // ── Per-tab backend (single-port multi-provider) ──────────────────────────
@@ -2307,6 +2355,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // mirror-image lie: claiming to be a build we are not running.
   const mcpVersionRunning = MCP_VERSION_RUNNING;
   let latestPanelVersion: string | undefined;
+  /** Tabs whose panel confirms addresses. An older panel also sends an empty address when the
+   *  person never touched it, so that says nothing about where a key may go. */
+  const confirmsAddresses = new Set<string>();
 
   // #1400 — the frontend VIRTUAL-node registry each connected canvas-owning tab
   // has PROVEN (its `graph_get_virtual_types` answer: the registered classes that
@@ -2533,7 +2584,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       port: consolePort,
       bridgePort,
       comfyuiUrl,
-      currentComfyuiUrl: () => comfyuiUrl,
+      currentComfyuiUrl: () => addressForApp(comfyuiUrl),
       token: consoleToken,
       agent: {
         // The newest tab that has a canvas is the one being looked at.
@@ -3147,7 +3198,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // dropped the dead agent, so fixing the key and Disconnect → Connect (or
     // just re-sending) retries cleanly. This must NOT self-exit — a bad
     // moonshot key was killing healthy sessions on every other provider.
-    onStartFailure: (key, message, updateIncomplete) => {
+    onStartFailure: (key, message, updateIncomplete, unread) => {
       // Frame construction (hint selection via the key-provider registry,
       // composite-key split, say + degraded ack + turn:done) lives in
       // start-failure-notice.ts so it is unit-testable (issue #255). #884: the
@@ -3162,6 +3213,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // happens to be pinned or last-active. The ack + turn are machine state and fan out
         // unchanged. Push order (say → ack → turn) is preserved.
         if (frame.type === "say") {
+          // Each restart of an open chat fails the same way until there is an address.
+          if (message === NO_ADDRESS) {
+            if (!unread && noAddressSaid.has(key)) continue;
+            noAddressSaid.add(key);
+          }
           if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
           else pushSayToConversation(key, (locale) => startFailureSay(backend, message, locale));
         } else {
@@ -3171,6 +3227,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       logger.warn(
         `[panel-orchestrator] ${backend} agent failed to start — degraded THIS backend's conversation only, other providers unaffected (${message})`,
       );
+    },
+    onStoppedMidAction: (key, error) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => stoppedMidActionSay(BACKEND_LABELS[backend] ?? backend, locale, error));
+    },
+    onMessageDropped: (key, said, opts) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => messageDroppedSay(BACKEND_LABELS[backend] ?? backend, said, opts, locale));
     },
     waitForFiles: () => packageFiles?.wait(),
     onWaitingForFiles: (key) => pushSayToConversation(key, (locale) => updateWaitSay(locale)),
@@ -3805,6 +3869,54 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // #2290 — the hold is announced ONCE per render per tab. The bubble below fires from the
   // per-message send path, so without this a user who types three lines during one render is
   // told three times; the report asks for one signal per hold, not one per message.
+  /** The tab leaves `backend`: take back its messages that got no answer, from the agent's queue, mail
+   *  held after a failed start, and those waiting for a render. If other tabs still use the agent, only
+   *  this tab's waiting messages. Retires the agent otherwise. "seen" takes them out of the panel's
+   *  waiting list into the chat they belong to, so this must run before the panel changes the chat.
+   *  The notice waits for the new provider's models (pushModels). */
+  const leaveBackend = (panelTab: string, backend: string): void => {
+    const key = sharedKeyFor(backend);
+    const last = shouldRetireSharedAgent({
+      switchingTab: panelTab,
+      prevBackend: backend,
+      connected: bridge.tabs().map((t) => t.tab_id),
+      backendForTab,
+    });
+    const mine = last ? undefined : (mid: string | undefined) => turnOrigins.isFrom(mid, panelTab);
+    const mids = manager.takeUnread(key, mine);
+    const rest: NonNullable<ReturnType<typeof heldDuringGen.get>> = [];
+    for (const item of heldDuringGen.get(key) ?? []) {
+      const mid = item.opts.mid as string | undefined;
+      if (item.opts.fromUser && (!mine || mine(mid))) mids.push(mid);
+      else if (!last) rest.push(item);
+    }
+    if (rest.length) heldDuringGen.set(key, rest);
+    else heldDuringGen.delete(key);
+    if (last) {
+      manager.retire(key);
+      bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
+    }
+    if (!mids.length) return;
+    unansweredFrom.set(panelTab, backend);
+    for (const mid of mids) {
+      if (!mid) continue;
+      turnOrigins.cancelMid(mid);
+      bridge.push({ type: "ack", ok: true, kind: "seen", mid }, panelTab);
+    }
+    // Until this arrives, the panel drops everything that isn't for the old chat.
+    bridge.push({ type: "turn", state: "done" }, panelTab);
+    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} left ${backend} — ${mids.length} message(s) without an answer`);
+  };
+  /** Tabs to tell that the provider they left didn't answer. */
+  const unansweredFrom = new Map<string, string>();
+  /** Right after the models frame: that is when the panel clears the old chat and shows the new one. */
+  const sayUnanswered = (panelTab: string): void => {
+    const backend = unansweredFrom.get(panelTab);
+    if (!backend) return;
+    unansweredFrom.delete(panelTab);
+    const text = unansweredSay(BACKEND_LABELS[backend] ?? backend, bridge.tabLocale(panelTab));
+    bridge.push({ type: "say", text }, panelTab);
+  };
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
   const llamacppOverrides = () => {
@@ -4310,6 +4422,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           manager.modelOverrideFor(agentKeyFor(panelTabId)) ?? currentModelFor(backend),
           backend,
         );
+        // After the models frame, on which a panel may clear its chat.
+        if (gitCopyUpdatedOn === getComfyUIBaseUrl() && showsGitCopyOf(panelTabId, gitCopyUpdatedOn)) {
+          gitCopyUpdatedOn = undefined;
+          sayGitCopy(panelTabId);
+        }
+        chatReady.add(panelTabId);
+        panelNotice.hello(panelTabId);
+        sayUnanswered(panelTabId);
       })
       .catch(() => {
         /* probe already logged; panel keeps its fallback list */
@@ -4361,10 +4481,145 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // "remote ComfyUI, local agent" model (and never sees Claude's SDK, which has
   // no CLI). The panel prefers this frame over its GET /backends probe.
   const readinessProbeGeneration = new Map<string, number>();
+  /** A key is set for this provider, but its address isn't confirmed. */
+  function sayHeldKey(backend: string, tabId: string): void {
+    const text =
+      backend === "custom"
+        ? heldKeySay("custom", customAt(), bridge.tabLocale(tabId))
+        : backend === "ollama" && ollamaApi === "openai"
+          ? heldKeySay("ollama", ollamaAt(), bridge.tabLocale(tabId))
+          : undefined;
+    if (text) bridge.push({ type: "say", text }, tabId);
+  }
+  const noAddressSaid = new Set<string>();
+  // The panel's settings follow its hello, and may confirm the address.
+  const heldKeyWaits = new Map<string, { backend: string; timer: ReturnType<typeof setTimeout> }>();
+  function sayHeldKeyAfterSettings(backend: string, tabId: string): void {
+    clearTimeout(heldKeyWaits.get(tabId)?.timer);
+    heldKeyWaits.set(tabId, { backend, timer: setTimeout(() => settingsCame(tabId), 4_000) });
+  }
+  function settingsCame(tabId: string): void {
+    const waits = heldKeyWaits.get(tabId);
+    if (!waits) return;
+    clearTimeout(waits.timer);
+    heldKeyWaits.delete(tabId);
+    if (bridge.tabs().some(({ tab_id }) => tab_id === tabId)) sayHeldKey(waits.backend, tabId);
+  }
+  /** The same for the login of ComfyUI. */
+  function sayHeldLogin(address: unknown, tabId: string): void {
+    // RunPod is still being asked whether the pod is the person's own.
+    const open = checkOwnPod(address);
+    if (open) return void open.then(() => sayOnce(address, tabId));
+    sayOnce(address, tabId);
+  }
+  function sayOnce(address: unknown, tabId: string): void {
+    if (typeof address !== "string") return;
+    const pairing = !insecureBridge && isRemoteHttpsUrl(address) ? ([COMFYUI_PAIRING] as const) : [];
+    const text = heldLoginSay([...configuredComfyuiLogin(), ...pairing], address, bridge.tabLocale(tabId));
+    if (text) bridge.push({ type: "say", text }, tabId);
+  }
+  function askAgainAboutLogin(): void {
+    if (!isLoopbackUrl(comfyuiUrl)) for (const { tab_id } of bridge.tabs()) sayHeldLogin(comfyuiUrl, tab_id);
+    const wanted = loginWanted;
+    if (!wanted) return;
+    void Promise.resolve(checkOwnPod(wanted.url)).then(() => {
+      if (loginWanted !== wanted || !loginGoesTo(wanted.url)) return;
+      loginWanted = undefined;
+      void trackWork(() => retargetFromHello(wanted.url, wanted.panelTab));
+    });
+  }
+  function restartProvider(backend: "ollama" | "custom"): void {
+    const pb = probeBackends.get(backend);
+    if (pb?.close) void pb.close().catch(() => {});
+    probeBackends.delete(backend);
+    modelsByBackend.delete(backend);
+    for (const [tabId, b] of tabBackends) {
+      if (b !== backend) continue;
+      manager.restartForProviderKey(agentKeyFor(tabId));
+      pushModels(tabId);
+    }
+  }
+  let loginWanted: { url: string; panelTab: string } | undefined;
+  setCurrentAddress(COMFYUI_LOGIN, () => loginWanted?.url ?? getComfyUIBaseUrl());
+  const loginGoesTo = (address: string): boolean =>
+    configuredComfyuiLogin().length > 0 && configuredComfyuiLogin().every((name) => mayCarry(name, address));
+  const earlyRedirects: Array<[from: string, to: string, signIn: boolean]> = [];
+  /** Goes to the ComfyUI that a page names in its hello, if judgeHelloRetarget allows it. */
+  async function retargetFromHello(helloUrl: unknown, panelTab: string): Promise<void> {
+    for (const [from, to, signIn] of earlyRedirects.splice(0)) {
+      bridge.push({ type: "say", text: heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(panelTab)) }, panelTab);
+    }
+    await checkOwnPod(helloUrl);
+    sayHeldLogin(helloUrl, panelTab);
+    const verdict = await judgeHelloRetarget({
+      helloUrl,
+      currentUrl: comfyuiUrl,
+      observedOrigin: bridge.tabServerOrigin(panelTab),
+      probe: (u) => probeOk(u, 3_000),
+    });
+    if (!verdict.apply) {
+      // #2742 ask 3 — a hello carrying no usable `comfyui_url` is the ONE verdict
+      // with no `base` ("when usable", per the type), and it fell through to the
+      // message below: `to unreachable undefined ... (stale tab on a dead
+      // instance?)`. That asserts two things that did not happen — a target was
+      // named, and it was found dead — about a frame that claimed neither. The
+      // reporter saw it 17 times from tabs that were merely churning. Nothing was
+      // claimed, so there is nothing to retarget and nothing to warn about; kept
+      // at debug so the frame stays traceable.
+      if (verdict.reason === "not-a-url") {
+        logger.debug(
+          `[panel-orchestrator] hello carried no usable comfyui_url — keeping ${comfyuiUrl}`,
+        );
+        return;
+      }
+      logger.warn(
+        verdict.reason === "vetoed-untrusted"
+          ? `[panel-orchestrator] refusing hello retarget to ${verdict.base}: the tab's handshake origin does not ` +
+            `corroborate the claimed URL and the claimed instance is unreachable — NOT retargeting on an ` +
+            `unverifiable claim (keeping ${comfyuiUrl})`
+          : `[panel-orchestrator] ignoring hello retarget to unreachable ${verdict.base} (stale tab on a dead instance?) — keeping ${comfyuiUrl}`,
+      );
+      // The ComfyUI this page comes from may only be waiting for its login. A login that the
+      // person enters now is for this address, and then the bridge asks it again.
+      if (verdict.reason === "vetoed-unreachable" && verdict.base && !loginGoesTo(verdict.base)) {
+        loginWanted = { url: verdict.base, panelTab };
+      }
+      return;
+    }
+    loginWanted = undefined;
+    if (verdict.reason === "current-also-unreachable") {
+      logger.info(
+        `[panel-orchestrator] hello target ${verdict.base} and current target ${comfyuiUrl} are BOTH unreachable ` +
+          `(ComfyUI restart window?) — trusting the live tab's origin-corroborated hello rather than pinning a stale target (#756)`,
+      );
+    }
+    applyComfyuiUrl(helloUrl);
+    sayHeldLogin(comfyuiUrl, panelTab);
+    // After the retarget, so the address goes to the ComfyUI this tab is on and
+    // never to the one the bridge has just left.
+    void localAdvertiser.ensure(comfyuiUrl);
+  }
+  onCredentialEntered((name, origin) => {
+    for (const { tab_id } of bridge.tabs()) {
+      bridge.push({ type: "say", text: keySavedSay(name, origin, bridge.tabLocale(tab_id)) }, tab_id);
+    }
+    const wanted = loginWanted;
+    if (wanted && (COMFYUI_LOGIN as readonly string[]).includes(name)) {
+      void trackWork(() => retargetFromHello(wanted.url, wanted.panelTab));
+    }
+  });
+  onLoginHeldAtRedirect((from, to, signIn) => {
+    // ComfyUI is asked at the start, before a page is here to hear it.
+    if (!bridge.tabs().length) earlyRedirects.push([from, to, signIn]);
+    for (const { tab_id } of bridge.tabs()) {
+      bridge.push({ type: "say", text: heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(tab_id)) }, tab_id);
+    }
+  });
   function pushReadiness(tabId: string): void {
     try {
       const { backends, any_ready } = allBackendReadiness(KNOWN_BACKENDS, {
         customEndpointConfigured: !!customBaseUrl,
+        openrouterKey: !!openrouterApiKey(),
       });
       const generation = (readinessProbeGeneration.get(tabId) ?? 0) + 1;
       readinessProbeGeneration.set(tabId, generation);
@@ -4456,6 +4711,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // the agent's ENVIRONMENT line carries the panel version — bug reports get
       // both our versions auto-stamped, no digging.
       const helloPanelVer = (event as { panel_version?: unknown }).panel_version;
+      if (typeof helloPanelVer === "string" && panelConfirmsAddresses(helloPanelVer)) confirmsAddresses.add(panelTab);
+      else confirmsAddresses.delete(panelTab);
       if (typeof helloPanelVer === "string" && helloPanelVer && helloPanelVer !== latestPanelVersion) {
         latestPanelVersion = helloPanelVer;
         void refreshEnvCapabilities();
@@ -4537,7 +4794,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         !bridge.isCurrentHeadless(panelTab) &&
         !isPanelAutoInstallDisabled()
       ) {
-        void performPanelSync()
+        chatReady.delete(panelTab);
+        const syncBase = getComfyUIBaseUrl();
+        void performPanelSync({ automatic: true })
           .then((sync) => {
             // A panel that clears the floor needs no chat noise on every hello.
             // Every other outcome is actionable: synced => restart, pinned =>
@@ -4558,6 +4817,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                   `${announce ? "" : " (already reported — not repeated in chat)"}`,
               );
             }
+            if (sync.prepared) return panelNotice.tell(sync.prepared, syncBase);
             if (!announce) return;
             bridge.push({ type: "say", text: `⚠️ ${sync.message}` }, panelTab);
           })
@@ -4566,6 +4826,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // The explicit tool remains available for diagnosis and retry.
             const detail = err instanceof Error ? err.message : String(err);
             logger.warn(`[panel-orchestrator] panel auto-sync on hello failed: ${detail}`);
+            if (err instanceof PanelUpdateRefusedError) return panelNotice.tell(err.news, syncBase);
+            if (err instanceof PanelUpdatePendingError) return;
             // #888 — the failure detail can be STALE: the sync's pre-scan ran
             // inside the reconnect/retarget window and can describe a tree the
             // retarget has since corrected away from, so "the pack is not present
@@ -4637,48 +4899,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // skip the probe for corroborated claims (booting pods answer late —
       // readiness is the connector's job).
       const helloUrl = (event as { comfyui_url?: unknown }).comfyui_url;
-      void trackWork(async () => {
-        const verdict = await judgeHelloRetarget({
-          helloUrl,
-          currentUrl: comfyuiUrl,
-          observedOrigin: bridge.tabServerOrigin(panelTab),
-          probe: (u) => probeOk(u, 3_000),
-        });
-        if (!verdict.apply) {
-          // #2742 ask 3 — a hello carrying no usable `comfyui_url` is the ONE verdict
-          // with no `base` ("when usable", per the type), and it fell through to the
-          // message below: `to unreachable undefined ... (stale tab on a dead
-          // instance?)`. That asserts two things that did not happen — a target was
-          // named, and it was found dead — about a frame that claimed neither. The
-          // reporter saw it 17 times from tabs that were merely churning. Nothing was
-          // claimed, so there is nothing to retarget and nothing to warn about; kept
-          // at debug so the frame stays traceable.
-          if (verdict.reason === "not-a-url") {
-            logger.debug(
-              `[panel-orchestrator] hello carried no usable comfyui_url — keeping ${comfyuiUrl}`,
-            );
-            return;
-          }
-          logger.warn(
-            verdict.reason === "vetoed-untrusted"
-              ? `[panel-orchestrator] refusing hello retarget to ${verdict.base}: the tab's handshake origin does not ` +
-                `corroborate the claimed URL and the claimed instance is unreachable — NOT retargeting on an ` +
-                `unverifiable claim (keeping ${comfyuiUrl})`
-              : `[panel-orchestrator] ignoring hello retarget to unreachable ${verdict.base} (stale tab on a dead instance?) — keeping ${comfyuiUrl}`,
-          );
-          return;
-        }
-        if (verdict.reason === "current-also-unreachable") {
-          logger.info(
-            `[panel-orchestrator] hello target ${verdict.base} and current target ${comfyuiUrl} are BOTH unreachable ` +
-              `(ComfyUI restart window?) — trusting the live tab's origin-corroborated hello rather than pinning a stale target (#756)`,
-          );
-        }
-        applyComfyuiUrl(helloUrl);
-        // After the retarget, so the address goes to the ComfyUI this tab is on and
-        // never to the one the bridge has just left.
-        void localAdvertiser.ensure(comfyuiUrl);
-      });
+      if ((event as { address_confirmed?: unknown }).address_confirmed === true && typeof helloUrl === "string") {
+        confirmAddress([...COMFYUI_LOGIN, COMFYUI_PAIRING], helloUrl.trim());
+      }
+      void trackWork(() => retargetFromHello(helloUrl, panelTab));
       // Re-advertise the secure bridge on EVERY hello, not just when the URL
       // changes: advertiseBridge's own retries are short (~3s) and can race a
       // pod-side ComfyUI restart, permanently leaving the pod's stored bridge
@@ -4688,7 +4912,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // only say hello once the pod is actually reachable, so retrying here on
       // every connect self-heals a missed advertise with no extra risk — the
       // POST is cheap and idempotent (see advertiseBridge's own docstring).
-      if (secureBridge && isRemoteHttpsUrl(comfyuiUrl)) void secureBridge.advertise(comfyuiUrl);
+      void pairWithPod();
       // Per-tab backend selection (single-port multi-provider). The panel names
       // its chosen provider on connect (and on a switch it re-sends hello / a
       // set_backend); absent or unknown → the default. The SAME shared
@@ -4728,6 +4952,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           tabBackends.set(panelTab, tabBackends.get(migratedFrom)!);
         }
         tabBackends.delete(migratedFrom);
+        const left = unansweredFrom.get(migratedFrom);
+        if (left) unansweredFrom.set(panelTab, left);
+        unansweredFrom.delete(migratedFrom);
         if (headlessTabs.has(migratedFrom)) headlessTabs.add(panelTab);
         headlessTabs.delete(migratedFrom);
         if (blindTabs.has(migratedFrom)) blindTabs.add(panelTab);
@@ -4857,17 +5084,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // actively using. The NEW provider starts fresh or resumes its own
         // shared session (the panel replays the transcript as context on its
         // first message to a fresh provider).
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
         providerSwitched = true;
       }
       tabBackends.set(panelTab, backend);
@@ -4988,6 +5205,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       const isLc = backend === "llamacpp";
       const isCu = backend === "custom";
       const isCp = backend === "copilot";
+      sayHeldKeyAfterSettings(backend, panelTab);
       // TRUTHFUL "connected": only claim ready after PROVING the SELECTED backend
       // can run, by probing its model list. If the probe fails — the "connected
       // but dead" wedge — send a degraded ack so the panel shows the real state.
@@ -5274,17 +5492,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // agent is SHARED, so retire only when no OTHER connected tab still
         // runs on that provider — one tab's switch must never stop an agent
         // other tabs are actively using.
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
       }
       if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
@@ -5446,6 +5654,19 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         }
       }
       const cfg = event as { preferred_models?: unknown; ollama?: unknown };
+      // `address_confirmed: true` beside a base_url: the person confirmed that address in the
+      // panel. Recorded before the address is used, applied after it.
+      const confirmed = (["ollama", "custom"] as const).filter((provider) => {
+        const o = (event as Record<string, unknown>)[provider] as
+          | { base_url?: unknown; address_confirmed?: unknown }
+          | undefined;
+        return (
+          o?.address_confirmed === true &&
+          typeof o.base_url === "string" &&
+          confirmAddress([KEY_NAME[provider]], o.base_url, provider === "ollama" ? normalizeOllamaAddress(o.base_url) : undefined)
+        );
+      });
+      const addressBefore = { ollama: ollamaBaseUrl, custom: customBaseUrl };
       let ollamaChanged = false;
       if (Array.isArray(cfg.preferred_models)) {
         // The panel re-sends set_config on EVERY heartbeat. Only apply + re-push on
@@ -5483,6 +5704,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         if (typeof o.base_url === "string") {
           patch.baseUrl = o.base_url.trim();
           const nb = patch.baseUrl || undefined;
+          if (!nb && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.ollama);
           if (!process.env.COMFYUI_MCP_OLLAMA_BASE_URL && nb !== ollamaBaseUrl) { changed = true; ollamaBaseUrl = nb; }
         }
         const nc = parseOllamaContextSetting(o.num_ctx);
@@ -5546,6 +5768,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         }
         if (typeof o.base_url === "string") {
           patch.baseUrl = o.base_url.trim().replace(/[/]$/, "");
+          if (!patch.baseUrl && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.custom);
           if (!process.env.COMFYUI_MCP_CUSTOM_BASE_URL && patch.baseUrl !== customBaseUrl) { changed = true; customBaseUrl = patch.baseUrl; }
         }
         // Context-only edits do not evict probes or reset live sessions. Both
@@ -5571,10 +5794,17 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           );
         }
       }
+      // A running agent keeps the address and the key it started with, so it starts again.
+      if (confirmed.includes("ollama") || ollamaBaseUrl !== addressBefore.ollama) restartProvider("ollama");
+      if (confirmed.includes("custom") || customBaseUrl !== addressBefore.custom) restartProvider("custom");
       if (ollamaChanged) {
         modelsByBackend.delete("ollama");
         pushModels(event.tab_id);
       }
+      if (cfg.ollama) sayHeldKey("ollama", event.tab_id);
+      if (cucfg) sayHeldKey("custom", event.tab_id);
+      if (customAt()) noAddressSaid.clear();
+      settingsCame(event.tab_id);
       bridge.push({ type: "ack", ok: true, kind: "config" }, event.tab_id);
       return;
     }
@@ -6714,6 +6944,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     const sendOpts = {
       title: event.title,
+      // The panel writes the message after a restart by itself. The user needn't hear about that one.
+      fromUser: isResumeNudge(event.text) ? undefined : (true as const),
+      said: event.text,
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT
@@ -7280,6 +7513,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       if (Date.now() - p.lastProbe >= 10_000) {
         p.lastProbe = Date.now();
         void (async () => {
+          await checkOwnPod(p.url);
           const stats = await probeOk(`${p.url}/system_stats`);
           const queue = stats ? await probeOk(`${p.url}/queue`) : false;
           if (!pendingPodConnects.has(podId) || pendingPodConnects.get(podId) !== p) return; // superseded/cleared
@@ -7454,6 +7688,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // beats + live status resume, and its dead-man watchdog stays fed.
   const bootPodMatch = getComfyUIBaseUrl().match(/^https:\/\/([a-z0-9]+)-\d+\.proxy\.runpod\.net/i);
   if (bootPodMatch) {
+    void checkOwnPod(getComfyUIBaseUrl());
     logger.info(`[panel-orchestrator] re-watching active RunPod target ${bootPodMatch[1]} after restart`);
     getRunpodWatcher()?.watch(bootPodMatch[1]);
   }
@@ -7535,6 +7770,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // URL, codex finding). Cheap no-op for same-url events.
     syncReadvertise(url);
     void bridge.push({ type: "comfyui_target", url, is_local: isLocal });
+    for (const { tab_id } of bridge.tabs()) sayHeldLogin(url, tab_id);
   });
 
   // Keep the pod's stored bridge URL fresh so a ComfyUI RESTART self-heals fast.
@@ -7602,7 +7838,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // The setup itself advertises on completion — guard it too: a slow
             // tunnel must not hand the bridge URL to a pod the user already
             // left (codex finding: the post-await guard alone couldn't stop it).
-            shouldAdvertise: (t) => comfyuiUrl === t && isRemoteHttpsUrl(t),
+            shouldAdvertise: (t) => comfyuiUrl === t && mayPair(t),
             // Banner only for a tunnel that passed its reachability check.
             onReady: printSecureBridgeUrl,
           });
@@ -7619,35 +7855,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     return secureBridgeSetup;
   };
+  pairWithPod = createPodPairing({
+    target: () => comfyuiUrl,
+    insecure: insecureBridge,
+    open: ensureSecureBridge,
+    advertise: async (url) => secureBridge?.advertise(url),
+  });
   const syncReadvertise = (url: string) => {
-    const wanted = !insecureBridge && isRemoteHttpsUrl(url);
-    if (wanted && !readvertiseTimer) {
-      // Immediate first advertise (creating the tunnel on a local→pod
-      // transition), then the interval.
-      void (async () => {
-        await ensureSecureBridge(url);
-        // The user may have moved on while the tunnel came up — advertising an
-        // OLD pod now would let its panel hello steal the newer target (codex).
-        if (secureBridge && comfyuiUrl === url && isRemoteHttpsUrl(url)) void secureBridge.advertise(url);
-      })();
-      let advertisingTo: string | null = null; // a slow pod must not collect overlapping advertises
+    if (isRemoteHttpsUrl(url)) void pairWithPod();
+    // Again and again: mayPair() can say yes later, and a login can change in .env.
+    if (!readvertiseTimer) {
       readvertiseTimer = setInterval(() => {
-        const target = comfyuiUrl;
-        if (advertisingTo === target) return;
-        advertisingTo = target;
-        void (async () => {
-          if (isRemoteHttpsUrl(comfyuiUrl)) {
-            await ensureSecureBridge(comfyuiUrl);
-            await secureBridge?.advertise(comfyuiUrl);
-          }
-        })().finally(() => {
-          if (advertisingTo === target) advertisingTo = null;
-        });
+        void pairWithPod();
+        askAgainAboutLogin();
       }, 5000);
       readvertiseTimer.unref?.();
-    } else if (!wanted && readvertiseTimer) {
-      clearInterval(readvertiseTimer);
-      readvertiseTimer = null;
     }
   };
   syncReadvertise(comfyuiUrl);
@@ -7806,8 +8028,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.
     applyAllowed: applyAutoUpdateAllowed,
-    panelTick: async ({ apply }) => tickPanelAutoUpdate({ apply }),
+    panelTick: async ({ apply }) => {
+      const base = getComfyUIBaseUrl();
+      const tick = await tickPanelAutoUpdate({ apply });
+      if (tick.news) panelNotice.tell(tick.news, base);
+      return tick;
+    },
     announce: (text) => void bridge.push({ type: "say", text }),
+    announceGitCopy: () => {
+      for (const { tab_id } of bridge.tabs()) if (showsGitCopyOf(tab_id, getComfyUIBaseUrl())) sayGitCopy(tab_id);
+    },
     teardown: teardownCore,
   });
   if (stopAdmission) {

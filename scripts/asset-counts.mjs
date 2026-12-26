@@ -177,8 +177,6 @@ const CLAIMS = [
   { file: "docs/plugin.mdx", key: "skills", re: /^## (\d+) AI skills/m },
   { file: "docs/plugin.mdx", key: "slash_commands", re: /^## (\d+) slash commands/m },
   { file: "docs/plugin.mdx", key: "agents", re: /^## (\d+) autonomous agents/m },
-  { file: "docs/local-vs-comfy-cloud.mdx", key: "mcp_tools", re: /(\d+) MCP tools/ },
-  { file: "docs/local-vs-comfy-cloud.mdx", key: "skills", re: /(\d+) model-specific skills/ },
   { file: "docs/local-llms.mdx", key: "mcp_tools", re: /The full surface is (\d+) tools/ },
   // PROSE counts, not just badges. The badge patterns above were all correct while
   // "35 skills total" sat five lines under a correct "**38 AI skills**" badge in the same

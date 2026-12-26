@@ -11,13 +11,23 @@ icon: "download"
     La façon la plus simple d'obtenir une installation gérée sur macOS / Windows.
   </Card>
   <Card title="Depuis les sources" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    Clonez et lancez manuellement — ou utilisez l'outil [`install_comfyui`](/docs/tools/install-environment).
+    Clonez et lancez manuellement — ou utilisez l'outil [`install_comfyui`](/tools/install-environment).
   </Card>
 </CardGroup>
 
+<Tip>
+  **Vous voulez le chat dans ComfyUI ?** [Téléchargez l'application](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) et ouvrez-la. Elle installe ComfyUI-MCP, ajoute l'Agent Panel et le garde actif : vous pouvez ignorer le reste de cette page. Il vous faut d'abord un agent IA prêt sur cet ordinateur, par exemple Claude Code, déjà connecté à votre compte. [Voir chaque étape en images](/fr/blog/desktop-app).
+
+  **Sous Windows :** l'application et son programme d'installation sont signés, mais Windows peut afficher un avertissement tant que cette version est récente. Dans ce cas, choisissez **Informations complémentaires** (**More info**), puis **Exécuter quand même** (**Run anyway**). Certains antivirus peuvent bloquer l'application. Si c'est le cas du vôtre, ou si vous préférez ne pas passer outre l'avertissement, [utilisez plutôt le terminal](/fr/blog/desktop-app#si-vous-préférez-le-terminal).
+
+  **Linux :** sur Ubuntu ou Debian, prenez le fichier `.deb`. Sur les autres systèmes, prenez l'AppImage, ouvrez les Propriétés du fichier, autorisez son exécution comme programme, puis double-cliquez dessus. Si rien ne se passe, installez le paquet `fuse3`.
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. Ajouter le serveur MCP
 
-ComfyUI MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx` — aucune installation globale n'est nécessaire.
+ComfyUI-MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx` — aucune installation globale n'est nécessaire.
 
 <Tabs>
   <Tab title="ComfyUI local">
@@ -29,6 +39,20 @@ ComfyUI MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx
         "comfyui": {
           "command": "npx",
           "args": ["-y", "comfyui-mcp"]
+        }
+      }
+    }
+    ```
+
+    Si ComfyUI tourne dans Docker et que son dossier a le même chemin hors du conteneur, définissez `COMFYUI_PATH` pour comfyui-mcp. C'est une variable d'environnement du programme qui lance comfyui-mcp, avec le dossier de ComfyUI comme valeur :
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
         }
       }
     }
@@ -57,7 +81,7 @@ ComfyUI MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx
       nœuds personnalisés comprise, via l'API HTTP de ComfyUI-Manager. Ce qui exige réellement un
       chemin d'installation local, c'est l'installation de ComfyUI lui-même, les opérations
       reposant sur comfy-cli, la lecture des logs et la suppression de fichiers de modèles ; ces
-      outils renvoient une erreur explicite en mode distant. Voir [Comment ça marche](/docs/concepts).
+      outils renvoient une erreur explicite en mode distant. Voir [Comment ça marche](/concepts).
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -86,11 +110,11 @@ ComfyUI MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx
       au système de fichiers lèvent `CLOUD_UNSUPPORTED` ; les autres se dégradent au lieu de lever
       une erreur — `list_local_models` renvoie une liste vide, et `apply_manifest` signale
       `skipped`/`failed` par élément plutôt que d'échouer d'un bloc. Voir la page
-      [Configuration](/docs/configuration#deployment-modes) pour la matrice complète de parité
+      [Configuration](/configuration#deployment-modes) pour la matrice complète de parité
       fonctionnelle.
     </Note>
     <Note>
-      **Uniquement dans le cloud ?** [Le Comfy Cloud MCP de Comfy-Org](https://docs.comfy.org/agent-tools) (bêta publique) est le choix canonique — voir [Local vs. Comfy Cloud](/docs/local-vs-comfy-cloud). Utilisez le mode cloud de `comfyui-mcp` si vous voulez un seul MCP pour le local / le distant / le cloud, ou s'il vous faut la prise en charge du cloud dès aujourd'hui.
+      Comfy Org propose ses propres [outils pour agents](https://docs.comfy.org/agent-tools) : Comfy MCP et Comfy Agent. Les deux fonctionnent avec Comfy Cloud, et avec ComfyUI sur de nombreux ordinateurs. [Comparez-les avec ComfyUI-MCP](/fr/local-vs-comfy-cloud). Utilisez le mode cloud de `comfyui-mcp` si vous voulez un seul serveur MCP pour le local, le distant et le cloud.
     </Note>
   </Tab>
   <Tab title="Claude Code géré / entreprise">
@@ -150,7 +174,7 @@ ComfyUI MCP est publié sur npm sous le nom `comfyui-mcp` et s'exécute via `npx
       installation gérée — voyez-les comme des indices, pas comme des libellés exacts. Gardez le
       point d'accès HTTP en loopback : si vous l'attachez à un hôte non-loopback, le serveur
       refuse de démarrer tant que vous n'avez pas défini un secret partagé avec `--token`. Voir
-      [Connecteur distant](/docs/remote-connector).
+      [Connecteur distant](/remote-connector).
     </Note>
   </Tab>
 </Tabs>
@@ -163,7 +187,8 @@ Nécessaire uniquement pour le **panneau latéral**. Passez cette étape si vous
 depuis Claude Code ou un autre client MCP — ce chemin utilise le serveur MCP configuré ci-dessus.
 
 Le panneau est une extension ComfyUI purement frontend : il ne peut pas démarrer de processus sur
-votre machine, c'est donc **à vous de démarrer l'orchestrateur**, et le panneau s'y connecte.
+votre machine. [L'application](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) démarre l'orchestrateur et le maintient en marche pour vous.
+Pour le faire vous-même, lancez ceci et le panneau s'y connecte :
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -172,7 +197,7 @@ npx -y comfyui-mcp@latest connect
 C'est un raccourci pour `--panel-orchestrator`. Il cible automatiquement le ComfyUI sur lequel se
 trouve votre navigateur, sert le pont sur `ws://127.0.0.1:9199` (remplaçable par
 `COMFYUI_MCP_BRIDGE_PORT`), et doit rester en cours d'exécution tant que vous utilisez le panneau.
-Ouvrez ensuite l'onglet **Agent**, choisissez un fournisseur et cliquez sur **Connecter**.
+Ouvrez ensuite l'onglet **ComfyUI-MCP** (jusqu'à la version 1.2.2 : **Agent**), choisissez un fournisseur et cliquez sur **Connecter**.
 
 Vous pilotez un ComfyUI **distant** — un pod cloud ou une autre machine sur votre réseau local ?
 Lancez la même commande sur **votre propre machine**, pas sur la machine distante, et passez-lui
@@ -183,16 +208,34 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 Votre connexion au fournisseur et l'agent restent en local ; rien n'est installé sur l'hôte
-distant. Voir [Déploiement cloud](/docs/cloud-deployment) pour les détails du tunnel.
+distant. Voir [Déploiement cloud](/cloud-deployment) pour les détails du tunnel.
 
 ## 4. (Facultatif) Jetons
 
-Certains outils utilisent des jetons d'API. Définissez-les dans le bloc `env` du serveur (voir [Configuration](/docs/configuration)) :
+Certains outils utilisent des jetons d'API. Définissez-les dans le bloc `env` du serveur (voir [Configuration](/configuration)) :
 
 - `CIVITAI_API_TOKEN` — téléchargements CivitAI à accès restreint
 - `HUGGINGFACE_TOKEN` — limites de débit HuggingFace plus élevées
 - `GITHUB_TOKEN` — génération de skills / récupération des métadonnées de nœuds
 - `COMFY_API_KEY` — nœuds API hébergés de comfy.org
+
+## Deux copies du panneau
+
+Le panneau peut se trouver deux fois dans `custom_nodes`, par exemple sous `comfyui-agent-panel` depuis ComfyUI-Manager et sous `comfyui-mcp-panel` depuis git. ComfyUI charge alors les deux, et un message indique la copie à garder et celle à renommer :
+
+1. Fermez ComfyUI.
+2. Dans `custom_nodes`, ajoutez `.disabled` à la fin du nom que le message demande de changer, par exemple `comfyui-mcp-panel.disabled`. ComfyUI ignore les noms qui se terminent ainsi, et les fichiers restent tels quels.
+3. Relancez ComfyUI.
+
+Si le message dit que les deux sont le même dossier et que l'un est un lien vers l'autre, renommez uniquement le lien. Si vous renommez le dossier vers lequel il pointe, le lien ne mène plus nulle part et le panneau disparaît.
+
+Pour voir lequel est le lien, listez `custom_nodes` dans un terminal : `ls -l` sous Linux et macOS, `dir` dans l'invite de commandes Windows. Un lien est signalé par `->`, `<JUNCTION>` ou `<SYMLINKD>`.
+
+<Warning>
+  Désinstaller le panneau dans ComfyUI-Manager peut aussi supprimer la copie renommée si c'est un dossier git, avec vos propres fichiers dedans. Déplacez ce dossier hors de `custom_nodes` avant de désinstaller.
+
+  Ne le faites qu'avec un vrai dossier. Ne déplacez et ne supprimez jamais un lien : certains programmes déplacent ou vident alors le dossier vers lequel il pointe.
+</Warning>
 
 ## Développement local
 

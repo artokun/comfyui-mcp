@@ -4,12 +4,45 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## [1.3.0] - 2026-12-25
+
+### MCP
+
+#### Changed
+- The keys for Ollama and the Custom endpoint, the login for ComfyUI (`COMFYUI_AUTH_TOKEN` and the Cloudflare Access pair) and `COMFY_API_KEY` are sent only to an address on this computer (`localhost` or one of its own IP addresses), one from the environment or the command line, one you entered the key for, or one you confirmed in the panel. An address means scheme, host and port. The keys for Ollama and Custom also go to well-known providers such as `https://api.openai.com`, and the login for ComfyUI to your own RunPod pods. (#3192)
+- For any other address, the chat says once what isn't sent and where, and how to go on. For the keys: update the panel and confirm the address, or enter the key again. For the login of ComfyUI: confirm the address in the panel, choose that ComfyUI in the desktop app, or start the agent with `comfyui-mcp connect <address>` or with `COMFYUI_URL`. This includes addresses you saved before 1.3.0. Without a panel, a tool result says it.
+- The secure connection to the panel of a ComfyUI elsewhere (`https://`), with its tunnel and pairing link, is opened for an address you started the agent with, chose in the desktop app or confirmed in the panel, and for your own RunPod pods. For any other address, the chat and the terminal say once how to go on, and the connection opens as soon as you confirm it. Browsers that are already paired stay paired.
+- When RunPod can't be reached, ComfyUI-MCP asks again every 15 seconds whether a pod is yours. The login and the connection then start without a restart.
+- If you set `COMFYUI_URL` in the shell and ComfyUI-MCP has just updated itself to 1.3.0, the panel of a remote ComfyUI may not connect and the login for ComfyUI may not be sent yet. Restart ComfyUI-MCP once.
+- A confirmed address must be complete, with `http://` or `https://`. It counts for the key that is set at that time: another key, also one you write into `.env` yourself, has to be confirmed again. An address you remove in the panel (1.3.0 or newer) is no longer confirmed.
+- A new address for Ollama or the Custom endpoint now also reaches chats that are already open.
+- When a model server forwards a chat to another address, the chat isn't sent there. If no key is set for the server, it may still forward from `http` to `https` on the same host. The error names that address, so you can set it yourself, and appears once.
+- `OPENROUTER_API_KEY` is sent only to `https://openrouter.ai`. If you use another hosted server for Ollama, set `COMFYUI_MCP_OLLAMA_API_KEY`. That key also serves OpenRouter only while Ollama's address is `https://openrouter.ai`.
+- After you enter one of these keys, the chat names the address it was saved for. If a ComfyUI was waiting for its login, the agent then connects to it.
+- When ComfyUI forwards a request to another address, its login isn't sent along, and the chat says so once. A job that holds `COMFY_API_KEY` isn't forwarded. If the other address is a sign-in page, the chat says that the login wasn't accepted.
+
+## [1.2.7] - 2026-12-24
 
 ### MCP
 
 #### Added
 - The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version is signed, but Windows may still warn about it while it is new. (#3171)
+
+#### Fixed
+- After a crash, the agent never runs a turn again by itself if that turn had already begun an action. The chat says that the action may have run and asks you to check first. (#3190)
+- When an agent restarts, stops or is switched to another provider, every message you wrote is answered, sent again or shown in the chat. Before, a message could disappear.
+- Codex, Gemini, Grok and Qwen start again with your next message after their program has ended, and continue the conversation.
+- When ComfyUI Manager has a panel update ready for the next start of ComfyUI, the chat says so once and asks you to restart. Before, it said "Updated" with the same version twice, again and again.
+- Where ComfyUI has a Manager, only Manager updates the panel's files. If it doesn't allow a panel update or doesn't install it, the files stay as they are. The chat says so once each time the bridge runs, and names the steps to update by hand. Only if an update that Manager accepted leaves no panel behind does the bridge install the panel again.
+- Before it updates the panel, the bridge checks that the version on offer is newer. Before, it could install an older one.
+- If a panel update can't go through, the chat names the first step: `git pull` for a git copy, and what to do if git refuses; renaming a second copy of the panel, so that ComfyUI no longer loads it; or updating ComfyUI when it is too old for its Manager.
+- A copy of the panel whose folder name ends in `.disabled` no longer stops updates. ComfyUI doesn't load such a folder. If the only copy is switched off like this, the bridge doesn't install another one by itself.
+- The panel's tab is called ComfyUI-MCP from panel 1.3.0 on. The bridge knows both names. Before, it asked for the "Agent" tab and could take the panel for missing.
+- For a panel update, the bridge restarts a remote ComfyUI once per panel version at most, also when the bridge itself restarts in between.
+- When an updated panel can't reload its page because a workflow has unsaved changes, the chat asks you to save it and reload the page.
+- Texts that send you to ComfyUI Manager for the panel now name the version to choose and where to click. The plain Install button can take an old version. (#3183)
+- Panels installed with `git` on a remote ComfyUI: the update also finishes when the folder wasn't on a branch, and the chat says where your own changes to the files went.
+- The npm package no longer contains 11 scripts that only we use to publish the RunPod image.
 
 ## [1.2.6] - 2026-12-23
 

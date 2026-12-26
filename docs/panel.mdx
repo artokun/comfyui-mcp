@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **Now on the Comfy Registry.** Install **ComfyUI Agent Panel**
-  (`comfyui-agent-panel`) from ComfyUI-Manager, or install from git for the
-  latest build (see [Setup](#setup) below).
+  **Now on the Comfy Registry.** [The app](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) installs the panel for you. You can also add it yourself, from ComfyUI Manager or with git (see [Setup](#setup) below).
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** puts an
@@ -19,12 +17,14 @@ with **no account at all** (and the Ollama backend reaches any hosted
 OpenAI-compatible endpoint too). See [Backends](./backends) for the matrix and
 the [LLM Arena](./arena) for how each model class actually performs.
 
+{/* video: episode 1 */}
+
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
-**No API keys, no per-token billing** on the subscription providers — and fully
-free/offline on local models. The agent authenticates with your on-disk login
+**No API keys, no per-token billing** on the subscription providers — and completely
+free on local models. The agent authenticates with your on-disk login
 (or, for Ollama, just talks to the local daemon). One orchestrator on one
 loopback bridge port (`ws://127.0.0.1:9199`) serves every provider; each panel
 tab picks its provider in the handshake. The bridge is loopback-only, and the
@@ -39,6 +39,13 @@ JavaScript).
 
 ## Setup
 
+The quickest way is [the app](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) for Mac, Windows and Linux. You need an AI agent that's ready on this computer first, for example Claude Code, already signed in. The app does the other steps below for you
+([see it with pictures](./blog/desktop-app)).
+
+**On Windows:** the app and its installer are signed, but Windows may still show a warning while this version is new. If it does, choose **More info**, then **Run anyway**. Some antivirus programs may block the app. If yours does, or you'd rather not continue past the warning, [use the terminal instead](./blog/desktop-app#if-you-prefer-the-terminal).
+
+To set it up by hand:
+
 1. **Install the pack** — search `comfyui-agent-panel` in ComfyUI-Manager, or from git:
 
    ```bash
@@ -47,9 +54,13 @@ JavaScript).
    ```
 
    <Warning>
-   **In ComfyUI Manager,** click the version number on the panel's card (**ComfyUI MCP | Agent Panel**), choose the entry with the highest version number (1.2.2 or newer), then press **Install**. Go by the number, not by the word **Latest**: depending on your ComfyUI version, the right entry is called **Latest (1.2.2)** or just **1.2.2**. The entry that is already selected can be an old version. The one you want has a warning triangle, because the registry hasn't reviewed it yet. **Nightly** works only if ComfyUI runs on this computer. Then click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). If Manager doesn't allow the install, use git as shown above.
+   **In ComfyUI Manager,** click the version number on the panel's card (**ComfyUI MCP | Agent Panel**), choose the entry with the highest version number (1.3.0 or newer). Scroll down in that list and press the **Install** button there, not the one on the card. Go by the number, not by the word **Latest**: depending on your ComfyUI version, the right entry is called **Latest (1.3.0)** or just **1.3.0**. The entry that is already selected can be an old version. If the version isn't listed yet, wait a few minutes: Manager is still loading its list. The one you want can have a warning triangle, because the registry hasn't reviewed it yet. **Nightly** works only if ComfyUI runs on this computer. Then click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). If Manager doesn't allow the install, use git as shown above.
+
+   To update, follow the same steps and choose the entry with the highest version number, not **Latest stable**. Don't use Manager's **Update** or **Update All** buttons for the panel: they can install an older version. If that happened, follow the steps again. Your chats, settings, apps and keys are kept. Manager 3.x has a different window: press **Switch Ver** there and pick the number.
 
    If you already have the panel from **Nightly** or git, update it by running `git pull` in its folder, `custom_nodes/comfyui-mcp-panel`, then restart ComfyUI.
+
+   If `git pull` says files would be overwritten, close ComfyUI, move the folder `comfyui-mcp-panel` out of `custom_nodes` and run `git clone https://github.com/artokun/comfyui-mcp-panel` there again. Then start ComfyUI. Keep the old folder until the new one works, in case you had changed files in it. If the folder is a link, don't move it: rename it to `comfyui-mcp-panel.disabled`, as described on the [Installation](/installation#two-copies-of-the-panel) page under “Two copies of the panel”.
    </Warning>
 
 2. **Sign in to the provider you want** once, so the background agent can use your
@@ -67,15 +78,17 @@ JavaScript).
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **Restart ComfyUI**, open the **Agent** tab, **pick a provider** (Claude /
+4. **Restart ComfyUI**, open the **ComfyUI-MCP** tab (**Agent** up to version 1.2.2), **pick a provider** (Claude /
    ChatGPT chips), and click **Connect**. The panel links to the orchestrator's
    loopback bridge. Type a request and the agent responds. **Disconnect** unlinks
    it; the orchestrator keeps running until you stop it.
 
+   On its first start, ComfyUI shows its **Templates** window. Close it with the X first.
+
 No `claude mcp add`, no API key. The panel is a pure-frontend extension and cannot
-spawn the orchestrator itself, so it is always a process you start — the panel
-auto-connects to a bridge that is already running. Prerequisites are Node.js/`npx`
-on your PATH and the provider login above. Change the bridge port with
+start the orchestrator itself. The app does that for you, or you start it from a
+terminal. The panel connects by itself to one that is already running. If you set it up
+by hand, you need Node.js/`npx` on your PATH and the provider login above. Change the bridge port with
 `COMFYUI_MCP_BRIDGE_PORT`.
 
 <Note>
@@ -99,9 +112,30 @@ An application that launches the orchestrator can use [`--control-stdio`](./orch
 
 For external coding agents, use the [observer endpoint](./panel-observer) to inspect the live canvas without exposing graph edits or execution.
 
+## Updating the panel
+
+The steps are under [Setup](#setup).
+
+If your panel is version 1.2.2 or older and a git copy (a git clone or Manager's **Nightly**), the update button in the chat can't update it yet. Its notice may stay on "Restarting ComfyUI…". Nothing is damaged by that. Run `git pull` once, as described there, then reload the page. From 1.3.0 on, **Install and restart** works for git copies too.
+
+<Warning>
+An update, by hand or automatic, replaces the panel's own files. If you have changed files in the panel's folder, keep a copy somewhere else or work in your own fork. ComfyUI-MCP can update an old panel by itself. To turn that off, set `COMFYUI_MCP_PANEL_AUTOINSTALL=0` where ComfyUI-MCP runs.
+</Warning>
+
+## Confirming an address
+
+Every browser that opens the same ComfyUI shares ComfyUI's settings. From panel 1.3.0 on, the panel asks once in each browser before it uses an address from these settings, unless it is `localhost`, `127.0.0.1` or `[::1]`. This covers the addresses of the agent, Ollama, the custom endpoint and a remote ComfyUI.
+
+A notice shows the address, with two buttons:
+
+- **Use this address:** the browser asks once more. After you press OK, the panel uses the address.
+- **Don't use it:** the panel leaves the address out. For Ollama and the custom endpoint, the agent also clears the address it has saved. To be asked again, clear the address in ComfyUI's settings and enter it again.
+
+An address you give ComfyUI-MCP when you start it, for example with `COMFYUI_URL`, needs no confirmation. If ComfyUI-MCP updated itself from 1.2.7 or older while `COMFYUI_URL` was set in the shell, restart ComfyUI-MCP once.
+
 ## What it can do
 
-The agent (Claude *or* ChatGPT) loads comfyui-mcp's model skills (IDEOGRAM, WAN,
+The agent (Claude *or* ChatGPT) loads ComfyUI-MCP's model skills (IDEOGRAM, WAN,
 LTX, Qwen, and more), so it already knows the models you run — Claude natively, and
 ChatGPT via the same knowledge exposed as MCP tools
 ([knowledge parity](./tools/skills-knowledge)). It can generate images, video and
@@ -331,10 +365,11 @@ hide and resumes the typewriter on return. Foreground animation is unchanged.
 ## RunPod cloud control
 
 A toolbar **host pill** reads **🟢 Local · your rig** or **🔵 RunPod · `<pod>` ·
-GPU · $/hr** and opens a **RunPod control panel**: a live status card (GPU / VRAM
-/ uptime / $·hr / ComfyUI URL / idle auto-stop countdown), a pod dropdown that
-lists your pods **by name**, Connect / Start / Stop / **Use Local**, and a
-confirm-armed **Deploy**. Set `RUNPOD_API_KEY` once in the API-Keys card and you
+GPU · \$/hr** and opens a **RunPod control panel**: a live status card (GPU / VRAM
+/ uptime / \$·hr / ComfyUI URL / idle auto-stop countdown), a pod dropdown that
+lists your pods **by name**, Connect / Start / Stop / **Use Local**, and
+**Deploy new pod**. From panel 1.3.0, Start and Deploy new pod ask your agent, which
+should check with you before it spends money. Use Local doesn't stop the pod. Set `RUNPOD_API_KEY` once in the API-Keys card and you
 can deploy, monitor, switch local⇄pod, and stop a cloud GPU without touching the
 RunPod console — the host pill always tells you where the next render runs. See
 [Cloud deployment](./cloud-deployment) and the blog
@@ -357,4 +392,4 @@ Pick a result to **share it with the agent**, **download it to your machine**, o
 - [Cloud deployment](./cloud-deployment) — drive the panel against a remote ComfyUI pod (RunPod, etc.)
 - [Self-hosted relay](./self-hosted-relay) — run your own tunnel infrastructure for the bridge
 - [The Claude Code plugin](./plugin) — model skills, slash commands, agents
-- [comfyui-mcp on GitHub](https://github.com/artokun/comfyui-mcp) · [comfyui-mcp-panel on GitHub](https://github.com/artokun/comfyui-mcp-panel)
+- [ComfyUI-MCP on GitHub](https://github.com/artokun/comfyui-mcp) · [comfyui-mcp-panel on GitHub](https://github.com/artokun/comfyui-mcp-panel)

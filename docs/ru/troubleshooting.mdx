@@ -28,7 +28,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-В [образе RunPod](/docs/cloud-deployment) Manager v4 уже есть.
+В [образе RunPod](/cloud-deployment) Manager v4 уже есть.
 
 **Замечание про `useCmCli: true`:** запасной путь через cm-cli запускает CLI Manager
 отдельным процессом, поэтому ему нужна **локальная файловая система** — он не
@@ -138,7 +138,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Похожее сообщение, `quick tunnel <name> is no longer reachable`, означает, что работавший туннель пропал и заменяется; никаких действий не требуется. Настройка релея описана в разделе [собственный релей](/docs/ru/self-hosted-relay).
+Похожее сообщение, `quick tunnel <name> is no longer reachable`, означает, что работавший туннель пропал и заменяется; никаких действий не требуется. Настройка релея описана в разделе [собственный релей](/ru/self-hosted-relay).
 
 Сообщение `Cloudflare deleted quick tunnel <name>` означает, что Cloudflare удалил туннель: так происходит, когда ваш компьютер какое-то время был без сети или в спящем режиме. Действий оно тоже не требует: comfyui-mcp перестаёт объявлять нерабочий URL и открывает новый туннель, а панель подключится сама, как только будет объявлен новый URL. Если Cloudflare удалит четыре туннеля за 30 минут, comfyui-mcp перестанет их заменять и запишет в журнал `has stopped requesting replacements`; убедитесь, что сетевое соединение стабильно, и запустите `connect` заново.
 
@@ -158,7 +158,7 @@ npx clear-npx-cache
 **сетевом томе** (`/workspace` на RunPod), эта копия перекрывает автообновляемую копию
 из образа. Выполните
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`
-или переустановите `comfyui-agent-panel` из ComfyUI Manager ([какую версию выбрать](/docs/ru/panel#настройка)), затем перезапустите
+или переустановите `comfyui-agent-panel` из ComfyUI Manager ([какую версию выбрать](/ru/panel#настройка)), затем перезапустите
 ComfyUI и жёстко обновите вкладку браузера (Ctrl+Shift+R).
 
 ## Проброшенный по порту удалённый ComfyUI определяется как локальный (dstack, SSH-туннели)
@@ -204,13 +204,13 @@ docker run --rm -p 9100:9100 -e COMFYUI_MCP_HTTP_TOKEN=changeme comfyui-mcp \
 решения у них противоположные, так что гадать хуже, чем проверить.
 
 Различить их помогают два вопроса к вашему агенту —
-см. [Когда он ничего не говорит](/docs/using-tools#when-it-says-nothing). Учтите, что
+см. [Когда он ничего не говорит](/using-tools#when-it-says-nothing). Учтите, что
 блокировка прав на стороне клиента до этого сервера вообще не доходит, поэтому ни в
 одном из перечисленных ниже логов её видно не будет.
 
 ## Локальные модели: вызовы инструментов падают или модель «не видит» инструменты
 
-- **Первым делом: возьмите [нашу дообученную модель](/docs/local-llms#our-fine-tuned-local-models-free-recommended)** —
+- **Первым делом: возьмите [нашу дообученную модель](/local-llms#our-fine-tuned-local-models-free-recommended)** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (значение Ollama по умолчанию в
   панели). Это Gemma 4, обученная на самом наборе инструментов comfyui-mcp, что сразу
   убирает большинство отказов вида «не тот инструмент / кривые аргументы» (`:e2b` для
@@ -219,7 +219,7 @@ docker run --rm -p 9100:9100 -e COMFYUI_MCP_HTTP_TOKEN=changeme comfyui-mcp \
 - **У gemma3 в Ollama нет нативного вызова инструментов** — не поддерживается;
   используйте наш дообученный вариант выше, стоковую `gemma4` (e4b и выше), `qwen3`
   или `llama3.1+`.
-- Для небольших моделей включайте [компактный режим инструментов](/docs/local-llms) —
+- Для небольших моделей включайте [компактный режим инструментов](/local-llms) —
   по умолчанию он **выключен**, поэтому запускайте сервер с `--compact` (или
   `COMFYUI_MCP_TOOL_MODE=compact`). Без него полная схема инструментов переполняет
   маленький контекст, и модель начинает выдумывать имена инструментов.

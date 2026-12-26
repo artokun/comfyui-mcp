@@ -210,6 +210,9 @@
       "missing": "你選擇的模型 {model} 在 {server} 中無法使用。請在模型選單中另選一個：{models}。若要繼續使用 {model}，請在 {server} 中安裝它，然後依序「中斷連線」→「連線」。",
       "no_tools": "Ollama 中已安裝的模型都不支援工具，代理無法使用它們：{models}。請在終端機執行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`，然後依序「中斷連線」→「連線」。"
     },
+    "message_dropped": "{provider} 代理在處理下方訊息時兩次意外停止。這則訊息不會再次傳送，也不會隨您的下一則訊息一起傳送。您可以繼續在這裡輸入。如果仍需要回答，請重新傳送。如果代理再次停止，請換個方式撰寫訊息，或去掉附件。",
+    "message_dropped_fresh": "由於舊對話會使代理停止，它現在也會開始新的對話，不再知道這裡先前說過的內容。",
+    "message_dropped_notice": "{provider} 代理在處理面板自動傳送的通知（例如執行完成的通知）時兩次意外停止。您可以繼續在這裡輸入。",
     "message_queued_during_render": "正在算圖，為了把 GPU 留給它，我先把你的訊息排進佇列。一結束我就回覆。",
     "message_queued_opt_out": "如果想在算圖期間繼續聊天，請在 ~/.comfyui-mcp/.env 中設定 COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 並重新啟動 —— 本機模型會和 ComfyUI 共用同一張 GPU，可能拖慢算圖，甚至耗盡 VRAM。",
     "new_chat_durable_clear_failed": "新對話已開始，但上一段對話儲存在磁碟上的工作階段沒能刪除（寫入失敗 —— 可能磁碟已滿或檔案被鎖住）。如果在這段對話完成第一輪往返之前編排器重新啟動，舊對話可能會被復原；真的發生時請再開一次新對話。",
@@ -218,12 +221,22 @@
     "options_change_failed": "無法變更模型 / 推理強度：{message}",
     "panel_heal": {
       "blocked": "⚠️ 此面板版本過舊，無法安全連線，而 ComfyUI Manager 的安全等級不允許從這裡更新它。需要由管理此 ComfyUI 的人將「{pack}」更新到 {version} 或更新版本，並重新啟動 ComfyUI。之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
-      "checkout": "⚠️ 此面板版本過舊，無法安全連線。它的資料夾是帶有自己的分支或變更的 git 副本，因此 ComfyUI Manager 無法更新它。請將這個資料夾移到 custom_nodes 之外的其他位置，以免遺失其中的內容。只在 custom_nodes 中重新命名是不夠的。重新啟動 ComfyUI，在 ComfyUI-Manager 安裝「{pack}」，然後再次重新啟動 ComfyUI。如果您使用 git，也可以將資料夾留在原處，切換到 main 分支，執行 pull，然後重新啟動 ComfyUI。之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
-      "download": "⚠️ 此面板版本過舊，無法安全連線，而且 ComfyUI Manager 未能下載新版本。請檢查執行 ComfyUI 的電腦能否連上網際網路。然後在 ComfyUI-Manager 中將「{pack}」更新到 {version} 或更新版本，重新啟動 ComfyUI，並按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
-      "failed": "⚠️ 此面板版本過舊，無法安全連線，也未能自動更新。請在 ComfyUI-Manager 中重新安裝「{pack}」{version} 或更新版本，然後重新啟動 ComfyUI。之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
-      "forked": "⚠️ 此面板版本過舊，無法安全連線。它是修改過的副本，因此未作更動。請將您的副本更新到面板版本 {version} 或更新版本，然後重新啟動 ComfyUI。若想使用原版面板，請先從 custom_nodes 資料夾移除您的副本，以免同時存在兩個面板，再於 ComfyUI-Manager 安裝「{pack}」並重新啟動 ComfyUI。之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
-      "manual": "⚠️ 此面板版本過舊，無法安全連線。這個副本不是由 ComfyUI Manager 安裝的，或者已經損毀，因此 ComfyUI Manager 無法更新它。請將它的資料夾移到 custom_nodes 之外的其他位置。只在 custom_nodes 中重新命名是不夠的。重新啟動 ComfyUI，在 ComfyUI-Manager 安裝「{pack}」，然後再次重新啟動 ComfyUI。之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
-      "waiting": "正在更新 Agent 面板。正在等待 ComfyUI Manager，可能需要約 3 分鐘。"
+      "checkout": "⚠️ 此面板版本過舊，無法安全連線。它的資料夾是帶有自己的分支或變更的 git 副本，因此 ComfyUI Manager 無法更新它。如果您使用 git，請將資料夾留在原處，切換到 main 分支，執行 pull，然後重新啟動 ComfyUI。如果 git 提示有本機變更，請先執行 `git stash`。如果您不使用 git：{move}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
+      "download": "⚠️ 此面板版本過舊，無法安全連線，而且 ComfyUI Manager 未能下載新版本。請檢查執行 ComfyUI 的電腦能否連上網際網路。{install}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
+      "failed": "⚠️ 此面板版本過舊，無法安全連線，也未能自動更新。{install}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
+      "forked": "⚠️ 此面板版本過舊，無法安全連線。它是修改過的副本，因此未作更動。請將您的副本更新到面板版本 {version} 或更新版本，然後重新啟動 ComfyUI。若想使用原版面板：{move}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
+      "git_copy": "此面板的資料夾是 git 副本。如果您改過其中的檔案，ComfyUI Manager 可能已將您的變更另外存放。如果資料夾裡找不到這些變更，請查看 `git stash list`、名稱以 `backup_` 開頭的分支，以及 `git reflog`。",
+      "install": "在 ComfyUI-Manager 中搜尋「{pack}」。點擊卡片上的版本號，選擇 {version} 或更新版本（以版本號為準），在該清單中向下捲動，再按下那裡的「安裝」按鈕。然後重新啟動 ComfyUI。",
+      "manual": "⚠️ 此面板版本過舊，無法安全連線。這個副本不是由 ComfyUI Manager 安裝的，或者已經損毀，因此 ComfyUI Manager 無法更新它。{move}之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。",
+      "move": "請先把以下步驟讀完再開始，因為面板移走期間無法使用此聊天。將面板的資料夾移到 custom_nodes 之外的其他位置。只在 custom_nodes 中重新命名是不夠的。重新啟動 ComfyUI。{install}如果無法安裝新版本，請將資料夾移回原處並重新啟動 ComfyUI，即可恢復原來的狀態。",
+      "reload": "面板已更新。請重新載入此頁面；如果您修改過工作流程，請先儲存。",
+      "waiting": "正在更新 Agent 面板。正在等待 ComfyUI Manager，可能需要約 3 分鐘。",
+      "outdated": "⚠️ 此面板版本過舊，無法安全連線。ComfyUI Manager 不允許更新面板，因此未做任何變更。需要由管理此 ComfyUI 的人先更新 ComfyUI，再將「{pack}」更新到 {version} 或更新版本，並重新啟動 ComfyUI。之後按 Ctrl+Shift+R（Mac 為 Cmd+Shift+R）重新載入此頁面。"
+    },
+    "panel_refused": {
+      "nothing_changed": "ComfyUI Manager 不允許更新面板，因此未做任何變更。",
+      "git": "請停止 ComfyUI。在資料夾 \"{folder}\" 中執行 `git pull`。如果 git 提示檔案將被覆寫，請在該資料夾名稱結尾加上 .disabled ，並改為在 custom_nodes 中執行 `git clone https://github.com/artokun/comfyui-mcp-panel`。然後啟動 ComfyUI。",
+      "registry": "如需自行更新，需要安裝 Git。請停止 ComfyUI，並將資料夾 \"{folder}\" 移出 custom_nodes 到其他位置。接著在 custom_nodes 中執行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再啟動 ComfyUI。"
     },
     "pi_no_credential": "pi 沒有可用的供應商憑證 —— 連線時會顯示就緒，但你的第一則訊息就會失敗。請設定一個供應商：設定供應商 API 金鑰（例如 OPENAI_API_KEY / CEREBRAS_API_KEY ）並重新啟動編排器，或執行一次 `pi` 再執行 `/login`（儲存在 ~/.pi/agent/auth.json），然後依序「中斷連線」→「連線」。如果你已經做過其中之一，請檢查項目是否完整 —— 缺少 `key` 的 ~/.pi/agent/auth.json 記錄、缺少 `apiKey` 的 models.json 供應商，或指向不存在檔案的 GOOGLE_APPLICATION_CREDENTIALS 都無法通過驗證。https://pi.dev",
     "restart_lost": {
@@ -245,6 +258,35 @@
     "update": {
       "incomplete": "ComfyUI-MCP 的更新在一分鐘後仍未完成，因此代理程式無法啟動。你的訊息已保留，會與下一則訊息一起傳送。請稍候再傳訊息。如果問題仍然存在，請重新安裝 ComfyUI-MCP 並重新啟動。",
       "waiting": "正在安裝 ComfyUI-MCP 的更新。你的訊息已保留，安裝完成後會立即傳送，通常不到一分鐘。"
+    },
+    "stopped_mid_action": "{provider} 代理在開始執行某個操作後意外停止。任務不會自動重新傳送給它，因為該操作可能會因此執行兩次。請檢查已經發生了什麼，例如查看畫布和佇列。然後重新傳送您的訊息，或寫下要如何繼續。",
+    "switch": {
+      "unanswered": "您最後傳送給 {provider} 的內容沒有得到回答，因為供應商在此之前已更換。您可以在與 {provider} 的聊天中找到它。如果仍需要回答，請重新傳送。"
+    },
+    "panel_update": {
+      "prepared": "面板更新已準備就緒。請重新啟動 ComfyUI 以完成更新，然後重新載入此頁面。",
+      "missed": "有較新的面板，但 ComfyUI Manager 沒有安裝它。",
+      "older": "ComfyUI Manager 安裝了較舊的面板版本：{version}。",
+      "copies": "此面板安裝了兩個副本。請保留 custom_nodes/{own}。請關閉 ComfyUI,將 custom_nodes/{other} 重新命名為 {other}.disabled ,然後再次啟動 ComfyUI。",
+      "copies_unsure": "此面板在 custom_nodes 中有兩份：{own} 和 {other}。請關閉 ComfyUI。如果其中一個是指向另一個的連結，請只重新命名該連結；否則請重新命名你不需要的那一份。在名稱結尾加上 .disabled ，然後再次啟動 ComfyUI。",
+      "outdated": "有較新的面板，但此 ComfyUI 版本太舊，ComfyUI Manager 無法安裝它。請先更新 ComfyUI，然後重新啟動。",
+      "gone": "已要求 ComfyUI Manager 更新面板，但現在資料夾 \"{folder}\" 不見了。要復原面板，需要安裝 Git。請停止 ComfyUI，在 custom_nodes 中執行 `git clone https://github.com/artokun/comfyui-mcp-panel`，再啟動 ComfyUI。",
+      "gone_off": "面板已不在 \"{folder}\" 中，但有一個已停用的副本。要使用該副本，請停止 ComfyUI，將 \"{off}\" 重新命名為 \"{folder}\"，再啟動 ComfyUI。"
+    },
+    "key_address": {
+      "comfyui_how": "如果這是你的 ComfyUI，請在面板（1.3.0 或更新版本）中確認網址，或在 ComfyUI MCP 應用程式中選擇它，或用 {command} 啟動代理，或把 {variable} 設為這個網址後啟動。",
+      "enter_login": "你也可以重新輸入登入資訊。",
+      "held": "{to} 是未確認的網址，因此不會向它傳送 {key}。要在那裡使用，請更新 ComfyUI-MCP 面板並確認該網址，或重新輸入金鑰。如果這個網址不是你設定的，請在設定中更正。",
+      "held_env": "{to} 是未確認的網址，因此不會向它傳送 {key}。要在那裡使用，請更新 ComfyUI-MCP 面板並確認該網址，或在設定金鑰的同一個地方設定該網址，然後重新啟動 ComfyUI-MCP。如果這個網址不是你設定的，請在設定中更正。",
+      "held_login": "{to} 是未確認的網址，因此不會向它傳送 {key}。",
+      "openrouter": "{key} 只用於 {openrouter}，不會傳送到 {to}。如果這個伺服器需要金鑰，請在設定 {key} 的同一個地方設定 {own}，然後重新啟動 ComfyUI-MCP。",
+      "pairing": "網址尚未確認，因此這個代理不會為 {to} 上的代理面板開啟安全連線。",
+      "redirect": "{from} 會轉到 {to}，但 {key} 不會隨之傳送。如果 {to} 是正確的網址，請把它設為 ComfyUI 的網址。",
+      "redirect_signin": "{from} 要求登入，表示傳送的登入資訊沒有被接受。請檢查 {key}。",
+      "restart": "更新後，ComfyUI-MCP 無法判斷自己是否是用這個網址啟動的。如果是，請重新啟動一次 ComfyUI-MCP。",
+      "runpod_open": "RunPod 尚未答覆 {to} 上的 pod 是否屬於你。在此之前，代理不會向它傳送登入資訊，也不會為它的面板開啟安全連線。代理會繼續詢問，並在得到答覆後自動繼續。",
+      "saved": "{key} 已為 {to} 儲存。如果這不是你要的網址，請更正網址，然後重新輸入金鑰。",
+      "saved_none": "{key} 已儲存，但還沒有為它設定網址。請設定網址，然後重新輸入金鑰。"
     }
   }
 }

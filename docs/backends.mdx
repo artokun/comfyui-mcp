@@ -14,6 +14,8 @@ All providers share the same live-canvas tools, the same model knowledge, the
 same one-shot workflow loads, the same cost guardrail. The
 [LLM Arena](./arena) scores any of them on real ComfyUI tasks.
 
+{/* video: episode 3 */}
+
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
 ```
@@ -58,15 +60,8 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   subscribers: use **Antigravity** below.
 - **Antigravity (Google subscription)** — install the official Antigravity
   CLI from [antigravity.google](https://antigravity.google), run `agy` once
-  and complete the Google Sign-In (AI Pro/Ultra and free tiers). The backend
-  drives `agy -p` per turn with `--continue` conversation continuity, reads
-  the live model catalog from `agy models`, and wires the ComfyUI + panel MCP
-  tools through a merge-safe workspace `.agents/mcp_config.json`. Reduced
-  capabilities by design (no documented machine-readable event stream): final
-  answer text streams in, but there's no per-tool progress and no image
-  input. Conversation continuity uses `agy --continue` (the account's latest
-  conversation), so run ONE antigravity tab at a time — a second tab, or an
-  interactive `agy` session in a terminal, can steal the thread.
+  and complete the Google Sign-In (AI Pro/Ultra and free tiers).
+  The backend drives `agy acp` and reads the live model catalog from `agy models`. Answers and thinking stream in, you see each tool as it runs, you can stop a turn, and it can look at images. A conversation resumes where it left off. The ComfyUI and panel tools are added to Antigravity's own settings file, `~/.gemini/config/mcp_config.json`, and your other entries stay as they are. All Antigravity tabs share that file, so use ONE at a time: with two open, the panel tools can end up pointing at the wrong tab.
   `COMFYUI_MCP_ANTIGRAVITY_MODEL` pins a model,
   `COMFYUI_MCP_ANTIGRAVITY_PATH` points at a non-standard install.
 - **Grok** — install the Grok CLI (xAI / Grok Build) and run `grok` once to
@@ -117,12 +112,19 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   model (`ollama pull gemma4:e4b`). For a **hosted** model instead, set
   `COMFYUI_MCP_OLLAMA_API=openai`, `COMFYUI_MCP_OLLAMA_BASE_URL` (e.g.
   `https://openrouter.ai/api/v1`), and an API key
-  (`COMFYUI_MCP_OLLAMA_API_KEY` / `OPENROUTER_API_KEY`).
+  (`COMFYUI_MCP_OLLAMA_API_KEY`, or `OPENROUTER_API_KEY` when the base URL is
+  `https://openrouter.ai`; that key is sent nowhere else). Set
+  `COMFYUI_MCP_OLLAMA_API_KEY` and the base URL together in the environment. For a
+  base URL that is set in the panel, the key is sent once you confirm the address
+  there.
 - **Custom endpoint** — no sign-in flow. Point it at any OpenAI-compatible
   `/v1` (vLLM, DeepSeek, Together, Azure, a remote llama-server) in Settings →
   Custom endpoint; add an API key there if the server needs one (masked input,
   stored 0600 by the orchestrator). See
   [Local LLMs → Custom endpoint](./local-llms#custom-endpoint-any-openai-compatible-server).
+  If the address for Ollama or the custom endpoint comes from ComfyUI's settings
+  and isn't `localhost`, `127.0.0.1` or `[::1]`, the panel
+  [asks once in each browser](./panel#confirming-an-address) before it uses it.
 
 ### Connect-time readiness & onboarding
 

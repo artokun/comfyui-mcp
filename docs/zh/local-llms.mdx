@@ -113,7 +113,7 @@ ollama pull gemma4:e2b      # capabilities: completion, vision, audio, tools, th
 真的收到了它们」*。拒绝会把音频拒给每一个只是没有能力 API 的端点；跑不起来的护栏不是
 判决 —— 但也不是确认，措辞就是这么说的。
 
-每个其他服务商做什么，见 [后端 → 音频输入](/docs/zh/backends#音频输入--哪些后端老实说)。
+每个其他服务商做什么，见 [后端 → 音频输入](/zh/backends#音频输入--哪些后端老实说)。
 
 ## 一条命令完成设置
 
@@ -224,7 +224,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**测过的，不是许诺的** —— [LLM 竞技场](/docs/zh/arena) 在真实 10 场景阶梯上的分数
+**测过的，不是许诺的** —— [LLM 竞技场](/zh/arena) 在真实 10 场景阶梯上的分数
 （三次取最好，每个结果都对照实时 ComfyUI 服务器核实，RTX 4090）：
 
 | 标签 | 显存（q4） | 竞技场分数 | 对比原版 |
@@ -302,6 +302,7 @@ llama-server 没有卸载 API（llama-swap 则在需要时在上游换模型）�
 
 1. ComfyUI 设置 → **Comfy MCP Agent → 自定义端点** → 设置 **端点基址 URL**
    （带上 `/v1`，例如 `http://192.168.1.20:8000/v1`）。
+   除非地址是 `localhost`、`127.0.0.1` 或 `[::1]`，否则面板在使用之前会[在每个浏览器中询问一次](/zh/panel#确认地址)。
 2. 如果服务器需要密钥：**设置 API 密钥…** —— 遮罩输入；密钥由编排器按 `0600` 存在
    `~/.comfyui-mcp`，从不进 ComfyUI 设置或聊天。
 3. 在后端选择器里选 **自定义端点** 并连接。
@@ -318,7 +319,7 @@ llama-server 没有卸载 API（llama-swap 则在需要时在上游换模型）�
 ComfyUI 跑同一套任务，并对照服务器核实每一个结果，从不信模型自己说的。
 
 完整 10 场景阶梯上的本地档分数（RTX 4090，ComfyUI 0.27，temperature 0 —— 任务阶梯
-和含前沿、托管模型的全档排行榜见 [竞技场页](/docs/zh/arena)）：
+和含前沿、托管模型的全档排行榜见 [竞技场页](/zh/arena)）：
 
 | 模型 | 体积 | 分数 /20 |
 | --- | --- | --- |
@@ -340,9 +341,9 @@ ComfyUI 跑同一套任务，并对照服务器核实每一个结果，从不信
 
 ## 本地模型上的侧边栏面板
 
-[面板智能体](/docs/zh/panel) 在 Claude / ChatGPT / Gemini 之外多了一个 **Ollama
+[面板智能体](/zh/panel) 在 Claude / ChatGPT / Gemini 之外多了一个 **Ollama
 后端**：在后端选择器里选 **Ollama（本地）**，编排器就用本地模型驱动你的实时节点图
-—— 无需账号，无需 API 密钥，完全离线。模型看见的是 6 工具路由器（3 个紧凑 comfyui
+—— 无需账号，无需 API 密钥。模型看见的是 6 工具路由器（3 个紧凑 comfyui
 元工具，加上实时画布用的 `panel_list_tools` / `panel_describe_tool` /
 `panel_call_tool`），所以即使 4B 模型也不会被 schema 淹死。默认模型：
 **`artokun/gemma4-comfyui-mcp:e4b`** —— [我们的 gemma4
@@ -368,4 +369,4 @@ ComfyUI 跑同一套任务，并对照服务器核实每一个结果，从不信
 - **模型从目录里回答、什么都不跑** —— 已知的小型模型失败模式；推它一把（「目录条目
   是工具名，不是数据 —— 用 call_tool 跑工具」）。
 - **ComfyUI 够不到** —— 紧凑模式只改工具的*注册*；连接配置和所有其他设置一样（见
-  [配置](/docs/zh/configuration)）。
+  [配置](/zh/configuration)）。

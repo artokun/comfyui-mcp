@@ -13,6 +13,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { lmstudioModelState, ollamaModelState, type LocalModelState } from "../services/local-model-choice.js";
 import { ollamaAddress } from "../services/ollama-address.js";
+import { getAgentSettings } from "../services/panel-settings.js";
+import { endpointAddress, openrouterKey } from "../services/provider-keys.js";
 import { kimiCodeAuthCandidates } from "../services/code-provider-auth.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -415,6 +417,8 @@ export function backendReadiness(
   opts?: {
     home?: string;
     customEndpointConfigured?: boolean;
+    /** There is a key for OpenRouter (services/provider-keys.ts). */
+    openrouterKey?: boolean;
     oauthStatus?: OAuthStatusRecord[];
     now?: number;
   },
@@ -615,9 +619,9 @@ export function backendReadiness(
   }
   if (b === "openrouter") {
     // Hosted — no CLI. Readiness = an OpenRouter API key in the orchestrator's
-    // env (OPENROUTER_API_KEY, or the shared COMFYUI_MCP_OLLAMA_API_KEY). A bad
+    // env (OPENROUTER_API_KEY, or Ollama's key when its address is OpenRouter). A bad
     // key still surfaces via the connect ack's model probe (degraded).
-    const key = !!(process.env.OPENROUTER_API_KEY || process.env.COMFYUI_MCP_OLLAMA_API_KEY);
+    const key = opts?.openrouterKey ?? !!openrouterKey(endpointAddress("ollama", getAgentSettings().ollama?.baseUrl));
     return { backend: "openrouter", cli: key, auth: key ? true : false, ready: key };
   }
   return { backend: b, cli: false, auth: false, ready: false };
@@ -650,6 +654,8 @@ export function allBackendReadiness(
   opts?: {
     home?: string;
     customEndpointConfigured?: boolean;
+    /** There is a key for OpenRouter (services/provider-keys.ts). */
+    openrouterKey?: boolean;
     oauthStatus?: OAuthStatusRecord[];
     now?: number;
     /** How to look for a Claude login beyond the credentials file (tests inject). */

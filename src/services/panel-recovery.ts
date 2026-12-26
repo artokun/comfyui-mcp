@@ -46,6 +46,11 @@ export const PANEL_REPO_URL = "https://github.com/artokun/comfyui-mcp-panel.git"
 /** Canonical custom_nodes directory name for the panel pack (the Registry name). */
 export const PANEL_DIR_NAME = "comfyui-agent-panel";
 
+/** What to do about a second copy of the panel, as the panel itself says it. */
+export const SECOND_COPY_STEPS =
+  'Close ComfyUI, rename the copy that isn\'t needed so that its name ends in ".disabled" (if one is only a link ' +
+  "to the other, rename the link), start ComfyUI again, then hard-refresh the ComfyUI tab.";
+
 /**
  * The OTHER directory name that is the same panel: a plain `git clone` of the
  * repo lands in `comfyui-mcp-panel`, and the installer accepts both (see
@@ -390,8 +395,8 @@ export function describePanelUpdateRecovery(
           `beside a Registry install at custom_nodes/comfyui-agent-panel. ComfyUI loads ` +
           `both bundles into the page, and an old enough copy hellos without a version at ` +
           `all; reloading cannot fix that, because the stale copy is served from its own ` +
-          `directory and re-registers on every load. Check custom_nodes for both names and ` +
-          `remove the one you do not use. ` +
+          `directory and re-registers on every load. Check custom_nodes for both names. ` +
+          `${SECOND_COPY_STEPS} ` +
           `(3) It is NOT a panel tab (a relay or other client): then it does not implement ` +
           `the fence at all and there is nothing to reload — issue graph WRITES from a ` +
           `ComfyUI tab running the panel. `) +

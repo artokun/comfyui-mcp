@@ -20,9 +20,9 @@ parity**, not a stripped-down managed template.
 
 An **honest host switch** ties it together: a `comfyui_target` broadcast pushed on
 every retarget drives a panel host pill that reads **🟢 Local · your rig** or
-**🔵 RunPod · `<pod>` · GPU · $/hr**, so where a render runs is never ambiguous, and
+**🔵 RunPod · `<pod>` · GPU · \$/hr**, so where a render runs is never ambiguous, and
 `runpod_use_local` flips between them in one tap. A `runpod_status` broadcast feeds
-a live card (GPU / VRAM / uptime / $·hr), and **idle auto-stop** shuts an idle pod
+a live card (GPU / VRAM / uptime / \$·hr), and **idle auto-stop** shuts an idle pod
 down for you — but only while you're actually rendering on it, so it never yanks a
 pod mid-session (`RUNPOD_IDLE_STOP_MINUTES`, default 15). RunPod serves ComfyUI on
 port 3000 by convention, and the connector targets 3000 for you.

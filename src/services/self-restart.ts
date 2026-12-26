@@ -38,6 +38,7 @@
 
 import { spawn } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
+import { comfyuiStartEnv } from "./credential-addresses.js";
 import { join, resolve } from "node:path";
 import {
   PACKAGE_NAME,
@@ -198,7 +199,10 @@ export interface SelfRestartDeps {
     from?: string;
     to?: string;
     note?: string;
+    gitCopy?: boolean;
   } | void>;
+  /** The panel that was just updated is a git copy: tell every tab where its edits are. */
+  announceGitCopy?: () => void;
   /** Broadcast a chat line to every panel tab. */
   announce: (text: string) => void;
   /** Clean teardown (close bridge/listeners, stop agents) — NO process.exit. */
@@ -239,6 +243,7 @@ export function selfRestartChildEnv(
   const gen = Number(parentEnv.COMFYUI_MCP_RESTART_GEN ?? "0") + 1;
   return pinBoundBridgePort(boundPort, {
     ...parentEnv,
+    ...comfyuiStartEnv(parentEnv.COMFYUI_URL),
     COMFYUI_MCP_RESTART_GEN: String(gen),
   });
 }
@@ -604,6 +609,7 @@ export class SelfRestarter {
       this.noteDeferred("panel", panelRes.from, panelRes.to);
     } else if (panelRes?.action === "updated" && panelRes.note) {
       this.deps.announce(`⬆️ ${panelRes.note}`);
+      if (panelRes.gitCopy) this.deps.announceGitCopy?.();
     }
   }
 

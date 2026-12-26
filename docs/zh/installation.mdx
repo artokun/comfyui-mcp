@@ -11,13 +11,23 @@ icon: "download"
     在 macOS / Windows 上获得托管安装最省事的方式。
   </Card>
   <Card title="从源码安装" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    自行克隆并手动运行 —— 或者使用 [`install_comfyui`](/docs/tools/install-environment) 工具。
+    自行克隆并手动运行 —— 或者使用 [`install_comfyui`](/tools/install-environment) 工具。
   </Card>
 </CardGroup>
 
+<Tip>
+  **想在 ComfyUI 里直接聊天？** [下载应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)并打开。它会安装 ComfyUI-MCP、添加 Agent Panel 并保持其运行，本页其余内容可以跳过。你需要先在这台电脑上准备好一个 AI 智能体，比如已经登录的 Claude Code。[查看每一步的图片说明](/zh/blog/desktop-app)。
+
+  **在 Windows 上**：应用和安装程序都已签名，但在这个版本刚发布时，Windows 仍可能弹出警告。如果弹出，请点击**更多信息**（More info），再点击**仍要运行**（Run anyway）。有些杀毒软件可能会拦截这个应用。如果你遇到这种情况，或者不想越过警告继续安装，可以[改用终端](/zh/blog/desktop-app#如果你更习惯用终端)。
+
+  **Linux**：Ubuntu 或 Debian 请选 `.deb` 文件。其他系统请选 AppImage，打开文件的属性，允许它作为程序运行，然后双击它。如果没有反应，请安装 `fuse3` 软件包。
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. 添加 MCP 服务器
 
-ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无需全局安装。
+ComfyUI-MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无需全局安装。
 
 <Tabs>
   <Tab title="本地 ComfyUI">
@@ -29,6 +39,20 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
         "comfyui": {
           "command": "npx",
           "args": ["-y", "comfyui-mcp"]
+        }
+      }
+    }
+    ```
+
+    如果 ComfyUI 在 Docker 中运行，并且其文件夹在容器外的路径相同，请为 comfyui-mcp 设置 `COMFYUI_PATH`。它是启动 comfyui-mcp 的程序的环境变量，值为 ComfyUI 文件夹：
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
         }
       }
     }
@@ -53,7 +77,7 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
     <Note>
       大多数工具在远程 ComfyUI 上都能正常工作 —— 包括通过 ComfyUI-Manager 的 HTTP API 安装
       自定义节点。真正需要本地安装路径的是安装 ComfyUI 本身、基于 comfy-cli 的操作、读取日志
-      以及删除模型文件；它们在远程模式下会返回明确的错误。参见[工作原理](/docs/concepts)。
+      以及删除模型文件；它们在远程模式下会返回明确的错误。参见[工作原理](/concepts)。
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -79,10 +103,10 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
       云端模式会跳过本地 `COMFYUI_PATH` 自动检测，改用云端自己的模型库。需要访问本地进程或
       文件系统的工具会抛出 `CLOUD_UNSUPPORTED`；其他工具则是降级而不是直接报错 ——
       `list_local_models` 返回空列表，`apply_manifest` 会逐项报告 `skipped`/`failed`，
-      而不是整体出错。完整的功能对照表参见[配置](/docs/configuration#deployment-modes)页面。
+      而不是整体出错。完整的功能对照表参见[配置](/configuration#deployment-modes)页面。
     </Note>
     <Note>
-      **只用云端？**那么 [Comfy-Org 的 Comfy Cloud MCP](https://docs.comfy.org/agent-tools)（公开测试版）是标准选择 —— 参见[本地 vs. Comfy Cloud](/docs/local-vs-comfy-cloud)。如果你想用一个 MCP 同时覆盖本地 / 远程 / 云端，或者现在就需要云端支持，那就用 `comfyui-mcp` 的云端模式。
+      Comfy Org 有自己的[智能体工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。两者都能用于 Comfy Cloud，也能用于许多电脑上的 ComfyUI。[查看与 ComfyUI-MCP 的对比](/zh/local-vs-comfy-cloud)。如果你想用一个 MCP 服务器同时覆盖本地、远程和云端，请使用 `comfyui-mcp` 的云端模式。
     </Note>
   </Tab>
   <Tab title="受组织管理 / 企业版 Claude Code">
@@ -132,7 +156,7 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
     <Note>
       上面这些 Claude 一侧的菜单名称和路径只在一台受管机器上验证过 —— 请把它们当作“该往哪儿找”的
       线索，而不是精确的字面标签。HTTP 端点请保持在回环地址上：一旦绑定到非回环主机，除非你用
-      `--token` 设置共享密钥，否则服务器会拒绝启动。参见[远程连接器](/docs/remote-connector)。
+      `--token` 设置共享密钥，否则服务器会拒绝启动。参见[远程连接器](/remote-connector)。
     </Note>
   </Tab>
 </Tabs>
@@ -144,8 +168,8 @@ ComfyUI MCP 以 `comfyui-mcp` 发布在 npm 上，通过 `npx` 运行 —— 无
 只有使用**侧边栏面板**时才需要。如果你是从 Claude Code 或其他 MCP 客户端驱动 ComfyUI，
 可以跳过这一步 —— 那条路径用的是上面配置的 MCP 服务器。
 
-面板是纯前端的 ComfyUI 扩展：它无法在你的机器上启动进程，所以**由你自己启动编排器**，
-面板再连接到它。
+面板是纯前端的 ComfyUI 扩展：它无法在你的机器上启动进程。[应用](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)会替你启动编排器，
+并让它保持运行。如果想自己启动，请运行下面的命令，面板会连接到它：
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -153,7 +177,7 @@ npx -y comfyui-mcp@latest connect
 
 这是 `--panel-orchestrator` 的简写形式。它会自动以你浏览器当前所在的 ComfyUI 为目标，在
 `ws://127.0.0.1:9199` 上提供桥接（可用 `COMFYUI_MCP_BRIDGE_PORT` 覆盖），并且在你使用面板
-期间必须保持运行。然后打开**智能体**标签页，选择一个服务商，点击**连接**。
+期间必须保持运行。然后打开**ComfyUI-MCP**（1.2.2 及更早版本：**智能体**）标签页，选择一个服务商，点击**连接**。
 
 要驱动**远程** ComfyUI —— 云端实例，或者局域网里的另一台机器？请在**你自己的机器上**运行
 同样的命令，而不是在远程那台上，并传入 URL：
@@ -163,16 +187,34 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 你的服务商登录状态和智能体都留在本地，远程主机上不会安装任何东西。隧道相关的细节参见
-[云端部署](/docs/cloud-deployment)。
+[云端部署](/cloud-deployment)。
 
 ## 4.（可选）令牌
 
-有些工具会用到 API 令牌。请在服务器的 `env` 块中设置（参见[配置](/docs/configuration)）：
+有些工具会用到 API 令牌。请在服务器的 `env` 块中设置（参见[配置](/configuration)）：
 
 - `CIVITAI_API_TOKEN` —— 有访问限制的 CivitAI 下载
 - `HUGGINGFACE_TOKEN` —— 更高的 HuggingFace 速率限制
 - `GITHUB_TOKEN` —— 技能生成 / 节点元数据获取
 - `COMFY_API_KEY` —— 托管的 comfy.org API 节点
+
+## 面板有两个副本
+
+`custom_nodes` 中可能有两个面板，例如通过 ComfyUI-Manager 安装的 `comfyui-agent-panel` 和通过 git 安装的 `comfyui-mcp-panel`。这时 ComfyUI 会同时加载两者，并有一条消息说明保留哪个副本、重命名哪个副本：
+
+1. 关闭 ComfyUI。
+2. 在 `custom_nodes` 中，在消息要求重命名的名称末尾加上 `.disabled`，例如 `comfyui-mcp-panel.disabled`。ComfyUI 会跳过以此结尾的名称，文件保持不变。
+3. 重新启动 ComfyUI。
+
+如果消息说两者是同一个文件夹，其中一个是指向另一个的链接，请只重命名该链接。如果重命名它所指向的文件夹，链接就会失效，面板也会消失。
+
+要查看哪个是链接，请在终端中列出 `custom_nodes`：Linux 和 macOS 用 `ls -l`，Windows 命令提示符用 `dir`。链接带有 `->`, `<JUNCTION>` 或 `<SYMLINKD>` 标记。
+
+<Warning>
+  在 ComfyUI-Manager 中卸载面板时，如果重命名的副本是 git 文件夹，它可能会连同其中您自己的文件一起被删除。卸载之前，请先将该文件夹移出 `custom_nodes`。
+
+  只对真正的文件夹这样做。切勿移动或删除链接：有些程序会因此移动或清空它所指向的文件夹。
+</Warning>
 
 ## 本地开发
 

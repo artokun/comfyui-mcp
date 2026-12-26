@@ -29,7 +29,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-[ایمیج RunPod](/docs/cloud-deployment) از پیش Manager v4 را همراه دارد.
+[ایمیج RunPod](/cloud-deployment) از پیش Manager v4 را همراه دارد.
 
 **نکته دربارهٔ `useCmCli: true`:** مسیر جایگزین cm-cli، ابزار خط فرمان Manager را
 به‌صورت زیرفرایند اجرا می‌کند، پس به **فایل‌سیستم محلی** نیاز دارد — روی هدف راه
@@ -139,7 +139,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-پیام مرتبطِ `quick tunnel <name> is no longer reachable` یعنی تونلی که کار می‌کرد از بین رفته و در حال جایگزینی است؛ به هیچ اقدامی نیاز ندارد. برای راه‌اندازی relay به [Self-hosted relay](/docs/self-hosted-relay) مراجعه کنید.
+پیام مرتبطِ `quick tunnel <name> is no longer reachable` یعنی تونلی که کار می‌کرد از بین رفته و در حال جایگزینی است؛ به هیچ اقدامی نیاز ندارد. برای راه‌اندازی relay به [Self-hosted relay](/self-hosted-relay) مراجعه کنید.
 
 پیام `Cloudflare deleted quick tunnel <name>` یعنی Cloudflare تونل را حذف کرده است؛ این کار را وقتی می‌کند که دستگاه شما مدتی آفلاین یا در حالت خواب بوده باشد. این پیام هم به هیچ اقدامی نیاز ندارد: comfyui-mcp اعلام نشانیِ ازکارافتاده را متوقف می‌کند و تونل تازه‌ای باز می‌کند، و پنل به محض اعلام نشانی تازه خودش دوباره وصل می‌شود. اگر Cloudflare در ۳۰ دقیقه چهار تونل را حذف کند، comfyui-mcp دیگر آن‌ها را جایگزین نمی‌کند و `has stopped requesting replacements` را در لاگ می‌نویسد؛ مطمئن شوید اتصال شبکه‌تان پایدار است و سپس `connect` را دوباره اجرا کنید.
 
@@ -158,7 +158,7 @@ npx clear-npx-cache
 گره سفارشی پنل را هم بررسی کنید: اگر از نصبی قدیمی‌تر روی یک **والیوم شبکه**
 (`/workspace` در RunPod) مانده باشد، آن نسخه جلوی نسخهٔ خودبه‌روزشوندهٔ ایمیج را
 می‌گیرد. `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`
-را اجرا کنید، یا `comfyui-agent-panel` را از ComfyUI Manager دوباره نصب کنید ([کدام نسخه را انتخاب کنم](/docs/fa/panel#برپاسازی))، بعد
+را اجرا کنید، یا `comfyui-agent-panel` را از ComfyUI Manager دوباره نصب کنید ([کدام نسخه را انتخاب کنم](/fa/panel#برپاسازی))، بعد
 ComfyUI را دوباره راه‌اندازی کنید و زبانهٔ مرورگر را با تازه‌سازی اجباری به‌روز
 کنید (Ctrl+Shift+R).
 
@@ -205,13 +205,13 @@ docker run --rm -p 9100:9100 -e COMFYUI_MCP_HTTP_TOKEN=changeme comfyui-mcp \
 متضاد است، پس حدس زدن از بررسی کردن بدتر است.
 
 با دو پرسش از عامل خودتان می‌توانید آن‌ها را از هم تشخیص دهید —
-[وقتی چیزی نمی‌گوید](/docs/using-tools#when-it-says-nothing) را ببینید. توجه کنید
+[وقتی چیزی نمی‌گوید](/using-tools#when-it-says-nothing) را ببینید. توجه کنید
 که مسدود شدن دسترسی در سمت کلاینت هرگز به این سرور نمی‌رسد، پس هیچ‌کدام از
 لاگ‌های زیر آن را نشان نمی‌دهند.
 
 ## مدل‌های محلی: فراخوانی ابزار شکست می‌خورد یا مدل ابزارها را «نمی‌بیند»
 
-- **اولین کار: از [مدل فاین‌تیون‌شدهٔ ما](/docs/local-llms#our-fine-tuned-local-models-free-recommended) استفاده کنید** —
+- **اولین کار: از [مدل فاین‌تیون‌شدهٔ ما](/local-llms#our-fine-tuned-local-models-free-recommended) استفاده کنید** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (پیش‌فرض Ollama در پنل). این همان
   Gemma 4 است که روی خودِ مجموعه‌ابزار comfyui-mcp آموزش دیده، و بیشتر خطاهای
   «ابزار اشتباه / آرگومان بدشکل» را از همان ابتدا از بین می‌برد (`:e2b` برای حدود
@@ -220,7 +220,7 @@ docker run --rm -p 9100:9100 -e COMFYUI_MCP_HTTP_TOKEN=changeme comfyui-mcp \
 - **‏gemma3 در Ollama فراخوانی ابزار بومی ندارد** — پشتیبانی نمی‌شود؛ از
   فاین‌تیون بالا، یا `gemma4` استاندارد (e4b و بالاتر)، `qwen3` یا `llama3.1+`
   استفاده کنید.
-- برای مدل‌های کوچک [حالت ابزار فشرده](/docs/local-llms) را روشن کنید — این
+- برای مدل‌های کوچک [حالت ابزار فشرده](/local-llms) را روشن کنید — این
   **پیش‌فرض نیست**، پس سرور را با `--compact` (یا
   `COMFYUI_MCP_TOOL_MODE=compact`) اجرا کنید. بدون آن، کل سطح اسکیمای ابزارها از
   یک زمینهٔ کوچک سرریز می‌کند و مدل شروع به ساختن نام ابزار می‌کند.

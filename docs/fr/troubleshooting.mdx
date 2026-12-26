@@ -29,7 +29,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-L'[image RunPod](/docs/cloud-deployment) embarque déjà Manager v4.
+L'[image RunPod](/cloud-deployment) embarque déjà Manager v4.
 
 **À propos de `useCmCli: true` :** le repli cm-cli exécute le CLI de Manager dans un
 sous-processus, il lui faut donc le **système de fichiers local** — il ne peut pas
@@ -145,7 +145,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Un message voisin, `quick tunnel <name> is no longer reachable`, signifie qu'un tunnel qui fonctionnait a disparu et est en cours de remplacement ; il ne demande aucune action. Voir [relais auto-hébergé](/docs/fr/self-hosted-relay) pour la mise en place du relais.
+Un message voisin, `quick tunnel <name> is no longer reachable`, signifie qu'un tunnel qui fonctionnait a disparu et est en cours de remplacement ; il ne demande aucune action. Voir [relais auto-hébergé](/fr/self-hosted-relay) pour la mise en place du relais.
 
 `Cloudflare deleted quick tunnel <name>` signifie que Cloudflare a supprimé le tunnel, ce qu'il fait quand votre machine est restée hors ligne ou en veille un certain temps. Ce message ne demande aucune action non plus : comfyui-mcp cesse d'annoncer l'URL qui ne fonctionne plus et ouvre un nouveau tunnel, et le panneau se reconnecte de lui-même dès que la nouvelle URL est annoncée. Si Cloudflare supprime quatre tunnels en 30 minutes, comfyui-mcp cesse de les remplacer et journalise `has stopped requesting replacements` ; vérifiez que votre connexion réseau est stable, puis relancez `connect`.
 
@@ -165,7 +165,7 @@ Vérifiez aussi le nœud personnalisé du panneau : s'il se trouve sur un **volu
 réseau** (`/workspace` sur RunPod) à la suite d'une installation plus ancienne, cette
 copie masque celle de l'image, qui se met à jour toute seule.
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`,
-ou réinstallez `comfyui-agent-panel` depuis ComfyUI Manager ([quelle version choisir](/docs/fr/panel#mise-en-place)), puis redémarrez ComfyUI
+ou réinstallez `comfyui-agent-panel` depuis ComfyUI Manager ([quelle version choisir](/fr/panel#mise-en-place)), puis redémarrez ComfyUI
 et forcez le rechargement de l'onglet du navigateur (Ctrl+Maj+R).
 
 ## Un ComfyUI distant en redirection de port est pris pour un ComfyUI local (dstack, tunnels SSH)
@@ -209,13 +209,13 @@ sous un nom qui n'a jamais été évoqué. Vues de l'extérieur, ces trois situa
 identiques et appellent des solutions opposées : deviner est donc pire que vérifier.
 
 Deux questions posées à votre agent permettent de les distinguer —
-voir [Quand il ne dit rien](/docs/using-tools#when-it-says-nothing). Notez qu'un
+voir [Quand il ne dit rien](/using-tools#when-it-says-nothing). Notez qu'un
 blocage d'autorisation côté client n'atteint jamais ce serveur : aucun des logs
 ci-dessous ne le fera apparaître.
 
 ## Modèles locaux : les appels d'outils échouent ou le modèle « ne voit pas » les outils
 
-- **Premier réflexe : utilisez [notre modèle fine-tuné](/docs/local-llms#our-fine-tuned-local-models-free-recommended)** —
+- **Premier réflexe : utilisez [notre modèle fine-tuné](/local-llms#our-fine-tuned-local-models-free-recommended)** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (le modèle Ollama par défaut du
   panneau). C'est un Gemma 4 entraîné sur la suite d'outils comfyui-mcp elle-même,
   ce qui élimine d'emblée la plupart des échecs de type « mauvais outil / arguments
@@ -225,7 +225,7 @@ ci-dessous ne le fera apparaître.
 - **gemma3 ne prend pas en charge l'appel d'outils natif dans Ollama** — non pris en
   charge ; utilisez notre fine-tune ci-dessus, `gemma4` d'origine (e4b et au-delà),
   `qwen3` ou `llama3.1+`.
-- Activez le [mode outils compact](/docs/local-llms) pour les petits modèles — ce
+- Activez le [mode outils compact](/local-llms) pour les petits modèles — ce
   **n'est pas** le comportement par défaut, démarrez donc le serveur avec
   `--compact` (ou `COMFYUI_MCP_TOOL_MODE=compact`). Sans cela, la surface complète
   des schémas déborde d'un petit contexte et le modèle se met à inventer des noms

@@ -71,7 +71,7 @@ export async function acquireInstanceWitness(
     // token) so the witness reaches a ComfyUI behind a gateway — the queue
     // monitor's established pattern. undefined when unauth'd → identical to
     // `new WebSocket(url)`.
-    const authHeaders = getComfyUIAuthHeaders();
+    const authHeaders = getComfyUIAuthHeaders(url);
     ws = new LoopbackWebSocket(
       url,
       Object.keys(authHeaders).length ? { headers: authHeaders } : undefined,

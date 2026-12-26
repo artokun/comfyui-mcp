@@ -142,7 +142,7 @@ uç noktaya sesi yasaklardı; çalışamayan bir koruma bir hüküm değildir �
 bir onay da değildir ve ifade bunu söyler.
 
 Diğer her sağlayıcının ne yaptığı için
-[Arka uçlar → Ses girişi](/docs/tr/backends#ses-girişi--hangi-arka-uçlar-dürüstçe)
+[Arka uçlar → Ses girişi](/tr/backends#ses-girişi--hangi-arka-uçlar-dürüstçe)
 sayfasına bakın.
 
 ## Tek komutluk kurulum
@@ -265,7 +265,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**Vaat değil, ölçülmüş** — [LLM Arenası](/docs/tr/arena) gerçek 10 senaryolu
+**Vaat değil, ölçülmüş** — [LLM Arenası](/tr/arena) gerçek 10 senaryolu
 merdivende puanlar (3'ün en iyisi, her sonuç canlı bir ComfyUI sunucusuna
 karşı doğrulanır, RTX 4090):
 
@@ -366,6 +366,7 @@ OpenAI, başka bir kutudaki bir llama-server, şirketinizin ağ geçidi —
 
 1. ComfyUI Ayarları → **Comfy MCP Agent → Özel uç nokta** → **Uç nokta temel
    URL'sini** ayarlayın (`/v1` dahil, ör. `http://192.168.1.20:8000/v1`).
+   Adres `localhost`, `127.0.0.1` veya `[::1]` değilse panel, kullanmadan önce [her tarayıcıda bir kez sorar](/tr/panel#bir-adresi-onaylama).
 2. Sunucu bir anahtar istiyorsa: **API anahtarını ayarla…** — maskeli bir
    giriş; anahtar orkestratör tarafından `~/.comfyui-mcp` içinde `0600`
    saklanır, asla ComfyUI ayarlarında ya da sohbette değil.
@@ -388,7 +389,7 @@ sunucuya karşı doğrular, modelin iddialarına asla değil.
 
 Tam 10 senaryolu merdivende yerel katman puanları (RTX 4090, ComfyUI 0.27,
 sıcaklık 0 — görev merdiveni ve öncü ile barındırılan modeller dahil tüm
-katman sıralaması için [Arena sayfasına](/docs/tr/arena) bakın):
+katman sıralaması için [Arena sayfasına](/tr/arena) bakın):
 
 | Model | Boyut | Puan /20 |
 | --- | --- | --- |
@@ -413,10 +414,10 @@ akışlarını yönetebilir ama sonuçları görsel olarak eleştiremez.
 
 ## Kenar çubuğu paneli yerel bir modelde
 
-[Panel ajanı](/docs/tr/panel) Claude / ChatGPT / Gemini'nin yanında bir
+[Panel ajanı](/tr/panel) Claude / ChatGPT / Gemini'nin yanında bir
 **Ollama arka ucu** kazanır: arka uç seçicisinde **Ollama (yerel)** seçin ve
 orkestratör canlı grafiğinizi yerel bir modelle sürer — hesap yok, API anahtarı
-yok, tamamen çevrimdışı. Model 6 araçlı yönlendiriciyi görür (3 kompakt
+yok. Model 6 araçlı yönlendiriciyi görür (3 kompakt
 comfyui meta aracı artı canlı tuval için `panel_list_tools` /
 `panel_describe_tool` / `panel_call_tool`); böylece 4B bir model bile
 şemalarda boğulmaz. Varsayılan model:
@@ -449,4 +450,4 @@ yine de yollarını bulabileceği kadar yönlendirme taşımak üzere tasarlanm�
   names, not data — run the tool with call_tool").
 - **ComfyUI'ye ulaşılamıyor** — kompakt kip yalnızca araç *kaydını*
   değiştirir; bağlantı yapılandırması diğer her kurulumla özdeştir (bkz.
-  [Yapılandırma](/docs/tr/configuration)).
+  [Yapılandırma](/tr/configuration)).

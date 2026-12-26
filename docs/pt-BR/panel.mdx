@@ -5,9 +5,7 @@ icon: "comments"
 ---
 
 <Note>
-  **Agora no Comfy Registry.** Instale o **ComfyUI Agent Panel**
-  (`comfyui-agent-panel`) pelo ComfyUI-Manager, ou instale pelo git para pegar a
-  build mais recente (veja [Configuração](#configuração) abaixo).
+  **Agora no Comfy Registry.** [O aplicativo](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) instala o painel para você. Você também pode adicioná-lo por conta própria, pelo ComfyUI Manager ou com git (veja [Configuração](#configuração) abaixo).
 </Note>
 
 **[comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)** coloca um
@@ -16,16 +14,18 @@ mudança — ele trabalha no seu ComfyUI e responde ali mesmo. Escolha um proved
 **Claude**, **ChatGPT**, **Gemini** ou **Ollama (local)** — e o agente
 correspondente roda em segundo plano: assinaturas **sem chave de API**, modelos
 locais **sem conta nenhuma** (e o backend do Ollama também alcança qualquer
-endpoint hospedado compatível com a OpenAI). Veja [Backends](/docs/backends) para
-a matriz e a [Arena de LLMs](/docs/arena) para saber como cada classe de modelo se
+endpoint hospedado compatível com a OpenAI). Veja [Backends](/backends) para
+a matriz e a [Arena de LLMs](/arena) para saber como cada classe de modelo se
 sai de verdade.
+
+{/* video: episode 1 */}
 
 ```
 you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ background agent: Claude · ChatGPT · Gemini · any LLM
 ```
 
 **Sem chaves de API, sem cobrança por token** nos provedores por assinatura — e
-totalmente livre/offline nos modelos locais. O agente se autentica com o login que
+totalmente gratuito nos modelos locais. O agente se autentica com o login que
 já está no seu disco (ou, no caso do Ollama, simplesmente conversa com o daemon
 local). Um orquestrador em uma única porta de ponte de loopback
 (`ws://127.0.0.1:9199`) atende todos os provedores; cada aba do painel escolhe o
@@ -33,12 +33,18 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
 **lista de permissões fixa** de comandos de grafo (nada de JavaScript arbitrário).
 
 <Note>
-  Chegou agora: [Backends / provedores](/docs/backends) explica o seletor, a porta
+  Chegou agora: [Backends / provedores](/backends) explica o seletor, a porta
   `AgentBackend` neutra em relação ao provedor, e a matriz de capacidades (o que é
   idêntico entre Claude e ChatGPT, e as poucas coisas que diferem).
 </Note>
 
 ## Configuração
+
+O jeito mais rápido é [o aplicativo](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) para Mac, Windows e Linux. Antes, você precisa de um agente de IA pronto neste computador, por exemplo o Claude Code, já com login feito; o aplicativo faz as outras etapas abaixo por você.
+
+**No Windows:** o aplicativo e o instalador são assinados, mas o Windows pode mostrar um aviso enquanto esta versão for nova. Se isso acontecer, escolha **Mais informações** (More info) e depois **Executar assim mesmo** (Run anyway). Alguns antivírus podem bloquear o aplicativo. Se isso acontecer com o seu, ou se você preferir não prosseguir depois do aviso, [use o terminal](/pt-BR/blog/desktop-app#se-você-preferir-o-terminal).
+
+Para configurar manualmente:
 
 1. **Instale o pacote** — busque `comfyui-agent-panel` no ComfyUI-Manager, ou pelo git:
 
@@ -48,9 +54,13 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
    ```
 
    <Warning>
-   **No ComfyUI Manager,** clique no número da versão no cartão do painel (**ComfyUI MCP | Agent Panel**), escolha a entrada com o número de versão mais alto (1.2.2 ou mais recente) e clique em **Instalar**. Guie-se pelo número, não pelas palavras **Mais Recente**: dependendo da sua versão do ComfyUI, a entrada certa se chama **Mais Recente (1.2.2)** ou apenas **1.2.2**. A que já vem selecionada pode ser uma versão antiga. A que você quer tem um triângulo de aviso, porque o registro ainda não a revisou. **Noturna** só funciona se o ComfyUI roda neste computador. Depois clique em **Aplicar alterações** e, quando o ComfyUI voltar, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac). Se o Manager não permitir a instalação, use o git como mostrado acima.
+   **No ComfyUI Manager,** clique no número da versão no cartão do painel (**ComfyUI MCP | Agent Panel**), escolha a entrada com o número de versão mais alto (1.3.0 ou mais recente). Role essa lista para baixo e clique no botão **Instalar** que fica ali, não no do cartão. Guie-se pelo número, não pelas palavras **Mais Recente**: dependendo da sua versão do ComfyUI, a entrada certa se chama **Mais Recente (1.3.0)** ou apenas **1.3.0**. A que já vem selecionada pode ser uma versão antiga. Se a versão ainda não aparecer, espere alguns minutos: o Manager ainda está carregando a lista. A que você quer pode ter um triângulo de aviso, porque o registro ainda não a revisou. **Noturna** só funciona se o ComfyUI roda neste computador. Depois clique em **Aplicar alterações** e, quando o ComfyUI voltar, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac). Se o Manager não permitir a instalação, use o git como mostrado acima.
+
+   Para atualizar, siga os mesmos passos e escolha a entrada com o número de versão mais alto, não **Estável mais recente**. Não use os botões **Atualizar** nem **Atualizar Todos** do Manager para o painel: eles podem instalar uma versão mais antiga. Se isso aconteceu, repita os passos. Suas conversas, configurações, apps e chaves são mantidos. O Manager 3.x tem outra janela: clique em **Switch Ver** e escolha o número.
 
    Se você já instalou o painel pela opção **Noturna** ou com git, atualize-o rodando `git pull` na pasta dele, `custom_nodes/comfyui-mcp-panel`, e reinicie o ComfyUI.
+
+   Se o `git pull` disser que arquivos seriam sobrescritos, feche o ComfyUI, mova a pasta `comfyui-mcp-panel` para fora de `custom_nodes` e rode `git clone https://github.com/artokun/comfyui-mcp-panel` de novo dentro de `custom_nodes`. Depois abra o ComfyUI. Guarde a pasta antiga até a nova funcionar, caso você tenha alterado arquivos nela. Se a pasta for um link, não a mova: renomeie-a para `comfyui-mcp-panel.disabled`, como explicado na página de [instalação](/pt-BR/installation), em “Duas cópias do painel”.
    </Warning>
 
 2. **Faça login uma vez no provedor que você quer**, para que o agente em segundo
@@ -62,22 +72,24 @@ seu provedor no handshake. A ponte é só de loopback, e o painel executa uma
    ```
 
 3. **Inicie o orquestrador** na sua máquina e deixe rodando — veja
-   [Iniciando o orquestrador do painel](/docs/pt-BR/installation#3-iniciando-o-orquestrador-do-painel):
+   [Iniciando o orquestrador do painel](/pt-BR/installation#3-iniciando-o-orquestrador-do-painel):
 
    ```bash
    npx -y comfyui-mcp@latest connect
    ```
 
-4. **Reinicie o ComfyUI**, abra a aba **Agente**, **escolha um provedor** (chips do
+4. **Reinicie o ComfyUI**, abra a aba **ComfyUI-MCP** (até a versão 1.2.2: **Agente**), **escolha um provedor** (chips do
    Claude / ChatGPT) e clique em **Conectar**. O painel se liga à ponte de loopback
    do orquestrador. Digite um pedido e o agente responde. **Desconectar** desfaz esse
    vínculo; o orquestrador continua rodando até você pará-lo.
 
+   Na primeira vez que é iniciado, o ComfyUI mostra a janela **Modelos**. Feche-a primeiro no X.
+
 Nada de `claude mcp add`, nada de chave de API. O painel é uma extensão puramente de
-frontend e não consegue iniciar o orquestrador sozinho, então ele é sempre um processo
-que você inicia — o painel se conecta automaticamente a uma ponte que já está rodando.
-Os pré-requisitos são Node.js/`npx` no seu PATH e o login do provedor acima. Mude a
-porta da ponte com `COMFYUI_MCP_BRIDGE_PORT`.
+frontend e não consegue iniciar o orquestrador sozinho. O aplicativo faz isso por você, ou
+você o inicia pelo terminal. O painel se conecta sozinho a um que já esteja rodando. Se
+você configurar tudo à mão, precisa do Node.js/`npx` no seu PATH e do login do provedor
+acima. Mude a porta da ponte com `COMFYUI_MCP_BRIDGE_PORT`.
 
 <Note>
 **Conduzindo um ComfyUI remoto** (um pod de GPU na nuvem, outra máquina na sua LAN)?
@@ -85,7 +97,7 @@ A configuração acima continua valendo, mas rode o orquestrador **na sua própr
 máquina**, não na máquina remota: `npx -y comfyui-mcp@latest connect <remote-url>`
 cuida do resto, inclusive de um túnel seguro de volta para a página HTTPS do pod.
 Depois clique em Conectar no painel. Veja
-[Implantação na nuvem](/docs/cloud-deployment) para o passo a passo completo.
+[Implantação na nuvem](/cloud-deployment) para o passo a passo completo.
 </Note>
 
 <Note>
@@ -96,19 +108,40 @@ Depois clique em Conectar no painel. Veja
   um provedor pronto** (a sua preferência salva é mantida), e a linha de um provedor
   que não está pronto oferece uma ação **"configurar"** que dá a partida no passo
   único de `claude` / `codex login`. Veja
-  [Backends → prontidão e onboarding](/docs/backends#connect-time-readiness--onboarding).
+  [Backends → prontidão e onboarding](/backends#connect-time-readiness--onboarding).
 </Note>
 
-O aplicativo que inicia o orquestrador pode usar [`--control-stdio`](/docs/orchestrator-stop) para encerrá-lo quando estiver ocioso. Se houver tarefas pendentes, o aplicativo recebe o motivo da recusa. O ComfyUI continua em execução.
+O aplicativo que inicia o orquestrador pode usar [`--control-stdio`](/orchestrator-stop) para encerrá-lo quando estiver ocioso. Se houver tarefas pendentes, o aplicativo recebe o motivo da recusa. O ComfyUI continua em execução.
 
-Use o [perfil de observação](/docs/panel-observer) para que um agente de programação externo possa inspecionar a tela sem editar nem executar o grafo.
+Use o [perfil de observação](/panel-observer) para que um agente de programação externo possa inspecionar a tela sem editar nem executar o grafo.
+
+## Atualizar o painel
+
+As etapas estão em [Configuração](#configuração).
+
+Se o seu painel é da versão 1.2.2 ou anterior e é uma cópia git (um clone git ou a **Noturna** do Manager), o botão de atualização do chat ainda não consegue atualizá-lo. O aviso pode ficar parado em "Restarting ComfyUI…". Isso não danifica nada. Rode `git pull` uma vez, como explicado lá, e depois recarregue a página. A partir da 1.3.0, **Install and restart** também funciona para cópias git.
+
+<Warning>
+Uma atualização, manual ou automática, substitui os arquivos do próprio painel. Se você alterou arquivos na pasta do painel, guarde uma cópia em outro lugar ou trabalhe no seu próprio fork. O ComfyUI-MCP pode atualizar sozinho um painel antigo. Para desligar isso, defina `COMFYUI_MCP_PANEL_AUTOINSTALL=0` onde o ComfyUI-MCP roda.
+</Warning>
+
+## Confirmar um endereço
+
+Todos os navegadores que abrem o mesmo ComfyUI compartilham as configurações do ComfyUI. A partir do painel 1.3.0, o painel pergunta uma vez em cada navegador antes de usar um endereço dessas configurações, a não ser que seja `localhost`, `127.0.0.1` ou `[::1]`. Isso vale para os endereços do agente, do Ollama, do endpoint personalizado e de um ComfyUI remoto.
+
+Um aviso mostra o endereço, com dois botões:
+
+- **Usar este endereço:** o navegador pergunta mais uma vez. Depois que você clica em OK, o painel usa o endereço.
+- **Não usar:** o painel não usa o endereço. No caso do Ollama e do endpoint personalizado, o agente também apaga o endereço que tem salvo. Para que a pergunta apareça de novo, apague o endereço nas configurações do ComfyUI e digite-o novamente.
+
+Um endereço que você passa ao ComfyUI-MCP ao iniciá-lo, por exemplo com `COMFYUI_URL`, não precisa de confirmação. Se o ComfyUI-MCP se atualizou sozinho a partir da versão 1.2.7 ou anterior enquanto `COMFYUI_URL` estava definida no shell, reinicie o ComfyUI-MCP uma vez.
 
 ## O que ele pode fazer
 
-O agente (Claude *ou* ChatGPT) carrega as skills de modelo do comfyui-mcp (IDEOGRAM,
+O agente (Claude *ou* ChatGPT) carrega as skills de modelo do ComfyUI-MCP (IDEOGRAM,
 WAN, LTX, Qwen e outras), então ele já conhece os modelos que você roda — o Claude
 nativamente, e o ChatGPT pelo mesmo conhecimento exposto como ferramentas MCP
-([paridade de conhecimento](/docs/tools/skills-knowledge)). Ele consegue gerar
+([paridade de conhecimento](/tools/skills-knowledge)). Ele consegue gerar
 imagens, vídeo e áudio, inspecionar e gerenciar o seu ComfyUI, e raciocinar sobre a
 sua configuração — e então responder no chat do painel.
 
@@ -117,7 +150,7 @@ vez** (`panel_load_workflow pack:<name>`) e é **consciente de custo**: os pacot
 já vêm inclusos são de GPU local / gratuitos e, para um grafo improvisado, o agente
 confere o runtime (`list_packs` com `action:"check_runtime"`) e **pergunta antes de
 gastar créditos pagos de API**. Veja
-[Skills, pacotes e custo de runtime](/docs/tools/skills-knowledge).
+[Skills, pacotes e custo de runtime](/tools/skills-knowledge).
 
 ## Conduzindo o grafo ao vivo
 
@@ -126,7 +159,7 @@ permissões fixa** de comandos `panel_*` — nada de JavaScript arbitrário. Tod
 alteração no grafo passa pelo rastreamento de mudanças do LiteGraph, então cada uma
 pode ser desfeita com **Ctrl+Z**. A mesma superfície `panel_*` é exposta de forma
 idêntica aos dois backends (em processo para o Claude, por um MCP HTTP de loopback
-para o ChatGPT/Codex), então a [paridade](/docs/backends) é automática.
+para o ChatGPT/Codex), então a [paridade](/backends) é automática.
 
 ### Leitura
 
@@ -199,7 +232,7 @@ automático em camadas por dependência e sem sobreposições, cuja regra princi
 
 O agente descobre o conhecimento que já vem incluso e confere o custo de runtime
 antes de gastar créditos (as mesmas ferramentas nos dois backends — veja
-[Skills, pacotes e custo de runtime](/docs/tools/skills-knowledge)):
+[Skills, pacotes e custo de runtime](/tools/skills-knowledge)):
 
 | Ferramenta | Efeito |
 |---|---|
@@ -266,7 +299,7 @@ Dois atalhos cobrem os casos comuns:
   orquestrador, via snapshots por turno. A reversão de **conversa** (bifurcar o chat
   de volta para um turno passado) é, por enquanto, **só do Claude**; o backend do
   ChatGPT/Codex só retoma threads inteiras, então o painel bloqueia esse escopo para
-  ele. Veja a [matriz de capacidades](/docs/backends#capability-matrix).
+  ele. Veja a [matriz de capacidades](/backends#capability-matrix).
 </Note>
 
 ## Bandeja de mensagens pendentes
@@ -326,7 +359,7 @@ cujo nó/progresso para de avançar é marcada como **travada** e o agente é av
 é a configuração **Aviso de renderização travada (segundos)** em **Configurações →
 Comfy MCP Agent → Geral** (padrão de 180s, faixa de 15 a 3600). Ela é enviada no
 Conectar e propagada **ao vivo** — mudá-la vale sem precisar reconectar. Veja
-[Configuração → `COMFYUI_MCP_STALL_S`](/docs/configuration#panel-orchestrator--the-bridge).
+[Configuração → `COMFYUI_MCP_STALL_S`](/configuration#panel-orchestrator--the-bridge).
 
 ## Confiabilidade em abas em segundo plano
 
@@ -343,15 +376,16 @@ continua igual.
 ## Controle da nuvem RunPod
 
 Um **selo de host** na barra de ferramentas mostra **🟢 Local · a sua máquina** ou
-**🔵 RunPod · `<pod>` · GPU · $/hr** e abre um **painel de controle do RunPod**: um
-cartão de status ao vivo (GPU / VRAM / tempo ativo / $·hr / URL do ComfyUI / contagem
+**🔵 RunPod · `<pod>` · GPU · \$/hr** e abre um **painel de controle do RunPod**: um
+cartão de status ao vivo (GPU / VRAM / tempo ativo / \$·hr / URL do ComfyUI / contagem
 regressiva da parada automática por ociosidade), um dropdown que lista os seus pods
-**por nome**, Conectar / Iniciar / Parar / **Usar local**, e um **Criar** armado por
-confirmação. Defina o `RUNPOD_API_KEY` uma vez no cartão de Chaves de API e você pode
+**por nome**, Conectar / Iniciar / Parar / **Usar local**, e
+**Criar novo pod**. A partir do painel 1.3.0, Iniciar e Criar novo pod pedem isso ao seu
+agente, que deve consultar você antes de gastar dinheiro. Usar local não para o pod. Defina o `RUNPOD_API_KEY` uma vez no cartão de Chaves de API e você pode
 criar, monitorar, alternar entre local⇄pod e parar uma GPU na nuvem sem encostar no
 console do RunPod — o selo de host sempre diz onde a próxima renderização vai rodar.
-Veja [Implantação na nuvem](/docs/cloud-deployment) e o post do blog
-[Rode o ComfyUI em uma GPU alugada na nuvem](/docs/blog/runpod-comfyui).
+Veja [Implantação na nuvem](/cloud-deployment) e o post do blog
+[Rode o ComfyUI em uma GPU alugada na nuvem](/blog/runpod-comfyui).
 
 ## Navegador do CivitAI
 
@@ -359,15 +393,15 @@ O botão **Civitai** na barra de ferramentas abre um navegador completo do Civit
 imagens, vídeos, checkpoints, LoRAs e workflows com busca, filtros e um visualizador
 em tela cheia. Escolha um resultado para **compartilhar com o agente**, **baixar para
 a sua máquina** ou **salvar um workflow embutido** no canvas. A história:
-[CivitAI dentro do ComfyUI](/docs/blog/civitai-in-comfyui).
+[CivitAI dentro do ComfyUI](/blog/civitai-in-comfyui).
 
 ## Veja também
 
-- [App de celular (beta)](/docs/mobile) — pareie o seu celular com o painel e converse com o agente onde estiver
-- [Backends / provedores](/docs/backends) — Claude vs. ChatGPT, o seletor, paridade de capacidades
-- [Skills, pacotes e custo de runtime](/docs/tools/skills-knowledge) — paridade de conhecimento + a proteção de custo
-- [Configuração da ponte](/docs/configuration)
-- [Implantação na nuvem](/docs/cloud-deployment) — use o painel contra um pod remoto do ComfyUI (RunPod etc.)
-- [Relay auto-hospedado](/docs/self-hosted-relay) — rode a sua própria infraestrutura de túnel para a ponte
-- [O plugin do Claude Code](/docs/plugin) — skills de modelo, comandos de barra, agentes
-- [comfyui-mcp no GitHub](https://github.com/artokun/comfyui-mcp) · [comfyui-mcp-panel no GitHub](https://github.com/artokun/comfyui-mcp-panel)
+- [App de celular (beta)](/mobile) — pareie o seu celular com o painel e converse com o agente onde estiver
+- [Backends / provedores](/backends) — Claude vs. ChatGPT, o seletor, paridade de capacidades
+- [Skills, pacotes e custo de runtime](/tools/skills-knowledge) — paridade de conhecimento + a proteção de custo
+- [Configuração da ponte](/configuration)
+- [Implantação na nuvem](/cloud-deployment) — use o painel contra um pod remoto do ComfyUI (RunPod etc.)
+- [Relay auto-hospedado](/self-hosted-relay) — rode a sua própria infraestrutura de túnel para a ponte
+- [O plugin do Claude Code](/plugin) — skills de modelo, comandos de barra, agentes
+- [ComfyUI-MCP no GitHub](https://github.com/artokun/comfyui-mcp) · [comfyui-mcp-panel no GitHub](https://github.com/artokun/comfyui-mcp-panel)

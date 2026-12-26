@@ -130,16 +130,14 @@ workflow en échec), `/comfy:install` (installer des packs de nœuds),
 ## Le panneau latéral — pas de clés API
 
 <Note>
-  Le panneau latéral se livre comme son propre pack, **sur le Comfy Registry
-  et dans ComfyUI-Manager sous `comfyui-agent-panel`** — [quelle version choisir](/docs/fr/panel#mise-en-place). Guide complet :
-  [Panneau latéral](/docs/fr/panel).
+  Le panneau latéral est un pack à part, `comfyui-agent-panel`. [L'application](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) l'installe pour vous, ou vous pouvez [l'ajouter vous-même](/fr/panel#mise-en-place). Guide complet : [Panneau latéral](/fr/panel).
 </Note>
 
 La barre latérale [comfyui-mcp-panel](https://github.com/artokun/comfyui-mcp-panel)
 exécute un agent autonome sur votre **abonnement Claude** (pas de
-facturation API au jeton). Installez le pack, ouvrez l'onglet Agent, et
+facturation API au jeton). Installez le pack, ouvrez l'onglet ComfyUI-MCP (jusqu'à la version 1.2.2 : Agent), et
 cliquez sur **Connecter** — il démarre l'[orchestrateur du
-panneau](/docs/fr/configuration) à la demande ; demandez-lui une image, un
+panneau](/fr/configuration) à la demande ; demandez-lui une image, un
 workflow ou une modification et il travaille contre votre ComfyUI.
 
 ## Hooks

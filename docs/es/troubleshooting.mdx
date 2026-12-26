@@ -29,7 +29,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-La [imagen de RunPod](/docs/cloud-deployment) ya incluye Manager v4.
+La [imagen de RunPod](/cloud-deployment) ya incluye Manager v4.
 
 **Nota sobre `useCmCli: true`:** el respaldo cm-cli ejecuta la CLI de Manager como
 subproceso, así que necesita el **sistema de archivos local** — no puede funcionar
@@ -146,7 +146,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-Un mensaje relacionado, `quick tunnel <name> is no longer reachable`, significa que un túnel que funcionaba ha desaparecido y se está sustituyendo; no requiere ninguna acción. Consulta [relé autoalojado](/docs/es/self-hosted-relay) para configurar el relé.
+Un mensaje relacionado, `quick tunnel <name> is no longer reachable`, significa que un túnel que funcionaba ha desaparecido y se está sustituyendo; no requiere ninguna acción. Consulta [relé autoalojado](/es/self-hosted-relay) para configurar el relé.
 
 `Cloudflare deleted quick tunnel <name>` significa que Cloudflare ha eliminado el túnel, cosa que hace cuando tu máquina ha estado un rato sin conexión o en reposo. Tampoco requiere ninguna acción: comfyui-mcp deja de anunciar la URL que ya no funciona y abre un túnel nuevo, y el panel se reconecta solo en cuanto se anuncia la nueva URL. Si Cloudflare elimina cuatro túneles en 30 minutos, comfyui-mcp deja de sustituirlos y registra `has stopped requesting replacements`; comprueba que tu conexión de red es estable y vuelve a ejecutar `connect`.
 
@@ -166,7 +166,7 @@ Comprueba también el nodo personalizado del panel: si está en un **volumen de 
 (`/workspace` en RunPod) de una instalación anterior, esa copia eclipsa la que se
 actualiza sola en la imagen. Ejecuta
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`,
-o reinstala `comfyui-agent-panel` desde ComfyUI Manager ([qué versión elegir](/docs/es/panel#configuración)), y luego reinicia ComfyUI
+o reinstala `comfyui-agent-panel` desde ComfyUI Manager ([qué versión elegir](/es/panel#configuración)), y luego reinicia ComfyUI
 y recarga la pestaña del navegador de forma forzada (Ctrl+Shift+R).
 
 ## Un ComfyUI remoto con reenvío de puertos se detecta por error como local (dstack, túneles SSH)
@@ -210,13 +210,13 @@ nombre que no ha salido en ningún momento. Los tres casos son idénticos vistos
 desde fuera y tienen soluciones opuestas, así que adivinar es peor que comprobar.
 
 Dos preguntas a tu agente permiten distinguirlos —
-consulta [Cuando no dice nada](/docs/using-tools#when-it-says-nothing). Ten en
+consulta [Cuando no dice nada](/using-tools#when-it-says-nothing). Ten en
 cuenta que un bloqueo de permisos del lado del cliente nunca llega a este
 servidor, así que no aparecerá en ninguno de los registros de abajo.
 
 ## Modelos locales: las llamadas a herramientas fallan o el modelo “no ve” las herramientas
 
-- **Lo primero: usa [nuestro modelo con ajuste fino](/docs/local-llms#our-fine-tuned-local-models-free-recommended)** —
+- **Lo primero: usa [nuestro modelo con ajuste fino](/local-llms#our-fine-tuned-local-models-free-recommended)** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (el valor por defecto de Ollama en
   el panel). Es Gemma 4 entrenado con el propio conjunto de herramientas de
   comfyui-mcp, lo que elimina de entrada la mayoría de los fallos de “herramienta
@@ -226,7 +226,7 @@ servidor, así que no aparecerá en ninguno de los registros de abajo.
 - **gemma3 no admite llamada a herramientas nativa en Ollama** — no es compatible;
   usa nuestro ajuste fino de arriba, `gemma4` original (e4b o superior), `qwen3` o
   `llama3.1+`.
-- Activa el [modo de herramientas compacto](/docs/local-llms) para los modelos
+- Activa el [modo de herramientas compacto](/local-llms) para los modelos
   pequeños — **no** es el predeterminado, así que arranca el servidor con
   `--compact` (o `COMFYUI_MCP_TOOL_MODE=compact`). Sin él, toda la superficie del
   esquema desborda un contexto pequeño y el modelo empieza a inventarse nombres de

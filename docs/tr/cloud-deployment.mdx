@@ -1,6 +1,6 @@
 ---
 title: "Bulut dağıtımı (RunPod)"
-description: "Ajan Panelinden çıkmadan ComfyUI için bir bulut GPU podunu dağıtın, bağlanın, izleyin ve durdurun — tek dokunuşla dağıtım, dürüst bir yerel⇄pod ana makine anahtarı, canlı maliyet/GPU durumu ve boşta otomatik durdurma. Ya da mevcut bir podu tek komutla sürün."
+description: "Ajan Panelinden çıkmadan ComfyUI için bir bulut GPU podunu dağıtın, bağlanın, izleyin ve durdurun — ajanınız üzerinden dağıtım, dürüst bir yerel⇄pod ana makine anahtarı, canlı maliyet/GPU durumu ve boşta otomatik durdurma. Ya da mevcut bir podu tek komutla sürün."
 icon: "cloud"
 ---
 
@@ -9,9 +9,11 @@ istiyorsunuz? ComfyUI'yi bir **bulut GPU poduna** dağıtın ve onu **sizin**
 makinenizde, kendi Claude ya da ChatGPT aboneliğinizde çalışan ajandan doğal
 dille sürün.
 
+{/* video: Runpod */}
+
 <Note>
 Pod yalnızca **ComfyUI + Manager + Ajan Paneli arayüzünü** sunar. Ajanın beyni
-([panel orkestratörü](/docs/tr/panel)) **kendi makinenizde**, kendi
+([panel orkestratörü](/tr/panel)) **kendi makinenizde**, kendi
 aboneliğinizde çalışır — böylece bir bulut podu LLM üzerinde GPU-saat yakmaz ve
 hiçbir API anahtarı ya da ajan girişi kutuya dokunmaz. Bkz.
 [Topoloji](#topoloji-ajan-nerede-çalışır).
@@ -27,40 +29,49 @@ ComfyUI-Manager v2 gömülüdür, kurulum yok:
 
 1. **Deploy on RunPod**'a tıklayın ve bir GPU seçin (bir RTX 5090 / herhangi bir
    Blackwell ya da Ada kartı çalışır — imaj cu128 torch ile gelir).
-2. Şablon varsayılanlarını koruyun: HTTP portu **3000** dışa açık ve
-   **`/workspace`** altına bağlanmış bir ağ birimi.
+2. Şablon varsayılanlarını koruyun: HTTP portu **3000** dışa açık ve birim
+   **`/workspace`** altına bağlı.
+   **Konteyner diskini** en az **30 GB** yapın.
 3. Podun ayağa kalkmasını bekleyin. Kendiliğinden yenilenen bir "ComfyUI is
    starting…" sayfası hazır olana kadar hizmet verir (~30–60 sn ComfyUI
    başlangıcı).
 
 Sonra [Makinenizden bağlanın](#makinenizden-bağlanın) bölümüne atlayın.
 
+<Warning>
+**Neler kalır.** `/workspace` içindeki dosyalar podu durdurup yeniden başlatınca kalır.
+Podu bir [ağ birimiyle](https://docs.runpod.io/storage/network-volumes) oluşturmadıysanız, podu silmek onları da siler.
+Pod durdurulmuşken [diski para tutmaya devam eder](https://docs.runpod.io/pods/pricing).
+</Warning>
+
 ## Ajan Panelinden dağıtın ve denetleyin (v0.44+)
 
 **comfyui-mcp 0.44**'ten beri RunPod konsoluna dokunmanız ya da bir CLI komutu
-çalıştırmanız gerekmez — [Ajan Paneli](/docs/tr/panel) sizin için bir podu
+çalıştırmanız gerekmez — [Ajan Paneli](/tr/panel) sizin için bir podu
 dağıtan, bağlayan, izleyen ve durduran bir **RunPod denetim paneline** sahiptir
-ve aynı denetim sayfası [mobil uygulamada](/docs/tr/mobile) da gelir.
+ve aynı denetim sayfası [mobil uygulamada](/tr/mobile) da gelir.
 
 1. **Anahtarınızı bir kez ayarlayın.** Panelin **API Anahtarları** kartına
    `RUNPOD_API_KEY` değerinizi yapıştırın. Sunucu tarafında
    `~/.comfyui-mcp/.env` içinde saklanır — asla tarayıcıda değil.
 2. **RunPod denetim panelini** panel araç çubuğundaki host rozetinden açın
    (başlangıçta **🟢 Yerel · kendi makineniz** okur).
-3. **Dağıtın ya da bağlanın.** Tek dokunuşluk bir pod için **Dağıt**'a basın
-   (şablonun dağıtım bağlantısından geçer ve kapasite daraldığında GPU
-   türleri / COMMUNITY→SECURE arasında düşer) ya da açılır menüden mevcut bir
-   podu **ada göre** seçip **Bağlan**'a basın.
-4. **Canlı izleyin.** Durum kartı GPU / VRAM / çalışma süresi / **$·sa** ve bir
+3. **Dağıtın ya da bağlanın.** Panel 1.3.0'dan itibaren **Yeni pod oluştur** ve
+   **Başlat** bunu ajanınızdan ister. Ajan size kartı ve saatlik ücreti söylemeli, bir şey
+   başlatmadan önce de sormalıdır. Kapasite darsa yeni pod başka GPU türlerini dener ve
+   COMMUNITY buluttan SECURE buluta geçer. RunPod'un kendi sayfasını da oradan açabilir ya
+   da mevcut bir podu **ada göre** seçip **Bağlan**'a basabilirsiniz.
+4. **Canlı izleyin.** Durum kartı GPU / VRAM / çalışma süresi / **\$·sa** ve bir
    **boşta otomatik durdurma** geri sayımı gösterir; host rozeti **🔵 RunPod ·
-   `<pod>` · GPU · $/sa** olur — böylece bir işlemenin nerede çalıştığı asla
+   `<pod>` · GPU · \$/sa** olur — böylece bir işlemenin nerede çalıştığı asla
    belirsiz değildir. Ajan özel düğümlerinizi + LoRA'larınızı kurar ve
    modellerinizi poda indirir; böylece yerel donanımınızla **tam tuval
    paritesi** elde edersiniz.
-5. **Geri geçin ve durdurun.** **Yereli kullan** işlemeyi anında kendi
-   donanımınıza yöneltir; **Durdur** podu kapatır. Boşta otomatik durdurma
-   (`RUNPOD_IDLE_STOP_MINUTES`, varsayılan 15; yalnızca podda gerçekten işleme
-   yaparken sayar) unutursanız maliyet durdurucusudur.
+5. **Geri geçin ve durdurun.** **Yereli kullan** işlemeyi anında kendi donanımınıza
+   yöneltir. Podu durdurmaz; siz **Durdur**'a basana kadar pod çalışır ve para tutar.
+   Boşta otomatik durdurma (`RUNPOD_IDLE_STOP_MINUTES`, varsayılan 15) unutursanız
+   devreye girer. Yalnızca kullanılan pod için sayar ve RunPod anahtarınızı gerektirir.
+   Adresiyle eklediğiniz bir pod, burada kayıtlı bir RunPod anahtarı yoksa asla kendiliğinden durmaz.
 
 **Ölü adam anahtarı (v0.47+).** Boşta otomatik durdurma comfyui-mcp sürecinde
 yaşar — o süreç ölürse (çökme, kapanan dizüstü), durdurucu onunla ölürdü ve
@@ -84,7 +95,7 @@ gözcümüzü taşıyorsa geçirin.
 
 <Note>
 ComfyUI için GPU kiralamaya yeni misiniz? Blog bütün akışı baştan sona anlatır:
-[ComfyUI'yi kiralık bir bulut GPU'da çalıştırın](/docs/blog/runpod-comfyui).
+[ComfyUI'yi kiralık bir bulut GPU'da çalıştırın](/blog/runpod-comfyui).
 </Note>
 
 Bu sayfanın geri kalanı **elle / CLI yoludur** — hâlâ tam desteklenir ve denetim
@@ -109,7 +120,7 @@ loopback köprüsünü kullanır. Her iki durumda da ajan — ve Claude/ChatGPT
 girişiniz — yalnızca **sizin** makinenizde çalışır; poda hiçbir şey kurulmaz.
 
 Bitirmek için, `connect` hâlâ kendi makinenizde çalışırken podun ComfyUI'sini
-tarayıcınızda açın, **Ajan Paneli** kenar çubuğunu açın ve **Bağlan**'a tıklayın.
+tarayıcınızda açın, kenar çubuğundaki **ComfyUI-MCP** (1.2.2 sürümüne kadar: **Ajan**) sekmesini açın ve **Bağlan**'a tıklayın.
 
 Şimdi grafiği doğal dille sürün.
 
@@ -129,6 +140,8 @@ Access **hizmet token'ı** oluşturun ve `CF_ACCESS_CLIENT_ID` +
 `CF_ACCESS_CLIENT_SECRET` ayarlayın — ikisi de her ComfyUI isteğine (HTTP +
 kuyruk izleyici WebSocket) biner, böylece bağlayıcı kapıdan geçer; tarayıcılar
 için insan giriş sayfası ayakta kalır.
+
+Oturum açma gerektiren bir ComfyUI'nin adresi bunun yerine ComfyUI ayarlarından geliyorsa panel, kullanmadan önce [her tarayıcıda bir kez sorar](/tr/panel#bir-adresi-onaylama). `COMFYUI_URL` kabukta ayarlıyken ComfyUI-MCP kendini 1.2.7 veya daha eski bir sürümden güncellediyse ComfyUI-MCP'yi bir kez yeniden başlatın.
 </Note>
 
 ### Her şeyi kendi makinenizde tutun (Cloudflare yok)
@@ -150,7 +163,7 @@ yolunuzu siz düzenlersiniz).
 Yukarıdakilerin yerine varsayılan Cloudflare hızlı tüneline **kararlı, kendi
 barındırdığınız bir alternatif** mi istiyorsunuz — kendi alan adınız, geçici
 ana makine adı yok, o sıçramanın tam sahipliği? Bkz.
-[Kendi barındırdığınız röle](/docs/tr/self-hosted-relay).
+[Kendi barındırdığınız röle](/tr/self-hosted-relay).
 
 ## Topoloji: ajan nerede çalışır
 
@@ -167,7 +180,7 @@ ana makine adı yok, o sıçramanın tam sahipliği? Bkz.
 Pod kasıtlı olarak **Node.js ajanı, Agent SDK ve LLM istemcisi taşımaz** —
 GPU-saatleri boşuna yakardı. Akıl yürütme döngüsü sizin makinenizde yaşar;
 pod saf bir ComfyUI arka ucudur. Bu, yerel Ajan Panelinin kullandığı aynı
-[uzak sürme modelidir](/docs/tr/panel); yalnızca ComfyUI localhost yerine bir
+[uzak sürme modelidir](/tr/panel); yalnızca ComfyUI localhost yerine bir
 bulut GPU'dadır.
 
 ## Ne kalıcıdır (ne değildir)
@@ -185,6 +198,8 @@ yapmaz ve yalnızca ComfyUI'yi yeniden başlatır.
 | Girişler / çıktılar | birim `/workspace/input`, `/output` | **Evet** |
 | **Özel düğümler** (ajan/Manager kurulumları) | birim `/workspace/custom_nodes` (sembolik bağ) | **Evet** |
 | ComfyUI kurulumu + venv + Manager | imaj `/opt/ComfyUI` | İmajla yeniden çekilir |
+
+`/workspace` bir ağ birimi değilse, podu silmek birimdeki satırları da siler.
 
 <Note>
 **Çalışma zamanında kurulan özel düğümler bir yeniden başlatmadan sağ çıkar.**
@@ -219,7 +234,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 ```
 
 Derleme zamanında GPU gerekmez. Sonra imajınıza işaret eden, **HTTP portu
-3000** dışa açık ve **`/workspace` altında bir ağ birimi** olan bir RunPod
+3000** dışa açık ve **`/workspace` altında bir birim diski** olan bir RunPod
 **Pod şablonu** oluşturun.
 
 [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)
@@ -240,4 +255,4 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 
 **comfyui-mcp'nin kendisini** barındırılan, kimlik doğrulamalı bir MCP
 sunucusu olarak dışa açmak için (ComfyUI dağıtmak yerine) bkz.
-[Uzak / barındırılan bağlayıcı](/docs/tr/remote-connector).
+[Uzak / barındırılan bağlayıcı](/tr/remote-connector).

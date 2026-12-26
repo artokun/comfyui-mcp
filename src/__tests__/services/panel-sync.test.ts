@@ -336,6 +336,16 @@ describe("evaluatePanelSync — cases where we must not guess", () => {
     expect(decide({ installed: true, installedVersion: undefined })).toBe("unknown");
   });
 
+  it("a panel that someone switched off → blocked, so that no other one is installed", () => {
+    const off = "/c/custom_nodes/comfyui-agent-panel.disabled";
+    const a = evaluatePanelSync(
+      status({ installed: false, dir: undefined, installedVersion: undefined, switchedOff: off }),
+      { requiredVersion: REQUIRED, orchestratorVersion: ORCH },
+    );
+    expect(a).toMatchObject({ decision: "blocked", behind: false });
+    expect(a.summary).toContain(off);
+  });
+
   it("a shadow copy → blocked (the served panel isn't the one on disk)", () => {
     const a = evaluatePanelSync(
       status({

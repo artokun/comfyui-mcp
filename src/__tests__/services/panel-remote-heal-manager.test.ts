@@ -14,7 +14,7 @@ vi.mock("../../services/panel-pin-guard.js", async () => ({
   withPanelPinGuard: (_op: string, _id: string, run: () => unknown) => run(),
 }));
 
-import { resetManagerApiCacheForTests, setQueueTimingForTests } from "../../services/node-management.js";
+import { isOutdatedComfyUIRefusal, resetManagerApiCacheForTests, setQueueTimingForTests, updateCustomNode } from "../../services/node-management.js";
 import { createPanelHealer } from "../../services/panel-remote-heal.js";
 
 interface Task { ui_id: string; kind: string; params: Record<string, unknown> }
@@ -89,16 +89,56 @@ describe("the panel update against Manager 4.7", () => {
     expect(tasks.map((t) => t.kind)).toEqual(["update"]);
     expect(tookMs).toBeLessThan(10_000);
     expect(restart).not.toHaveBeenCalled();
-    expect(said).toEqual([expect.stringMatching(/Move that folder out of custom_nodes to another place.*Or, if you use git/)]);
+    expect(said).toEqual([expect.stringMatching(/If you use git, leave the folder.*Move the panel's folder out of custom_nodes to another place/)]);
     expect(said[0]).not.toMatch(/reinstall|my-work/);
     expect(log).toEqual([expect.stringMatching(/Not updatable branch: my-work/)]);
   });
 
-  it("tries the other way once when the security level forbids the first", async () => {
-    const tasks = manager({ ver: "1.1.0", cnr_id: "comfyui-agent-panel", aux_id: null }, () => "failed");
-    const { said, tookMs } = await heal();
-    expect(tasks.map((t) => t.kind)).toEqual(["install", "update"]);
+  const REGISTRY = { ver: "1.1.0", cnr_id: "comfyui-agent-panel", aux_id: null };
+
+  it("restarts for an install that Manager says went through", async () => {
+    const tasks = manager(REGISTRY, () => "success");
+    const { restart } = await heal();
+    expect(tasks.map((t) => t.kind)).toEqual(["install"]);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("does not take an update as done when Manager's result can't be read", async () => {
+    const tasks = manager(REGISTRY, () => "");
+    const { restart, said, log } = await heal();
+    expect(tasks.map((t) => t.kind)).toEqual(["install"]);
+    expect(restart).not.toHaveBeenCalled();
+    expect(said).toEqual([expect.stringMatching(/could not be updated automatically/)]);
+    expect(log).toEqual([expect.stringMatching(/its result could not be read/)]);
+  });
+
+  it.each([
+    "failed",
+    "This action is not allowed by the current security configuration. See the terminal for details.",
+    "Installation blocked by security policy",
+  ])("sends nothing more after Manager refused the install: %s", async (answer) => {
+    const tasks = manager(REGISTRY, () => answer);
+    const { restart, said, tookMs } = await heal();
+    expect(tasks.map((t) => t.kind)).toEqual(["install"]);
+    expect(restart).not.toHaveBeenCalled();
     expect(tookMs).toBeLessThan(10_000);
     expect(said).toEqual([expect.stringMatching(/security level of ComfyUI Manager/)]);
+  });
+
+  it("keeps the answer of a Manager that finds ComfyUI too old, given when its list is read", async () => {
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+      if (pathname === "/comfyui_mcp_panel/version") return new Response("", { status: 404 });
+      if (pathname === "/manager/version") return new Response("V3.46");
+      if (pathname === "/manager/queue/status") return new Response('{"total_count":0,"done_count":0,"in_progress_count":0,"is_processing":false}');
+      return pathname.startsWith("/v2/") ? new Response("", { status: 404 }) : new Response('{"error": "comfyui_outdated"}', { status: 403 });
+    });
+    const err = await updateCustomNode({ id: "comfyui-agent-panel" }).catch((e: unknown) => e);
+    expect(isOutdatedComfyUIRefusal(err)).toBe(true);
+    const { restart, said, tookMs } = await heal();
+    expect(restart).not.toHaveBeenCalled();
+    expect(tookMs).toBeLessThan(10_000);
+    expect(said).toEqual([expect.stringMatching(/needs to update ComfyUI first/)]);
+    expect(said[0]).not.toMatch(/security level/);
   });
 });

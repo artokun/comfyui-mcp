@@ -27,7 +27,7 @@ HTTP العادي بواسطة `COMFYUI_URL`.
   <Card title="npx محلي + ComfyUI محلي" icon="laptop">
     الافتراضي. يعمل ComfyUI مباشرة على جهازك؛ ويشغّل عميل MCP الأمر
     `npx -y comfyui-mcp@latest`، الذي يكتشف التثبيت المحلي ومنفذه تلقائيًا.
-    لا حاجة إلى إعداد. راجع [التثبيت](/docs/ar/installation).
+    لا حاجة إلى إعداد. راجع [التثبيت](/ar/installation).
   </Card>
   <Card title="npx محلي + ComfyUI في Docker / بعيد" icon="docker">
     يعمل ComfyUI في حاوية (أو على مضيف آخر)؛ وما يزال عميل MCP يشغّل
@@ -104,9 +104,9 @@ COMFYUI_URL=http://comfyui:8188
   `devices: [/dev/kfd, /dev/dri]`، و`group_add: [video]`،
   و`security_opt: [seccomp:unconfined]`.
 - لا يملك `comfyui-mcp` نفسه **أي اعتماد على GPU/CUDA** — ومضيفات ROCm
-  مدعومة بالكامل. و[لوحة الوكيل](/docs/ar/panel) هي **امتداد لـ ComfyUI**،
+  مدعومة بالكامل. و[لوحة الوكيل](/ar/panel) هي **امتداد لـ ComfyUI**،
   لا خدمة، وهي اختيارية حين تكون واجهتك الأمامية سطحًا خارجيًا.
 - [`docker/runpod/`](https://github.com/artokun/comfyui-mcp/tree/main/docker/runpod)
   في هذا المستودع هو **صورة RunPod سحابية موجَّهة لـ CUDA** (راجع
-  [النشر السحابي](/docs/ar/cloud-deployment))، وليست صورة ComfyUI عامة
+  [النشر السحابي](/ar/cloud-deployment))، وليست صورة ComfyUI عامة
   الغرض — فلا ينبغي لمستخدمي AMD أن يبدأوا منها.

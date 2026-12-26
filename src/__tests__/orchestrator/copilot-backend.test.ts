@@ -218,12 +218,12 @@ describe("CopilotBackend — chat turn hits api.githubcopilot.com", () => {
     const chatCalls = fetchMock.mock.calls.filter(([u]) => String(u) === `${COPILOT_API_BASE}/chat/completions`);
     expect(chatCalls).toHaveLength(1);
     const [, init] = chatCalls[0]!;
-    const headers = (init as RequestInit).headers as Record<string, string>;
-    expect(headers.authorization).toBe("Bearer copilot-bearer-xyz");
-    expect(headers["Copilot-Integration-Id"]).toBe("vscode-chat");
-    expect(headers["Editor-Version"]).toMatch(/^vscode\//);
-    expect(headers["Editor-Plugin-Version"]).toBeTruthy();
-    expect(headers["User-Agent"]).toMatch(/GitHubCopilotChat/);
+    const headers = new Headers((init as RequestInit).headers);
+    expect(headers.get("authorization")).toBe("Bearer copilot-bearer-xyz");
+    expect(headers.get("Copilot-Integration-Id")).toBe("vscode-chat");
+    expect(headers.get("Editor-Version")).toMatch(/^vscode\//);
+    expect(headers.get("Editor-Plugin-Version")).toBeTruthy();
+    expect(headers.get("User-Agent")).toMatch(/GitHubCopilotChat/);
 
     const replyDeltas = events
       .filter((e): e is Extract<AgentEvent, { type: "assistant_delta" }> => e.type === "assistant_delta")
