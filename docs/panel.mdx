@@ -46,7 +46,7 @@ The quickest way is [the app](https://github.com/artokun/comfyui-mcp/releases/ta
 
 To set it up by hand:
 
-1. **Install the pack** — search `comfyui-agent-panel` in ComfyUI-Manager, or from git:
+1. **Install the pack** with git:
 
    ```bash
    cd ComfyUI/custom_nodes
@@ -54,9 +54,11 @@ To set it up by hand:
    ```
 
    <Warning>
-   **In ComfyUI Manager,** click the version number on the panel's card (**ComfyUI MCP | Agent Panel**), choose the entry with the highest version number (1.3.0 or newer). Scroll down in that list and press the **Install** button there, not the one on the card. Go by the number, not by the word **Latest**: depending on your ComfyUI version, the right entry is called **Latest (1.3.0)** or just **1.3.0**. The entry that is already selected can be an old version. If the version isn't listed yet, wait a few minutes: Manager is still loading its list. The one you want can have a warning triangle, because the registry hasn't reviewed it yet. **Nightly** works only if ComfyUI runs on this computer. Then click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). If Manager doesn't allow the install, use git as shown above.
+   **In ComfyUI Manager:** the Comfy Registry is still reviewing version 1.3.0, and it has flagged the versions before it. Until 1.3.0 is approved, install with git as shown above. Git gives you the same 1.3.0 code from the source repository; the registry hasn't reviewed it either way. Manager marks a version that isn't approved with a warning triangle. Don't choose an entry that has one.
 
-   To update, follow the same steps and choose the entry with the highest version number, not **Latest stable**. Don't use Manager's **Update** or **Update All** buttons for the panel: they can install an older version. If that happened, follow the steps again. Your chats, settings, apps and keys are kept. Manager 3.x has a different window: press **Switch Ver** there and pick the number.
+   Once 1.3.0 or newer is listed without a warning triangle: click the version number on the panel's card (**ComfyUI MCP | Agent Panel**) and choose that entry. Scroll down in that list and press the **Install** button there, not the one on the card. Go by the number, not by the word **Latest**: the entry that is already selected can be an old version. **Nightly** works only if ComfyUI runs on this computer. Then click **Apply Changes**, and when ComfyUI is back, reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).
+
+   To update through Manager, follow the same steps once that entry is listed, and don't pick **Latest stable**. Don't use Manager's **Update** or **Update All** buttons for the panel: they can install an older version. If that happened, follow the steps again. Your chats, settings, apps and keys are kept. Manager 3.x has a different window: press **Switch Ver** there and pick the number.
 
    If you already have the panel from **Nightly** or git, update it by running `git pull` in its folder, `custom_nodes/comfyui-mcp-panel`, then restart ComfyUI.
 
