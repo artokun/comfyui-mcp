@@ -45,7 +45,7 @@ En hızlı yol, Mac, Windows ve Linux için [uygulamadır](https://github.com/ar
 
 Elle kurmak için:
 
-1. **Paketi kurun** — ComfyUI-Manager'da `comfyui-agent-panel` araması yapın ya da git'ten:
+1. **Paketi kurun** — git ile:
 
    ```bash
    cd ComfyUI/custom_nodes
@@ -53,9 +53,13 @@ Elle kurmak için:
    ```
 
    <Warning>
-   **ComfyUI Manager'da** panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın, sürüm numarası en yüksek olan girişi (1.3.0 veya daha yenisi) seçin. Bu listede aşağı kaydırın ve karttaki düğmeye değil, listedeki **Yükle** düğmesine basın. **En Son** sözüne değil, numaraya bakın: ComfyUI sürümünüze göre doğru girişin adı **En Son (1.3.0)** ya da yalnızca **1.3.0** olur. Zaten seçili olan giriş eski bir sürüm olabilir. Sürüm henüz listede yoksa birkaç dakika bekleyin; Manager listesini hâlâ yüklüyordur. Size gereken girişte bir uyarı üçgeni olabilir, çünkü kayıt deposu bu sürümü henüz incelemedi. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
+   **ComfyUI Manager'da:** Comfy Registry 1.3.0 sürümünü hâlâ inceliyor ve ondan önceki 1.x sürümlerini işaretledi. Onayladığı en yeni sürüm 0.15.188'dir ve güncel değildir. Bu inceleme sürerken yukarıda gösterildiği gibi git ile kurun. Git size güncel kodu kaynak depodan verir; kayıt deposu bu kodu incelemiş değildir.
 
-   Güncellemek için aynı adımları izleyin ve **En son kararlı** girişini değil, sürüm numarası en yüksek olan girişi seçin. Panel için Manager'ın **Güncelle** ve **Tümünü Güncelle** düğmelerini kullanmayın: daha eski bir sürüm yükleyebilirler. Bu olduysa adımları yeniden izleyin. Sohbetleriniz, ayarlarınız, uygulamalarınız ve anahtarlarınız korunur. Manager 3.x'te pencere farklıdır: orada **Switch Ver** düğmesine basın ve numarayı seçin.
+   Manager'ın sürüm listesindeki simgelere göre karar vermeyin: ComfyUI sürümüne göre değişirler ve bazılarında kayıt deposunun işaretlediği bir sürüm onaylanmış gibi görünür. Manager 1.3.0'ı zaten kurulu gösteriyorsa onu koruyun. 1.3.0 incelemedeyken Manager panelin kartında bir uyarı ve çakışan uzantılarla ilgili bir bildirim gösterebilir; panel yine de çalışır. Manager'ın kurduğu daha eski bir kopyanız varsa git kopyasını eklemeden önce [panelin iki kopyası](/tr/installation#panelin-iki-kopyası) bölümüne bakın.
+
+   Kayıt deposu 1.3.0'ı veya daha yeni bir sürümü onayladığında bu sayfada belirtilecektir; o zaman şu adımlar geçerlidir: panelin (**ComfyUI MCP | Agent Panel**) kartındaki sürüm numarasına tıklayın ve o sürümü seçin. Girişin adı **En Son (1.3.0)**, **En son kararlı (1.3.0)** ya da yalnızca **1.3.0** olabilir. Etikete değil, numaraya bakın: zaten seçili olan giriş eski bir sürüm olabilir. Bu listede aşağı kaydırın ve karttaki düğmeye değil, listedeki **Yükle** düğmesine basın. **Gecelik** yalnızca ComfyUI bu bilgisayarda çalışıyorsa işe yarar. Ardından **Değişiklikleri Uygula**'ya tıklayın ve ComfyUI geri geldiğinde sayfayı Ctrl+Shift+R (Mac'te Cmd+Shift+R) ile yeniden yükleyin. Manager kuruluma izin vermezse yukarıda gösterildiği gibi git kullanın.
+
+   Bundan sonra Manager ile güncellemek için aynı adımları izleyin ve etikete değil, numaraya bakın. Panel için Manager'ın **Güncelle** ve **Tümünü Güncelle** düğmelerini kullanmayın: daha eski bir sürüm yükleyebilirler. Bu olduysa adımları yeniden izleyin. Sohbetleriniz, ayarlarınız, uygulamalarınız ve anahtarlarınız korunur. Manager 3.x'te pencere farklıdır: orada **Switch Ver** düğmesine basın ve numarayı seçin.
 
    Paneli daha önce **Gecelik** ile ya da git ile kurduysanız, klasöründe (`custom_nodes/comfyui-mcp-panel`) `git pull` çalıştırarak güncelleyin ve ComfyUI'yi yeniden başlatın.
 
