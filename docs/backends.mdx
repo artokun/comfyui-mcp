@@ -106,6 +106,13 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   `provider/model` ids (a bare id is rejected); list them with an authenticated
   `GET /v1/models`. Override the model with `COMFYUI_MCP_HOPSCOTCH_MODEL` or the
   base URL with `COMFYUI_MCP_HOPSCOTCH_BASE_URL`.
+- **MartLLM**: set `MARTLLM_API_KEY` from
+  [martllm.com/dashboard/keys](https://martllm.com/signup?ref=agent:comfyui-mcp&next=/dashboard/keys). The
+  default model is `z-ai/glm-5.3` over the OpenAI-compatible
+  `https://api.martllm.com/v1` endpoint. Model ids are `provider/model` ids;
+  list the chat models with `GET https://api.martllm.com/v1/models` (no key
+  needed). Override the model with `COMFYUI_MCP_MARTLLM_MODEL` or the base URL
+  with `COMFYUI_MCP_MARTLLM_BASE_URL`.
 - **Copilot (experimental)** — sign in from the panel's experimental provider
   row. Off by default; enable experimental backends in Settings first.
 - **Ollama (local)** — no sign-in. Install Ollama and pull a tool-calling
@@ -211,7 +218,7 @@ because a silently dropped attachment is worse than a refused one:
   - The capability is re-checked on every turn that carries audio, because an
     Ollama tag is mutable: `ollama pull` can replace the weights under the same
     name, and a cached verdict could outlive the model it described.
-- **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch /
+- **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch / MartLLM /
   Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
   capability-checked.** These all speak `/v1/chat/completions`,
   which has no capability endpoint to ask, so audio is sent as an `input_audio`
