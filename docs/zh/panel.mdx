@@ -40,7 +40,7 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
 
 如需手动设置：
 
-1. **安装节点包** —— 在 ComfyUI-Manager 里搜索 `comfyui-agent-panel`，或者用 git 安装：
+1. **安装节点包** —— 用 git 安装：
 
    ```bash
    cd ComfyUI/custom_nodes
@@ -48,9 +48,11 @@ you ⇄ panel (pick a provider) ⇄ loopback bridge ⇄ panel orchestrator ⇄ b
    ```
 
    <Warning>
-   **在 ComfyUI Manager 里，** 点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择版本号最大的那一项（1.3.0 或更新）。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：根据 ComfyUI 版本不同，正确的那一项会显示为 **最新 (1.3.0)** 或只有 **1.3.0**。已经选中的那一项可能是旧版本。如果列表里还没有这个版本，请等几分钟：Manager 仍在加载列表。你要选的那一项可能带有警告三角，因为注册表还没有审核这个版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。如果 Manager 不允许安装，请按上面的方式使用 git。
+   **在 ComfyUI Manager 里：** Comfy Registry 仍在审核 1.3.0 版本，并已标记此前的版本。在 1.3.0 通过审核之前，请按上面的方式用 git 安装。用 git 得到的是源仓库里同样的 1.3.0 代码；无论哪种方式，注册表都没有审核过它。Manager 会给未通过审核的版本加上警告三角。不要选择带有警告三角的那一项。
 
-   更新时，请按同样的步骤选择版本号最大的那一项，不要选择**最新稳定版**。不要对面板使用 Manager 的**更新**或**全部更新**按钮：它们可能会安装更旧的版本。如果已经发生，请重新按这些步骤操作。您的聊天、设置、应用和密钥都会保留。Manager 3.x 的窗口不同：请在那里点击 **Switch Ver**，再选择版本号。
+   等 1.3.0 或更新的版本不带警告三角出现在列表里后：点击面板卡片 (**ComfyUI MCP | Agent Panel**)上的版本号，选择那一项。在该列表中向下滚动，点击列表里的**安装**按钮，不要点击卡片上的那个。请看版本号，不要只看“最新”这两个字：已经选中的那一项可能是旧版本。**每夜**只有在 ComfyUI 运行在这台电脑上时才能用。接着点击**应用更改**，等 ComfyUI 重新启动后，按 Ctrl+Shift+R（Mac 上是 Cmd+Shift+R）重新加载页面。
+
+   通过 Manager 更新时，请等那一项出现在列表里后按同样的步骤操作，不要选择**最新稳定版**。不要对面板使用 Manager 的**更新**或**全部更新**按钮：它们可能会安装更旧的版本。如果已经发生，请重新按这些步骤操作。您的聊天、设置、应用和密钥都会保留。Manager 3.x 的窗口不同：请在那里点击 **Switch Ver**，再选择版本号。
 
    如果你已经用**每夜**或 git 安装了面板，请在它的文件夹 `custom_nodes/comfyui-mcp-panel` 里运行 `git pull` 来更新，然后重启 ComfyUI。
 
