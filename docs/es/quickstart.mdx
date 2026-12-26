@@ -1,15 +1,15 @@
 ---
 title: "Inicio rápido"
-description: "Añade ComfyUI MCP a Claude Code y genera tu primera imagen."
+description: "Añade ComfyUI-MCP a Claude Code y genera tu primera imagen."
 icon: "rocket"
 ---
 
 <Steps>
   <Step title="Ten una instancia de ComfyUI en ejecución">
     Instala [ComfyUI Desktop](https://www.comfy.org/download) o ejecútalo
-    [desde el código fuente](https://github.com/comfyanonymous/ComfyUI), e inícialo. ComfyUI MCP
+    [desde el código fuente](https://github.com/comfyanonymous/ComfyUI), e inícialo. ComfyUI-MCP
     detecta automáticamente una instalación local y su puerto (8188 / 8000). Para apuntar a una
-    instancia remota, consulta [Configuración](/docs/configuration).
+    instancia remota, consulta [Configuración](/configuration).
   </Step>
 
   <Step title="Añade el servidor MCP a Claude Code">
@@ -33,7 +33,7 @@ icon: "rocket"
 
   <Step title="Vuelve a conectar">
     Ejecuta `/mcp` en Claude Code (o reinícialo) para conectarte al servidor `comfyui`. Deberías
-    ver que las herramientas de ComfyUI MCP quedan disponibles.
+    ver que las herramientas de ComfyUI-MCP quedan disponibles.
   </Step>
 
   <Step title="Genera algo">
@@ -41,10 +41,10 @@ icon: "rocket"
 
     > Genera una imagen de un zorro en acuarela en un bosque neblinoso.
 
-    Por debajo, esto llama a [`generate_image`](/docs/tools/image-generation), que construye un
+    Por debajo, esto llama a [`generate_image`](/tools/image-generation), que construye un
     flujo de trabajo txt2img, selecciona un checkpoint automáticamente, lo pone en cola y
     devuelve un `prompt_id`. La imagen terminada llega mediante la notificación de
-    finalización — puedes verla con [`get_image (action:"view")`](/docs/tools/assets-images).
+    finalización — puedes verla con [`get_image (action:"view")`](/tools/assets-images).
   </Step>
 </Steps>
 

@@ -113,7 +113,7 @@ ollama pull gemma4:e2b      # capabilities: completion, vision, audio, tools, th
 真的收到了它們」*。拒絕會把音訊拒給每一個只是沒有能力 API 的端點；跑不起來的護欄不是
 判決 —— 但也不是確認，措辭就是這麼說的。
 
-每個其他供應商做什麼，請看[後端 → 音訊輸入](/docs/zh-TW/backends#音訊輸入--哪些後端老實說)。
+每個其他供應商做什麼，請看[後端 → 音訊輸入](/zh-TW/backends#音訊輸入--哪些後端老實說)。
 
 ## 一條命令完成設定
 
@@ -224,7 +224,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**測過的，不是許諾的** —— [LLM 競技場](/docs/zh-TW/arena) 在真實 10 場景階梯上的分數
+**測過的，不是許諾的** —— [LLM 競技場](/zh-TW/arena) 在真實 10 場景階梯上的分數
 （三次取最好，每個結果都對照即時 ComfyUI 伺服器核實，RTX 4090）：
 
 | 標籤 | VRAM（q4） | 競技場分數 | 對比原版 |
@@ -302,7 +302,7 @@ llama-server 沒有解除安裝 API（llama-swap 則在需要時在上游換模�
 
 1. ComfyUI 設定 → **Comfy MCP Agent → 自訂端點** → 設定 **端點基址 URL**
    （帶上 `/v1`，例如 `http://192.168.1.20:8000/v1`）。
-   除非位址是 `localhost`、`127.0.0.1` 或 `[::1]`，否則面板在使用之前會[在每個瀏覽器中詢問一次](/docs/zh-TW/panel#確認位址)。
+   除非位址是 `localhost`、`127.0.0.1` 或 `[::1]`，否則面板在使用之前會[在每個瀏覽器中詢問一次](/zh-TW/panel#確認位址)。
 2. 如果伺服器需要金鑰：**設定 API 金鑰…** —— 遮罩輸入；金鑰由協調器按 `0600` 存在
    `~/.comfyui-mcp`，從不進 ComfyUI 設定或聊天。
 3. 在後端選擇器裡選 **自訂端點** 並連線。
@@ -319,7 +319,7 @@ llama-server 沒有解除安裝 API（llama-swap 則在需要時在上游換模�
 ComfyUI 跑同一套任務，並對照伺服器核實每一個結果，從不信模型自己說的。
 
 完整 10 場景階梯上的本機檔分數（RTX 4090，ComfyUI 0.27，temperature 0 —— 任務階梯
-和含前沿、託管模型的全檔排行榜請看[競技場頁](/docs/zh-TW/arena)）：
+和含前沿、託管模型的全檔排行榜請看[競技場頁](/zh-TW/arena)）：
 
 | 模型 | 體積 | 分數 /20 |
 | --- | --- | --- |
@@ -341,9 +341,9 @@ ComfyUI 跑同一套任務，並對照伺服器核實每一個結果，從不信
 
 ## 本機模型上的側邊欄面板
 
-[面板代理](/docs/zh-TW/panel) 在 Claude / ChatGPT / Gemini 之外多了一個 **Ollama
+[面板代理](/zh-TW/panel) 在 Claude / ChatGPT / Gemini 之外多了一個 **Ollama
 後端**：在後端選擇器裡選 **Ollama（本機）**，協調器就用本機模型驅動你的即時節點圖
-—— 不需要帳號，不需要 API 金鑰，完全離線。模型看見的是 6 工具路由器（3 個緊湊 comfyui
+—— 不需要帳號，不需要 API 金鑰。模型看見的是 6 工具路由器（3 個緊湊 comfyui
 元工具，加上即時畫布用的 `panel_list_tools` / `panel_describe_tool` /
 `panel_call_tool`），所以即使 4B 模型也不會被 schema 淹死。預設模型：
 **`artokun/gemma4-comfyui-mcp:e4b`** —— [我們的 gemma4
@@ -369,4 +369,4 @@ ComfyUI 跑同一套任務，並對照伺服器核實每一個結果，從不信
 - **模型從目錄裡回答、什麼都不跑** —— 已知的小型模型失敗模式；推它一把（「目錄條目
   是工具名，不是資料 —— 用 call_tool 跑工具」）。
 - **ComfyUI 夠不到** —— 精簡工具模式只改工具的*註冊*；連線設定和所有其他設定一樣（請看
-  [設定](/docs/zh-TW/configuration)）。
+  [設定](/zh-TW/configuration)）。

@@ -11,7 +11,7 @@ icon: "mobile"
 - **iOS** — [TestFlight](https://testflight.apple.com/join/ws65s4a2)
 </Note>
 
-手機 App 是驅動 [側邊欄面板](/docs/zh-TW/panel) 的同一個代理的手機原生前端。它連到面板協調器
+手機 App 是驅動 [側邊欄面板](/zh-TW/panel) 的同一個代理的手機原生前端。它連到面板協調器
 的橋接，所以面板能做的事 —— 生成圖片、執行並檢查工作流程、切換模型 —— 都可以從手機完成，
 真正動手的仍是桌面上的 ComfyUI。
 
@@ -19,8 +19,8 @@ icon: "mobile"
 
 App 透過面板橋接和代理主機通訊，所以配對一次就能用：
 
-1. 在桌面上安裝並執行 [comfyui-mcp](/docs/zh-TW/quickstart)，並裝上
-   [代理面板](/docs/zh-TW/panel)。
+1. 在桌面上安裝並執行 [comfyui-mcp](/zh-TW/quickstart)，並裝上
+   [代理面板](/zh-TW/panel)。
 2. 在 ComfyUI 的**設定**裡開啟 **「透過手機 App 控制（測試版）」** —— **預設關閉**，
    開啟之前配對按鈕會一直隱藏。
 3. 開啟面板，點標題列裡的 **QR** 按鈕，顯示**配對二維碼**。
@@ -32,8 +32,8 @@ App 還為落地頁的 **在 App 中開啟** 按鈕註冊了 `comfyui-mcp://pair
 
 <Note>
 手機和桌面之間需要有網路通路 —— 簡單情況下是同一區域網路，主機不能直達時則用
-[安全中繼](/docs/zh-TW/self-hosted-relay) /
-[雲端部署](/docs/zh-TW/cloud-deployment)。
+[安全中繼](/zh-TW/self-hosted-relay) /
+[雲端部署](/zh-TW/cloud-deployment)。
 </Note>
 
 ## App 裡有什麼
@@ -51,6 +51,6 @@ App 還為落地頁的 **在 App 中開啟** 按鈕註冊了 `comfyui-mcp://pair
 
 ## 參見
 
-- [側邊欄面板](/docs/zh-TW/panel) —— App 所配對的 ComfyUI 內代理
-- [雲端部署](/docs/zh-TW/cloud-deployment) —— 驅動遠端 ComfyUI 執行個體
-- [自架中繼](/docs/zh-TW/self-hosted-relay) —— 自己擁有安全橋接路徑
+- [側邊欄面板](/zh-TW/panel) —— App 所配對的 ComfyUI 內代理
+- [雲端部署](/zh-TW/cloud-deployment) —— 驅動遠端 ComfyUI 執行個體
+- [自架中繼](/zh-TW/self-hosted-relay) —— 自己擁有安全橋接路徑

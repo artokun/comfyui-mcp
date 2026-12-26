@@ -4,15 +4,17 @@ description: "パネルエージェントは任意の LLM で動きます: 自�
 icon: "shuffle"
 ---
 
-[サイドバーパネル](/docs/ja/panel) のエージェントは **プロバイダー非依存** です。
+[サイドバーパネル](/ja/panel) のエージェントは **プロバイダー非依存** です。
 **Claude**、**ChatGPT**、**Gemini**、または **Ollama（ローカル）** を選ぶと、対応する
 エージェントがバックグラウンドで動きます — サブスクリプションに API キーは不要、ローカル
 モデルにアカウントは不要です。Ollama バックエンドは **任意の OpenAI 互換エンドポイント**
 （OpenRouter、DeepSeek、GLM、MiMo、vLLM、LM Studio）も話すので、「自分のモデルを持ち込む」
 は自分の GPU 上の無料 4B からフロンティアまでをカバーします。すべてのプロバイダーが同じ
 ライブキャンバスツール、同じモデル知識、同じワンショットのワークフロー読み込み、同じコスト
-ガードレールを共有します。[LLM アリーナ](/docs/ja/arena) がどれでも実際の ComfyUI タスクで
+ガードレールを共有します。[LLM アリーナ](/ja/arena) がどれでも実際の ComfyUI タスクで
 採点します。
+
+{/* video: episode 3 */}
 
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
@@ -47,13 +49,8 @@ OpenRouter / カスタムエンドポイント
   アカウントが必要です。個人サブスクライバーは下の **Antigravity** を使ってください。
 - **Antigravity（Google サブスクリプション）** — [antigravity.google](https://antigravity.google)
   から公式 Antigravity CLI をインストールし、`agy` を一度実行して Google サインインを完了
-  します（AI Pro/Ultra と無料ティア）。バックエンドはターンごとに `agy -p` を `--continue`
-  の会話継続で駆動し、`agy models` からライブのモデルカタログを読み、ComfyUI + パネルの
-  MCP ツールをマージ安全なワークスペース `.agents/mcp_config.json` 経由で配線します。
-  機能は設計上縮小されています（文書化された機械可読イベントストリームなし）: 最終回答テキストは
-  ストリームされますが、ツールごとの進捗も画像入力もありません。会話継続は `agy --continue`
-  （アカウントの最新会話）を使うので、Antigravity タブは一度に 1 つだけ動かしてください —
-  2 つ目のタブ、またはターミナルの対話型 `agy` セッションがスレッドを奪えます。
+  します（AI Pro/Ultra と無料ティア）。
+  バックエンドは `agy acp` を使い、`agy models` からライブのモデルカタログを読みます。回答と思考はストリームで届き、実行中の各ツールが表示され、ターンを途中で止められ、画像も見られます。会話は前回の続きから再開します。ComfyUI とパネルのツールは Antigravity 自身の設定ファイル `~/.gemini/config/mcp_config.json` に追加され、ほかの項目はそのまま残ります。このファイルはすべての Antigravity タブで共有されるため、一度に使うタブは 1 つだけにしてください。2 つ開くと、パネルのツールが別のタブに向くことがあります。
   `COMFYUI_MCP_ANTIGRAVITY_MODEL` がモデルをピン留めし、
   `COMFYUI_MCP_ANTIGRAVITY_PATH` が標準外のインストールを指します。
 - **Grok** — Grok CLI（xAI / Grok Build）をインストールし、サインインのため `grok` を一度
@@ -91,9 +88,9 @@ OpenRouter / カスタムエンドポイント
 - **カスタムエンドポイント** — サインインフローなし。任意の OpenAI 互換 `/v1`（vLLM、
   DeepSeek、Together、Azure、リモート llama-server）を設定 → カスタムエンドポイントで指定。
   サーバーがキーを必要とするならそこで追加（マスク入力、オーケストレーターが 0600 で保存）。
-  [ローカル LLM → カスタムエンドポイント](/docs/ja/local-llms#カスタムエンドポイント任意の-openai-互換サーバー)
+  [ローカル LLM → カスタムエンドポイント](/ja/local-llms#カスタムエンドポイント任意の-openai-互換サーバー)
   を参照。
-  Ollama またはカスタムエンドポイントのアドレスが ComfyUI の設定にあり、`localhost`、`127.0.0.1`、`[::1]` のいずれでもない場合、パネルは使う前に[ブラウザーごとに 1 回確認します](/docs/ja/panel#アドレスの確認)。
+  Ollama またはカスタムエンドポイントのアドレスが ComfyUI の設定にあり、`localhost`、`127.0.0.1`、`[::1]` のいずれでもない場合、パネルは使う前に[ブラウザーごとに 1 回確認します](/ja/panel#アドレスの確認)。
 
 ### 接続時の準備状況とオンボーディング
 
@@ -123,14 +120,14 @@ OpenRouter / カスタムエンドポイント
 |---|---|---|---|---|
 | ドライバー | Claude Agent SDK — 永続ストリーミングセッション | `codex app-server` JSON-RPC | `gemini --acp`（Agent Client Protocol） | 直接 HTTP — Ollama `/api/chat` または任意の OpenAI 互換 `/v1/chat/completions`。バックエンドがエージェントループ全体を所有 |
 | 認証 | claude.ai OAuth | ChatGPT ログイン | Google ログイン | なし（ローカル）/ Bearer キー（ホスト型） |
-| ライブキャンバスツール | プロセス内 SDK MCP サーバー | ループバック streamable-HTTP MCP | ループバック streamable-HTTP MCP | 同じループバック MCP 上の [6 ツールルーター](/docs/ja/local-llms) |
+| ライブキャンバスツール | プロセス内 SDK MCP サーバー | ループバック streamable-HTTP MCP | ループバック streamable-HTTP MCP | 同じループバック MCP 上の [6 ツールルーター](/ja/local-llms) |
 | ヘッドレス `comfyui` MCP | プロセス内 | 設定宣言の stdio | 設定宣言の stdio | ルーター背後のコンパクトモード stdio サブプロセス |
 
 `panel_*` ツール定義は **1 つの共有リスト** にあり、すべての経路に登録されるので、
 ライブキャンバス面（`panel_clear` / `panel_restart_comfyui` の破壊的確認ゲートも含む）は
 プロバイダーをまたいで同一です。パリティは自動です — どの経路もツールを再実装しません。
 Ollama / 任意 LLM バックエンドは加えて、両方のツール面を 6 つのルーターツールの後ろに包み、
-小さなモデルがスキーマに溺れないようにします — [ローカル LLM とその他のエージェント](/docs/ja/local-llms)
+小さなモデルがスキーマに溺れないようにします — [ローカル LLM とその他のエージェント](/ja/local-llms)
 を参照。
 
 ## 機能対応表
@@ -247,12 +244,12 @@ GLM、Kimi、カスタムエンドポイント）はこちらのツール面だ�
 `skill_read`）、インストーラーパック（`list`、`read_workflow`）、サーバーのテンプレート
 （`list_templates`）をカバーし、ローカル GPU vs 有料 API のガードレール
 （`action: "check_runtime"`）とワンショットの `panel_load_workflow` もです。
-[スキル・パック・ランタイムコスト](/docs/tools/skills-knowledge) を参照。
+[スキル・パック・ランタイムコスト](/tools/skills-knowledge) を参照。
 
 ## 関連情報
 
-- [サイドバーパネル](/docs/ja/panel) — パネル UX の全体
-- [ローカル LLM とその他のエージェント](/docs/ja/local-llms) — 6 ツールルーター、モデル要件、Hermes/OpenClaw/Copilot のセットアップ
-- [LLM アリーナ](/docs/ja/arena) — 実際の ComfyUI タスクで自分のモデルを採点する
-- [スキル・パック・ランタイムコスト](/docs/tools/skills-knowledge) — パリティ + コストのツール
+- [サイドバーパネル](/ja/panel) — パネル UX の全体
+- [ローカル LLM とその他のエージェント](/ja/local-llms) — 6 ツールルーター、モデル要件、Hermes/OpenClaw/Copilot のセットアップ
+- [LLM アリーナ](/ja/arena) — 実際の ComfyUI タスクで自分のモデルを採点する
+- [スキル・パック・ランタイムコスト](/tools/skills-knowledge) — パリティ + コストのツール
 - 設計ドキュメント: [`design/agent-backend-injection.md`](https://github.com/artokun/comfyui-mcp/blob/main/design/agent-backend-injection.md)

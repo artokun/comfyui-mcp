@@ -11,13 +11,23 @@ icon: "download"
     在 macOS / Windows 上取得託管式安裝最輕鬆的方式。
   </Card>
   <Card title="從原始碼安裝" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    自行 clone 並手動執行 —— 或使用 [`install_comfyui`](/docs/tools/install-environment) 工具。
+    自行 clone 並手動執行 —— 或使用 [`install_comfyui`](/tools/install-environment) 工具。
   </Card>
 </CardGroup>
 
+<Tip>
+  **想在 ComfyUI 裡直接聊天？** [下載應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)並開啟。它會安裝 ComfyUI-MCP、加入 Agent Panel 並保持執行，本頁其餘內容可以略過。你需要先在這台電腦上準備好一個 AI 代理，例如已經登入的 Claude Code。[查看每個步驟的圖片說明](/zh-TW/blog/desktop-app)。
+
+  **在 Windows 上**：應用程式和安裝檔都已簽署，但在這個版本剛推出時，Windows 仍可能出現警告。如果出現，請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以[改用終端機](/zh-TW/blog/desktop-app#如果你偏好使用終端機)。
+
+  **Linux**：Ubuntu 或 Debian 請選 `.deb` 檔。其他系統請選 AppImage，開啟檔案的「屬性」，允許它以程式執行，然後按兩下開啟。如果沒有反應，請安裝 `fuse3` 套件。
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. 加入 MCP 伺服器
 
-ComfyUI MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —— 不需要全域安裝。
+ComfyUI-MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —— 不需要全域安裝。
 
 <Tabs>
   <Tab title="本機 ComfyUI">
@@ -67,7 +77,7 @@ ComfyUI MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —�
     <Note>
       大多數工具在遠端 ComfyUI 上都能正常運作 —— 包含透過 ComfyUI-Manager HTTP API 安裝自訂
       節點。真正需要本機安裝路徑的是：安裝 ComfyUI 本身、以 comfy-cli 為底的操作、讀取記錄，
-      以及刪除模型檔案；這些在遠端模式下會回傳明確的錯誤。請看[運作方式](/docs/concepts)。
+      以及刪除模型檔案；這些在遠端模式下會回傳明確的錯誤。請看[運作方式](/concepts)。
     </Note>
   </Tab>
   <Tab title="Comfy Cloud">
@@ -93,10 +103,10 @@ ComfyUI MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —�
       雲端模式會跳過本機 `COMFYUI_PATH` 自動偵測，改用雲端自己的模型庫。需要存取本機行程或
       檔案系統的工具會擲出 `CLOUD_UNSUPPORTED`；其餘的則是降級運作而不是直接報錯 ——
       `list_local_models` 會回傳空清單，`apply_manifest` 則是逐項回報 `skipped`／`failed`，
-      而不是整個擲出錯誤。完整的功能對照表請看[設定](/docs/configuration#deployment-modes)頁面。
+      而不是整個擲出錯誤。完整的功能對照表請看[設定](/configuration#deployment-modes)頁面。
     </Note>
     <Note>
-      **只用雲端嗎？** [Comfy-Org 的 Comfy Cloud MCP](https://docs.comfy.org/agent-tools)（公開測試版）才是標準的選擇 —— 請看[本機 vs. Comfy Cloud](/docs/local-vs-comfy-cloud)。如果你想用單一個 MCP 涵蓋本機／遠端／雲端，或是現在就需要雲端支援，那就用 `comfyui-mcp` 的雲端模式。
+      Comfy Org 有自己的[代理工具](https://docs.comfy.org/agent-tools)：Comfy MCP 和 Comfy Agent。兩者都能用於 Comfy Cloud，也能用於許多電腦上的 ComfyUI。[查看與 ComfyUI-MCP 的比較](/zh-TW/local-vs-comfy-cloud)。如果你想用一個 MCP 伺服器同時涵蓋本機、遠端和雲端，請使用 `comfyui-mcp` 的雲端模式。
     </Note>
   </Tab>
   <Tab title="受組織管理 / 企業版 Claude Code">
@@ -146,7 +156,7 @@ ComfyUI MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —�
     <Note>
       上面這些 Claude 這一側的選單名稱與路徑只在一台受管機器上驗證過 —— 請把它們當成「該往哪裡找」
       的線索，而不是精確的字面標籤。HTTP 端點請保持在回送位址上：一旦繫結到非回送主機，除非你用
-      `--token` 設定共用密鑰，否則伺服器會拒絕啟動。參見[遠端連接器](/docs/remote-connector)。
+      `--token` 設定共用密鑰，否則伺服器會拒絕啟動。參見[遠端連接器](/remote-connector)。
     </Note>
   </Tab>
 </Tabs>
@@ -158,8 +168,8 @@ ComfyUI MCP 以 `comfyui-mcp` 之名發布在 npm 上，透過 `npx` 執行 —�
 只有在使用**側邊欄面板**時才需要。如果你是用 Claude Code 或其他 MCP 用戶端來操作 ComfyUI，
 就可以跳過這一步 —— 那條路徑走的是上面設定好的 MCP 伺服器。
 
-面板是純前端的 ComfyUI 擴充功能：它無法在你的電腦上啟動行程，所以**要由你自己啟動協調器**，
-再由面板連上去。
+面板是純前端的 ComfyUI 擴充功能：它無法在你的電腦上啟動行程。[應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)會替你啟動協調器，
+並讓它持續執行。如果想自己啟動，請執行下面的指令，面板會連上去：
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -177,11 +187,11 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 你的供應商登入與代理都留在本機，遠端主機上不會安裝任何東西。通道的細節請看
-[雲端部署](/docs/cloud-deployment)。
+[雲端部署](/cloud-deployment)。
 
 ## 4.（選用）權杖
 
-有些工具會用到 API 權杖。請在伺服器的 `env` 區塊中設定（請看[設定](/docs/configuration)）：
+有些工具會用到 API 權杖。請在伺服器的 `env` 區塊中設定（請看[設定](/configuration)）：
 
 - `CIVITAI_API_TOKEN` —— 受限的 CivitAI 下載
 - `HUGGINGFACE_TOKEN` —— 更高的 HuggingFace 速率限制

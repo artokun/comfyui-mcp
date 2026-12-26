@@ -1,6 +1,6 @@
 ---
 title: "Despliegue en la nube (RunPod)"
-description: "Despliega, conecta, supervisa y detén un pod GPU en la nube para ComfyUI sin salir del panel del agente — despliegue de un toque, un conmutador de host local⇄pod honesto, estado de coste/GPU en vivo y parada automática por inactividad. O controla un pod existente con un comando."
+description: "Despliega, conecta, supervisa y detén un pod GPU en la nube para ComfyUI sin salir del panel del agente — despliegue a través de tu agente, un conmutador de host local⇄pod honesto, estado de coste/GPU en vivo y parada automática por inactividad. O controla un pod existente con un comando."
 icon: "cloud"
 ---
 
@@ -9,9 +9,11 @@ ComfyUI en un **pod GPU en la nube** y contrólalo en lenguaje natural desde
 el agente que se ejecuta en **tu** máquina, con tu propia suscripción de
 Claude o ChatGPT.
 
+{/* video: Runpod */}
+
 <Note>
 El pod solo sirve **ComfyUI + Manager + la UI del panel del agente**. El
-cerebro del agente (el [orquestador del panel](/docs/es/panel)) se ejecuta
+cerebro del agente (el [orquestador del panel](/es/panel)) se ejecuta
 **en local en tu máquina** con tu propia suscripción — así que un pod en la
 nube nunca quema horas de GPU en el LLM, y ninguna clave API ni inicio de
 sesión del agente toca nunca la caja. Consulta
@@ -30,19 +32,26 @@ ComfyUI-Manager v2 van horneados, sin configuración:
 1. Pulsa **Deploy on RunPod** y elige una GPU (una RTX 5090 / cualquier
    tarjeta Blackwell o Ada funciona — la imagen entrega torch cu128).
 2. Conserva los valores por defecto de la plantilla: puerto HTTP **3000**
-   expuesto y un volumen de red montado en **`/workspace`**.
+   expuesto y el volumen montado en **`/workspace`**.
+   Pon el **disco del contenedor** en al menos **30 GB**.
 3. Espera a que el pod arranque. Una página «ComfyUI is starting…» que se
    refresca sola sirve hasta que está listo (~30–60 s de init de ComfyUI).
 
 Después salta a [Conectar desde tu máquina](#conectar-desde-tu-máquina).
 
+<Warning>
+**Qué conservas.** Los archivos de `/workspace` sobreviven a detener y reiniciar el pod.
+Si eliminas el pod, se eliminan también, salvo que lo crearas con un [volumen de red](https://docs.runpod.io/storage/network-volumes).
+Mientras el pod está detenido, [su disco sigue costando dinero](https://docs.runpod.io/pods/pricing).
+</Warning>
+
 ## Despliégalo y contrólalo desde el panel del agente (v0.44+)
 
 Desde **comfyui-mcp 0.44**, no tienes que tocar la consola de RunPod ni
-ejecutar un comando CLI — el [panel del agente](/docs/es/panel) tiene un
+ejecutar un comando CLI — el [panel del agente](/es/panel) tiene un
 **panel de control de RunPod** que despliega, conecta, supervisa y detiene
 un pod por ti, y la misma hoja de control se entrega en la
-[app móvil](/docs/es/mobile).
+[app móvil](/es/mobile).
 
 1. **Define tu clave una vez.** En la tarjeta **Claves API** del panel,
    pega tu `RUNPOD_API_KEY`. Se guarda en el servidor en
@@ -50,22 +59,24 @@ un pod por ti, y la misma hoja de control se entrega en la
 2. **Abre el panel de control de RunPod** desde la píldora de host en la
    barra de herramientas del panel (al principio lee **🟢 Local · tu
    equipo**).
-3. **Despliega o conecta.** Pulsa **Desplegar** para un pod de un toque
-   (pasa por el enlace de despliegue de la plantilla y se repliega entre
-   tipos de GPU / COMMUNITY→SECURE cuando la capacidad está justa), o elige
-   un pod existente **por nombre** en el desplegable y **Conectar**.
+3. **Despliega o conecta.** Desde el panel 1.3.0, **Desplegar pod nuevo** e **Iniciar**
+   se lo piden a tu agente. Debería decirte la tarjeta y el precio por hora, y preguntarte
+   antes de poner nada en marcha. Si la capacidad está justa, un pod nuevo prueba otros
+   tipos de GPU y pasa de la nube COMMUNITY a SECURE. También puedes abrir desde ahí la
+   página de RunPod, o elegir un pod existente **por nombre** y **Conectar**.
 4. **Míralo en vivo.** La tarjeta de estado muestra GPU / VRAM / tiempo
-   activo / **$·h** y una cuenta atrás de **parada automática por
+   activo / **\$·h** y una cuenta atrás de **parada automática por
    inactividad**, y la píldora de host pasa a
-   **🔵 RunPod · `<pod>` · GPU · $/h** — así que dónde se ejecuta un render
+   **🔵 RunPod · `<pod>` · GPU · \$/h** — así que dónde se ejecuta un render
    nunca es ambiguo. El agente instala tus nodos personalizados + LoRAs y
    descarga tus modelos en el pod, para que tengas **paridad exacta del
    lienzo** con tu equipo local.
-5. **Vuelve a local y detén.** **Usar local** retargetea el render a tu
-   propio equipo al instante; **Detener** apaga el pod. La parada
-   automática por inactividad (`RUNPOD_IDLE_STOP_MINUTES`, 15 por defecto;
-   solo cuenta mientras estás renderizando de verdad en el pod) es el
-   tope de coste si te olvidas.
+5. **Vuelve a local y detén.** **Usar local** devuelve el render a tu propio equipo al
+   instante. No detiene el pod, que sigue en marcha y costando dinero hasta que pulses
+   **Detener**. La parada automática por inactividad (`RUNPOD_IDLE_STOP_MINUTES`, 15 por
+   defecto) es el tope si te olvidas. Solo cuenta para el pod en uso y necesita tu clave
+   de RunPod.
+   Un pod que añadiste por su dirección, sin una clave de RunPod guardada aquí, nunca se detiene solo.
 
 **Interruptor hombre muerto (v0.47+).** La parada automática por
 inactividad vive en el proceso comfyui-mcp — si ese proceso muere (crash,
@@ -92,7 +103,7 @@ pasa `deadman:true` solo si esa imagen entrega nuestro watchdog.
 <Note>
 ¿Nuevo en alquilar GPUs para ComfyUI? El blog recorre todo el flujo de
 punta a punta:
-[Ejecuta ComfyUI en una GPU alquilada en la nube](/docs/blog/runpod-comfyui).
+[Ejecuta ComfyUI en una GPU alquilada en la nube](/blog/runpod-comfyui).
 </Note>
 
 El resto de esta página es el **camino manual / CLI** — sigue
@@ -143,7 +154,7 @@ opcionales `COMFYUI_AUTH_HEADER` / `COMFYUI_AUTH_SCHEME`) en el comando
 puerta mientras la página de inicio de sesión humana se queda arriba para
 los navegadores.
 
-Si la dirección de un ComfyUI con inicio de sesión viene, en cambio, de los ajustes de ComfyUI, el panel [pregunta una vez en cada navegador](/docs/es/panel#confirmar-una-dirección) antes de usarla. Si ComfyUI-MCP se actualizó solo desde la versión 1.2.7 o una anterior mientras `COMFYUI_URL` estaba definida en la shell, reinicia ComfyUI-MCP una vez.
+Si la dirección de un ComfyUI con inicio de sesión viene, en cambio, de los ajustes de ComfyUI, el panel [pregunta una vez en cada navegador](/es/panel#confirmar-una-dirección) antes de usarla. Si ComfyUI-MCP se actualizó solo desde la versión 1.2.7 o una anterior mientras `COMFYUI_URL` estaba definida en la shell, reinicia ComfyUI-MCP una vez.
 </Note>
 
 ### Quédate todo en tu máquina (sin Cloudflare)
@@ -165,7 +176,7 @@ página del pod alcance `ws://127.0.0.1:9199`).
 ¿Quieres una **alternativa autoalojada y estable** al túnel rápido de
 Cloudflare por defecto — tu propio dominio, sin nombre de host efímero,
 propiedad completa de ese salto — en lugar de cualquiera de los de
-arriba? Consulta [Relé autoalojado](/docs/es/self-hosted-relay).
+arriba? Consulta [Relé autoalojado](/es/self-hosted-relay).
 
 ## Topología: dónde se ejecuta el agente
 
@@ -182,7 +193,7 @@ arriba? Consulta [Relé autoalojado](/docs/es/self-hosted-relay).
 El pod entrega a propósito **ningún agente Node.js, ningún Agent SDK y
 ningún cliente LLM** — quemarían horas de GPU para nada. El bucle de
 razonamiento vive en tu máquina; el pod es un backend puro de ComfyUI.
-Este es el mismo [modelo de control remoto](/docs/es/panel) que usa el
+Este es el mismo [modelo de control remoto](/es/panel) que usa el
 panel del agente local, solo que con ComfyUI en una GPU en la nube en
 lugar de localhost.
 
@@ -202,6 +213,8 @@ instalación/sync/semilla completa y solo relanza ComfyUI.
 | Entradas / salidas | volumen `/workspace/input`, `/output` | **Sí** |
 | **Nodos personalizados** (instalaciones de agente/Manager) | volumen `/workspace/custom_nodes` (enlace simbólico) | **Sí** |
 | Instalación de ComfyUI + venv + Manager | imagen `/opt/ComfyUI` | Se vuelve a tirar con la imagen |
+
+Si eliminas el pod, también se eliminan las filas del volumen, salvo que `/workspace` sea un volumen de red.
 
 <Note>
 **Los nodos personalizados instalados en tiempo de ejecución sobreviven a
@@ -240,7 +253,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 
 No hace falta GPU en el momento de la construcción. Después crea una
 **plantilla de pod** de RunPod apuntada a tu imagen con el **puerto HTTP
-3000** expuesto y un **volumen de red en `/workspace`**.
+3000** expuesto y un **disco de volumen en `/workspace`**.
 
 El [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)
 es la referencia completa de construcción — el Dockerfile multi-etapa, los
@@ -261,4 +274,4 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 
 Para exponer **el propio comfyui-mcp** como servidor MCP alojado y
 autenticado (en lugar de desplegar ComfyUI), consulta
-[Conector remoto / alojado](/docs/es/remote-connector).
+[Conector remoto / alojado](/es/remote-connector).

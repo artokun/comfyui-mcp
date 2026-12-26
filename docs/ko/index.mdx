@@ -1,20 +1,42 @@
 ---
-title: "ComfyUI MCP"
+title: "ComfyUI-MCP"
 description: "ComfyUI를 위한 로컬 우선, 에이전트 네이티브 컨트롤 플레인 — 자연어로 이미지, 동영상, 오디오를 생성하고 워크플로우를 작성·실행하며 모델과 커스텀 노드를 관리하는 MCP 서버 + Claude Code 플러그인입니다. 로컬, 원격, 또는 Comfy Cloud에서 사용할 수 있습니다."
 icon: "house"
 ---
 
-**ComfyUI MCP**는 [ComfyUI](https://github.com/comfyanonymous/ComfyUI)를 위한 **로컬 우선, 에이전트
+ComfyUI에서 내 AI를 사용하세요. 캔버스 옆의 채팅이 열어 둔 워크플로우를 만들고 바꿉니다. Claude, ChatGPT, Gemini 요금제나 내 컴퓨터의 모델을 사용합니다.
+
+독립적인 오픈 소스 프로젝트입니다. Comfy Org에서 만든 것이 아닙니다.
+
+{/* video: launch film */}
+
+<Frame caption="스크린샷 준비 중">
+  <img src="../images/placeholder.svg" alt="작동 중인 ComfyUI-MCP — 스크린샷 준비 중" />
+</Frame>
+
+## 시작하기
+
+먼저 [ComfyUI](https://www.comfy.org/download)가 실행 중이어야 하고, 이 컴퓨터에서 바로 쓸 수 있는 AI 에이전트가 있어야 합니다. 예를 들면 이미 로그인된 Claude Code입니다.
+
+<Steps>
+  <Step title="앱 다운로드">
+    [Mac, Windows, Linux용 ComfyUI MCP 앱을 받아](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) 여세요.
+  </Step>
+  <Step title="ComfyUI 열기">
+    Agent Panel이 아직 없으면 앱에서 **Add and restart**(추가하고 재시작)를 누르세요. 그런 다음 **Open ComfyUI**(ComfyUI 열기)를 누르고, 사이드바에서 **ComfyUI-MCP** 탭을 열어 원하는 것을 말하세요. ComfyUI를 처음 시작하면 **템플릿** 창이 나타납니다. X를 눌러 닫으면 그 뒤에 에이전트 패널이 있습니다.
+  </Step>
+</Steps>
+
+[단계별 그림 보기](/ko/blog/desktop-app). Claude Code나 다른 MCP 클라이언트에서 작업하나요? 빠른 시작부터 보세요.
+
+**Windows에서는:** 앱과 설치 파일은 서명되어 있지만, 이 버전이 나온 지 얼마 안 된 동안에는 Windows 경고가 나타날 수 있습니다. 그러면 **추가 정보**(More info)를 누른 다음 **실행**(Run anyway)을 누르세요. 일부 백신 프로그램이 앱을 차단할 수도 있습니다. 그런 경우나 경고를 넘어가고 싶지 않은 경우에는 [대신 터미널을 쓰세요](/ko/blog/desktop-app#터미널을-쓰고-싶다면).
+
+**ComfyUI-MCP**는 [ComfyUI](https://github.com/comfyanonymous/ComfyUI)를 위한 **로컬 우선, 에이전트
 네이티브 컨트롤 플레인**입니다 — [MCP](https://modelcontextprotocol.io) 서버이자 Claude Code
 플러그인입니다. 실행 중인 ComfyUI 인스턴스 — **로컬**, **원격**, 또는
 **[Comfy Cloud](https://cloud.comfy.org)** — 에 AI 어시스턴트를 연결해, 이미지·동영상·오디오를
 생성하고, 워크플로우를 실행·작성하고, 모델과 커스텀 노드를 관리하고, 서버를 제어하는 일을 모두
-자연어로 할 수 있게 해줍니다. 단순한 프롬프트-투-이미지 브리지가 아니라, ComfyUI를 대신 운영해주는
-완전한 에이전트입니다.
-
-<Frame caption="스크린샷 준비 중">
-  <img src="../images/placeholder.svg" alt="작동 중인 ComfyUI MCP — 스크린샷 준비 중" />
-</Frame>
+자연어로 할 수 있게 해줍니다.
 
 <CardGroup cols={2}>
   <Card title="빠른 시작" icon="rocket" href="/docs/ko/quickstart">
@@ -30,6 +52,15 @@ icon: "house"
     환경 변수, 트랜스포트, 토큰, 원격 타겟팅 설정입니다.
   </Card>
 </CardGroup>
+
+## 무엇이 다른가요
+
+- **AI를 직접 고릅니다.** Claude, ChatGPT, Gemini 요금제, API 키 또는 내 컴퓨터의 모델을 사용하세요.
+- **열어 둔 워크플로우에서 작업합니다.** 에이전트가 캔버스에서 노드를 추가하고 연결하고 바꾸는 모습을 바로 볼 수 있습니다.
+- **무엇을 남길지 직접 정합니다.** 버전 1.2부터 요청마다 무엇이 바뀌었는지 볼 수 있습니다. 유지(Keep) 또는 되돌리기(Go back)를 누르세요.
+- **ComfyUI가 다른 곳에 있어도 됩니다.** 네트워크에 있는 ComfyUI나 Runpod Pod 같은 임대 컴퓨터에 연결하세요.
+
+Comfy도 자체 에이전트 도구를 만들며, 그쪽이 더 잘 맞을 수도 있습니다. [비교해 보기](/ko/local-vs-comfy-cloud).
 
 ## 할 수 있는 일
 
@@ -66,12 +97,7 @@ icon: "house"
 `comfyui-mcp`는 **로컬**과 **원격** ComfyUI를 위한 커뮤니티 MCP입니다 — 이것이 주요 대상입니다
 (Mac/Linux/Windows 설치, RunPod, VPS, LAN 등).
 
-**Comfy Cloud** 사용자를 위해 Comfy-Org는 Comfy 팀이 유지 관리하며 Comfy Cloud에서 실행되는
-[공식 에이전트 툴링](https://docs.comfy.org/agent-tools) — Comfy Cloud MCP(퍼블릭 베타)와
-Comfy In-App Agent(프라이빗 알파) — 을 제공합니다. GPU가 없거나 설정을 전혀 하고 싶지 않다면
-이를 사용하세요 ([나란히 비교](/docs/local-vs-comfy-cloud)). `comfyui-mcp`에도 커뮤니티 클라우드
-모드(`COMFYUI_API_KEY`)가 포함되어 있어, 하나의 MCP로 세 가지 배포 형태를 모두 하나의 설정에서
-대상으로 삼을 수 있습니다 — 본인의 작업 방식에 맞는 것을 고르세요.
+Comfy Org는 자체 [에이전트 도구](https://docs.comfy.org/agent-tools)인 Comfy MCP와 Comfy Agent를 제공합니다. 둘 다 Comfy Cloud에서 작동하고, 많은 컴퓨터의 ComfyUI에서도 작동합니다. [ComfyUI-MCP와 비교해 보세요](/ko/local-vs-comfy-cloud). `comfyui-mcp`도 `COMFYUI_API_KEY`를 설정하면 Comfy Cloud를 사용할 수 있습니다.
 
 ---
 

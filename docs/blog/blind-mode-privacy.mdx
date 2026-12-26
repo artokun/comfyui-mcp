@@ -24,7 +24,7 @@ gets full credit for this one — read that promise the way a security reviewer
 would, and then did the obvious test: turned Blind ON, asked the agent to call
 `get_image` on a recent output filename, and watched the pixels come back
 **normally**. The toggle gated the panel's own image feed — render notifications,
-`panel_show_media` — and nothing else. The headless ComfyUI MCP tools
+`panel_show_media` — and nothing else. The headless ComfyUI-MCP tools
 (`get_image`, `view_image`) fetch bytes straight from ComfyUI's HTTP `/view`
 endpoint, and they'd never heard of Blind.
 

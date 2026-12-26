@@ -1,15 +1,15 @@
 ---
 title: "Hızlı başlangıç"
-description: "Claude Code'a ComfyUI MCP ekleyin ve ilk görselinizi üretin."
+description: "Claude Code'a ComfyUI-MCP ekleyin ve ilk görselinizi üretin."
 icon: "rocket"
 ---
 
 <Steps>
   <Step title="Çalışan bir ComfyUI örneğiniz olsun">
     [ComfyUI Desktop](https://www.comfy.org/download) kurun ya da
-    [kaynaktan çalıştırın](https://github.com/comfyanonymous/ComfyUI), sonra başlatın. ComfyUI MCP,
+    [kaynaktan çalıştırın](https://github.com/comfyanonymous/ComfyUI), sonra başlatın. ComfyUI-MCP,
     yerel bir kurulumu ve portunu (8188 / 8000) otomatik olarak algılar. Uzak bir örneği
-    hedeflemek için [Yapılandırma](/docs/configuration) sayfasına bakın.
+    hedeflemek için [Yapılandırma](/configuration) sayfasına bakın.
   </Step>
 
   <Step title="MCP sunucusunu Claude Code'a ekleyin">
@@ -33,7 +33,7 @@ icon: "rocket"
 
   <Step title="Yeniden bağlanın">
     `comfyui` sunucusuna bağlanmak için Claude Code'da `/mcp` çalıştırın (ya da Claude Code'u
-    yeniden başlatın). ComfyUI MCP araçlarının kullanılabilir hale geldiğini görmelisiniz.
+    yeniden başlatın). ComfyUI-MCP araçlarının kullanılabilir hale geldiğini görmelisiniz.
   </Step>
 
   <Step title="Bir şeyler üretin">
@@ -41,10 +41,10 @@ icon: "rocket"
 
     > Sisli bir ormanda suluboya bir tilki görseli üret.
 
-    Perde arkasında bu, [`generate_image`](/docs/tools/image-generation) çağrısını yapar; bir
+    Perde arkasında bu, [`generate_image`](/tools/image-generation) çağrısını yapar; bir
     txt2img iş akışı kurar, bir checkpoint'i otomatik seçer, kuyruğa alır ve bir `prompt_id`
     döndürür. Tamamlanan görsel, tamamlanma bildirimiyle gelir —
-    [`get_image (action:"view")`](/docs/tools/assets-images) ile görüntüleyin.
+    [`get_image (action:"view")`](/tools/assets-images) ile görüntüleyin.
   </Step>
 </Steps>
 

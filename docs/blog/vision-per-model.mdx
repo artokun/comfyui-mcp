@@ -48,11 +48,11 @@ Every attached image is resolved from its ComfyUI ref into inline base64 and
 sent, every time, to every model. Then one of three things happens:
 
 <Note>
-Two backends are declared `vision: false` in `agent-backend.ts` and opt out of this
-entirely: **agy** and **pi**, the third-party headless coding-agent CLIs. Neither
-documents any image input in the mode we drive it in, so there is nothing to attempt
-and nothing to strip — the capability is reported as absent up front rather than
-discovered by a rejected request.
+One backend is declared `vision: false` in `agent-backend.ts` and opts out of this
+entirely: **pi**, a third-party headless coding-agent CLI. It documents no image input
+in the mode we drive it in, so there is nothing to attempt and nothing to strip — the
+capability is reported as absent up front rather than discovered by a rejected request.
+_Updated December 2026: **agy** (Antigravity) was on this list too. It takes images now._
 </Note>
 
 1. **The model sees it.** Great — that's the point.

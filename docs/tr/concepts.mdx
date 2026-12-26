@@ -6,7 +6,7 @@ icon: "diagram-project"
 
 ## Zihinsel model
 
-ComfyUI MCP, **çalışan bir ComfyUI örneği** üzerinde ince, iyi tanımlanmış bir
+ComfyUI-MCP, **çalışan bir ComfyUI örneği** üzerinde ince, iyi tanımlanmış bir
 katmandır. Araçların çoğu o örnekle HTTP/WebSocket API'si üzerinden konuşur;
 bu yüzden ComfyUI yerel, uzak (`--comfyui-url`) ya da
 [Comfy Cloud](https://cloud.comfy.org) (`COMFYUI_API_KEY`) olsun aynı şekilde
@@ -43,7 +43,7 @@ bu yüzden ComfyUI yerel, uzak (`--comfyui-url`) ya da
   Parmak kuralı: bağlı sunucuyu **okuyan ya da çalıştıran** her şey her kipte
   çalışır; **yazılım kuran ya da diskteki dosyalara dokunan** her şey yerel bir
   kurulum ister. Tam özellik denklik tablosu
-  [Yapılandırma → Dağıtım kipleri](/docs/tr/configuration#dağıtım-kipleri)
+  [Yapılandırma → Dağıtım kipleri](/tr/configuration#dağıtım-kipleri)
   sayfasındadır.
 </Note>
 
@@ -58,12 +58,12 @@ arkasına körlemesine yeniden kuyruk eklemeyi bırakır:
   QUEUE WARNING ekler; böylece ajan onun arkasına yığılmaz.
 - **Takılma saptama** — ComfyUI'ye edilgen bir WebSocket çalışan istemi /
   düğümü / ilerlemeyi izler; eşiğin ötesinde ilerlemeyi bırakan bir adım
-  ([`COMFYUI_MCP_STALL_S`](/docs/tr/configuration#panel-orkestratörü-ve-köprü),
+  ([`COMFYUI_MCP_STALL_S`](/tr/configuration#panel-orkestratörü-ve-köprü),
   varsayılan 180 sn) ajanın sonraki turuna tek satırlık bir STALL/BACKLOG notu
   ekler.
 - **Yükselen iptal** — `queue` (action:"cancel") keser, işin gerçekten
   durduğunu **doğrular**
-  ([`COMFYUI_MCP_INTERRUPT_S`](/docs/tr/configuration#görev-izleme) içinde,
+  ([`COMFYUI_MCP_INTERRUPT_S`](/tr/configuration#görev-izleme) içinde,
   varsayılan 30 sn), sonra `/free`'ye yükselir ve hâlâ ölmüyorsa işlemeyi
   WEDGED bildirir (`restart_comfyui` önererek); `clear_pending` bekleyen tüm
   işleri aynı çağrıda düşürür.

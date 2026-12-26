@@ -159,7 +159,7 @@ endpoint que simplemente no tiene API de capacidad; una guarda que no
 puede ejecutarse no es un veredicto — pero tampoco es una confirmación,
 y el texto lo dice.
 
-Consulta [Backends → Entrada de audio](/docs/es/backends#entrada-de-audio--qué-backends-con-honestidad)
+Consulta [Backends → Entrada de audio](/es/backends#entrada-de-audio--qué-backends-con-honestidad)
 para lo que hace cada uno de los demás proveedores.
 
 ## Configuración con un comando
@@ -289,7 +289,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**Medido, no prometido** — puntuaciones de la [Arena de LLM](/docs/es/arena)
+**Medido, no prometido** — puntuaciones de la [Arena de LLM](/es/arena)
 en la escala real de 10 escenarios (mejor de 3, cada resultado verificado
 contra un servidor ComfyUI en vivo, RTX 4090):
 
@@ -401,7 +401,7 @@ empresa — se enchufa como el proveedor **Endpoint personalizado**:
 1. Ajustes de ComfyUI → **Comfy MCP Agent → Endpoint personalizado** →
    define la **URL base del endpoint** (incluye el `/v1`, p. ej.
    `http://192.168.1.20:8000/v1`).
-   Salvo que la dirección sea `localhost`, `127.0.0.1` o `[::1]`, el panel [pregunta una vez en cada navegador](/docs/es/panel#confirmar-una-dirección) antes de usarla.
+   Salvo que la dirección sea `localhost`, `127.0.0.1` o `[::1]`, el panel [pregunta una vez en cada navegador](/es/panel#confirmar-una-dirección) antes de usarla.
 2. Si el servidor necesita una clave: **Configurar clave API…** — una
    entrada enmascarada; la clave la guarda el orquestador `0600` en
    `~/.comfyui-mcp`, nunca en los ajustes de ComfyUI ni en el chat.
@@ -428,7 +428,7 @@ modelo.
 
 Puntuaciones de tramo local en la escala completa de 10 escenarios (RTX
 4090, ComfyUI 0.27, temperatura 0 — consulta la
-[página de la Arena](/docs/es/arena) para la escala de tareas y la
+[página de la Arena](/es/arena) para la escala de tareas y la
 clasificación de todos los tramos incluidos frontier y alojados):
 
 | Modelo | Tamaño | Puntuación /20 |
@@ -458,10 +458,10 @@ pero no pueden criticar visualmente los resultados.
 
 ## El panel lateral con un modelo local
 
-El [agente del panel](/docs/es/panel) gana un **backend de Ollama** junto
+El [agente del panel](/es/panel) gana un **backend de Ollama** junto
 a Claude / ChatGPT / Gemini: elige **Ollama (local)** en el selector de
 backend y el orquestador controla tu grafo en vivo con un modelo local
-— sin cuenta, sin clave API, totalmente sin conexión. El modelo ve el
+— sin cuenta, sin clave API. El modelo ve el
 router de 6 herramientas (las 3 metaherramientas compactas de comfyui
 más `panel_list_tools` / `panel_describe_tool` / `panel_call_tool` para
 el lienzo en vivo), así que incluso un modelo de 4B no se ahoga en
@@ -503,4 +503,4 @@ puedan encontrarse el camino.
   la herramienta con call_tool»).
 - **ComfyUI no es alcanzable** — el modo compacto solo cambia el
   *registro* de herramientas; la configuración de conexión es idéntica
-  a cualquier otra (consulta [Configuración](/docs/es/configuration)).
+  a cualquier otra (consulta [Configuración](/es/configuration)).

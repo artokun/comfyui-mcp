@@ -4,13 +4,15 @@ description: "面板代理可以跑在任意 LLM 上：用你自己的訂閱 / �
 icon: "shuffle"
 ---
 
-[側邊欄面板](/docs/zh-TW/panel) 代理是**與供應商無關的**。選 **Claude**、**ChatGPT**、
+[側邊欄面板](/zh-TW/panel) 代理是**與供應商無關的**。選 **Claude**、**ChatGPT**、
 **Gemini** 或 **Ollama（本機）**，對應的代理就會在背景跑 —— 訂閱類不需要 API 金鑰，
 本機模型連帳號都不需要。Ollama 後端還能說**任何相容 OpenAI 的端點**（OpenRouter、
 DeepSeek、GLM、MiMo、vLLM、LM Studio），所以「帶上你自己的模型」涵蓋從自己 GPU 上
 免費的 4B 到前沿的一切。所有供應商共享同一套即時畫布工具、同一份模型知識、同一種
-一次性工作流程載入、同一道成本護欄。[LLM 競技場](/docs/zh-TW/arena) 用真實 ComfyUI 任務
+一次性工作流程載入、同一道成本護欄。[LLM 競技場](/zh-TW/arena) 用真實 ComfyUI 任務
 給其中任何一個打分。
+
+{/* video: episode 3 */}
 
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
@@ -40,12 +42,8 @@ GLM / Ollama / LM Studio / llama.cpp / OpenRouter / 自訂端點
   訂閱使用者：用下面的 **Antigravity**。
 - **Antigravity（Google 訂閱）** — 從 [antigravity.google](https://antigravity.google)
   安裝官方 Antigravity CLI，跑一次 `agy` 並完成 Google 登入（AI Pro/Ultra 和免費檔）。
-  後端每輪用 `agy -p` 驅動，帶 `--continue` 對話連續性，從 `agy models` 讀即時模型
-  目錄，並透過一份合併安全的工作區 `.agents/mcp_config.json` 接上 ComfyUI + 面板
-  MCP 工具。能力按設計減少（沒有文件化的機器可讀事件流）：最終答覆文本會流進來，
-  但沒有按工具的進度，也沒有影像輸入。對話連續性用 `agy --continue`（帳號最近的那段
-  對話），所以一次只跑一個 antigravity 分頁 —— 第二個分頁，或終端裡一個互動式
-  `agy` 工作階段，可能搶走執行緒。`COMFYUI_MCP_ANTIGRAVITY_MODEL` 釘死模型，
+  後端使用 `agy acp`，並從 `agy models` 讀取即時模型目錄。回答和思考過程會串流顯示，你能看到每個正在執行的工具，可以中途停止一輪，它也能看圖片。對話會從上次停下的地方繼續。ComfyUI 和面板的工具會加到 Antigravity 自己的設定檔 `~/.gemini/config/mcp_config.json`，你的其他項目維持不變。所有 Antigravity 分頁共用這個檔案，所以一次只用一個：同時開兩個時，面板工具可能會指向錯誤的分頁。
+  `COMFYUI_MCP_ANTIGRAVITY_MODEL` 釘死模型，
   `COMFYUI_MCP_ANTIGRAVITY_PATH` 指向非標準安裝。
 - **Grok** — 安裝 Grok CLI（xAI / Grok Build）並跑一次 `grok` 登入；後端以 ACP 模式
   驅動它。Grok 沒就緒時，面板也提供一行面板內 OAuth 登入。
@@ -81,8 +79,8 @@ GLM / Ollama / LM Studio / llama.cpp / OpenRouter / 自訂端點
 - **自訂端點** — 沒有登入流程。在 設定 → 自訂端點 把它指向任何相容 OpenAI 的
   `/v1`（vLLM、DeepSeek、Together、Azure、遠端 llama-server）；伺服器需要金鑰就在那裡
   加上（遮罩輸入，由協調器按 0600 儲存）。請看
-  [本機 LLM → 自訂端點](/docs/zh-TW/local-llms#自訂端點任何相容-openai-的伺服器)。
-  如果 Ollama 或自訂端點的位址來自 ComfyUI 的設定，並且不是 `localhost`、`127.0.0.1` 或 `[::1]`，面板在使用之前會[在每個瀏覽器中詢問一次](/docs/zh-TW/panel#確認位址)。
+  [本機 LLM → 自訂端點](/zh-TW/local-llms#自訂端點任何相容-openai-的伺服器)。
+  如果 Ollama 或自訂端點的位址來自 ComfyUI 的設定，並且不是 `localhost`、`127.0.0.1` 或 `[::1]`，面板在使用之前會[在每個瀏覽器中詢問一次](/zh-TW/panel#確認位址)。
 
 ### 連線時的就緒與引導
 
@@ -97,7 +95,7 @@ Ollama 是存在的二進位（守護程式停了會在連線時體面降級）�
   （對 Ollama 那是安裝 + 拉模型，不是登入）。
 - 如果你儲存的供應商選擇不可用，面板會**自動切到一個就緒的供應商**（你儲存的偏好在
   你配好之後會恢復）。
-- 未就緒供應商的那一行會變成**「去設定」動作**，給正在工作的代理種一條設定提示。
+- 未就緒供應商的那一行會變成<strong>「去設定」動作</strong>，給正在工作的代理種一條設定提示。
 
 ## 每個供應商怎麼驅動
 
@@ -108,14 +106,14 @@ Ollama 是存在的二進位（守護程式停了會在連線時體面降級）�
 |---|---|---|---|---|
 | 驅動 | Claude Agent SDK —— 持久流式工作階段 | `codex app-server` JSON-RPC | `gemini --acp`（Agent Client Protocol） | 直接 HTTP —— Ollama `/api/chat` 或任何相容 OpenAI 的 `/v1/chat/completions`；後端擁有整個代理迴圈 |
 | 驗證 | claude.ai OAuth | ChatGPT 登入 | Google 登入 | 無（本機）/ bearer 金鑰（託管） |
-| 即時畫布工具 | 行程內 SDK MCP 伺服器 | 回送 streamable-HTTP MCP | 回送 streamable-HTTP MCP | 同一回送 MCP 上的 [6 工具路由器](/docs/zh-TW/local-llms) |
+| 即時畫布工具 | 行程內 SDK MCP 伺服器 | 回送 streamable-HTTP MCP | 回送 streamable-HTTP MCP | 同一回送 MCP 上的 [6 工具路由器](/zh-TW/local-llms) |
 | 無介面 `comfyui` MCP | 行程內 | 設定宣告的 stdio | 設定宣告的 stdio | 路由器後面的精簡工具模式 stdio 子行程 |
 
 `panel_*` 工具定義住在**一份共享清單**裡，註冊到每一條路徑上，所以即時畫布面
 （包括 `panel_clear` / `panel_restart_comfyui` 的破壞性確認門禁）在各供應商之間
 完全一樣。對等是自動的 —— 沒有哪條路徑重新實作一個工具。Ollama / 任意 LLM 後端還會
 把兩套工具面都包在六個路由器工具後面，免得小型模型被 schema 淹死 —— 請看
-[本機 LLM 與其他代理](/docs/zh-TW/local-llms)。
+[本機 LLM 與其他代理](/zh-TW/local-llms)。
 
 ## 能力對照表
 
@@ -224,12 +222,12 @@ Grok、Antigravity、pi、Copilot）跑的是它們自己的代理二進位，�
 發布 —— `list_packs`，它的動作覆寫技能（`skill_list`、`skill_read`）、安裝包
 （`list`、`read_workflow`）和伺服器的模板（`list_templates`）—— 再加上本機 GPU vs
 付費 API 護欄（`action: "check_runtime"`）以及一次性 `panel_load_workflow`。請看
-[技能、包與執行成本](/docs/tools/skills-knowledge)。
+[技能、包與執行成本](/tools/skills-knowledge)。
 
 ## 參見
 
-- [側邊欄面板](/docs/zh-TW/panel) —— 完整的面板體驗
-- [本機 LLM 與其他代理](/docs/zh-TW/local-llms) —— 6 工具路由器、模型要求、Hermes / OpenClaw / Copilot 設定
-- [LLM 競技場](/docs/zh-TW/arena) —— 用真實 ComfyUI 任務給你的模型打分
-- [技能、包與執行成本](/docs/tools/skills-knowledge) —— 對等 + 成本工具
+- [側邊欄面板](/zh-TW/panel) —— 完整的面板體驗
+- [本機 LLM 與其他代理](/zh-TW/local-llms) —— 6 工具路由器、模型要求、Hermes / OpenClaw / Copilot 設定
+- [LLM 競技場](/zh-TW/arena) —— 用真實 ComfyUI 任務給你的模型打分
+- [技能、包與執行成本](/tools/skills-knowledge) —— 對等 + 成本工具
 - 設計文件：[`design/agent-backend-injection.md`](https://github.com/artokun/comfyui-mcp/blob/main/design/agent-backend-injection.md)

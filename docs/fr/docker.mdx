@@ -30,7 +30,7 @@ votre client MCP, en atteignant ComfyUI en HTTP simple via `COMFYUI_URL`.
     Le défaut. ComfyUI tourne directement sur votre machine ; le client MCP
     lance `npx -y comfyui-mcp@latest`, qui détecte automatiquement
     l'installation locale et son port. Aucune config nécessaire. Voir
-    [Installation](/docs/fr/installation).
+    [Installation](/fr/installation).
   </Card>
   <Card title="npx local + ComfyUI dockerisé / distant" icon="docker">
     ComfyUI tourne dans un conteneur (ou sur un autre hôte) ; le client MCP
@@ -112,9 +112,9 @@ le vôtre d'après sa propre doc ; le fichier compose d'exemple a une
   `security_opt: [seccomp:unconfined]`.
 - `comfyui-mcp` lui-même n'a **aucune dépendance GPU/CUDA** — les hôtes
   ROCm sont entièrement pris en charge. Le
-  [panneau agent](/docs/fr/panel) est une **extension ComfyUI**, pas un
+  [panneau agent](/fr/panel) est une **extension ComfyUI**, pas un
   service, et il est optionnel quand un frontend externe est votre surface.
 - [`docker/runpod/`](https://github.com/artokun/comfyui-mcp/tree/main/docker/runpod)
   dans ce dépôt est une **image cloud RunPod orientée CUDA** (voir
-  [Déploiement cloud](/docs/fr/cloud-deployment)), pas une image ComfyUI
+  [Déploiement cloud](/fr/cloud-deployment)), pas une image ComfyUI
   à usage général — les utilisateurs AMD ne devraient pas commencer là.

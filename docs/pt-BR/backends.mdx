@@ -4,7 +4,7 @@ description: "O agente do painel roda em QUALQUER LLM: Claude, ChatGPT, Gemini, 
 icon: "shuffle"
 ---
 
-O agente do [painel lateral](/docs/pt-BR/panel) é **agnóstico em relação
+O agente do [painel lateral](/pt-BR/panel) é **agnóstico em relação
 ao provedor**. Escolha **Claude**, **ChatGPT**, **Gemini** ou **Ollama
 (local)** e o agente correspondente roda em segundo plano — assinaturas
 não precisam de chave de API, e modelos locais não precisam de conta
@@ -14,8 +14,10 @@ com a OpenAI** (OpenRouter, DeepSeek, GLM, MiMo, vLLM, LM Studio), então
 a fronteira. Todos os provedores compartilham as mesmas ferramentas de
 canvas ao vivo, o mesmo conhecimento de modelos, os mesmos carregamentos
 de workflow de uma vez, a mesma proteção de custo. A
-[Arena de LLMs](/docs/pt-BR/arena) pontua qualquer um deles em tarefas
+[Arena de LLMs](/pt-BR/arena) pontua qualquer um deles em tarefas
 reais do ComfyUI.
+
+{/* video: episode 3 */}
 
 ```
 panel (pick a provider) ⇄ loopback bridge ⇄ orchestrator (Claude · ChatGPT · Gemini · any LLM) ⇄ your graph
@@ -55,16 +57,8 @@ dizendo isso. O placeholder do compositor segue o backend ativo
 - **Antigravity (assinatura Google)** — instale a CLI oficial do
   Antigravity em [antigravity.google](https://antigravity.google), rode
   `agy` uma vez e conclua o Google Sign-In (AI Pro/Ultra e faixas
-  gratuitas). O backend conduz `agy -p` por turno com continuidade de
-  conversa `--continue`, lê o catálogo de modelos ao vivo de `agy models`,
-  e liga as ferramentas MCP do ComfyUI + painel por um
-  `.agents/mcp_config.json` de workspace seguro para merge. Capacidades
-  reduzidas de propósito (sem stream de eventos documentado e legível por
-  máquina): o texto da resposta final entra em stream, mas não há
-  progresso por ferramenta nem entrada de imagem. A continuidade da
-  conversa usa `agy --continue` (a conversa mais recente da conta), então
-  rode UMA aba do antigravity por vez — uma segunda aba, ou uma sessão
-  interativa `agy` num terminal, pode roubar o fio.
+  gratuitas).
+  O backend usa `agy acp` e lê o catálogo de modelos ao vivo de `agy models`. As respostas e o raciocínio chegam em stream, você vê cada ferramenta enquanto ela roda, pode parar um turno, e ele consegue ver imagens. Uma conversa continua de onde parou. As ferramentas do ComfyUI e do painel são adicionadas ao arquivo de configuração do próprio Antigravity, `~/.gemini/config/mcp_config.json`, e suas outras entradas ficam como estão. Todas as abas do Antigravity compartilham esse arquivo, então use UMA por vez: com duas abertas, as ferramentas do painel podem acabar apontando para a aba errada.
   `COMFYUI_MCP_ANTIGRAVITY_MODEL` pina um modelo,
   `COMFYUI_MCP_ANTIGRAVITY_PATH` aponta para uma instalação não padrão.
 - **Grok** — instale a CLI do Grok (xAI / Grok Build) e rode `grok` uma
@@ -112,8 +106,8 @@ dizendo isso. O placeholder do compositor segue o backend ativo
   llama-server remoto) em Configurações → Endpoint personalizado;
   adicione uma chave de API lá se o servidor precisar (entrada mascarada,
   guardada 0600 pelo orquestrador). Veja
-  [LLMs locais → Endpoint personalizado](/docs/pt-BR/local-llms#endpoint-personalizado-qualquer-servidor-compatível-com-a-openai).
-  Se o endereço do Ollama ou do endpoint personalizado vem das configurações do ComfyUI e não é `localhost`, `127.0.0.1` nem `[::1]`, o painel [pergunta uma vez em cada navegador](/docs/pt-BR/panel#confirmar-um-endereço) antes de usá-lo.
+  [LLMs locais → Endpoint personalizado](/pt-BR/local-llms#endpoint-personalizado-qualquer-servidor-compatível-com-a-openai).
+  Se o endereço do Ollama ou do endpoint personalizado vem das configurações do ComfyUI e não é `localhost`, `127.0.0.1` nem `[::1]`, o painel [pergunta uma vez em cada navegador](/pt-BR/panel#confirmar-um-endereço) antes de usá-lo.
 
 ### Prontidão e onboarding no Conectar
 
@@ -147,7 +141,7 @@ ao provedor (injeção de dependência). Cada provedor é um adapter:
 |---|---|---|---|---|
 | Driver | Claude Agent SDK — sessão persistente em stream | JSON-RPC do `codex app-server` | `gemini --acp` (Agent Client Protocol) | HTTP direto — `/api/chat` do Ollama ou qualquer `/v1/chat/completions` compatível com a OpenAI; o backend possui o loop agentic inteiro |
 | Auth | OAuth do claude.ai | login do ChatGPT | login do Google | nenhuma (local) / chave bearer (hospedado) |
-| Ferramentas de canvas ao vivo | servidor MCP SDK em processo | MCP streamable-HTTP de loopback | MCP streamable-HTTP de loopback | o [roteador de 6 ferramentas](/docs/pt-BR/local-llms) sobre o mesmo MCP de loopback |
+| Ferramentas de canvas ao vivo | servidor MCP SDK em processo | MCP streamable-HTTP de loopback | MCP streamable-HTTP de loopback | o [roteador de 6 ferramentas](/pt-BR/local-llms) sobre o mesmo MCP de loopback |
 | MCP `comfyui` headless | em processo | stdio declarado na config | stdio declarado na config | subprocesso stdio em modo compacto atrás do roteador |
 
 As definições de ferramenta `panel_*` vivem numa **lista compartilhada**,
@@ -158,7 +152,7 @@ automática — nenhum caminho reimplementa uma ferramenta. O backend
 Ollama/qualquer-LLM adicionalmente envolve as duas superfícies de
 ferramenta atrás de seis ferramentas de roteador para modelos pequenos
 não afogarem em schemas — veja
-[LLMs locais e outros agentes](/docs/pt-BR/local-llms).
+[LLMs locais e outros agentes](/pt-BR/local-llms).
 
 ## Matriz de capacidades
 
@@ -309,15 +303,15 @@ publicada como uma ferramenta MCP que qualquer backend pode chamar —
 os pacotes de instalador (`list`, `read_workflow`) e os templates do
 servidor (`list_templates`) — mais a proteção local-GPU-vs-API-paga
 (`action: "check_runtime"`) e o `panel_load_workflow` de uma vez. Veja
-[Skills, pacotes e custo de runtime](/docs/tools/skills-knowledge).
+[Skills, pacotes e custo de runtime](/tools/skills-knowledge).
 
 ## Veja também
 
-- [Painel lateral](/docs/pt-BR/panel) — a UX completa do painel
-- [LLMs locais e outros agentes](/docs/pt-BR/local-llms) — o roteador de 6
+- [Painel lateral](/pt-BR/panel) — a UX completa do painel
+- [LLMs locais e outros agentes](/pt-BR/local-llms) — o roteador de 6
   ferramentas, requisitos do modelo, setup Hermes/OpenClaw/Copilot
-- [Arena de LLMs](/docs/pt-BR/arena) — pontue O SEU modelo em tarefas reais
+- [Arena de LLMs](/pt-BR/arena) — pontue O SEU modelo em tarefas reais
   do ComfyUI
-- [Skills, pacotes e custo de runtime](/docs/tools/skills-knowledge) — as
+- [Skills, pacotes e custo de runtime](/tools/skills-knowledge) — as
   ferramentas de paridade + custo
 - Design doc: [`design/agent-backend-injection.md`](https://github.com/artokun/comfyui-mcp/blob/main/design/agent-backend-injection.md)

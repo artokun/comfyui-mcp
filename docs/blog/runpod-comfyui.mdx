@@ -1,6 +1,6 @@
 ---
 title: "ComfyUI on RunPod: Rent a Cloud GPU"
-description: "Run ComfyUI on a RunPod cloud GPU with one-tap deploy, custom nodes and models, clear host switching, live pricing, and idle auto-stop cost control."
+description: "Run ComfyUI on a RunPod cloud GPU: ask your agent to deploy it, with custom nodes and models, clear host switching, live pricing, and idle auto-stop cost control."
 keywords:
   - ComfyUI RunPod
   - ComfyUI cloud GPU
@@ -16,12 +16,12 @@ keywords:
 
 _July 21, 2026_
 
-Want to run ComfyUI on a cloud GPU without touching a terminal? With
+Want to run ComfyUI on a cloud GPU from the panel you already use? With
 comfyui-mcp's **first-party RunPod connector** (≥ v0.44.0) you rent a GPU pod by
 the hour and drive it in natural language from the same [Agent Panel](../panel) you
 already use locally. Ask the agent to deploy a pod, it boots **your** ComfyUI
 environment — your custom nodes, your LoRAs, your models — and you render on it.
-One tap flips back to your local rig when you're done. This guide covers the full
+One tap flips back to your local rig, and **Stop** ends the GPU charge. This guide covers the full
 loop: deploy, manage, render, and stop without leaving the panel or your phone.
 
 ## Why rent a GPU for ComfyUI?
@@ -39,11 +39,10 @@ the pod runs the full comfyui-mcp environment, so the agent installs your custom
 nodes and LoRAs and downloads your models onto it. You get exact canvas parity on
 the pod, not a stripped-down stand-in.
 
-## Deploy ComfyUI on RunPod in one tap
+## Deploy ComfyUI on RunPod by asking
 
 The `runpod` tool's `create` action deploys the project's own RunPod template
-(`artokun/comfyui-mcp-runpod`) through a referral deploy link — no console
-clicking, no template hunting. Just ask:
+(`artokun/comfyui-mcp-runpod`) — no console clicking, no template hunting. Just ask:
 
 ```
 Deploy a RunPod pod and connect to it
@@ -56,8 +55,11 @@ instead of an error.
 
 Already have a pod running? Manage any live pod by ID with the connector's
 tools — **status**, **start**, **stop**, **troubleshoot**, and **connect** — all
-from the panel. The Deploy action is confirm-armed so you never spin up a billable
-GPU by accident.
+from the panel. From panel 1.3.0, the **Deploy new pod** and **Start**
+buttons send this same request to your agent. It should tell you the card and the
+price per hour, and ask before it spends anything. Next to **Deploy new pod**, you can
+also open RunPod's own page through our referral link, which supports the project. If you
+deploy there, set the container disk to at least 30 GB.
 
 ## Your exact environment on the pod
 
@@ -70,9 +72,16 @@ comfyui-mcp stack as your desktop, the agent reproduces your canvas on it:
 
 The result is that the workflow you were editing locally renders **the same** on
 the pod. For the full picture of what persists across pod restarts (models,
-custom nodes, user settings all live on the network volume) and how the topology
+custom nodes and user settings all live in `/workspace`) and how the topology
 keeps your Claude/ChatGPT login on your own machine, see
 [Cloud deployment](../cloud-deployment).
+
+<Warning>
+Files in `/workspace` survive stopping and restarting the pod. Deleting the pod deletes
+them too, unless you made it with a
+[network volume](https://docs.runpod.io/storage/network-volumes). While a pod is stopped,
+[its disk still costs money](https://docs.runpod.io/pods/pricing).
+</Warning>
 
 ## Honest host switching — you always know where a render runs
 
@@ -81,7 +90,7 @@ burning your local GPU, or vice versa. The panel toolbar shows an unambiguous
 **host pill**:
 
 - 🟢 **Local · &lt;your rig&gt;** — rendering on your own machine.
-- 🔵 **RunPod · &lt;pod&gt; · GPU · $/hr** — rendering on the rented pod.
+- 🔵 **RunPod · &lt;pod&gt; · GPU · \$/hr** — rendering on the rented pod.
 
 That pill is driven by a `comfyui_target` broadcast pushed on **every retarget**,
 so it's never stale — it reflects where the next render will actually execute. A
@@ -96,13 +105,16 @@ never guessed.
 
 A rented GPU costs real money every hour it runs, so the connector is built to
 keep you honest about spend. The live status broadcast (`runpod_status`) surfaces
-a card with **GPU / VRAM / uptime / $·hr** so the meter is always visible.
+a card with **GPU / VRAM / uptime / \$·hr** so the meter is always visible.
 
 The budget backstop is **idle auto-stop**: after N minutes of inactivity the
-connector stops the pod for you — but **only when you're actually rendering on
-it**, so it never yanks a pod out from under an active session. Tune the window
+connector stops the pod for you. It only counts for the pod in use, and it needs your
+RunPod key. **Use Local** doesn't stop the pod, so press **Stop** when you're done with
+it. Tune the window
 with `RUNPOD_IDLE_STOP_MINUTES`. A countdown shows in the status card so there are
 no surprises.
+
+A pod you added by its address, without a RunPod key saved here, never stops by itself.
 
 <Warning>
 Renting a GPU bills by the hour — the idle auto-stop is your safety net, not a
@@ -120,7 +132,7 @@ Everything above works from a **panel control modal** on the desktop and a
 
 <Card title="Desktop panel modal" href="../panel">
   Host banner, live status card, pod dropdown by name, and Connect / Start / Stop
-  / Use-Local buttons plus a confirm-armed Deploy — right in the ComfyUI sidebar.
+  / Use-Local buttons plus Deploy new pod, which asks your agent — right in the ComfyUI sidebar.
 </Card>
 
 <Card title="Mobile control sheet" href="../mobile">
@@ -137,11 +149,12 @@ again → stop**, with the host pill honest at every step.
 
 ## How much does RunPod cost for ComfyUI?
 
-You pay by the **GPU-hour**, only while the pod runs. A 24 GB card (RTX 4090 /
-A5000 class — plenty for most image work and krea2) runs roughly **$0.30–0.70/hr**
+You pay for the **GPU** only while the pod runs. Its disk costs money until you delete
+the pod, and more per GB while the pod is stopped. A 24 GB card (RTX 4090 /
+A5000 class — plenty for most image work and krea2) runs roughly **\$0.30–0.70/hr**
 on RunPod; bigger Blackwell cards cost more. The connector keeps that number in
-front of you: the status card shows **$·hr** live, and **idle auto-stop** ends
-billing when you walk away. A typical session — deploy, render a batch, stop — is
+front of you: the status card shows **\$·hr** live, and **idle auto-stop** can end
+the GPU charge if you walk away from the pod you're using. A typical session — deploy, render a batch, stop — is
 cents to a couple of dollars, not a monthly bill.
 
 ## Which RunPod GPU is best for ComfyUI?
@@ -160,12 +173,13 @@ you still get a working pod.
    WSL fiddling. Secrets are stored server-side in `~/.comfyui-mcp/.env`.
 3. **(Optional) Set `RUNPOD_IDLE_STOP_MINUTES`** to your comfort window for the
    idle auto-stop.
-4. **Ask the agent to deploy**: "Deploy a RunPod pod and connect to it." Confirm
-   the armed Deploy.
+4. **Ask the agent to deploy**: "Deploy a RunPod pod and connect to it." Answer
+   its question about the card and the price.
 5. **Render.** Load your workflow — the agent reproduces your nodes, LoRAs, and
    models on the pod — and generate. The host pill reads 🔵 RunPod.
 6. **Flip back or stop.** One tap of **Use Local** returns to your rig; **Stop**
-   ends billing when you're done.
+   ends the GPU charge. Delete the pod on RunPod to end the disk charge too, but save your
+   files first.
 
 RunPod serves ComfyUI on **port 3000** by convention (nginx front, ComfyUI on
 3001 inside), and the connector targets 3000 for you — nothing to configure.
@@ -173,9 +187,9 @@ RunPod serves ComfyUI on **port 3000** by convention (nginx front, ComfyUI on
 ## The short version
 
 If you've ever wanted to run ComfyUI in the cloud without abandoning your custom
-canvas, this is the path: one-tap deploy of a pod that runs **your** exact
+canvas, this is the path: ask your agent for a pod that runs **your** exact
 environment, an honest pill that tells you where every render lands, and idle
-auto-stop so a forgotten pod doesn't drain your wallet. Set your
+auto-stop as a backstop for the pod you're using. Set your
 `RUNPOD_API_KEY` once, then rent a GPU the same way you talk to your local one.
 
 Related reading: [Cloud deployment](../cloud-deployment) for the pod image and

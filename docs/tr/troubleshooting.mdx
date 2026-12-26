@@ -28,7 +28,7 @@ pip install -U comfyui_manager
 # then remove/disable the old custom_nodes/ComfyUI-Manager clone and restart
 ```
 
-[RunPod imajı](/docs/cloud-deployment) zaten Manager v4 ile geliyor.
+[RunPod imajı](/cloud-deployment) zaten Manager v4 ile geliyor.
 
 **`useCmCli: true` hakkında not:** cm-cli yedeği, Manager'ın CLI'sini bir alt süreç
 olarak çalıştırır, dolayısıyla **yerel dosya sistemine** ihtiyaç duyar — uzak/`--tunnel`
@@ -137,7 +137,7 @@ COMFYUI_MCP_TUNNEL_BACKEND=relay COMFYUI_MCP_RELAY_URL=wss://<your-relay> \
   npx -y comfyui-mcp@latest connect https://<pod-url>
 ```
 
-İlgili bir ileti olan `quick tunnel <name> is no longer reachable`, çalışan bir tünelin kaybolduğu ve değiştirilmekte olduğu anlamına gelir; herhangi bir işlem gerektirmez. Röle kurulumu için bkz. [kendi barındırdığınız röle](/docs/tr/self-hosted-relay).
+İlgili bir ileti olan `quick tunnel <name> is no longer reachable`, çalışan bir tünelin kaybolduğu ve değiştirilmekte olduğu anlamına gelir; herhangi bir işlem gerektirmez. Röle kurulumu için bkz. [kendi barındırdığınız röle](/tr/self-hosted-relay).
 
 `Cloudflare deleted quick tunnel <name>` iletisi, Cloudflare'in tüneli sildiği anlamına gelir; makineniz bir süre çevrimdışı veya uykuda kaldığında böyle olur. Bu da herhangi bir işlem gerektirmez: comfyui-mcp artık çalışmayan URL'yi duyurmayı bırakır ve yeni bir tünel açar, yeni URL duyurulur duyurulmaz panel de kendiliğinden yeniden bağlanır. Cloudflare 30 dakika içinde dört tüneli silerse comfyui-mcp bunları değiştirmeyi bırakır ve günlüğe `has stopped requesting replacements` yazar; ağ bağlantınızın kararlı olduğundan emin olun, sonra `connect` komutunu yeniden çalıştırın.
 
@@ -157,7 +157,7 @@ Panel özel düğümünü de kontrol edin: eski bir kurulumdan kalma olarak bir 
 biriminde** (RunPod'da `/workspace`) duruyorsa, o kopya imajın kendini otomatik
 güncelleyen kopyasını gölgeler.
 `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main` çalıştırın
-ya da `comfyui-agent-panel` paketini ComfyUI Manager'dan yeniden kurun ([hangi sürümü seçmeli](/docs/tr/panel#kurulum)); ardından
+ya da `comfyui-agent-panel` paketini ComfyUI Manager'dan yeniden kurun ([hangi sürümü seçmeli](/tr/panel#kurulum)); ardından
 ComfyUI'yi yeniden başlatıp tarayıcı sekmesini zorla yenileyin (Ctrl+Shift+R).
 
 ## Port yönlendirmeli uzak ComfyUI yerel sanılıyor (dstack, SSH tünelleri)
@@ -201,13 +201,13 @@ dışarıdan birebir aynı görünür ve çözümleri birbirinin tersidir; bu y�
 etmek, kontrol etmekten kötüdür.
 
 Ajanınıza soracağınız iki soru bunları birbirinden ayırır —
-bkz. [Hiçbir şey söylemediğinde](/docs/using-tools#when-it-says-nothing). İstemci
+bkz. [Hiçbir şey söylemediğinde](/using-tools#when-it-says-nothing). İstemci
 tarafındaki bir izin engelinin bu sunucuya hiç ulaşmadığını unutmayın; dolayısıyla
 aşağıdaki günlüklerin hiçbirinde görünmez.
 
 ## Yerel modeller: araç çağrıları başarısız oluyor ya da model araçları "göremiyor"
 
-- **İlk hamle: [ince ayarlı modelimizi](/docs/local-llms#our-fine-tuned-local-models-free-recommended) kullanın** —
+- **İlk hamle: [ince ayarlı modelimizi](/local-llms#our-fine-tuned-local-models-free-recommended) kullanın** —
   `ollama pull artokun/gemma4-comfyui-mcp:e4b` (panelin Ollama varsayılanı).
   Doğrudan comfyui-mcp araç takımı üzerinde eğitilmiş bir Gemma 4'tür ve "yanlış
   araç / bozuk argüman" hatalarının çoğunu kutudan çıktığı haliyle ortadan kaldırır
@@ -216,7 +216,7 @@ aşağıdaki günlüklerin hiçbirinde görünmez.
 - **gemma3'ün Ollama'da yerel araç çağırma desteği yoktur** — desteklenmiyor;
   yukarıdaki ince ayarımızı, hazır `gemma4` (e4b+), `qwen3` ya da `llama3.1+`
   kullanın.
-- Küçük modeller için [kompakt araç modunu](/docs/local-llms) açın — bu
+- Küçük modeller için [kompakt araç modunu](/local-llms) açın — bu
   **varsayılan değildir**, bu yüzden sunucuyu `--compact` (ya da
   `COMFYUI_MCP_TOOL_MODE=compact`) ile başlatın. Bu olmadan şemanın tamamı küçük
   bir bağlamı taşırır ve model araç adları uydurmaya başlar.

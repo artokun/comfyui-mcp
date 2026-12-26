@@ -1,0 +1,61 @@
+---
+title: "The new Agent Panel: see what changed, and undo it"
+description: "Agent Panel 1.2 outlines the nodes the agent changed, lets you undo a whole turn, and tells you in the chat why a run failed."
+---
+
+_by [artokun](https://github.com/artokun) · December 25, 2026_
+
+Agent Panel puts an AI agent in ComfyUI's sidebar, where it can edit the workflow you have open. In version 1.2 you can see what it changed on the canvas, and undo all of it with one button.
+
+Here the agent was asked to make the image 1280 by 720, use 12 steps, and not run the workflow.
+
+<Frame caption="Two nodes outlined, with the changed values listed in the chat">
+  <img src="/images/blog/panel-changes.webp" alt="A workflow with KSampler and EmptySD3LatentImage outlined in blue. The chat lists width 1024 to 1280, height 1024 to 720 and steps 8 to 12, with the buttons Keep and Go back" />
+</Frame>
+
+The nodes it touched are outlined, and the chat lists each old and new value. Added, removed and reconnected nodes are listed too. Moving or resizing a node isn't. From panel 1.3.0, those show as one line, "Layout changed".
+
+**Keep** accepts the changes. **Go back** restores the graph from before that turn. A turn is one request and everything the agent did in reply. From panel 1.3.0, **Go back** asks first if you've edited the graph since, because going back removes your edits too. Version 1.2 doesn't ask after every kind of edit, such as moving a node or typing a seed. The buttons stay on the latest set of changes only.
+
+## When a run fails
+
+When a run fails or can't start, the chat now says why, with a button to have the agent fix it.
+
+<Frame>
+  <img src="/images/blog/panel-failed-run.webp" alt="The chat says The run didn't start. Load VAE: ae.safetensors isn't available for vae_name. Below are the buttons Fix it and Show node" />
+</Frame>
+
+**Fix it** has the agent repair the workflow and run it again. It's told to make the smallest change that works, and to ask before anything that costs money. **Show node** moves the canvas to the problem, so you can fix it yourself.
+
+## Something to start with
+
+An empty chat used to show the same four examples every time. Now it reads the open workflow and suggests things that fit: build something if the canvas is blank, find missing nodes if there are any, or run and improve what's there.
+
+<Frame>
+  <img src="/images/blog/panel-start.webp" alt="An empty chat titled What should we make?, with suggestions such as Run it and fix anything that fails" />
+</Frame>
+
+## Your canvas stays in view
+
+Media, [CivitAI](./civitai-in-comfyui), [Apps](./micro-apps), [Training](./lora-trainer-p1) and [Cloud](./runpod-comfyui) are now labelled buttons beside the chat, or in a row above it when the panel is narrow. Each opens in a drawer beside the panel, so you can still see the canvas and your workflow tabs. If you need more room, a button makes the drawer wider.
+
+<Frame>
+  <img src="/images/blog/panel-drawer.webp" alt="The Apps drawer open between the chat and the canvas" />
+</Frame>
+
+You can add one more button: [Calliope](./calliope), a story-to-video app by Benji. In ComfyUI, open **Settings**, choose **Comfy MCP Agent**, find **Features**, and turn on **Show Calliope**.
+
+The header shows which agent and model you're talking to. A green dot means you're connected. Once your agent is connected, the panel no longer asks you to choose one.
+
+## Get it
+
+If you already have the panel:
+
+1. Update the panel to 1.3.0 or later. In ComfyUI Manager, click the version number on the panel's card, choose the entry with the highest version number, and press **Install** in that list. Don't use **Update** or **Update All** for the panel: they can install an older version. The [setup steps](../panel#setup) have the details, also for Manager 3.x. If you installed the panel from Nightly or git, run `git pull` in its folder instead. Then restart ComfyUI.
+2. Update ComfyUI-MCP, the program that runs the agent. If you start it from a terminal, stop it and run `npx -y comfyui-mcp@latest connect`. If you use the app, open its **Settings** and press **Update** when it is offered. If ComfyUI runs on another computer, you need both updates.
+
+If you're new, [the app](./desktop-app) installs ComfyUI-MCP and adds the panel for you.
+
+The [full changelog](https://github.com/artokun/comfyui-mcp-panel/blob/main/CHANGELOG.md) has the fixes, including long chats that stay responsive and workflows that stay editable after you reopen them. If the agent changes a value or a connection and the chat doesn't list it, [file an issue](https://github.com/artokun/comfyui-mcp-panel/issues) with the smallest workflow that does it.
+
+Comfy has its own agent too. [See how they compare](../local-vs-comfy-cloud).

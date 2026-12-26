@@ -1,12 +1,14 @@
 ---
 title: "Cloud deployment (RunPod)"
-description: "Deploy, connect, monitor, and stop a cloud GPU pod for ComfyUI without leaving the Agent Panel — one-tap deploy, an honest local⇄pod host switch, live cost/GPU status, and idle auto-stop. Or drive an existing pod with one command."
+description: "Deploy, connect, monitor, and stop a cloud GPU pod for ComfyUI without leaving the Agent Panel — deploy through your agent, an honest local⇄pod host switch, live cost/GPU status, and idle auto-stop. Or drive an existing pod with one command."
 icon: "cloud"
 ---
 
 Don't have a local GPU — or want a bigger one on demand? Deploy ComfyUI to a
 **cloud GPU pod** and drive it in natural language from the agent running on
 **your** machine, on your own Claude or ChatGPT subscription.
+
+{/* video: Runpod */}
 
 <Note>
 The pod only serves **ComfyUI + Manager + the Agent Panel UI**. The agent's brain
@@ -25,12 +27,19 @@ ComfyUI-Manager v2 are baked in, no setup:
 
 1. Click **Deploy on RunPod** and pick a GPU (an RTX 5090 / any Blackwell or Ada
    card works — the image ships cu128 torch).
-2. Keep the template defaults: HTTP port **3000** exposed and a network volume
-   mounted at **`/workspace`**.
+2. Keep the template defaults: HTTP port **3000** exposed and the volume mounted
+   at **`/workspace`**.
+   Set the **container disk** to at least **30 GB**.
 3. Wait for the pod to come up. An auto-refreshing "ComfyUI is starting…" page
    serves until it's ready (~30–60s ComfyUI init).
 
 Then jump to [Connect from your machine](#connect-from-your-machine).
+
+<Warning>
+**What you keep.** Files in `/workspace` survive stopping and restarting the pod.
+Deleting the pod deletes them too, unless you made it with a [network volume](https://docs.runpod.io/storage/network-volumes).
+While a pod is stopped, [its disk still costs money](https://docs.runpod.io/pods/pricing).
+</Warning>
 
 ## Deploy & control it from the Agent Panel (v0.44+)
 
@@ -44,19 +53,21 @@ ships in the [mobile app](./mobile).
    the browser.
 2. **Open the RunPod control panel** from the host pill in the panel toolbar (it
    reads **🟢 Local · your rig** to start).
-3. **Deploy or connect.** Hit **Deploy** for a one-tap pod (it routes through the
-   template's deploy link and falls back across GPU types / COMMUNITY→SECURE when
-   capacity is tight), or pick an existing pod **by name** from the dropdown and
-   **Connect**.
-4. **Watch it live.** The status card shows GPU / VRAM / uptime / **$·hr** and an
+3. **Deploy or connect.** From panel 1.3.0, **Deploy new pod** and **Start** ask your
+   agent to do it. It should tell you the card and the price per hour, and ask before it
+   starts anything. If capacity is tight, a new pod falls back across GPU types and from
+   COMMUNITY to SECURE cloud. You can also open RunPod's own page from there, or pick an
+   existing pod **by name** and **Connect**.
+4. **Watch it live.** The status card shows GPU / VRAM / uptime / **\$·hr** and an
    **idle auto-stop** countdown, and the host pill flips to **🔵 RunPod · `<pod>` ·
-   GPU · $/hr** — so where a render runs is never ambiguous. The agent installs
+   GPU · \$/hr** — so where a render runs is never ambiguous. The agent installs
    your custom nodes + LoRAs and downloads your models onto the pod, so you get
    **exact canvas parity** with your local rig.
 5. **Switch back and stop.** **Use Local** retargets rendering to your own rig
-   instantly; **Stop** shuts the pod down. Idle auto-stop
-   (`RUNPOD_IDLE_STOP_MINUTES`, default 15; only counts while you're actually
-   rendering on the pod) is the cost backstop if you forget.
+   instantly. It doesn't stop the pod, which keeps running and costing money until you
+   press **Stop**. Idle auto-stop (`RUNPOD_IDLE_STOP_MINUTES`, default 15) is the backstop if you
+   forget. It only counts for the pod in use, and it needs your RunPod key.
+   A pod you added by its address, without a RunPod key saved here, never stops by itself.
 
 **Dead-man switch (v0.47+).** Idle auto-stop lives in the comfyui-mcp process —
 if that process dies (crash, closed laptop), the backstop used to die with it
@@ -106,7 +117,7 @@ the pod.
 To finish, with `connect` still running on your own machine, open the pod's ComfyUI in
 your browser **using the pairing link `connect` prints** (`https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>`
 — needed once per pod), open the **ComfyUI-MCP** tab (**Agent** up to version 1.2.2) in the sidebar, and click **Connect**. Already
-opened the pod without it? Open the panel's connection menu (click the status pill at the
+opened the pod without it? Open the panel's connection menu (click the gear at the
 top of the panel) and paste the printed code into the pairing card at the top; on panels
 0.15.189 and older the field is under **Settings → Advanced → Pairing code**.
 The panel only trusts a tunnel advertised by the comfyui-mcp you paired with, so
@@ -189,6 +200,8 @@ persist. A warm restart does no full install/sync/seed and just relaunches Comfy
 | **Custom nodes** (agent/Manager installs) | volume `/workspace/custom_nodes` (symlinked) | **Yes** |
 | ComfyUI install + venv + Manager | image `/opt/ComfyUI` | Re-pulled with the image |
 
+Deleting the pod deletes the volume rows too, unless `/workspace` is a network volume.
+
 <Note>
 **Custom nodes installed at runtime survive a restart.** `custom_nodes` is
 symlinked to `/workspace/custom_nodes`; on each boot the image's baked nodes (Agent
@@ -220,7 +233,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 ```
 
 No GPU is needed at build time. Then create a RunPod **Pod template** pointed at
-your image with **HTTP port 3000** exposed and a **network volume at `/workspace`**.
+your image with **HTTP port 3000** exposed and a **volume disk at `/workspace`**.
 
 The [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)
 is the full build reference — the multi-stage Dockerfile, the exact ComfyUI launch

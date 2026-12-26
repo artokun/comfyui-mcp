@@ -1,0 +1,67 @@
+---
+title: "Calliope：在 ComfyUI 裡製作短片"
+description: "Benji 的故事轉影片應用程式 Calliope，現在可以在 ComfyUI 的聊天旁邊開啟。代理負責寫故事、劇本和鏡頭，哪些內容要算圖由你決定。"
+---
+
+_作者：[artokun](https://github.com/artokun) · 2026 年 12 月 25 日_
+
+現在你可以直接在 ComfyUI 裡做短片了。故事轉影片應用程式 Calliope 會在 [Agent Panel](/zh-TW/panel) 的聊天旁邊開啟；Agent Panel 是把 AI 代理放進側邊欄的 ComfyUI 擴充功能。代理負責寫，哪些內容要算圖由你決定。
+
+來看一個例子。這次的請求是做一部叫《The Last Lamp》的短片：年邁的燈塔看守人 Mara 撿到一封瓶中信，信上的日期是明天。代理寫了三個故事節拍（故事中的主要時刻）、一份兩場戲的劇本，還有用來生成 Mara 圖片的提示詞。
+
+提示詞寫到了 Mara 的辮子、外套，以及掛在脖子上的黃銅鑰匙，但請求和提示詞都沒提到這是一位女性。代理在摘要裡說提示詞沒有寫明性別，並建議生成前先補上。那張圖片是在沒補上的情況下生成的，結果出現的是一位老先生。
+
+接著，代理列出不相符的地方，重寫了一份寫明 Mara 是女性的提示詞，並在儲存的角色描述裡加上「woman」（女性）。
+
+<Frame caption="上方：新的提示詞。下方：第一張圖片，畫面中是一名男性。">
+  <img src="/images/blog/calliope-mara.webp" alt="檢查視窗：新的提示詞寫明兩個視角都是同一位女性，附上的第一張圖片卻是一位穿深藍色外套的老先生" />
+</Frame>
+
+<Frame caption="Calliope 開在畫布上方，代理就在旁邊">
+  <img src="/images/blog/calliope-story.webp" alt="Calliope 裡《The Last Lamp》的 Story（故事）頁面，左側面板中是 ComfyUI-MCP 代理" />
+</Frame>
+
+## Calliope 是什麼
+
+[Calliope](https://github.com/benjiyaya/Calliope) 是 Benji 開發的故事轉影片應用程式，[Benji's AI Playground](https://www.youtube.com/@benjisaiplayground) 頻道也是由 Benji 經營。一個專案會經過四個階段：故事、素材、劇本和影片。它把你的角色、場景地點和鏡頭集中在一起，並用 ComfyUI 工作流程算圖。片段都完成後，就能匯出成一部完整的影片。
+
+Calliope 也能當作獨立的應用程式執行。搭配 Agent Panel 1.2 以上版本時，它會開在畫布上方，面板裡的代理也能在其中工作。
+
+## 誰做什麼
+
+**代理負責寫。** 它可以草擬故事和劇本、設定角色和鏡頭、加入工作流程，也會查看完成的圖片和片段來做檢查。你也可以在 Calliope 的頁面上自己編輯故事、劇本和鏡頭。
+
+**你負責算圖。** 在 Calliope 裡，代理無法自行開始算圖。它會填好提示詞，然後跳出一個視窗，讓你閱讀、修改，再按下 **Generate**（生成）或 **Cancel**（取消）。
+
+<Frame caption="提示詞已經準備好。在你按下 Generate 之前，不會開始算圖。">
+  <img src="/images/blog/calliope-review.webp" alt="標題為「Review the prompt and the references, then generate」（檢查提示詞和參考圖，然後生成）的視窗，裡面有 Mara 的提示詞，以及 Cancel 和 Generate 按鈕" />
+</Frame>
+
+按下 **Generate** 之前，請先把提示詞讀過一遍。影片尤其要注意，因為算一次可能要花很久。
+
+**代理也會告訴你它想修正什麼。** 瓶子那場戲算完後，代理說 Mara 的臉、辮子和衣服在各個影格之間都保持一致。它也說，瓶子上的紙看起來像酒標，如果原本要表現的是瓶中信，故事的力道就會變弱。它建議在提示詞裡加一句：一封捲起來的手寫信，封在玻璃瓶裡，瓶身上沒有標籤。
+
+<Frame caption="代理對瓶子鏡頭的意見。這部影片還是草稿。">
+  <img src="/images/blog/calliope-look.webp" alt="代理對一個已完成鏡頭的意見，旁邊是 Calliope 的 Projects（專案）頁面，上面有《The Last Lamp》" />
+</Frame>
+
+## 動手試試
+
+你需要最新版本的 [Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel)，以及最新版本的 [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp)，也就是把代理連上 ComfyUI 的程式。如果兩個都還沒有，[應用程式](/zh-TW/blog/desktop-app)會幫你一次裝好。代理使用你的 Claude、ChatGPT 或 Gemini 方案，也可以透過 Ollama 使用本機模型。
+
+1. 在 ComfyUI 裡開啟**設定**（Settings），選擇 **Comfy MCP Agent**，找到**功能**（Features），再開啟**顯示 Calliope**（Show Calliope）。這個選項預設是關閉的。如果沒看到它，代表你的面板版本比 1.2 舊。請[在 ComfyUI Manager 裡](/zh-TW/panel#設定)更新。
+2. 從面板的工具列開啟 **Calliope**，按下**安裝 Calliope**（Install Calliope）。它會顯示每個步驟，完成後就會開啟。
+3. Calliope 一開始沒有任何工作流程。請代理從內附的範例中加入一個，並告訴你需要哪些模型檔案。這些範例用 Krea 2 生成圖片，用 MiniMax H3 生成影片。你也可以加入自己的工作流程。
+4. 先從小一點的請求開始：「做一部關於燈塔看守人的短片，主角是一位名叫 Mara 的老婦人。寫三個故事節拍和一份兩場戲的劇本，然後把她的圖片準備好，讓我來生成。」
+
+若要把片段匯出成一部影片，執行 Calliope 的電腦上還需要安裝 [ffmpeg](https://ffmpeg.org/download.html)。
+
+## 謝謝你，Benji
+
+Calliope 是 Benji 的作品，而且是開源的。面板安裝的版本是[一個 fork](https://github.com/artokun/Calliope/tree/panel-embed)，加上了讓它能在聊天旁邊執行的部分。Calliope 的 About（關於）頁面有 Benji 的頻道、Discord、X 和 GitHub 連結。如果 Calliope 在面板裡出了問題，請[回報給面板專案](https://github.com/artokun/comfyui-mcp-panel/issues)。如果你用它做了影片，記得給 Benji 看看。
+
+<Frame>
+  <img src="/images/blog/calliope-about.webp" alt="Calliope 的 About 頁面，上面有 Benji 的 YouTube、Discord、X 和 GitHub 連結" />
+</Frame>
+
+Comfy 也有自家的代理。[看看兩者有何不同](/zh-TW/local-vs-comfy-cloud)。

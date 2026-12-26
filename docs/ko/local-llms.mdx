@@ -139,7 +139,7 @@ ComfyUI"*라고 답했습니다. 패널 시스템 프롬프트가 그래프 연�
 없는 모든 엔드포인트에서 오디오를 막을 것입니다. 실행할 수 없는 가드는
 판결이 아닙니다 — 확인도 아니며, 문구가 그렇게 말합니다.
 
-다른 모든 제공자가 하는 일은 [백엔드 → 오디오 입력](/docs/ko/backends#오디오-입력--어느-백엔드가-정직하게-지원하는가)을
+다른 모든 제공자가 하는 일은 [백엔드 → 오디오 입력](/ko/backends#오디오-입력--어느-백엔드가-정직하게-지원하는가)을
 참고하세요.
 
 ## 원커맨드 설정
@@ -259,7 +259,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**약속이 아니라 측정** — [LLM 아레나](/docs/ko/arena) 점수가 실제 10시나리오
+**약속이 아니라 측정** — [LLM 아레나](/ko/arena) 점수가 실제 10시나리오
 사다리에서 (best of 3, 모든 결과가 라이브 ComfyUI 서버에 대해 검증됨, RTX 4090):
 
 | 태그 | VRAM (q4) | 아레나 점수 | 기본 대비 |
@@ -282,7 +282,7 @@ ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see ca
 | `:12b` | Gemma 4 12B | ~8 GB | 가장 강한 단 |
 
 패널의 Ollama 백엔드는 **`:e4b`를 기본**으로 합니다 — 백엔드 선택기에서
-**Ollama (로컬)**을 고르면 모델을 받은 뒤 그냥 동작합니다. 계정 없음,
+<strong>Ollama (로컬)</strong>을 고르면 모델을 받은 뒤 그냥 동작합니다. 계정 없음,
 API 키 없음, 토큰당 비용 없음.
 
 **비전 주의: 이 태그들은 현재 텍스트 전용입니다.** 지금의 GGUF 익스포트가
@@ -355,7 +355,7 @@ OpenAI, 다른 상자의 llama-server, 회사의 게이트웨이 — 가
 
 1. ComfyUI 설정 → **Comfy MCP Agent → 커스텀 엔드포인트** → 
    **엔드포인트 기본 URL**을 설정하세요 (`/v1`을 포함, 예: `http://192.168.1.20:8000/v1`).
-   주소가 `localhost`, `127.0.0.1`, `[::1]`이 아니면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/docs/ko/panel#주소-확인).
+   주소가 `localhost`, `127.0.0.1`, `[::1]`이 아니면 패널은 사용하기 전에 [브라우저마다 한 번 묻습니다](/ko/panel#주소-확인).
 2. 서버가 키를 필요로 하면: **API 키 설정…** — 마스킹된 입력. 키는
    오케스트레이터가 `~/.comfyui-mcp`에 `0600`으로 저장하며, ComfyUI
    설정이나 채팅에는 절대 없습니다.
@@ -378,7 +378,7 @@ Ollama (또는 OpenAI 호환 엔드포인트)와 대화하는 어떤 MCP 하네�
 
 전체 10시나리오 사다리의 로컬 티어 점수 (RTX 4090, ComfyUI 0.27,
 temperature 0 — 작업 사다리와 프런티어 및 호스팅 모델을 포함한
-전체 티어 리더보드는 [아레나 페이지](/docs/ko/arena)를 참고):
+전체 티어 리더보드는 [아레나 페이지](/ko/arena)를 참고):
 
 | 모델 | 크기 | 점수 /20 |
 | --- | --- | --- |
@@ -404,10 +404,10 @@ llama3.1:8b의 도구 형식 규율이 이 카탈로그에서 무너집니다 (�
 
 ## 로컬 모델로 사이드바 패널 쓰기
 
-[패널 에이전트](/docs/ko/panel)가 Claude / ChatGPT / Gemini 옆에
-**Ollama 백엔드**를 얻습니다: 백엔드 선택기에서 **Ollama (로컬)**을 고르면
+[패널 에이전트](/ko/panel)가 Claude / ChatGPT / Gemini 옆에
+**Ollama 백엔드**를 얻습니다: 백엔드 선택기에서 <strong>Ollama (로컬)</strong>을 고르면
 오케스트레이터가 로컬 모델로 라이브 그래프를 구동합니다 — 계정 없음, API
-키 없음, 완전히 오프라인. 모델은 6도구 라우터를 봅니다 (컴팩트 comfyui
+키 없음. 모델은 6도구 라우터를 봅니다 (컴팩트 comfyui
 메타 도구 3개 더하기 라이브 캔버스용 `panel_list_tools` / `panel_describe_tool` /
 `panel_call_tool`). 그래서 4B 모델도 스키마에 빠지지 않습니다. 기본 모델:
 **`artokun/gemma4-comfyui-mcp:e4b`** — [자체 gemma4
@@ -439,4 +439,4 @@ Claude Code **플러그인 엑스트라** (스킬, 슬래시 명령어, 훅, 설
   이름입니다 — call_tool로 도구를 실행하세요").
 - **ComfyUI에 닿을 수 없음** — 컴팩트 모드는 도구 *등록*만 바꿉니다.
   연결 설정은 다른 모든 설정과 동일합니다
-  ([설정](/docs/ko/configuration) 참고).
+  ([설정](/ko/configuration) 참고).

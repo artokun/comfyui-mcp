@@ -154,7 +154,7 @@ simplesmente não tem uma API de capacidade; uma proteção que não
 consegue rodar não é um veredito — mas também não é uma confirmação, e
 o texto diz isso.
 
-Veja [Backends → Entrada de áudio](/docs/pt-BR/backends#entrada-de-áudio--quais-backends-com-honestidade)
+Veja [Backends → Entrada de áudio](/pt-BR/backends#entrada-de-áudio--quais-backends-com-honestidade)
 para o que cada outro provedor faz.
 
 ## Configuração com um comando
@@ -282,7 +282,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**Medido, não prometido** — pontuações da [Arena de LLMs](/docs/pt-BR/arena)
+**Medido, não prometido** — pontuações da [Arena de LLMs](/pt-BR/arena)
 na escada real de 10 cenários (melhor de 3, cada resultado verificado
 contra um servidor ComfyUI ao vivo, RTX 4090):
 
@@ -392,7 +392,7 @@ empresa — entra como o provedor **Endpoint personalizado**:
 1. Configurações do ComfyUI → **Comfy MCP Agent → Endpoint personalizado**
    → defina a **URL base do endpoint** (inclua o `/v1`, por exemplo
    `http://192.168.1.20:8000/v1`).
-   A não ser que o endereço seja `localhost`, `127.0.0.1` ou `[::1]`, o painel [pergunta uma vez em cada navegador](/docs/pt-BR/panel#confirmar-um-endereço) antes de usá-lo.
+   A não ser que o endereço seja `localhost`, `127.0.0.1` ou `[::1]`, o painel [pergunta uma vez em cada navegador](/pt-BR/panel#confirmar-um-endereço) antes de usá-lo.
 2. Se o servidor precisa de uma chave: **Definir chave de API…** — uma
    entrada mascarada; a chave é guardada `0600` pelo orquestrador em
    `~/.comfyui-mcp`, nunca nas configurações do ComfyUI ou no chat.
@@ -416,7 +416,7 @@ conjunto idêntico de tarefas contra um ComfyUI *ao vivo* e verifica cada
 desfecho contra o servidor, nunca contra as afirmações do modelo.
 
 Pontuações da faixa local na escada completa de 10 cenários (RTX 4090,
-ComfyUI 0.27, temperature 0 — veja a [página da Arena](/docs/pt-BR/arena)
+ComfyUI 0.27, temperature 0 — veja a [página da Arena](/pt-BR/arena)
 para a escada de tarefas e o ranking de todas as faixas inclusive
 fronteira e hospedados):
 
@@ -446,10 +446,10 @@ visualmente os resultados.
 
 ## O painel lateral num modelo local
 
-O [agente do painel](/docs/pt-BR/panel) ganha um **backend Ollama** ao
+O [agente do painel](/pt-BR/panel) ganha um **backend Ollama** ao
 lado de Claude / ChatGPT / Gemini: escolha **Ollama (local)** no seletor
 de backend e o orquestrador conduz o seu grafo ao vivo com um modelo
-local — sem conta, sem chave de API, totalmente offline. O modelo vê o
+local — sem conta, sem chave de API. O modelo vê o
 roteador de 6 ferramentas (as 3 meta-ferramentas compactas do comfyui
 mais `panel_list_tools` / `panel_describe_tool` / `panel_call_tool` para
 o canvas ao vivo), então mesmo um modelo 4B não afoga em schemas. Modelo
@@ -486,4 +486,4 @@ ainda encontrarem o caminho.
   nomes de ferramenta, não dados — rode a ferramenta com call_tool").
 - **ComfyUI inalcançável** — o modo compacto só muda o *registro* de
   ferramentas; a config de conexão é idêntica a qualquer outro setup
-  (veja [Configuração](/docs/pt-BR/configuration)).
+  (veja [Configuração](/pt-BR/configuration)).

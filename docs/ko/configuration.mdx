@@ -116,7 +116,7 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 [@picoSols](https://github.com/picoSols)가 기여했습니다.
 
 <Note>
-  **Comfy-Org는 [공식 에이전트 툴링](https://docs.comfy.org/agent-tools)을 제공합니다** — Comfy Cloud MCP (퍼블릭 베타)와 Comfy In-App Agent (프라이빗 알파). 둘 다 Comfy 팀이 유지 관리하며 둘 다 Comfy Cloud에서 실행됩니다. Comfy Cloud만 대상으로 한다면 그것이 맞는 선택일 가능성이 큽니다. [로컬 vs. Comfy Cloud](/docs/ko/local-vs-comfy-cloud)를 참고하세요. 아래 `comfyui-mcp`의 클라우드 모드는 로컬 / 원격 / 클라우드에 걸쳐 MCP 하나를 원하거나, 오늘 필요할 때 가장 좋습니다 (MIT이며 지금 출시 중).
+  Comfy Org는 자체 [에이전트 도구](https://docs.comfy.org/agent-tools)인 Comfy MCP와 Comfy Agent를 제공합니다. 둘 다 Comfy Cloud에서 작동하고, 많은 컴퓨터의 ComfyUI에서도 작동합니다. [ComfyUI-MCP와 비교해 보세요](/ko/local-vs-comfy-cloud). 로컬, 원격, 클라우드를 MCP 서버 하나로 쓰고 싶다면 `comfyui-mcp`의 클라우드 모드를 사용하세요.
 </Note>
 
 <ParamField path="COMFYUI_API_KEY" type="string">
@@ -130,7 +130,7 @@ COMFYUI_URL=https://comfy.example.com CF_ACCESS_CLIENT_ID=<id>.access CF_ACCESS_
 ## 토큰
 
 Agent Panel에서는 이 두 토큰을 **API Keys** 카드에 저장합니다. 패널의 연결 메뉴를
-열고(패널 상단의 상태 표시를 클릭) **API Keys**를 누르세요. 토큰은 comfyui-mcp를 실행하는
+열고(패널 상단의 톱니바퀴를 클릭) **API Keys**를 누르세요. 토큰은 ComfyUI-MCP를 실행하는
 머신에 저장되고, 재시작 없이 적용되며, 필요한 다운로드마다 함께 전송됩니다. 원격 ComfyUI가
 패널 팩을 통해 수행하는 다운로드도 마찬가지입니다. ComfyUI 호스트에는 절대 기록되지
 않습니다. 패널 0.15.189 이하 버전에는 ComfyUI 설정에 **Set CivitAI token…** 및
@@ -201,7 +201,7 @@ Agent Panel에서는 이 두 토큰을 **API Keys** 카드에 저장합니다. �
 
 ## 프로세스 감시 (로컬 설치)
 
-comfyui-mcp가 로컬 ComfyUI 프로세스를 관리할 때 `restart_comfyui` (액션 `start`와 `restart`)에 적용됩니다.
+ComfyUI-MCP가 로컬 ComfyUI 프로세스를 관리할 때 `restart_comfyui` (액션 `start`와 `restart`)에 적용됩니다.
 
 <ParamField path="COMFYUI_STARTUP_CHECK_INTERVAL_S" type="number" default="1">
   ComfyUI를 띄운 뒤 준비 프로브 사이의 초.
@@ -232,7 +232,7 @@ comfyui-mcp가 로컬 ComfyUI 프로세스를 관리할 때 `restart_comfyui` (�
 **Claude 구독**으로 패널 탭마다 자율 Claude Agent SDK 세션을 실행하는
 백그라운드 프로세스입니다 (API 키 없음). 패널 팩이 ComfyUI 로드 시
 자동으로 시작하므로, 보통 손으로 아무것도 실행하지 않습니다 —
-[사이드바 패널](/docs/ko/panel)을 참고하세요. 직접 실행하려면:
+[사이드바 패널](/ko/panel)을 참고하세요. 직접 실행하려면:
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -271,9 +271,9 @@ npx -y comfyui-mcp@latest connect
 파드의 HTTPS 패널 페이지가 머신의 브리지로 평범한 `ws://127.0.0.1` 소켓을
 열 수 없습니다 — 브라우저가 차단합니다 (혼합 콘텐츠 / Private Network Access).
 오케스트레이터가 자동으로 보안 `wss://` 터널로 올려, 프롬프트 없이
-어떤 브라우저에서든 동작합니다. 전체 절차는 [클라우드 배포](/docs/ko/cloud-deployment),
+어떤 브라우저에서든 동작합니다. 전체 절차는 [클라우드 배포](/ko/cloud-deployment),
 기본 cloudflared 퀵 터널 대신 자체 터널 인프라를 운영하려면
-[셀프호스팅 릴레이](/docs/ko/self-hosted-relay)를 참고하세요.
+[셀프호스팅 릴레이](/ko/self-hosted-relay)를 참고하세요.
 
 #### 포드 패널 페어링 (포드당 한 번)
 
@@ -289,14 +289,14 @@ https://<pod-id>-3000.proxy.runpod.net/#cmcp-pair=<code>
 포드에 사용하는 브라우저에서 이 링크를 한 번 여세요. 코드는 URL 프래그먼트에 들어
 있으며, 브라우저는 이를 서버로 보내지 않습니다. 패널은 해당 포드용으로 저장한 뒤 주소
 표시줄에서 제거합니다. 다른 방법으로 포드를 열었다면 Agent Panel의 연결 메뉴를
-열고(패널 상단의 상태 표시를 클릭) 맨 위의 페어링 카드에 코드 또는 링크 전체를 붙여 넣으세요.
+열고(패널 상단의 톱니바퀴를 클릭) 맨 위의 페어링 카드에 코드 또는 링크 전체를 붙여 넣으세요.
 페어링을 기다리는 포드에서는 이 메뉴가 자동으로 열립니다. 패널 0.15.189 이하 버전에서는 이
 입력란이 **Settings → Advanced → Pairing code**에 있습니다. 키는 포드별로
 `~/.comfyui-mcp/bridge-pairing.json`(모드 0600)에 저장되므로 재시작 후에도 같은 링크가
 동작합니다. 다시 페어링하려면 해당 포드 항목을 삭제하세요.
 
 페어링되기 전까지 패널은 알려진 브리지를 거부하고 이유를 표시하며, API 키를 절대 그
-브리지로 보내지 않습니다. 이전 comfyui-mcp의 (증명 없는) 알림도 거부되며 comfyui-mcp를
+브리지로 보내지 않습니다. 이전 ComfyUI-MCP의 (증명 없는) 알림도 거부되며 ComfyUI-MCP를
 업데이트하라는 메시지가 표시됩니다. 직접 붙여 넣은 Bridge URL
 (**Settings → Advanced → Bridge URL**)과 로컬 `ws://127.0.0.1` 브리지는 페어링이 필요
 없습니다.
@@ -313,7 +313,7 @@ cloudflared는 Cloudflare가 호스트 이름을 게시하기 전에 빠른 터�
 
 그대로 실행해 두세요. 호스트 이름이 게시되면 두 번째 줄 `quick tunnel <name> is reachable now`가 이어집니다. 이름을 너무 일찍 조회한 브라우저는 "찾을 수 없음" 응답을 1~2분 더 가지고 있을 수 있으며, 패널은 그 뒤에 연결됩니다. `connect`는 호스트 이름 없이 10분이 지난 뒤에만, 최대 두 번까지 터널을 교체합니다. 세 번째 터널도 게시되지 않으면 로그에 한 번만 남기고(`Cloudflare has still not published its hostname`), 마지막 터널은 나중에 나타날 경우에 대비해 열린 채로 계속 알려집니다. 동작 중인 터널은 30초마다 다시 확인하며, 사라지면 한 번만 보고하고 교체합니다.
 
-`connect`가 스스로 비보안 브리지로 전환하는 일은 없습니다. 기다리고 싶지 않다면 `--insecure-bridge`로 다시 시작하거나(브라우저가 comfyui-mcp와 같은 머신에서 실행되거나 포트 포워딩으로 닿는 경우) 직접 호스팅하는 릴레이를 사용하세요(`COMFYUI_MCP_TUNNEL_BACKEND=relay`, [셀프호스팅 릴레이](/docs/ko/self-hosted-relay) 참고). comfyui-mcp가 네임서버에도 터널에도 직접 닿을 수 없으면(예: 필수 프록시 뒤) 어느 쪽인지 판단할 수 없습니다. 이 경우 `could not confirm`을 로그에 남기고 터널을 사용할 수 있는 것으로 간주합니다.
+`connect`가 스스로 비보안 브리지로 전환하는 일은 없습니다. 기다리고 싶지 않다면 `--insecure-bridge`로 다시 시작하거나(브라우저가 ComfyUI-MCP와 같은 머신에서 실행되거나 포트 포워딩으로 닿는 경우) 직접 호스팅하는 릴레이를 사용하세요(`COMFYUI_MCP_TUNNEL_BACKEND=relay`, [셀프호스팅 릴레이](/ko/self-hosted-relay) 참고). ComfyUI-MCP가 네임서버에도 터널에도 직접 닿을 수 없으면(예: 필수 프록시 뒤) 어느 쪽인지 판단할 수 없습니다. 이 경우 `could not confirm`을 로그에 남기고 터널을 사용할 수 있는 것으로 간주합니다.
 
 <ParamField path="COMFYUI_MCP_INSECURE_BRIDGE" type="boolean" default="false">
   원격 https 대상을 제어할 때도 보안 터널로 자동 올리지 않고
@@ -324,7 +324,7 @@ cloudflared는 Cloudflare가 호스트 이름을 게시하기 전에 빠른 터�
 <ParamField path="COMFYUI_MCP_TUNNEL_BACKEND" type="string" default="cloudflared">
   원격 대상에 쓸 보안 브리지 백엔드: `cloudflared` (기본값
   — 일시적 퀵 터널, 설정 없음) 또는 `relay` (직접 운영하는
-  [셀프호스팅 릴레이](/docs/ko/self-hosted-relay)에 전화, 안정적인 도메인과
+  [셀프호스팅 릴레이](/ko/self-hosted-relay)에 전화, 안정적인 도메인과
   서드파티 퀵 터널 의존성 없음). 보안 모드가 활성일 때만
   적용됩니다 (원격 https 대상, `COMFYUI_MCP_INSECURE_BRIDGE` 아님).
 </ParamField>

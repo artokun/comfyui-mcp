@@ -26,7 +26,7 @@ compose 文件看起来像是「少」了一个服务。其实没有：你 compo
   <Card title="本地 npx + 本地 ComfyUI" icon="laptop">
     默认形态。ComfyUI 直接跑在你的机器上；MCP 客户端拉起
     `npx -y comfyui-mcp@latest`，它会自动检测本地安装和端口。不需要配置。见
-    [安装](/docs/zh/installation)。
+    [安装](/zh/installation)。
   </Card>
   <Card title="本地 npx + 容器化 / 远程 ComfyUI" icon="docker">
     ComfyUI 跑在容器里（或另一台主机上）；MCP 客户端仍然在本地拉起 `comfyui-mcp`，
@@ -99,9 +99,9 @@ COMFYUI_URL=http://comfyui:8188
   的几处：`devices: [/dev/kfd, /dev/dri]`、`group_add: [video]`、
   `security_opt: [seccomp:unconfined]`。
 - `comfyui-mcp` 本身**没有 GPU/CUDA 依赖** —— ROCm 主机完全支持。
-  [智能体面板](/docs/zh/panel) 是一个 **ComfyUI 扩展**，不是服务；当你用外部前端当
+  [智能体面板](/zh/panel) 是一个 **ComfyUI 扩展**，不是服务；当你用外部前端当
   界面时，它可以不装。
 - 本仓库的 [`docker/runpod/`](https://github.com/artokun/comfyui-mcp/tree/main/docker/runpod)
   是一份 **面向 CUDA 的 RunPod 云镜像**（见
-  [云端部署](/docs/zh/cloud-deployment)），不是通用 ComfyUI 镜像 ——
+  [云端部署](/zh/cloud-deployment)），不是通用 ComfyUI 镜像 ——
   AMD 用户不该从那里起步。
