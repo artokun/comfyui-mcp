@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { userClaudeSettingsEnv } from "../../orchestrator/claude-user-settings.js";
+import { userClaudeSettingsEnv } from "../../services/claude-user-settings.js";
 
 function dirWith(content: string | null): string {
   const dir = mkdtempSync(join(tmpdir(), "claude-settings-"));

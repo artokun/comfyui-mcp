@@ -7,13 +7,21 @@
 // REPLACES the env, so it must be a complete copy).
 
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Keep the durable turn registry (#886) hermetic — the run() turn test drives
 // a submission, which persists the registry.
 process.env.COMFYUI_MCP_TURN_REGISTRY_DIR = mkdtempSync(join(tmpdir(), "claude-spawn-env-registry-"));
+
+// A Claude settings file of our own, so these tests never read the developer's:
+// its env block must reach the child, minus any tool secret placed in it.
+process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), "claude-spawn-env-settings-"));
+writeFileSync(
+  join(process.env.CLAUDE_CONFIG_DIR, "settings.json"),
+  JSON.stringify({ env: { HTTPS_PROXY: "http://settings-proxy:8080", HF_TOKEN: "hf-from-settings" } }),
+);
 
 const hoisted = vi.hoisted(() => ({
   optionsSeen: [] as Array<Record<string, unknown>>,
@@ -65,6 +73,8 @@ function assertScrubbed(env: Record<string, string | undefined> | undefined): vo
   expect(env!.RUNPOD_API_KEY).toBeUndefined();
   expect(env!.CIVITAI_API_TOKEN).toBeUndefined();
   expect(env!.HF_TOKEN).toBeUndefined();
+  // The user's Claude settings env block is carried over.
+  expect(env!.HTTPS_PROXY).toBe("http://settings-proxy:8080");
   // Non-secret env still passes through (the subprocess needs PATH etc.).
   expect(env!.PATH ?? env!.Path).toBeDefined();
 }

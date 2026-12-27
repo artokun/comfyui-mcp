@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { buildAgentSpawnEnv } from "./panel-secrets.js";
 
 export function userClaudeSettingsEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
   try {
@@ -24,4 +25,13 @@ export function userClaudeSettingsEnv(base: NodeJS.ProcessEnv = process.env): Re
   } catch {
     return {}; // No settings file, or one we can't read: nothing to carry.
   }
+}
+
+/**
+ * The env every Claude child of the bridge starts with: this process's env with
+ * the user's settings `env` block on top (the settings file wins, as it does in
+ * Claude Code), then scrubbed of tool-only secrets.
+ */
+export function claudeSpawnEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return buildAgentSpawnEnv({ ...base, ...userClaudeSettingsEnv(base) });
 }

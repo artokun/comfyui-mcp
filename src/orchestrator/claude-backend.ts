@@ -28,7 +28,6 @@ import {
   type PanelSdkServer,
 } from "./claude-panel-recovery.js";
 import { errorText } from "./error-text.js";
-import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
 import { newerNativeClaude } from "./claude-executable.js";
 import { loadTurnRegistry, saveTurnRegistry, tombstoneTurn } from "./turn-registry.js";
 import {
@@ -54,7 +53,7 @@ import {
 } from "./agent-backend.js";
 import { makeBlindNativeHook } from "./blind-native-gate.js";
 import { claudePresetRequested, claudeSystemPrompt, CLAUDE_PROMPT_MODE_ENV } from "./claude-system-prompt.js";
-import { userClaudeSettingsEnv } from "./claude-user-settings.js";
+import { claudeSpawnEnv } from "../services/claude-user-settings.js";
 import type { Effort, ImageRef } from "./panel-agent.js";
 
 // ---- reasoning effort mapping ----
@@ -102,7 +101,7 @@ function claudeSpawnOptions() {
     // The SDK replaces the child env. Keep OAuth access and strip tool secrets.
     // The `env` block of the user's Claude Code settings is carried over by
     // hand (proxy, gateway, Bedrock and the like), because of the line below.
-    env: buildAgentSpawnEnv({ ...process.env, ...userClaudeSettingsEnv() }),
+    env: claudeSpawnEnv(),
     // Left out, the SDK loads the user's own Claude Code settings: their global
     // CLAUDE.md, hooks and every personal skill. A panel agent is the same for
     // every user, so load none of them. The bundled plugin and the MCP servers

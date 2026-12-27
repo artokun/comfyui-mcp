@@ -8,7 +8,7 @@
 // dataset files never touch the /view channel.
 
 import { assertDatasetEditable, getDataset, updateDataset } from "./training-datasets.js";
-import { buildAgentSpawnEnv } from "./panel-secrets.js";
+import { claudeSpawnEnv } from "./claude-user-settings.js";
 import { trainingRoot } from "./training-jobs.js";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
@@ -136,7 +136,7 @@ export async function captionImage(opts: {
   const q = query({
     prompt: turns(),
     // No personal Claude Code settings, hooks or skills in a utility call either.
-    options: { model: CAPTION_MODEL, maxTurns: 1, tools: [], settingSources: [], env: buildAgentSpawnEnv() } as never,
+    options: { model: CAPTION_MODEL, maxTurns: 1, tools: [], settingSources: [], env: claudeSpawnEnv() } as never,
   });
   let text = "";
   for await (const msg of q) {
