@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { comfyApiFetch } from "../comfyui/client.js";
 import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
+import { logger } from "../utils/logger.js";
 import { sameOrigin } from "../utils/origin.js";
+import type { UiBridge } from "./ui-bridge.js";
 
 /**
  * Save an open workflow for a panel tab whose own save got no answer (panel#2302).
@@ -60,7 +62,7 @@ class Refusal extends Error {
 }
 
 /** Receipt, sent before any work: an older comfyui-mcp ignores the request silently. */
-export function recoverSaveAck(frame: { cid?: unknown }): Record<string, unknown> {
+export function recoverSaveAck(frame: { cid?: unknown }): { type: string; cid?: string } {
   return {
     type: "workflow_recover_save_ack",
     ...(typeof frame.cid === "string" ? { cid: frame.cid } : {}),
@@ -121,7 +123,7 @@ async function save(frame: RecoverSaveFrame, deps: RecoverSaveDeps, signal: Abor
   const target = getComfyUIBaseUrl();
   if (!mayBeSameComfyUI(deps.tabOrigin, target)) throw new Refusal("other_comfyui");
 
-  const route = `/userdata/${encodeURIComponent(path)}`;
+  const route = `/api/userdata/${encodeURIComponent(path)}`;
   const headers = user ? { "Comfy-User": user } : undefined;
   const read = async (): Promise<Buffer> => {
     const res = await comfyApiFetch(route, { headers, signal });
@@ -184,4 +186,18 @@ export async function answerRecoverSaveFrame(
     }
     return { ...reply, ok: false, code: "unreachable" };
   }
+}
+
+/** The bridge's side of one request: receipt at once, then the result, to the tab that asked. */
+export async function handleRecoverSaveFrame(
+  bridge: Pick<UiBridge, "push" | "tabServerOrigin">,
+  tabId: string,
+  frame: RecoverSaveFrame,
+): Promise<void> {
+  bridge.push(recoverSaveAck(frame), tabId);
+  const reply = await answerRecoverSaveFrame(frame, { tabOrigin: bridge.tabServerOrigin(tabId) });
+  bridge.push(reply, tabId);
+  logger.info(
+    `[panel-orchestrator] workflow_recover_save → ${reply.ok ? "saved" : `not saved (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
+  );
 }
