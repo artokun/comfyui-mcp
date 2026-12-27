@@ -117,6 +117,7 @@ import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
 import { calliopeStatus, openCalliope } from "../services/calliope.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
+import { handleRecoverSaveFrame, type RecoverSaveFrame } from "../services/workflow-recover-save.js";
 import { CivitaiReturnListener } from "../services/civitai-return.js";
 import {
   setConnectedPanelFallbackOrigins,
@@ -6762,6 +6763,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           `[panel-orchestrator] civitai_file → ${reply.ok ? `ok (${reply.bytes}B)` : `refused (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
         );
       });
+      return;
+    }
+
+    // The tab's own save got no answer from ComfyUI. Save the same graph from here,
+    // through ComfyUI's own save route.
+    if (event.type === "workflow_recover_save" && event.tab_id) {
+      const tabId = event.tab_id;
+      void trackWork(() => handleRecoverSaveFrame(bridge, tabId, event as RecoverSaveFrame));
       return;
     }
 
