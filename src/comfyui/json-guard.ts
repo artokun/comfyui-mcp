@@ -465,10 +465,38 @@ export function scrubSecretShapedText(text: string): string | null {
  * caught by passes 1, 2 and 2b regardless of shape. That is the trade, and it is
  * the right one for a tool whose entire purpose is naming the thing that broke.
  */
-function redactOpaqueRun(run: string): string {
+function isWindowsPathSegment(run: string, offset: number, fullText: string): boolean {
+  const prev = offset > 0 ? fullText[offset - 1] : "";
+  if (prev !== "\\") return false;
+  const next = offset + run.length < fullText.length ? fullText[offset + run.length] : "";
+  // Require a genuine Windows path anchor earlier in the same path token (drive
+  // letter `D:\`, UNC `\\server\`, or `custom_nodes\`) so JSON escape pairs like
+  // `"line1\nsecret-token-part-one-two-three\nline2"` can never spoof a path.
+  const linePrefix = fullText.slice(Math.max(0, offset - 256), offset);
+  const tokenMatch = linePrefix.match(/[^\s"'<>|]+$/);
+  const pathPrefix = tokenMatch ? tokenMatch[0] : "";
+  const hasWindowsAnchor =
+    /(?:^|[^A-Za-z0-9])[A-Za-z]:\\/.test(pathPrefix) ||
+    /(?:^|[/\\])custom_nodes\\+$/.test(pathPrefix) ||
+    /^\\\\[A-Za-z0-9._-]+\\/.test(pathPrefix);
+  if (!hasWindowsAnchor) return false;
+  // Directory segment inside `...\<segment>\...` (raw `\` or JSON-escaped `\\`),
+  // or terminal pack segment directly under `custom_nodes\`.
+  if (next === "\\") return true;
+  return /(?:^|[/\\])custom_nodes\\+$/.test(pathPrefix);
+}
+
+function redactOpaqueRun(run: string, offset: number, fullText: string): string {
   const parts = run.split(/([/.])/);
-  // No separator: one unbroken blob, which is the shape this pass was built for.
-  if (parts.length === 1) return REDACTED;
+  // No `/` or `.` separator: still allow a Windows backslash path segment
+  // (e.g. `D:\...\custom_nodes\ComfyUI-SeedVR2-VideoUpscaler-with-TensorRT\...`)
+  // through the word-shape check so Windows traceback pack names aren't masked.
+  if (parts.length === 1) {
+    if (isWindowsPathSegment(run, offset, fullText) && looksLikeWords(run, { mixed: 1 })) {
+      return run;
+    }
+    return REDACTED;
+  }
 
   // The interleave allowance is BUDGETED across the whole run, not granted per
   // part (codex review of #1223). Granted per part, four of them in a row spell
