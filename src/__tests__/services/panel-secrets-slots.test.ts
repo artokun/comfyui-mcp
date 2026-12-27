@@ -80,6 +80,12 @@ describe("panel-secrets credential slots (canonical .env)", () => {
     expect(process.env.HOPSCOTCH_API_KEY).toBe("hopscotch-abc123");
   });
 
+  it("the trustedrouter slot writes TRUSTEDROUTER_API_KEY", async () => {
+    const m = await import("../../services/panel-secrets.js");
+    m.setPanelSecret("trustedrouter", "trustedrouter-abc123");
+    expect(process.env.TRUSTEDROUTER_API_KEY).toBe("trustedrouter-abc123");
+  });
+
   it("rejects an unknown slot", async () => {
     const m = await import("../../services/panel-secrets.js");
     expect(() => m.setPanelSecret("not-a-slot", "x")).toThrow(/unknown credential slot/i);
