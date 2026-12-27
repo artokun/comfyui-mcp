@@ -3,8 +3,8 @@
  * extended to the SDK subprocess).
  *
  * The MCP-side gate (src/tools/index.ts, COMFYUI_MCP_BLIND) scrubs image blocks
- * from every comfyui tool result — but the Claude Agent SDK runs the full
- * claude_code preset under bypassPermissions, so the model ALSO holds native
+ * from every comfyui tool result — but the Claude Agent SDK subprocess runs
+ * under bypassPermissions with its native tools, so the model ALSO holds
  * Read and WebFetch. Native Read on a PNG (or a PDF page, or a notebook's cell
  * outputs) delivers rendered pixels to the model without any MCP tool in the
  * path, which silently voids the "the agent NEVER receives image pixels"

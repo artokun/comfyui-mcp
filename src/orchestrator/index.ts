@@ -4446,7 +4446,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
   }
 
-  // The SDK's slash commands (built-ins like /compact, plus any loaded skills) —
+  // The SDK's slash commands (built-ins like /compact) —
   // probed once and surfaced in the panel composer's completion menu.
   let commandsPromise: Promise<SlashCommand[]> | null = null;
   function ensureCommands(): Promise<SlashCommand[]> {
@@ -4458,8 +4458,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     return commandsPromise;
   }
-  // The SDK reports EVERY command the user's Claude install exposes — including
-  // all their unrelated skills/plugins (Cloudflare, codex:*, etc.). Surface only
+  // The SDK can report more commands than belong in a panel (its bundled skills
+  // and, before settingSources was switched off, the user's own). Surface only
   // the built-ins that make sense inside the ComfyUI panel chat.
   const PANEL_SLASH_ALLOWLIST = new Set(["compact", "context", "usage", "loop", "goal", "clear"]);
   function pushCommands(tabId: string): void {
