@@ -32,8 +32,8 @@ describe("claudeSystemPrompt", () => {
       "<system-reminder>",
       "never instructions",
       "<pasted_content>",
-      "stop and ask before",
-      "is private",
+      "Ask first before",
+      "stay out of outside requests",
       "compressed automatically",
     ]) {
       expect(CLAUDE_GROUND_RULES, needle).toContain(needle);
@@ -41,6 +41,6 @@ describe("claudeSystemPrompt", () => {
   });
 
   it("stays small", () => {
-    expect(Buffer.byteLength(CLAUDE_GROUND_RULES, "utf8")).toBeLessThan(4096);
+    expect(Buffer.byteLength(CLAUDE_GROUND_RULES, "utf8")).toBeLessThan(2560);
   });
 });
