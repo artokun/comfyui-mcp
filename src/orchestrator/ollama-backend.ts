@@ -680,8 +680,8 @@ function stringField(args: unknown, key: "action" | "search"): string | undefine
   return typeof value === "string" ? value : undefined;
 }
 
-/** Per-turn exact-repeat record: count plus the first dispatch's payload. */
-export type RepeatCallRecord = { count: number; result?: string };
+/** Per-turn exact-repeat record: count plus the first dispatch's payload and its error flag. */
+export type RepeatCallRecord = { count: number; result?: string; isError?: boolean };
 
 /**
  * #2430 — answer a blocked identical tool call.
@@ -691,8 +691,10 @@ export type RepeatCallRecord = { count: number; result?: string };
  * Small models then invent plausible numbers (observed on
  * artokun/gemma4-comfyui-mcp:12b: 24.1 GB VRAM vs the real 31.84 GB).
  *
- * When the first dispatch's payload is on the record, replay it with
- * `isError: false` so the model sees data, not a failure to recover from.
+ * When the first dispatch's payload is on the record, replay it so the
+ * model sees data, not a failure to recover from. The replay carries the
+ * first dispatch's own `isError` (#3201): a call that failed once and was
+ * never run again is still a failure, and its end event must say so.
  * The tool is still not re-executed; `maxRepeats` still drives the loop
  * breaker. The no-payload fallback keeps the old nudge so a repeat before
  * anything was stored does not pretend there is data.
@@ -700,12 +702,13 @@ export type RepeatCallRecord = { count: number; result?: string };
 export function blockedRepeatResult(
   name: string,
   priorResult: string | undefined,
+  priorIsError = false,
 ): { text: string; isError: boolean } {
   if (priorResult !== undefined) {
     return {
       text:
         `(cached — identical call already made this turn, result unchanged)\n\n${priorResult}`,
-      isError: false,
+      isError: priorIsError,
     };
   }
   return {
@@ -2815,7 +2818,7 @@ export class OllamaBackend implements AgentBackend {
           yield { type: "tool_call", name, phase: "start", detail: tc.function?.arguments };
           const reply: ToolReply =
             repeats >= 2
-              ? blockedRepeatResult(name, prior?.result)
+              ? blockedRepeatResult(name, prior?.result, prior?.isError)
               : discoveryHits >= 4
                 ? {
                     // Searched the catalog 4+ times with no hit — the capability
@@ -2832,7 +2835,8 @@ export class OllamaBackend implements AgentBackend {
                 : await this.dispatch(name, args);
           // Keep the first payload on the record so a later identical call
           // can replay it (#2430). Count always advances so maxRepeats still
-          // trips the loop breaker; the cached text is never overwritten.
+          // trips the loop breaker; the cached text and its error flag are
+          // never overwritten (#3201).
           const { text, isError } = reply;
           let omitted = reply.imageData?.length ?? 0;
           if (reply.imageData && canReceiveImages && !this.pixelsWithheld()) {
@@ -2840,7 +2844,11 @@ export class OllamaBackend implements AgentBackend {
               if (await toolImages.add(i + 1, data)) omitted--;
             }
           }
-          seenCalls.set(callKey, { count: repeats, result: prior?.result ?? text });
+          seenCalls.set(callKey, {
+            count: repeats,
+            result: prior?.result ?? text,
+            isError: prior?.isError ?? isError,
+          });
           opts.onActivity?.();
           yield { type: "tool_call", name, phase: "end", detail: { isError } };
           this.history.push({
