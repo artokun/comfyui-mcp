@@ -53,7 +53,8 @@ import {
   CLAUDE_CAPABILITIES,
 } from "./agent-backend.js";
 import { makeBlindNativeHook } from "./blind-native-gate.js";
-import { claudeSystemPrompt } from "./claude-system-prompt.js";
+import { claudePresetRequested, claudeSystemPrompt, CLAUDE_PROMPT_MODE_ENV } from "./claude-system-prompt.js";
+import { userClaudeSettingsEnv } from "./claude-user-settings.js";
 import type { Effort, ImageRef } from "./panel-agent.js";
 
 // ---- reasoning effort mapping ----
@@ -99,7 +100,9 @@ function claudeSpawnOptions() {
   return {
     ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
     // The SDK replaces the child env. Keep OAuth access and strip tool secrets.
-    env: buildAgentSpawnEnv(),
+    // The `env` block of the user's Claude Code settings is carried over by
+    // hand (proxy, gateway, Bedrock and the like), because of the line below.
+    env: buildAgentSpawnEnv({ ...process.env, ...userClaudeSettingsEnv() }),
     // Left out, the SDK loads the user's own Claude Code settings: their global
     // CLAUDE.md, hooks and every personal skill. A panel agent is the same for
     // every user, so load none of them. The bundled plugin and the MCP servers
@@ -185,7 +188,7 @@ export async function fetchSupportedModels(model: string): Promise<ModelInfo[]> 
 
 /**
  * Probe the SDK for the slash commands this account/session exposes (built-ins
- * like /compact, plus any loaded skills) so the panel can surface them in the
+ * like /compact; the user's own skills are not loaded) so the panel can surface them in the
  * composer's completion menu. Same throwaway-session pattern as
  * fetchSupportedModels; returns [] on any failure so the panel degrades cleanly.
  */
@@ -767,6 +770,9 @@ export class ClaudeBackend implements AgentBackend {
    */
   async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
     const query = await loadQuery();
+    if (claudePresetRequested()) {
+      logger.info(`[panel-orchestrator] ${CLAUDE_PROMPT_MODE_ENV}=preset: this Claude agent runs on the SDK's claude_code prompt.`);
+    }
     const self = this;
     // A (re)started session can never produce results for turns submitted to a
     // PREVIOUS session through the live FIFO — clear it and advance the result

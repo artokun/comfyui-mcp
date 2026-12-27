@@ -4446,7 +4446,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
   }
 
-  // The SDK's slash commands (built-ins like /compact, plus any loaded skills) —
+  // The SDK's slash commands (built-ins like /compact, plus the bundled plugin's) —
   // probed once and surfaced in the panel composer's completion menu.
   let commandsPromise: Promise<SlashCommand[]> | null = null;
   function ensureCommands(): Promise<SlashCommand[]> {

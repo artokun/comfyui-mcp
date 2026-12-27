@@ -78,13 +78,14 @@ describe("Claude backend spawn env (tool-secret scoping)", () => {
     expect(hoisted.optionsSeen).toHaveLength(2);
     for (const options of hoisted.optionsSeen) {
       expect(options.pathToClaudeCodeExecutable).toBe("/native/claude");
+      expect(options.settingSources).toEqual([]);
       assertScrubbed(options.env as Record<string, string | undefined> | undefined);
     }
   });
 
   it("a run() turn passes an env WITHOUT tool-only secrets", async () => {
     const { ClaudeBackend } = await import("../../orchestrator/claude-backend.js");
-    const backend = new ClaudeBackend({ mcpServers: {}, systemAppend: "" });
+    const backend = new ClaudeBackend({ mcpServers: {}, systemAppend: "PERSONA-MARK" });
     async function* channel() {
       yield { text: "hi" };
     }
@@ -100,6 +101,11 @@ describe("Claude backend spawn env (tool-secret scoping)", () => {
     expect(runOpts.pathToClaudeCodeExecutable).toBe("/native/claude");
     // No personal Claude Code settings, instruction files or skills in a panel agent.
     expect(runOpts.settingSources).toEqual([]);
+    // Our own prompt, persona first, not the SDK's coding preset.
+    const sp = runOpts.systemPrompt as { type: string; prompt: string };
+    expect(sp.type).toBe("custom");
+    expect(sp.prompt.startsWith("PERSONA-MARK")).toBe(true);
+    expect(sp.prompt).toContain("GROUND RULES");
     assertScrubbed(runOpts.env as Record<string, string | undefined> | undefined);
   });
 });

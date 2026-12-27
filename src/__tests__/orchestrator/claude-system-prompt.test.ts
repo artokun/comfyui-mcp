@@ -35,6 +35,12 @@ describe("claudeSystemPrompt", () => {
       "Ask first before",
       "stay out of outside requests",
       "compressed automatically",
+      "killing a process you didn't start",
+      "One approval covers one action",
+      "uncommitted work",
+      "move aside rather than delete",
+      "downgrades or removes a package",
+      "paid nodes",
       "Repairing a broken custom node",
       "WebSearch and WebFetch",
     ]) {
@@ -43,6 +49,6 @@ describe("claudeSystemPrompt", () => {
   });
 
   it("stays small", () => {
-    expect(Buffer.byteLength(CLAUDE_GROUND_RULES, "utf8")).toBeLessThan(3072);
+    expect(Buffer.byteLength(CLAUDE_GROUND_RULES, "utf8")).toBeLessThan(3584);
   });
 });

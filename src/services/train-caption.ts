@@ -135,7 +135,8 @@ export async function captionImage(opts: {
   // invariant as ClaudeBackend/ai-proposer).
   const q = query({
     prompt: turns(),
-    options: { model: CAPTION_MODEL, maxTurns: 1, tools: [], env: buildAgentSpawnEnv() } as never,
+    // No personal Claude Code settings, hooks or skills in a utility call either.
+    options: { model: CAPTION_MODEL, maxTurns: 1, tools: [], settingSources: [], env: buildAgentSpawnEnv() } as never,
   });
   let text = "";
   for await (const msg of q) {
