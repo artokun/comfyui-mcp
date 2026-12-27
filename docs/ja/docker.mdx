@@ -27,7 +27,7 @@ stdin/stdout で話します。
   <Card title="ローカルの npx + ローカルの ComfyUI" icon="laptop">
     既定です。ComfyUI はマシン上で直接動き、MCP クライアントが
     `npx -y comfyui-mcp@latest` を起動し、ローカルインストールとそのポートを自動検出します。
-    設定は不要です。[インストール](/docs/ja/installation) を参照してください。
+    設定は不要です。[インストール](/ja/installation) を参照してください。
   </Card>
   <Card title="ローカルの npx + Docker 化 / リモートの ComfyUI" icon="docker">
     ComfyUI はコンテナ（または別ホスト）で動き、MCP クライアントは今までどおりローカルで
@@ -104,9 +104,9 @@ Node.js >= 22 と `npx -y comfyui-mcp@latest` で起動できるサーバーが�
   `devices: [/dev/kfd, /dev/dri]`、`group_add: [video]`、
   `security_opt: [seccomp:unconfined]`。
 - `comfyui-mcp` 自体に **GPU/CUDA 依存はありません** — ROCm ホストは完全にサポート
-  されています。[エージェントパネル](/docs/ja/panel) は **ComfyUI の拡張機能** であり
+  されています。[エージェントパネル](/ja/panel) は **ComfyUI の拡張機能** であり
   サービスではなく、外部フロントエンドが操作面なら任意です。
 - このリポジトリの
   [`docker/runpod/`](https://github.com/artokun/comfyui-mcp/tree/main/docker/runpod)
-  は **CUDA 向けの RunPod クラウドイメージ** です（[クラウドデプロイ](/docs/ja/cloud-deployment)
+  は **CUDA 向けの RunPod クラウドイメージ** です（[クラウドデプロイ](/ja/cloud-deployment)
   を参照）。汎用の ComfyUI イメージではないので、AMD ユーザーはそこから始めないでください。

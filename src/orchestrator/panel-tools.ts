@@ -150,6 +150,7 @@ import {
 } from "../services/ui-bridge.js";
 import { compareSemver } from "../services/self-update.js";
 import { describeInstallPanelAction } from "../services/panel-recovery.js";
+import { updateInManager } from "../services/panel-version-step.js";
 import {
   peekResolvedPanelBase,
   primePanelBase,
@@ -7256,7 +7257,7 @@ function formatShowMediaKindUnsupported(blocked: readonly UnsupportedShowMediaIt
   const items = blocked.map((b) => `  - ${b.filename} (${b.kind})`).join("\n");
   const update = describeInstallPanelAction(
     "update",
-    "update the ComfyUI-MCP panel via ComfyUI Manager",
+    updateInManager(needed),
   );
   const floor = needed ? ` to ≥${needed}` : " to a build that can paint it";
   const detected = version ? ` This tab announced panel ${version}.` : "";
@@ -7269,7 +7270,7 @@ function formatShowMediaKindUnsupported(blocked: readonly UnsupportedShowMediaIt
     `This panel cannot paint ${kindList}.${detected} ${why} ` +
     `Sending ${blocked.length === 1 ? "it" : "them"} would show a broken-image card and report success.\n` +
     `Items not sent:\n${items}\n` +
-    `${update}${floor}, then HARD-REFRESH the browser tab (Ctrl+Shift+R, or Cmd+Shift+R on macOS); ` +
+    `It needs an update${floor}: ${update}, restart ComfyUI, then HARD-REFRESH the browser tab (Ctrl+Shift+R, or Cmd+Shift+R on macOS); ` +
     `a restart alone leaves the tab running cached old JS.`
   );
 }
@@ -7302,7 +7303,7 @@ function frontendOnlyUnavailableNote(classType: string, ctx: PanelToolCtx): stri
       ` This tab announced panel ${advertised}, which is below this orchestrator's ` +
       `floor of ${required} — ${describeInstallPanelAction(
         "update",
-        "update the panel pack on the ComfyUI host",
+        updateInManager(required),
       )}, restart ComfyUI, then HARD-REFRESH the browser tab (Ctrl+Shift+R, or ` +
       `Cmd+Shift+R on macOS); a restart alone leaves the tab running cached old JS.`;
   }
@@ -7338,7 +7339,7 @@ function withFrontendOnlyPanelSkewNote(
   if (compareSemver(advertised, required) >= 0) return res;
   const update = describeInstallPanelAction(
     "update",
-    "update the panel pack on the ComfyUI host",
+    updateInManager(required),
   );
   return appendToolResultText(
     res,
@@ -9606,7 +9607,7 @@ function promotedPanelBuildRefusal(
   const advertised = tabAdvertisedPanelVersion(ctx);
   const update = describeInstallPanelAction(
     "update",
-    "update the ComfyUI-MCP panel via ComfyUI Manager",
+    updateInManager(floor),
   );
   // Never interpolate the caller's raw node_id: it is untrusted argument shape.
   // A container id that will not canonicalize is dropped from the sentence
@@ -9621,7 +9622,7 @@ function promotedPanelBuildRefusal(
       `bundle running, so none of them can clear it.` +
       (advertised ? ` This tab announced panel ${advertised}.` : "") +
       ` A promoted-container write needs ${floor ? `panel ≥${floor}` : "a newer panel build"}. ` +
-      `${update}, then HARD-REFRESH the browser tab (Ctrl+Shift+R, or Cmd+Shift+R on ` +
+      `${update}, restart ComfyUI, then HARD-REFRESH the browser tab (Ctrl+Shift+R, or Cmd+Shift+R on ` +
       `macOS); a restart alone leaves the tab running cached old JS.\n` +
       `Until then the value is still reachable by hand: ` +
       `panel_enter_subgraph(${enterArg}), then panel_set_widget on the ` +
@@ -25051,7 +25052,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
     ),
     def(
       "panel_configure_app_mode",
-      "Configure ComfyUI App Mode (the frontend's linear app view) for the OPEN workflow: which node widgets are the app's inputs, which nodes are its outputs, and whether it opens as an app or a graph by default. Writes extra.linearData / extra.linearMode on the live graph, MERGING into the existing workflow metadata — the workflow identity stamp and any other extra keys are preserved, never replaced. inputs and outputs each REPLACE the whole list (pass the full selection, not a delta — an empty array clears that list); omit a field to leave it unchanged. Every node id and widget name is validated against the open graph before anything is written, and unknown ones are refused by name, listing the widgets the node actually has. One Ctrl+Z step, and the App builder view updates without a reload. Requires a panel new enough to implement the command — an older panel answers that it does not implement it (update via ComfyUI Manager → update comfyui-mcp panel).",
+      "Configure ComfyUI App Mode (the frontend's linear app view) for the OPEN workflow: which node widgets are the app's inputs, which nodes are its outputs, and whether it opens as an app or a graph by default. Writes extra.linearData / extra.linearMode on the live graph, MERGING into the existing workflow metadata — the workflow identity stamp and any other extra keys are preserved, never replaced. inputs and outputs each REPLACE the whole list (pass the full selection, not a delta — an empty array clears that list); omit a field to leave it unchanged. Every node id and widget name is validated against the open graph before anything is written, and unknown ones are refused by name, listing the widgets the node actually has. One Ctrl+Z step, and the App builder view updates without a reload. Requires a panel new enough to implement the command — an older panel answers that it does not implement it, and how to update it.",
       {
         inputs: z
           .array(

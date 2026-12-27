@@ -9,6 +9,7 @@ import { frontendVirtualTypesFor } from "./frontend-virtual-types.js";
 import { getObjectInfo } from "../comfyui/client.js";
 import { enqueueWorkflow } from "./workflow-executor.js";
 import { config, getComfyUIBaseUrl } from "../config.js";
+import { mayCarry } from "./credential-addresses.js";
 import { ValidationError } from "../utils/errors.js";
 import { isIP } from "node:net";
 
@@ -1287,7 +1288,14 @@ export async function generateWithApiNode(
   // injects them into the node's hidden inputs). Supply the configured key so
   // API nodes work even when the ComfyUI server isn't logged in itself.
   const extraData: Record<string, unknown> = {};
-  if (config.comfyApiKey) {
+  // Comfy Cloud's address comes from the environment only.
+  if (config.comfyApiKey && !config.comfyuiApiKey && !mayCarry("COMFY_API_KEY", getComfyUIBaseUrl())) {
+    notes.push(
+      `COMFY_API_KEY was NOT attached: the agent wasn't started with ${getComfyUIBaseUrl()}. The job relies on the ComfyUI ` +
+        "server's own comfy.org login. To send the key, the user chooses this ComfyUI in the ComfyUI MCP app, or starts the agent " +
+        "with `comfyui-mcp connect <address>` or with COMFYUI_URL set to this address.",
+    );
+  } else if (config.comfyApiKey) {
     extraData.api_key_comfy_org = config.comfyApiKey;
     notes.push(
       "Attached COMFY_API_KEY to the request (extra_data.api_key_comfy_org).",

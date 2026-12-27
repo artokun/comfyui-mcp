@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { getComfyUIBaseUrl, getComfyUIAuthHeaders } from "../config.js";
+import { getComfyUIBaseUrl } from "../config.js";
+import { comfyuiFetch } from "../comfyui/fetch.js";
 import { getObjectInfo } from "../comfyui/client.js";
 import {
   bodyPrefixOf,
@@ -402,12 +403,10 @@ export async function loadServerTemplate(
   // authed remote that list_packs (action:"list_templates") (now) reaches would otherwise
   // look "unreachable" here — the inconsistency this issue reported.
   const base = getComfyUIBaseUrl();
-  const authHeaders = getComfyUIAuthHeaders();
   const url = `${base}/api/workflow_templates`;
   let index: Record<string, unknown> = {};
   try {
-    const res = await fetch(url, {
-      headers: authHeaders,
+    const res = await comfyuiFetch(url, {
       signal: AbortSignal.timeout(8000),
     });
     // `.json()` on an HTML body threw into the catch below, which reported the
@@ -512,7 +511,7 @@ export async function loadServerTemplate(
         ];
   for (const url of candidates) {
     try {
-      const res = await fetch(url, { headers: authHeaders, signal: AbortSignal.timeout(8000) });
+      const res = await comfyuiFetch(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       return { ok: true, graph: await res.json(), source: `server-template:${module}` };
     } catch {

@@ -1,15 +1,17 @@
 ---
 title: "云端部署（RunPod）"
-description: "不用离开智能体面板，就能为 ComfyUI 部署、连接、监视并停止一台云 GPU 实例 —— 一键部署、诚实的本地⇄实例主机切换、实时费用 / GPU 状态，以及空闲自动停止。或者一条命令驱动已有实例。"
+description: "不用离开智能体面板，就能为 ComfyUI 部署、连接、监视并停止一台云 GPU 实例 —— 通过智能体部署、诚实的本地⇄实例主机切换、实时费用 / GPU 状态，以及空闲自动停止。或者一条命令驱动已有实例。"
 icon: "cloud"
 ---
 
 没有本地 GPU —— 或者想按需要一块更大的？把 ComfyUI 部署到一台 **云 GPU 实例**，再用
 跑在**你**机器上、用你自己的 Claude 或 ChatGPT 订阅的智能体，用自然语言驱动它。
 
+{/* video: Runpod */}
+
 <Note>
 实例只提供 **ComfyUI + Manager + 智能体面板 UI**。智能体的大脑
-（[面板编排器](/docs/zh/panel)）跑在**你自己的机器上**，用你自己的订阅 —— 所以云实例
+（[面板编排器](/zh/panel)）跑在**你自己的机器上**，用你自己的订阅 —— 所以云实例
 绝不会把 GPU 小时烧掉在 LLM 上，API 密钥和智能体登录也永远不会碰到那台盒子。见
 [拓扑](#拓扑智能体跑在哪)。
 </Note>
@@ -24,30 +26,40 @@ ComfyUI-Manager v2 已经烤进去，不用再配置：
 
 1. 点 **Deploy on RunPod** 并选一块 GPU（RTX 5090 / 任何 Blackwell 或 Ada 卡都能用
    —— 镜像带 cu128 torch）。
-2. 保持模板默认：暴露 HTTP 端口 **3000**，并把网络卷挂在 **`/workspace`**。
+2. 保持模板默认：暴露 HTTP 端口 **3000**，并把卷挂在 **`/workspace`**。
+   把**容器磁盘**设为至少 **30 GB**。
 3. 等实例起来。一张会自动刷新的「ComfyUI is starting…」页面会一直服务到准备好
    （ComfyUI 初始化大约 30–60 秒）。
 
 然后跳到 [从你的机器连接](#从你的机器连接)。
 
+<Warning>
+**哪些会保留。** `/workspace` 里的文件在停止并重启实例后仍然在。
+删除实例会把它们一起删除，除非创建时用了[网络卷](https://docs.runpod.io/storage/network-volumes)。
+实例停止期间，[磁盘仍然收费](https://docs.runpod.io/pods/pricing)。
+</Warning>
+
 ## 从智能体面板部署并控制（v0.44+）
 
 从 **comfyui-mcp 0.44** 起，你完全不用碰 RunPod 控制台，也不用跑 CLI ——
-[智能体面板](/docs/zh/panel) 里有一块 **RunPod 控制面板**，替你部署、连接、监视和停止
-实例，同一张控制表也随 [移动端 App](/docs/zh/mobile) 一起发货。
+[智能体面板](/zh/panel) 里有一块 **RunPod 控制面板**，替你部署、连接、监视和停止
+实例，同一张控制表也随 [移动端 App](/zh/mobile) 一起发货。
 
 1. **密钥设一次。** 在面板的 **API 密钥** 卡片里粘贴你的 `RUNPOD_API_KEY`。它保存在
    服务端的 `~/.comfyui-mcp/.env` —— 绝不会进浏览器。
 2. 从面板工具栏的主机指示打开 **RunPod 控制面板**（一开始读作 **🟢 本地 · 你的机器**）。
-3. **部署或连接。** 点**部署**做一键实例（它走模板的部署链接，容量紧时会在 GPU 类型 /
-   COMMUNITY→SECURE 之间回退），或从下拉框**按名称**选一台已有实例再点**连接**。
-4. **实时看着。** 状态卡片显示 GPU / VRAM / 运行时长 / **$·hr** 和**空闲自动停止**
-   倒计时，主机指示翻成 **🔵 RunPod · `<pod>` · GPU · $/hr** —— 渲染跑在哪永远不会
+3. **部署或连接。** 从面板 1.3.0 起，**部署新实例**和**启动**会请你的智能体去做。它应当
+   告诉你显卡和每小时价格，并在启动任何东西之前先问你。容量紧张时，新实例会尝试其他 GPU
+   类型，并从 COMMUNITY 云换到 SECURE 云。你也可以从那里打开 RunPod 自己的页面，或者
+   **按名称**选一台已有实例再点**连接**。
+4. **实时看着。** 状态卡片显示 GPU / VRAM / 运行时长 / **\$·hr** 和**空闲自动停止**
+   倒计时，主机指示翻成 **🔵 RunPod · `<pod>` · GPU · \$/hr** —— 渲染跑在哪永远不会
    含糊。智能体会把你的自定义节点 + LoRA 装上，并把模型下载到实例上，于是你得到和本地
    机器**完全一致的画布**。
-5. **切回去并停止。** **使用本地**会立刻把渲染改回你自己的机器；**停止**会关掉实例。
-   空闲自动停止（`RUNPOD_IDLE_STOP_MINUTES`，默认 15；只在你真的在实例上渲染时计数）
-   是你忘了关时的费用兜底。
+5. **切回去并停止。** **使用本地**会立刻把渲染改回你自己的机器，但不会停止实例。在你点
+   **停止**之前，它会一直运行并计费。空闲自动停止（`RUNPOD_IDLE_STOP_MINUTES`，默认 15）
+   是你忘了关时的兜底。它只对正在使用的实例计时，而且需要你的 RunPod 密钥。
+   通过地址添加的实例，如果这里没有保存 RunPod 密钥，永远不会自己停止。
 
 **死人开关（v0.47+）。** 空闲自动停止活在 comfyui-mcp 进程里 —— 那个进程一死
 （崩溃、合上笔记本），兜底以前也会跟着死，实例就会一直计费。现在**通过连接器创建的**
@@ -64,7 +76,7 @@ comfyui-mcp 自己没了（或实例退出）时才会开火。监视狗用 **Ru
 
 <Note>
 第一次租 GPU 跑 ComfyUI？博客把整条流程从头走到尾：
-[在租来的云 GPU 上运行 ComfyUI](/docs/blog/runpod-comfyui)。
+[在租来的云 GPU 上运行 ComfyUI](/blog/runpod-comfyui)。
 </Note>
 
 本页剩下的是**手动 / CLI 路径** —— 仍然完全支持，也是控制面板在底层驱动的东西。
@@ -85,7 +97,7 @@ HTTPS 页面到达智能体时**没有浏览器提示、不用复制任何东西
 你的 Claude/ChatGPT 登录 —— 只跑在**你的**机器上；实例上什么都不会安装。
 
 收尾：让 `connect` 继续在你自己的机器上跑着，在浏览器里打开实例的 ComfyUI，打开
-**智能体面板**侧边栏，点**连接**。
+侧边栏的 **ComfyUI-MCP**（1.2.2 及更早版本：**智能体**）标签页，点**连接**。
 
 然后用自然语言驱动节点图。
 
@@ -101,6 +113,8 @@ HTTPS 页面到达智能体时**没有浏览器提示、不用复制任何东西
 实例，创建一把 Access **服务令牌** 并设置 `CF_ACCESS_CLIENT_ID` +
 `CF_ACCESS_CLIENT_SECRET` —— 两者会骑在每一次 ComfyUI 请求上（HTTP + 队列监视器
 WebSocket），于是连接器能过门，而给人看的登录页仍然留给浏览器。
+
+如果需要登录的 ComfyUI 的地址来自 ComfyUI 的设置，面板在使用之前会[在每个浏览器中询问一次](/zh/panel#确认地址)。如果 ComfyUI-MCP 从 1.2.7 或更早版本自行更新时，shell 中设置了 `COMFYUI_URL`，请重启一次 ComfyUI-MCP。
 </Note>
 
 ### 全部留在你的机器上（不用 Cloudflare）
@@ -113,12 +127,12 @@ ssh <pod-ssh> -L 3000:localhost:3000   # grab the SSH command from RunPod → Co
 npx -y comfyui-mcp@latest connect http://localhost:3000
 ```
 
-然后打开 **http://localhost:3000**。或者连到实例的直接 https URL，但用
+然后打开 `http://localhost:3000`。或者连到实例的直接 https URL，但用
 **`--insecure-bridge`** 强制普通回环桥接（然后你自己安排实例页面到达
 `ws://127.0.0.1:9199` 的路径）。
 
 想要默认 Cloudflare 快速隧道之外的**稳定、自建替代** —— 你自己的域名、没有临时主机名、
-完全拥有那一跳 —— 而不是上面两种？见 [自建中继](/docs/zh/self-hosted-relay)。
+完全拥有那一跳 —— 而不是上面两种？见 [自建中继](/zh/self-hosted-relay)。
 
 ## 拓扑：智能体跑在哪
 
@@ -134,7 +148,7 @@ npx -y comfyui-mcp@latest connect http://localhost:3000
 
 实例故意**不带 Node.js 智能体、不带 Agent SDK、也不带 LLM 客户端** —— 它们只会白白烧掉
 GPU 小时。推理循环住在你的机器上；实例是纯 ComfyUI 后端。这和本地智能体面板用的是同一套
-[远程驱动模型](/docs/zh/panel)，只是 ComfyUI 在云 GPU 上而不是 localhost。
+[远程驱动模型](/zh/panel)，只是 ComfyUI 在云 GPU 上而不是 localhost。
 
 ## 什么会持久化（什么不会）
 
@@ -150,6 +164,8 @@ ComfyUI。
 | 输入 / 输出 | 卷 `/workspace/input`、`/output` | **是** |
 | **自定义节点**（智能体 / Manager 安装） | 卷 `/workspace/custom_nodes`（符号链接） | **是** |
 | ComfyUI 安装 + venv + Manager | 镜像 `/opt/ComfyUI` | 随镜像重新拉取 |
+
+删除实例时，表中存放在卷上的内容也会被删除，除非 `/workspace` 是网络卷。
 
 <Note>
 **运行时安装的自定义节点能熬过重启。** `custom_nodes` 符号链接到
@@ -178,7 +194,7 @@ docker push     <your-registry>/comfyui-mcp-runpod:cu128
 ```
 
 构建时不需要 GPU。然后创建一份指向你镜像的 RunPod **Pod 模板**，暴露 **HTTP 端口 3000**，
-并在 **`/workspace` 挂网络卷**。
+并在 **`/workspace` 挂卷磁盘**。
 
 [`docker/runpod/README.md`](https://github.com/artokun/comfyui-mcp/blob/main/docker/runpod/README.md)
 是完整的构建参考 —— 多阶段 Dockerfile、确切的 ComfyUI 启动标志、
@@ -195,4 +211,4 @@ npx -y comfyui-mcp@latest connect https://your-comfyui.example.com
 ```
 
 要把 **comfyui-mcp 本身**暴露成托管、带认证的 MCP 服务器（而不是部署 ComfyUI），见
-[远程 / 托管连接器](/docs/zh/remote-connector)。
+[远程 / 托管连接器](/zh/remote-connector)。

@@ -157,3 +157,24 @@ describe("getLatestPublishedPanelVersion drives parsePyproject on the real URL",
     await expect(getLatestPublishedPanelVersion(fetchImpl)).resolves.toBeUndefined();
   });
 });
+
+describe("tickPanelAutoUpdate — a git copy", () => {
+  it.each([[true, true], [false, undefined], [undefined, undefined]])("updated with gitCopy %s → %s", async (gitCopy, expected) => {
+    const { deps } = makeDeps({ latest: "0.15.31" });
+    const r = await tickPanelAutoUpdate({ apply: true, deps: { ...deps, updatePanel: async () => ({ installedVersion: "0.15.31", gitCopy }) } });
+    expect(r.action).toBe("updated");
+    expect(r.gitCopy).toBe(expected);
+  });
+});
+
+describe("tickPanelAutoUpdate — the line about it", () => {
+  it.each([
+    ["0.15.31", "Updated ComfyUI-MCP panel 0.15.28 → 0.15.31. Restart ComfyUI to load it."],
+    ["0.15.28", "Updated ComfyUI-MCP panel. Restart ComfyUI to load it."],
+    [undefined, "Updated ComfyUI-MCP panel. Restart ComfyUI to load it."],
+  ])("names a version only when it is known and new: %s", async (installedVersion, note) => {
+    const { deps } = makeDeps({ latest: "0.15.31" });
+    const r = await tickPanelAutoUpdate({ apply: true, deps: { ...deps, updatePanel: async () => ({ installedVersion }) } });
+    expect(r).toMatchObject({ action: "updated", note });
+  });
+});

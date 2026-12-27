@@ -103,22 +103,34 @@ export async function loadedLmstudioModels(host: string): Promise<string[]> {
 }
 
 /** Unload every loaded LLM (optionally sparing one — used on model switch so
- *  the outgoing model frees its VRAM while the incoming one JIT-loads). */
+ *  the outgoing model frees its VRAM while the incoming one JIT-loads).
+ *
+ *  Returns the ids whose unload command SUCCEEDED, and logs only those. A
+ *  missing `lms` CLI or a failed command unloads nothing, so it must not be
+ *  reported as freed VRAM (#3203). Still best-effort: a failure is logged and
+ *  swallowed, never thrown. */
 export async function unloadAllLmstudio(host: string, except?: string): Promise<string[]> {
   if (!isLocalLmstudio(host)) return [];
   const loaded = (await loadedLmstudioModels(host)).filter((m) => m !== except);
   if (loaded.length === 0) return [];
+  const unloaded: string[] = [];
   if (!except) {
     const r = await lms(["unload", "--all"]);
-    if (!r.ok) logger.debug(`[lmstudio] unload --all failed: ${r.out.slice(0, 160)}`);
+    if (r.ok) unloaded.push(...loaded);
+    else logger.debug(`[lmstudio] unload --all failed: ${r.out.slice(0, 160)}`);
   } else {
     for (const m of loaded) {
       const r = await lms(["unload", m]);
-      if (!r.ok) logger.debug(`[lmstudio] unload ${m} failed: ${r.out.slice(0, 160)}`);
+      if (r.ok) unloaded.push(m);
+      else logger.debug(`[lmstudio] unload ${m} failed: ${r.out.slice(0, 160)}`);
     }
   }
-  logger.info(`[lmstudio] unloaded ${loaded.length} model(s) to free VRAM: ${loaded.join(", ")}`);
-  return loaded;
+  if (unloaded.length > 0) {
+    logger.info(
+      `[lmstudio] unloaded ${unloaded.length} model(s) to free VRAM: ${unloaded.join(", ")}`,
+    );
+  }
+  return unloaded;
 }
 
 /** Warm a model back into VRAM (a 1-token completion triggers the JIT load) so

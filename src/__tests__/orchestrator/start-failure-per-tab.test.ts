@@ -336,7 +336,7 @@ describe("per-tab start failure (issue #250)", () => {
       files.fail();
       await waitFor(() => failures.length > 0);
       expect(waits).toBe(1); // reporting it doesn't start another wait
-      expect(failures).toEqual([["t::claude", expect.stringContaining("package.json is missing"), true]]);
+      expect(failures).toEqual([["t::claude", expect.stringContaining("package.json is missing"), true, true]]);
       over = true;
       manager.send("t::claude", "next");
       await waitFor(() => /kept[^]*next/.test(healthy.turnTexts.join()));

@@ -31,8 +31,8 @@ model.** Here's both stories.
 The [Agent Panel](../panel) runs on frontier models beautifully — Claude,
 ChatGPT, Gemini all clear the hardest tasks. But a lot of people running
 ComfyUI have exactly one GPU, and it's busy rendering. The pitch of a **local**
-agent backend is: no account, no API key, no per-token cost, nothing leaves
-your machine. The problem is that small local models meet the full tool surface
+agent backend is: no account, no API key, no per-token
+cost. The problem is that small local models meet the full tool surface
 (MCP tools plus the live-canvas `panel_*` tools) completely cold, and it
 shows — wrong tool families, malformed arguments, confident narration of
 things that never happened.
@@ -194,7 +194,7 @@ tags `:e2b` / `:e4b` / `:12b`) and
 [Hugging Face](https://huggingface.co/artokun/gemma4-comfyui-mcp) — GGUFs for
 LM Studio and llama.cpp included. Pull the size that fits next to your
 renders, pick **Ollama (local)** in the panel's backend picker, and the agent
-runs free, offline, on a model that has actually met your tools before.
+runs free on a model that has actually met your tools before.
 
 ---
 

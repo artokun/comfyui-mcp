@@ -461,6 +461,46 @@ describe("OllamaBackend", () => {
     expect(events.filter((e) => e.type === "result")).toMatchObject([{ type: "result", ok: true }]);
   });
 
+  it("#3201 a replayed FAILURE still reports an error on every tool end event", async () => {
+    const failure = "Stats unavailable";
+    const callTool = vi.fn(async () => ({
+      isError: true,
+      content: [{ type: "text", text: failure }],
+    }));
+    const tools = [
+      ...COMFY_META,
+      { name: "get_system_stats", description: "Stats.", inputSchema: { type: "object", properties: {} } },
+    ];
+    const client: McpToolClient = {
+      listTools: async () => ({ tools }),
+      callTool: callTool as McpToolClient["callTool"],
+      close: async () => {},
+    };
+    const backend = new OllamaBackend({ model: "gemma4:e4b", connectToolClients: async () => ({ comfyui: client }) });
+    const statsCall = [
+      {
+        message: {
+          content: "",
+          tool_calls: [{ function: { name: "get_system_stats", arguments: {} } }],
+        },
+        done: true,
+      },
+    ];
+    chatScript.push(statsCall, statsCall, statsCall, [{ message: { content: "Stats are unavailable." }, done: true }]);
+
+    const events = await collect(backend, turnsOf({ text: "Get the ComfyUI system stats." }));
+    // The tool ran once; both repeats are replays of that one failure.
+    expect(callTool).toHaveBeenCalledTimes(1);
+    const toolMsgs = chatRequests[chatRequests.length - 1].messages
+      .filter((m) => m.role === "tool")
+      .map((m) => String(m.content));
+    const prefix = "(cached — identical call already made this turn, result unchanged)\n\n";
+    expect(toolMsgs).toEqual([failure, prefix + failure, prefix + failure]);
+    const ends = events.filter((e) => e.type === "tool_call" && (e as { phase: string }).phase === "end");
+    expect(ends.map((e) => (e as { detail: { isError: boolean } }).detail.isError)).toEqual([true, true, true]);
+    expect(events.filter((e) => e.type === "result")).toMatchObject([{ type: "result", ok: true }]);
+  });
+
   it("recovers an EMPTY final after tool rounds with one summarize nudge (never loops)", async () => {
     const { client } = fakeMcpClient(COMFY_META);
     const backend = new OllamaBackend({ model: "artokun/gemma4-comfyui-mcp:e4b", connectToolClients: async () => ({ comfyui: client }) });

@@ -1,12 +1,27 @@
 ---
 title: Blog
-description: Notes on building comfyui-mcp — tool design, quality, and a model-highlight series on the open image & video models you can run locally.
+description: Notes on building ComfyUI-MCP — tool design, quality, and a model-highlight series on the open image & video models you can run locally.
 ---
 
-Writing about building [comfyui-mcp](https://github.com/artokun/comfyui-mcp): tool design, schema
+Writing about building [ComfyUI-MCP](https://github.com/artokun/comfyui-mcp): tool design, schema
 quality, and what we learn shipping an MCP server people actually use.
 
-## Latest post
+## Latest posts
+
+<Card title="Set up ComfyUI-MCP with an app" href="./desktop-app">
+  A small app for Mac, Windows and Linux installs ComfyUI-MCP, adds the panel to ComfyUI and keeps the agent running.
+  _December 25, 2026_
+</Card>
+
+<Card title="Calliope: make a short film inside ComfyUI" href="./calliope">
+  Benji's story-to-video app opens beside the chat. Your agent writes, and you decide what gets rendered.
+  _December 25, 2026_
+</Card>
+
+<Card title="The new Agent Panel: see what changed, and undo it" href="./panel-1-2">
+  Changed nodes are outlined on the canvas, a whole turn can be undone, and failed runs explain themselves.
+  _December 25, 2026_
+</Card>
 
 <Card title="ComfyUI-MCP 1.0: An agent for the ComfyUI you already use" href="./comfyui-mcp-1-0">
   A look at the redesigned Agent Panel, how it works with the MCP server, and a first workflow to try.
@@ -17,7 +32,7 @@ quality, and what we learn shipping an MCP server people actually use.
 
 A chronological tour of the open image & video models you can run locally in
 ComfyUI — what each is best at, and how to set it up in one command with a
-comfyui-mcp pack and the [Panel](../panel). Oldest first, ending on the current
+ComfyUI-MCP pack and the [Panel](../panel). Oldest first, ending on the current
 open-weight champ, Ideogram 4.
 
 <CardGroup cols={2}>
@@ -104,7 +119,7 @@ open-weight champ, Ideogram 4.
   title="ComfyUI on RunPod: rent a cloud GPU"
   href="./runpod-comfyui"
 >
-  A first-party RunPod connector: one-tap deploy of a pod that runs YOUR exact
+  A first-party RunPod connector: ask your agent for a pod that runs YOUR exact
   custom nodes and models, an honest local⇄pod host pill, live GPU/cost status,
   and idle auto-stop — driven from the panel and the phone, no console or CLI.
   _July 21, 2026_
@@ -236,7 +251,7 @@ open-weight champ, Ideogram 4.
   href="./local-llms-comfyui"
 >
   Ollama, LM Studio, llama.cpp, or any OpenAI-compatible endpoint — no account,
-  no API key, fully offline. The compact tool router that makes the full tool
+  no API key. The compact tool router that makes the full tool
   catalog fit a
   4B model, the loop-breakers small models need, and the VRAM pause that lets one
   GPU run both the diffusion model and the LLM driving it. _July 14, 2026_

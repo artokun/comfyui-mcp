@@ -15,6 +15,17 @@ import { describeFetchFailure, isBareFetchFailure } from "./utils/errors.js";
 import { resetManagerApiCache } from "./services/manager-api-cache.js";
 import { comfyuiEnvFilePath, freshSecretValue, loadEnvFileIntoProcess } from "./env-file.js";
 import { localComfyuiPort } from "./services/advertised-origin.js";
+import {
+  COMFYUI_LOGIN,
+  addComfyuiStart,
+  comfyuiStartEnv,
+  mayCarry,
+  noteComfyuiStart,
+  setComfyApiKeyReader,
+  setComfyuiLoginReader,
+  setCurrentAddress,
+  setOwnAddressCheck,
+} from "./services/credential-addresses.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -460,25 +471,22 @@ async function detectComfyUIPort(host: string): Promise<number> {
   return ports[0];
 }
 
+function comfyuiUrlFromArgv(): string | undefined {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--comfyui-url") return argv[i + 1];
+    if (a.startsWith("--comfyui-url=")) return a.slice("--comfyui-url=".length);
+  }
+  return undefined;
+}
+
 /**
  * Resolve a ComfyUI target from --comfyui-url (argv) or COMFYUI_URL (env).
  * Takes precedence over COMFYUI_HOST/PORT/SSL and skips port auto-detection.
  */
 function resolveUrlOverride(): ComfyUITarget | undefined {
-  const argv = process.argv.slice(2);
-  let raw: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === "--comfyui-url") {
-      raw = argv[i + 1];
-      break;
-    }
-    if (a.startsWith("--comfyui-url=")) {
-      raw = a.slice("--comfyui-url=".length);
-      break;
-    }
-  }
-  raw = raw ?? process.env.COMFYUI_URL;
+  const raw = comfyuiUrlFromArgv() ?? process.env.COMFYUI_URL;
   if (!raw) return undefined;
   try {
     return parseComfyUIUrl(raw);
@@ -695,6 +703,13 @@ const bootComfyui = {
   ssl: config.comfyuiSsl,
   basePath: config.comfyuiBasePath,
 };
+
+// Which address the login for ComfyUI may go to: see services/credential-addresses.ts.
+noteComfyuiStart(getComfyUIBaseUrl(), comfyuiUrlFromArgv() !== undefined);
+setCurrentAddress(COMFYUI_LOGIN, () => getComfyUIBaseUrl());
+setComfyApiKeyReader(() => config.comfyApiKey);
+setOwnAddressCheck(isOwnHostAddress);
+setComfyuiLoginReader(() => ({ names: configuredComfyuiLogin(), address: getComfyUIBaseUrl() }));
 
 /** True when a host is a RunPod proxy (a pod) — the pod/not-pod boundary the
  *  host indicator + local-fallback logic share. */
@@ -1046,6 +1061,7 @@ export function setComfyuiTarget(url: string): boolean {
   // from COMFYUI_URL, and a runtime retarget must not leave them pinning the
   // process-start host (codex finding).
   process.env.COMFYUI_URL = url;
+  Object.assign(process.env, comfyuiStartEnv());
   // We are pointed at a DIFFERENT ComfyUI now, so the detected ComfyUI-Manager
   // dialect describes the previous one. It is normally keyed by base URL and
   // would simply miss — but a round trip (local → pod → local) can land back on
@@ -1076,6 +1092,7 @@ export function setComfyuiTarget(url: string): boolean {
  * Returns false, changing nothing, on a malformed URL.
  */
 export function applyConnectUrl(url: string): boolean {
+  addComfyuiStart(url);
   // setComfyuiTarget exports COMFYUI_URL itself once the target is applied.
   return setComfyuiTarget(url);
 }
@@ -1109,8 +1126,10 @@ export function getComfyUIBaseUrl(): string {
  *   COMFYUI_AUTH_HEADER=X-API-Key TOKEN=abc      → X-API-Key: abc
  *   COMFYUI_AUTH_SCHEME=Token TOKEN=abc          → Authorization: Token abc
  * This is independent of Comfy Cloud mode (COMFYUI_API_KEY / X-API-Key).
+ *
+ * `address` is where the request goes. Without a confirmed address there are no headers.
  */
-export function getComfyUIAuthHeaders(): Record<string, string> {
+export function getComfyUIAuthHeaders(address: string | URL): Record<string, string> {
   const headers: Record<string, string> = {};
   // panel_request_secret writes these fixed keys to the canonical .env after
   // config.ts has loaded. Resolve them at request time so the orchestrator's
@@ -1118,7 +1137,7 @@ export function getComfyUIAuthHeaders(): Record<string, string> {
   // The key names stay explicit: this does not turn arbitrary environment
   // variables into request headers or alter the child/agent secret boundary.
   const token = freshSecretValue("COMFYUI_AUTH_TOKEN")?.trim();
-  if (token) {
+  if (token && mayCarry("COMFYUI_AUTH_TOKEN", address)) {
     const header = freshSecretValue("COMFYUI_AUTH_HEADER")?.trim() || "Authorization";
     // An unset/empty scheme defaults to "Bearer" for the Authorization header and
     // to none (raw token) for any custom header. Set COMFYUI_AUTH_SCHEME to force
@@ -1134,9 +1153,18 @@ export function getComfyUIAuthHeaders(): Record<string, string> {
   // endpoint (harmless on endpoints not behind Cloudflare Access — they ignore it).
   const cfId = freshSecretValue("CF_ACCESS_CLIENT_ID")?.trim();
   const cfSecret = freshSecretValue("CF_ACCESS_CLIENT_SECRET")?.trim();
-  if (cfId && cfSecret) {
+  if (cfId && cfSecret && mayCarry("CF_ACCESS_CLIENT_ID", address) && mayCarry("CF_ACCESS_CLIENT_SECRET", address)) {
     headers["CF-Access-Client-Id"] = cfId;
     headers["CF-Access-Client-Secret"] = cfSecret;
   }
   return headers;
+}
+
+/** The parts of the ComfyUI login that are set. */
+export function configuredComfyuiLogin(): Array<(typeof COMFYUI_LOGIN)[number]> {
+  const set = (name: string) => !!freshSecretValue(name)?.trim();
+  const access = set("CF_ACCESS_CLIENT_ID") && set("CF_ACCESS_CLIENT_SECRET");
+  return COMFYUI_LOGIN.filter((name) =>
+    name === "COMFY_API_KEY" ? !!config.comfyApiKey : name === "COMFYUI_AUTH_TOKEN" ? set(name) : access,
+  );
 }

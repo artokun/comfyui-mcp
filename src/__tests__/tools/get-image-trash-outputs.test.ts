@@ -246,7 +246,7 @@ describe('get_image action:"trash_outputs"', () => {
     const r = await getImage()({ action: "trash_outputs", filenames: ["a.png"] });
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/comfyui-mcp-panel 0\.15\.188/);
-    expect(r.content[0].text).toMatch(/update the panel to 0\.15\.189\+/);
+    expect(r.content[0].text).toMatch(/update the ComfyUI-MCP panel in ComfyUI-Manager.*0\.15\.189 or newer/);
   });
 
   it("no panel at all is named as such", async () => {
@@ -254,7 +254,7 @@ describe('get_image action:"trash_outputs"', () => {
     const r = await getImage()({ action: "list_trash" });
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/not installed/);
-    expect(r.content[0].text).toMatch(/0\.15\.189\+/);
+    expect(r.content[0].text).toMatch(/0\.15\.189 or newer/);
   });
 });
 

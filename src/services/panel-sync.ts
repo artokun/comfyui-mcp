@@ -41,8 +41,9 @@ import {
   type PanelPinState,
 } from "./panel-settings.js";
 import { requiredPanelVersion as requiredBridgePanelVersion, SEMVER_RE } from "./ui-bridge.js";
-import { describeInstallPanelAction } from "./panel-recovery.js";
+import { describeInstallPanelAction, SECOND_COPY_STEPS } from "./panel-recovery.js";
 import { compareSemver, detectInstallMode } from "./self-update.js";
+import type { PanelNews } from "./panel-refusals.js";
 
 export { requiredBridgePanelVersion as requiredPanelVersion };
 
@@ -639,8 +640,7 @@ function evaluateAgainstFloor(
         `A shadow copy of the panel is present in custom_nodes (${names}). ComfyUI ` +
         `serves it too, and a dot-prefixed dir wins by sort order, so the browser may ` +
         `be loading it instead of the real panel — the installed version below cannot ` +
-        `be trusted. Move the shadow copy OUT of custom_nodes and hard-refresh the ` +
-        `ComfyUI tab before syncing anything.` +
+        `be trusted. Before syncing anything: ${SECOND_COPY_STEPS}` +
         driftNote,
     };
   }
@@ -665,6 +665,17 @@ function evaluateAgainstFloor(
           `here would land in a custom_nodes that is never loaded. Make sure ComfyUI is ` +
           `running and reachable so its own install root can be read, or check ` +
           `install_comfyui (action:"environment")'s local.workspace_path, then re-check.` +
+          driftNote,
+      };
+    }
+    if (status.switchedOff) {
+      return {
+        ...base,
+        decision: "blocked",
+        behind: false,
+        summary:
+          `The panel is switched off: ComfyUI doesn't load ${status.switchedOff}, because its name ends in ` +
+          `".disabled". Nothing was installed. To use it again, remove ".disabled" from the name and restart ComfyUI.` +
           driftNote,
       };
     }
@@ -800,6 +811,8 @@ export interface PanelSyncResult {
   verifiedVersion?: string;
   /** True when Manager staged the update for the next ComfyUI startup. */
   staged?: boolean;
+  /** Set with `staged`: what the person is told about it. */
+  prepared?: PanelNews;
   /** Highest panel version this orchestrator build needs. */
   requiredPanelVersion: string;
   /**
@@ -825,6 +838,8 @@ export interface PerformSyncOptions {
   deps?: PanelInstallerDeps;
   orchestratorVersion?: string;
   requiredVersion?: string;
+  /** Run because a page connected, not because someone asked. */
+  automatic?: boolean;
 }
 
 /**
@@ -956,7 +971,7 @@ export async function performPanelSync(
     // `update` refreshes an existing pack; `install` is for a pack that isn't
     // there. Both go through the same verified path and both fail closed.
     const action = before.installed ? "update" : "install";
-    const result = await runPanelActionInner(action, pinnedDeps);
+    const result = await runPanelActionInner(action, pinnedDeps, { automatic: opts.automatic });
 
     // Re-read from disk. `runPanelAction` already proved movement, but the version
     // we hand back to the user must be one we OBSERVED after the fact, not the one
@@ -975,7 +990,7 @@ export async function performPanelSync(
         `Panel ${action} applied on disk, but ${after.shadows.length} shadow copy/copies ` +
           `(${after.shadows.map((s) => `"${s.name}"`).join(", ")}) are still served from ` +
           `custom_nodes, so the browser may keep loading the OLD panel. NOT reporting a ` +
-          `completed sync: move them out of custom_nodes and hard-refresh the ComfyUI tab.`,
+          `completed sync. ${SECOND_COPY_STEPS}`,
       );
     }
     // A shadow scan that could not RUN is not a clean scan. `shadows: []` from a
@@ -1006,6 +1021,7 @@ export async function performPanelSync(
         previousVersion: result.previousVersion ?? before.installedVersion,
         requiredPanelVersion: assessment.requiredPanelVersion,
         restartRequired: true,
+        prepared: result.prepared,
         message: result.message,
       };
     }

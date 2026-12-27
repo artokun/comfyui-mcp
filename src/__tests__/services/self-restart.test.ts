@@ -359,6 +359,20 @@ describe("SelfRestarter — published installs", () => {
     }
   });
 
+  it.each([[true, ["note", "git copy"]], [undefined, ["note"]]])("after a panel update with gitCopy %s it says %j", async (gitCopy, expected) => {
+    const said: string[] = [];
+    const restarter = new SelfRestarter({
+      env: () => ({}),
+      panelTick: async () => ({ action: "updated", note: "x", gitCopy }),
+      applyAllowed: () => true,
+      uptimeMs: () => 0,
+      announce: () => said.push("note"),
+      announceGitCopy: () => said.push("git copy"),
+    });
+    await restarter.panelOnlyTick();
+    expect(said).toEqual(expected);
+  });
+
   it("installs only once no agent is working, and looks two minutes after the start", async () => {
     vi.useFakeTimers();
     const panelTick = vi.fn(async () => undefined);

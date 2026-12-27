@@ -28,7 +28,6 @@ import {
   type PanelSdkServer,
 } from "./claude-panel-recovery.js";
 import { errorText } from "./error-text.js";
-import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
 import { newerNativeClaude } from "./claude-executable.js";
 import { loadTurnRegistry, saveTurnRegistry, tombstoneTurn } from "./turn-registry.js";
 import {
@@ -53,6 +52,8 @@ import {
   CLAUDE_CAPABILITIES,
 } from "./agent-backend.js";
 import { makeBlindNativeHook } from "./blind-native-gate.js";
+import { claudePresetRequested, claudeSystemPrompt, CLAUDE_PROMPT_MODE_ENV } from "./claude-system-prompt.js";
+import { claudeSpawnEnv } from "../services/claude-user-settings.js";
 import type { Effort, ImageRef } from "./panel-agent.js";
 
 // ---- reasoning effort mapping ----
@@ -98,7 +99,14 @@ function claudeSpawnOptions() {
   return {
     ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
     // The SDK replaces the child env. Keep OAuth access and strip tool secrets.
-    env: buildAgentSpawnEnv(),
+    // The `env` block of the user's Claude Code settings is carried over by
+    // hand (proxy, gateway, Bedrock and the like), because of the line below.
+    env: claudeSpawnEnv(),
+    // Left out, the SDK loads the user's own Claude Code settings: their global
+    // CLAUDE.md, hooks and every personal skill. A panel agent is the same for
+    // every user, so load none of them. The bundled plugin and the MCP servers
+    // are passed as options and are not affected.
+    settingSources: [],
   };
 }
 
@@ -179,7 +187,7 @@ export async function fetchSupportedModels(model: string): Promise<ModelInfo[]> 
 
 /**
  * Probe the SDK for the slash commands this account/session exposes (built-ins
- * like /compact, plus any loaded skills) so the panel can surface them in the
+ * like /compact; the user's own skills are not loaded) so the panel can surface them in the
  * composer's completion menu. Same throwaway-session pattern as
  * fetchSupportedModels; returns [] on any failure so the panel degrades cleanly.
  */
@@ -249,7 +257,7 @@ export interface ClaudeBackendDeps {
   mcpServers: Options["mcpServers"];
   /** Base URL of the ComfyUI instance, for fetching image bytes (/view). */
   comfyuiUrl?: string;
-  /** Persona appended to the claude_code system-prompt preset. */
+  /** The panel persona: the opening of the Claude system prompt. */
   systemAppend: string;
   /** In-process MCP server giving the agent LIVE control of this tab's graph. */
   panelServer?: PanelSdkServer;
@@ -736,11 +744,8 @@ export class ClaudeBackend implements AgentBackend {
       hooks: {
         PreToolUse: [{ hooks: [makeBlindNativeHook(this.deps.isBlind) as never] }],
       },
-      systemPrompt: {
-        type: "preset",
-        preset: "claude_code",
-        append: this.deps.systemAppend,
-      },
+      // Our own prompt, not the SDK's coding-tool preset (claude-system-prompt.ts).
+      systemPrompt: claudeSystemPrompt(this.deps.systemAppend),
       // Reasoning effort, when the picker has set one.
       ...(effort ? { effort } : {}),
       // Load the bundled comfyui-mcp plugin so the agent has model expertise
@@ -764,6 +769,9 @@ export class ClaudeBackend implements AgentBackend {
    */
   async *run(opts: BackendStartOptions): AsyncGenerator<AgentEvent> {
     const query = await loadQuery();
+    if (claudePresetRequested()) {
+      logger.info(`[panel-orchestrator] ${CLAUDE_PROMPT_MODE_ENV}=preset: this Claude agent runs on the SDK's claude_code prompt.`);
+    }
     const self = this;
     // A (re)started session can never produce results for turns submitted to a
     // PREVIOUS session through the live FIFO — clear it and advance the result

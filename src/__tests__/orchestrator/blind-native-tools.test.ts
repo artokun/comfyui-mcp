@@ -1,5 +1,5 @@
 // SECURITY regression (Blind bypass via native tools): the Claude Agent SDK
-// subprocess runs the full claude_code preset with bypassPermissions — it keeps
+// subprocess runs with bypassPermissions — it keeps
 // Claude Code's NATIVE tools (Read, WebFetch, …). Native Read on a PNG delivers
 // actual pixels to the model without touching the comfyui MCP tool server, so
 // the COMFYUI_MCP_BLIND env gate (issue #90 / #884) never fires. Reproduced

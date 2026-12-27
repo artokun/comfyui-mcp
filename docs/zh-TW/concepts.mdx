@@ -6,7 +6,7 @@ icon: "diagram-project"
 
 ## 心智模型
 
-ComfyUI MCP 是蓋在**正在執行的 ComfyUI 執行個體**上面的一層薄、描述清楚的封裝。大多數工具
+ComfyUI-MCP 是蓋在**正在執行的 ComfyUI 執行個體**上面的一層薄、描述清楚的封裝。大多數工具
 透過它的 HTTP/WebSocket API 交談，所以無論 ComfyUI 在本機、遠端（`--comfyui-url`）還是
 [Comfy Cloud](https://cloud.comfy.org)（`COMFYUI_API_KEY`），行為都一樣。
 
@@ -36,7 +36,7 @@ ComfyUI MCP 是蓋在**正在執行的 ComfyUI 執行個體**上面的一層薄�
 <Note>
   經驗法則：任何**讀取或執行**已連線伺服器的事情，三種模式都能用；任何**安裝軟體或
   碰磁碟上檔案**的事情，都需要本機安裝。完整功能對照表請看
-  [設定 → 部署模式](/docs/zh-TW/configuration#部署模式)。
+  [設定 → 部署模式](/zh-TW/configuration#部署模式)。
 </Note>
 
 ## 自愈：佇列 / 算圖看門狗
@@ -48,10 +48,10 @@ ComfyUI MCP 是蓋在**正在執行的 ComfyUI 執行個體**上面的一層薄�
   這樣代理就不會再往後面堆。
 - **停滯偵測** —— 一條被動 WebSocket 追蹤正在跑的 prompt / 節點 / 進度；某一步超過
   門檻值還沒推進
-  （[`COMFYUI_MCP_STALL_S`](/docs/zh-TW/configuration#面板協調器與橋接)，預設 180 秒）
+  （[`COMFYUI_MCP_STALL_S`](/zh-TW/configuration#面板協調器與橋接)，預設 180 秒）
   時，會在代理下一輪前面預置一行 STALL/BACKLOG 說明。
 - **升級取消** —— `queue`（action:"cancel"）會中斷、**核實**任務確實停了
-  （在 [`COMFYUI_MCP_INTERRUPT_S`](/docs/zh-TW/configuration#任務監視) 內，預設 30 秒），
+  （在 [`COMFYUI_MCP_INTERRUPT_S`](/zh-TW/configuration#任務監視) 內，預設 30 秒），
   然後升級到 `/free`，如果它還不肯死就報告算圖 WEDGED（並建議 `restart_comfyui`）；
   `clear_pending` 在同一次呼叫裡丟掉所有待處理任務。
 

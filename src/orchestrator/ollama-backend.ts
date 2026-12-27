@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshEnvValue } from "../env-file.js";
+import { fetchFollowing, isSignInPage } from "../utils/fetch-following.js";
 import { logger } from "../utils/logger.js";
 import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText } from "./error-text.js";
@@ -79,6 +80,26 @@ export interface McpToolClient {
   close(): Promise<void>;
 }
 
+/** Its message is a finished sentence, so it is shown once and as it is. */
+class ChatForwardedError extends Error {}
+export const NO_ADDRESS = "No address is set for this endpoint.";
+
+/** A chat holds what the person wrote, so it goes to the address they set and to no other.
+ *  Without a key it also follows that server from http to https. */
+function postChat(url: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> {
+  return fetchFollowing(url, { ...init, headers: new Headers(init.headers) }, (from, to) => {
+    if (isSignInPage(to)) {
+      throw new ChatForwardedError(`${new URL(from).origin} asks for a sign-in, so the login or key wasn't accepted. The chat wasn't sent on.`);
+    }
+    const [a, b] = [new URL(from), new URL(to)];
+    if (a.protocol === "http:" && b.protocol === "https:" && a.hostname === b.hostname && !new Headers(init.headers).has("authorization")) return;
+    throw new ChatForwardedError(
+      `${new URL(from).origin} forwards the chat to another address, ${new URL(to).origin}. Nothing was sent there. ` +
+        "If that address is right, set it in the settings.",
+    );
+  });
+}
+
 /** Provider config for the Ollama backend. Mirrors GeminiBackendDeps. */
 export interface OllamaBackendDeps {
   cwd?: string;
@@ -90,8 +111,9 @@ export interface OllamaBackendDeps {
    *  (any OpenAI-compatible /v1/chat/completions SSE — OpenRouter, DeepSeek,
    *  vLLM, LM Studio, …). With "openai", `host` is the base URL incl. /v1. */
   api?: "ollama" | "openai";
-  /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
-  apiKey?: string;
+  /** Bearer key for the openai dialect (hosted endpoints). Never logged. A function
+   *  is asked for every request, because the address may lose the key meanwhile. */
+  apiKey?: string | (() => string | undefined);
   /** Fixed extra headers for the "openai" dialect, e.g. an app title. */
   headers?: Record<string, string>;
   comfyuiUrl?: string;
@@ -660,8 +682,8 @@ function stringField(args: unknown, key: "action" | "search"): string | undefine
   return typeof value === "string" ? value : undefined;
 }
 
-/** Per-turn exact-repeat record: count plus the first dispatch's payload. */
-export type RepeatCallRecord = { count: number; result?: string };
+/** Per-turn exact-repeat record: count plus the first dispatch's payload and its error flag. */
+export type RepeatCallRecord = { count: number; result?: string; isError?: boolean };
 
 /**
  * #2430 — answer a blocked identical tool call.
@@ -671,8 +693,10 @@ export type RepeatCallRecord = { count: number; result?: string };
  * Small models then invent plausible numbers (observed on
  * artokun/gemma4-comfyui-mcp:12b: 24.1 GB VRAM vs the real 31.84 GB).
  *
- * When the first dispatch's payload is on the record, replay it with
- * `isError: false` so the model sees data, not a failure to recover from.
+ * When the first dispatch's payload is on the record, replay it so the
+ * model sees data, not a failure to recover from. The replay carries the
+ * first dispatch's own `isError` (#3201): a call that failed once and was
+ * never run again is still a failure, and its end event must say so.
  * The tool is still not re-executed; `maxRepeats` still drives the loop
  * breaker. The no-payload fallback keeps the old nudge so a repeat before
  * anything was stored does not pretend there is data.
@@ -680,12 +704,13 @@ export type RepeatCallRecord = { count: number; result?: string };
 export function blockedRepeatResult(
   name: string,
   priorResult: string | undefined,
+  priorIsError = false,
 ): { text: string; isError: boolean } {
   if (priorResult !== undefined) {
     return {
       text:
         `(cached — identical call already made this turn, result unchanged)\n\n${priorResult}`,
-      isError: false,
+      isError: priorIsError,
     };
   }
   return {
@@ -986,7 +1011,7 @@ export class OllamaBackend implements AgentBackend {
 
   /** Wire dialect (see OllamaBackendDeps.api). */
   protected api: "ollama" | "openai";
-  protected apiKey: string | undefined;
+  protected apiKey: OllamaBackendDeps["apiKey"];
   private readonly extraHeaders: Record<string, string>;
   /** The tool-mode decision the comfyui child was ACTUALLY spawned with (#788),
    *  kept so the active mode and its REASON are visible rather than inferred.
@@ -1015,9 +1040,10 @@ export class OllamaBackend implements AgentBackend {
   }
 
   protected authHeaders(): Record<string, string> {
+    const key = typeof this.apiKey === "function" ? this.apiKey() : this.apiKey;
     return {
       ...this.extraHeaders,
-      ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
+      ...(key ? { authorization: `Bearer ${key}` } : {}),
     };
   }
 
@@ -1184,6 +1210,7 @@ export class OllamaBackend implements AgentBackend {
     if (this.disposed) throw new Error("ollama backend is closed.");
     if (this.prepared) return;
     let version = "?";
+    if (!this.host) throw new Error(NO_ADDRESS);
     try {
       if (this.api === "openai") {
         const res = await fetch(`${this.host}/models`, {
@@ -1619,7 +1646,7 @@ export class OllamaBackend implements AgentBackend {
         () => {
           this.applyBlindGate(messages);
           return this.api === "openai"
-          ? fetch(`${this.host}/chat/completions`, {
+          ? postChat(`${this.host}/chat/completions`, {
               method: "POST",
               headers: { "content-type": "application/json", ...this.authHeaders() },
               body: JSON.stringify({
@@ -1648,7 +1675,7 @@ export class OllamaBackend implements AgentBackend {
               }),
               signal,
             })
-          : fetch(`${this.host}/api/chat`, {
+          : postChat(`${this.host}/api/chat`, {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
@@ -2798,7 +2825,7 @@ export class OllamaBackend implements AgentBackend {
           yield { type: "tool_call", name, phase: "start", detail: tc.function?.arguments };
           const reply: ToolReply =
             repeats >= 2
-              ? blockedRepeatResult(name, prior?.result)
+              ? blockedRepeatResult(name, prior?.result, prior?.isError)
               : discoveryHits >= 4
                 ? {
                     // Searched the catalog 4+ times with no hit — the capability
@@ -2815,7 +2842,8 @@ export class OllamaBackend implements AgentBackend {
                 : await this.dispatch(name, args);
           // Keep the first payload on the record so a later identical call
           // can replay it (#2430). Count always advances so maxRepeats still
-          // trips the loop breaker; the cached text is never overwritten.
+          // trips the loop breaker; the cached text and its error flag are
+          // never overwritten (#3201).
           const { text, isError } = reply;
           let omitted = reply.imageData?.length ?? 0;
           if (reply.imageData && canReceiveImages && !this.pixelsWithheld()) {
@@ -2823,7 +2851,11 @@ export class OllamaBackend implements AgentBackend {
               if (await toolImages.add(i + 1, data)) omitted--;
             }
           }
-          seenCalls.set(callKey, { count: repeats, result: prior?.result ?? text });
+          seenCalls.set(callKey, {
+            count: repeats,
+            result: prior?.result ?? text,
+            isError: prior?.isError ?? isError,
+          });
           opts.onActivity?.();
           yield { type: "tool_call", name, phase: "end", detail: { isError } };
           this.history.push({
@@ -2893,6 +2925,8 @@ export class OllamaBackend implements AgentBackend {
           // with "ollama backend:" would attribute the provider's limit to this
           // adapter, and the second bubble below would repeat it verbatim.
           yield { type: "error", message: rateLimited.message, rateLimit: true };
+        } else if (err instanceof ChatForwardedError) {
+          yield { type: "error", message: err.message, finished: true };
         } else {
           yield { type: "error", message: `ollama backend: ${msgOf(err)}` };
           // #2221 — a 413 that got this far is one the strip could not rescue
