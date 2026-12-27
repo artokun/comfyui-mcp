@@ -100,6 +100,11 @@ function claudeSpawnOptions() {
     ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
     // The SDK replaces the child env. Keep OAuth access and strip tool secrets.
     env: buildAgentSpawnEnv(),
+    // Left out, the SDK loads the user's own Claude Code settings: their global
+    // CLAUDE.md, hooks and every personal skill. A panel agent is the same for
+    // every user, so load none of them. The bundled plugin and the MCP servers
+    // are passed as options and are not affected.
+    settingSources: [],
   };
 }
 

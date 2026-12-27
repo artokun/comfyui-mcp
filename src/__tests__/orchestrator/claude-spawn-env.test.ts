@@ -98,6 +98,8 @@ describe("Claude backend spawn env (tool-secret scoping)", () => {
     });
     const runOpts = hoisted.optionsSeen.find((o) => "systemPrompt" in o) ?? hoisted.optionsSeen[0];
     expect(runOpts.pathToClaudeCodeExecutable).toBe("/native/claude");
+    // No personal Claude Code settings, instruction files or skills in a panel agent.
+    expect(runOpts.settingSources).toEqual([]);
     assertScrubbed(runOpts.env as Record<string, string | undefined> | undefined);
   });
 });
