@@ -346,7 +346,7 @@ export interface PanelAgentDeps {
   mcpServers: Options["mcpServers"];
   /** Base URL of the ComfyUI instance, for fetching image bytes (/view). */
   comfyuiUrl?: string;
-  /** Persona appended to the claude_code system-prompt preset. */
+  /** The panel persona: the opening of the Claude system prompt. */
   systemAppend: string;
   /** Pinned model (e.g. claude-opus-5). */
   model: string;

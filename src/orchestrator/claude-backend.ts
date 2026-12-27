@@ -53,6 +53,7 @@ import {
   CLAUDE_CAPABILITIES,
 } from "./agent-backend.js";
 import { makeBlindNativeHook } from "./blind-native-gate.js";
+import { claudeSystemPrompt } from "./claude-system-prompt.js";
 import type { Effort, ImageRef } from "./panel-agent.js";
 
 // ---- reasoning effort mapping ----
@@ -249,7 +250,7 @@ export interface ClaudeBackendDeps {
   mcpServers: Options["mcpServers"];
   /** Base URL of the ComfyUI instance, for fetching image bytes (/view). */
   comfyuiUrl?: string;
-  /** Persona appended to the claude_code system-prompt preset. */
+  /** The panel persona: the opening of the Claude system prompt. */
   systemAppend: string;
   /** In-process MCP server giving the agent LIVE control of this tab's graph. */
   panelServer?: PanelSdkServer;
@@ -736,11 +737,8 @@ export class ClaudeBackend implements AgentBackend {
       hooks: {
         PreToolUse: [{ hooks: [makeBlindNativeHook(this.deps.isBlind) as never] }],
       },
-      systemPrompt: {
-        type: "preset",
-        preset: "claude_code",
-        append: this.deps.systemAppend,
-      },
+      // Our own prompt, not the SDK's coding-tool preset (claude-system-prompt.ts).
+      systemPrompt: claudeSystemPrompt(this.deps.systemAppend),
       // Reasoning effort, when the picker has set one.
       ...(effort ? { effort } : {}),
       // Load the bundled comfyui-mcp plugin so the agent has model expertise
