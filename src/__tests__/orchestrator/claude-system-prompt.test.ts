@@ -35,12 +35,14 @@ describe("claudeSystemPrompt", () => {
       "Ask first before",
       "stay out of outside requests",
       "compressed automatically",
+      "Repairing a broken custom node",
+      "WebSearch and WebFetch",
     ]) {
       expect(CLAUDE_GROUND_RULES, needle).toContain(needle);
     }
   });
 
   it("stays small", () => {
-    expect(Buffer.byteLength(CLAUDE_GROUND_RULES, "utf8")).toBeLessThan(2560);
+    expect(Buffer.byteLength(CLAUDE_GROUND_RULES, "utf8")).toBeLessThan(3072);
   });
 });
