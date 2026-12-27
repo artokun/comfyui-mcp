@@ -4,6 +4,23 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.1] - 2026-12-26
+
+### MCP
+
+#### Changed
+- Claude agents in the panel run on ComfyUI-MCP's own instructions, which are much shorter than Claude Code's general coding instructions. They no longer load your personal Claude Code settings: your own skills, your global `CLAUDE.md` and your hooks stay out of panel chats. The `env` block of your Claude settings (proxy, gateway, Bedrock, Vertex) is still used, and your MCP servers are still available. Panel agents no longer keep Claude Code's file memory between sessions, and a Claude login that relies on an `apiKeyHelper` script doesn't work in the panel. (#3197)
+- Claude agents ask before they downgrade or remove an installed package, delete or overwrite your files, models or outputs, or stop a program they didn't start. Repairing a broken custom node on this computer, and looking things up on the web, need no question.
+
+#### Fixed
+- When the browser can't save an open workflow, ComfyUI-MCP saves it through ComfyUI's own save route. It replaces the file only if it still holds what the tab last saw, and never creates one. Panel 1.3.1 uses this for its second way to save, so that way now needs ComfyUI-MCP 1.3.1 or newer, connected. (#3198)
+
+#### Docs
+- The install steps and the panel's setup page describe panel 1.3.0 and recommend the git copy. (#3185, #3194, #3196)
+- New posts about the ComfyUI MCP app, Calliope and the Agent Panel. (#3193)
+- The text of the app's release page is kept in the release workflow. (#3189)
+- ComfyUI-MCP and the panel share the version number 1.3.1. (#3199)
+
 ## [1.3.0] - 2026-12-25
 
 ### MCP
