@@ -348,6 +348,7 @@ import {
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
 import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
+import { scanModelServer } from "../services/model-server-scan.js";
 import {
   OPENROUTER_BASE_URL,
   endpointAddress,
@@ -4618,6 +4619,23 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       bridge.push({ type: "say", text: heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(tab_id)) }, tab_id);
     }
   });
+  /** Tells the panel that this bridge can scan (`scan_model_server`), and which server the
+   *  agent uses. A panel that finds no `model_servers` talks to an older bridge. */
+  function modelServers() {
+    let address = ollamaAt();
+    try {
+      const url = new URL(address);
+      if (url.username || url.password) {
+        url.username = url.password = "";
+        address = url.href.replace(/\/+$/, "");
+      }
+    } catch {
+      /* shown as it was written */
+    }
+    // An address from the environment wins over the panel's, so picking another server there
+    // would change nothing.
+    return { ollama: { address, api: ollamaApi, fixed: !!process.env.COMFYUI_MCP_OLLAMA_BASE_URL?.trim() } };
+  }
   function pushReadiness(tabId: string): void {
     try {
       const { backends, any_ready } = allBackendReadiness(KNOWN_BACKENDS, {
@@ -4633,6 +4651,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           any_ready,
           discovery_complete: false,
           ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
+          model_servers: modelServers(),
           console_url: consoleUrl,
           console_token: consoleToken,
         },
@@ -4658,6 +4677,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               any_ready: discovered.some((entry) => entry.ready),
               discovery_complete: mayCallDiscoveryComplete(discovered, chosenAgent?.backend),
               ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
+              model_servers: modelServers(),
               console_url: consoleUrl,
               console_token: consoleToken,
             },
@@ -4676,6 +4696,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               any_ready,
               discovery_complete: mayCallDiscoveryComplete(backends, chosenAgent?.backend),
               ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
+              model_servers: modelServers(),
               console_url: consoleUrl,
               console_token: consoleToken,
             },
@@ -6699,6 +6720,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // (base64) to stage as a ComfyUI INPUT (LoadImage / VHS_LoadVideo), since the
     // phone can't reach the rig's filesystem. Decode → POST to ComfyUI's
     // /upload/image → reply with the stored input filename the agent can use.
+    // The model picker asks what a server has. Reads only: set_config switches to it, once
+    // the person has picked a model.
+    if (event.type === "scan_model_server" && event.tab_id) {
+      const tabId = event.tab_id;
+      const { cid, address } = event as { cid?: unknown; address?: unknown };
+      void trackWork(async () => {
+        const scan = await scanModelServer(typeof address === "string" ? address.slice(0, 2048) : "", {
+          keyFor: (at) => endpointKey("ollama", at),
+        });
+        bridge.push({ type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan }, tabId);
+        logger.info(`[panel-orchestrator] model server scan → ${scan.status} (${scan.api}, ${scan.models.length} model(s))`);
+      });
+      return;
+    }
+
     if (event.type === "upload_media" && event.tab_id) {
       const tabId = event.tab_id;
       const ev = event as {
