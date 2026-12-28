@@ -11,6 +11,11 @@ vi.mock("../../services/model-resolver.js", () => ({
   civitaiDisabled: () => process.env.CIVITAI_ENABLED === "0",
   CIVITAI_DISABLED_MESSAGE: "Civitai access is disabled by config (CIVITAI_ENABLED=0)",
 }));
+// Signed out, and no look at this computer's own store, unless a test passes a sign-in.
+vi.mock("../../services/civitai-panel-session.js", () => ({
+  CIVITAI_HEADERS: { "User-Agent": "Mozilla/5.0 fixture", Referer: "https://civitai.red/" },
+  civitaiPanel: { access: async () => undefined },
+}));
 
 import { config } from "../../config.js";
 import {
@@ -20,6 +25,7 @@ import {
   fetchCivitaiVersionFile,
 } from "../../services/civitai-version-file.js";
 
+const ZIP = Buffer.from("PK\x03\x04 a workflow", "latin1");
 /** Obviously fake, and distinctive enough that any leak is findable by search. */
 const FAKE_TOKEN = "fake-civitai-token-0123456789abcdef";
 const SIGNED_CDN =
@@ -70,14 +76,14 @@ afterEach(() => {
 describe("fetchCivitaiVersionFile", () => {
   it("sends the saved token as a bearer header to CivitAI, never in the URL", async () => {
     config.civitaiApiToken = FAKE_TOKEN;
-    const { seen, fetchImpl } = recorder([file(new Uint8Array([1, 2, 3]))]);
+    const { seen, fetchImpl } = recorder([file(ZIP)]);
 
     const bytes = await fetchCivitaiVersionFile(
       { versionId: 4242, type: "Training Data", format: "Other" },
       { fetchImpl, resolvesPublic: publicHost },
     );
 
-    expect([...bytes]).toEqual([1, 2, 3]);
+    expect(bytes.equals(ZIP)).toBe(true);
     expect(seen).toHaveLength(1);
     expect(seen[0].url).toBe(
       "https://civitai.com/api/download/models/4242?type=Training+Data&format=Other",
@@ -89,7 +95,7 @@ describe("fetchCivitaiVersionFile", () => {
   });
 
   it("drops the token when CivitAI redirects to its storage host", async () => {
-    const { seen, fetchImpl } = recorder([redirectTo(SIGNED_CDN), file(new Uint8Array([9]))]);
+    const { seen, fetchImpl } = recorder([redirectTo(SIGNED_CDN), file(ZIP)]);
 
     await fetchCivitaiVersionFile(
       { versionId: 7 },
@@ -230,9 +236,83 @@ describe("fetchCivitaiVersionFile", () => {
   });
 });
 
+describe("the CivitAI sign-in", () => {
+  const SIGN_IN = "fake-civitai-sign-in-fedcba9876543210";
+  const signIn = async () => SIGN_IN;
+  const refused = () => redirectTo("/login?reason=download-auth");
+  const get = (responses: Array<Response | Error>, deps: Parameters<typeof fetchCivitaiVersionFile>[1] = {}) => {
+    const { seen, fetchImpl } = recorder(responses);
+    return fetchCivitaiVersionFile({ versionId: 7, format: "Other" }, { signIn, fetchImpl, resolvesPublic: publicHost, ...deps })
+      .then((bytes) => ({ bytes, err: undefined, seen }), (err) => ({ bytes: undefined, err, seen }));
+  };
+  const auths = (seen: SeenRequest[]) => seen.map((request) => request.headers.Authorization);
+
+  it("is tried first, asked like the tab's other calls, and dropped at the storage host", async () => {
+    const { bytes, seen } = await get([redirectTo(SIGNED_CDN), file(ZIP)], { token: FAKE_TOKEN });
+    expect(bytes?.equals(ZIP)).toBe(true);
+    expect(seen.map((request) => request.url)).toEqual(["https://civitai.red/api/download/models/7?format=Other", SIGNED_CDN]);
+    expect(auths(seen)).toEqual([`Bearer ${SIGN_IN}`, undefined]);
+    expect(seen[0].headers.Referer).toBe("https://civitai.red/");
+  });
+
+  it("is enough without a saved token", async () => {
+    expect((await get([file(ZIP)])).bytes?.equals(ZIP)).toBe(true);
+    const { err, seen } = await get([refused()]);
+    expect([err.code, seen.length]).toEqual(["auth_required", 1]);
+    expect(err.message).toContain("the CivitAI sign-in");
+    expect(err.message).not.toContain("token");
+  });
+
+  it("gives way to the saved token when CivitAI refuses it", async () => {
+    for (const no of [refused(), new Response(null, { status: 401 }), new Response(null, { status: 403 })]) {
+      const { bytes, seen } = await get([no, file(ZIP)], { token: FAKE_TOKEN });
+      expect(bytes?.equals(ZIP)).toBe(true);
+      expect(seen[1].url).toBe("https://civitai.com/api/download/models/7?format=Other");
+      expect(auths(seen)).toEqual([`Bearer ${SIGN_IN}`, `Bearer ${FAKE_TOKEN}`]);
+    }
+    const { err } = await get([refused(), refused()], { token: FAKE_TOKEN });
+    expect(err.code).toBe("auth_required");
+    expect(err.message).toContain("the CivitAI sign-in or the saved token");
+    for (const secret of [SIGN_IN, FAKE_TOKEN]) expect(everythingSaid(err)).not.toContain(secret);
+  });
+
+  it("is the only one tried when the failure is not a refusal", async () => {
+    for (const [response, code] of [[new Error("reset"), "unreachable"], [new Response(null, { status: 404 }), "http_error"]] as const) {
+      const { err, seen } = await get([response], { token: FAKE_TOKEN });
+      expect([err.code, seen.length]).toEqual([code, 1]);
+    }
+  });
+
+  it("leaves the saved token usable when it cannot be read, and is then not called missing", async () => {
+    const broken = async () => { throw new Error(SIGN_IN); };
+    expect((await get([file(ZIP)], { signIn: broken, token: FAKE_TOKEN })).bytes?.equals(ZIP)).toBe(true);
+    const { err, seen } = await get([], { signIn: broken });
+    expect([err.code, seen.length]).toEqual(["http_error", 0]);
+    expect(everythingSaid(err)).not.toContain(SIGN_IN);
+    expect((await get([], { signIn: async () => undefined })).err.code).toBe("no_token");
+  });
+});
+
+describe("only a workflow file", () => {
+  const get = (bytes: Uint8Array) => {
+    const { fetchImpl } = recorder([file(bytes)]);
+    return fetchCivitaiVersionFile({ versionId: 7 }, { token: FAKE_TOKEN, fetchImpl, resolvesPublic: publicHost });
+  };
+  it("comes back whole, judged by its first bytes", async () => {
+    for (const text of ["PK\x03\x04", "{}", " \r\n\t[1]", '\xef\xbb\xbf {"nodes":[]}', `{${" ".repeat(5000)}}`]) {
+      const bytes = Buffer.from(text, "latin1");
+      expect((await get(bytes)).equals(bytes), text.slice(0, 9)).toBe(true);
+    }
+    for (const text of ["", "PK", "<html>", "\x89PNG", "GGUF", "\x08\0\0\0\0\0\0\0{}", " ".repeat(600) + "{}"]) {
+      const err = await get(Buffer.from(text, "latin1")).catch((e) => e);
+      expect([err.code, err.message], text.slice(0, 9)).toEqual(["http_error", expect.stringContaining("workflow file")]);
+    }
+  });
+});
+
 describe("answerCivitaiFileFrame", () => {
   it("returns the file as base64 under the request's correlation id", async () => {
-    const { fetchImpl } = recorder([file(new Uint8Array([104, 105]))]);
+    const { fetchImpl } = recorder([file(Buffer.from("{}"))]);
     const reply = await answerCivitaiFileFrame(
       { cid: "cf-1", version_id: 7, file_type: "Training Data" },
       { token: FAKE_TOKEN, fetchImpl, resolvesPublic: publicHost },
@@ -241,7 +321,7 @@ describe("answerCivitaiFileFrame", () => {
       type: "civitai_file_result",
       cid: "cf-1",
       ok: true,
-      data_base64: Buffer.from("hi").toString("base64"),
+      data_base64: Buffer.from("{}").toString("base64"),
       bytes: 2,
     });
   });
