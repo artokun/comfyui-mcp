@@ -5,17 +5,18 @@ import type { AddressInfo } from "node:net";
 /**
  * Catches CivitAI's browser sign-in return on the user's own computer.
  *
- * The panel's CivitAI sign-in is run by ComfyUI, but CivitAI only returns to
- * 127.0.0.1. When ComfyUI is on another computer that address reaches this
- * process's machine instead, so the panel asks for a temporary port here and
- * hands the address it receives back to ComfyUI.
+ * CivitAI only returns to 127.0.0.1, which is this process's machine. Two callers:
  *
- * The address carries a short-lived code. It cannot be redeemed here: ComfyUI
- * alone holds the PKCE verifier and checks the state. It is never logged.
+ * - civitai-panel-session.ts, which runs the CivitAI tab's sign-in itself.
+ * - `civitai_return`, for older panels whose sign-in is run by ComfyUI. ComfyUI may
+ *   be on another computer, so the panel hands it the address received here.
+ *
+ * The address carries a short-lived code. This listener cannot redeem it: whoever
+ * started the sign-in holds the PKCE verifier and checks the state. It is never logged.
  */
-const CALLBACK_PATH = "/comfyui_mcp_panel/civitai/oauth/callback";
-const HOST = "127.0.0.1";
-/** Matches how long ComfyUI keeps a sign-in from another computer open. */
+export const CALLBACK_PATH = "/comfyui_mcp_panel/civitai/oauth/callback";
+export const HOST = "127.0.0.1";
+/** Matches how long either caller keeps a sign-in open. */
 const TTL_MS = 600_000;
 /** Any local page can hit the port, so one stray request must not end the wait. */
 const MAX_RETURNS = 5;
@@ -79,6 +80,7 @@ export class CivitaiReturnListener {
     try {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
+        server.once("close", reject); // replaced before it was open: answer, don't wait on
         server.listen(0, HOST, resolve);
       });
       port = (server.address() as AddressInfo).port;
