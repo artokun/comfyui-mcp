@@ -5306,21 +5306,30 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         logger.warn(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (custom) but no base URL — degraded ack`);
         return;
       }
-      void (isLs && isLocalLmstudio(LMSTUDIO_BASE_URL)
-        ? startLmstudioServer(LMSTUDIO_BASE_URL).then(() => ensureModels(backend))
-        : ensureModels(backend)
-      )
-        .then(async (models) => {
+      const look = async (): Promise<{ models: ModelRow[]; local?: LocalModelState } | undefined> => {
+        const at = isOl ? ollamaAt() : "";
+        const models = await ensureModels(backend);
+        if (!currentProbe()) return;
+        let local = settlesLocalModel(backend) ? localModels.get(backend) : undefined;
+        if (local && (local.kind !== "ready" || local.insteadOf)) {
+          // A panel sends its saved pick right after it gets the model list. Wait for
+          // that, or we would talk about a model the person didn't pick.
+          await new Promise((done) => setTimeout(done, 500));
+          const picked = manager.modelOverrideFor(key);
+          if (picked) local = await localModelState(backend, picked);
           if (!currentProbe()) return;
-          let local = settlesLocalModel(backend) ? localModels.get(backend) : undefined;
-          if (local && (local.kind !== "ready" || local.insteadOf)) {
-            // A panel sends its saved pick right after it gets the model list. Wait for
-            // that, or we would talk about a model the person didn't pick.
-            await new Promise((done) => setTimeout(done, 500));
-            const picked = manager.modelOverrideFor(key);
-            if (picked) local = await localModelState(backend, picked);
-            if (!currentProbe()) return;
-          }
+        }
+        // The panel's settings follow its hello too. If they moved Ollama, this was the
+        // answer of a server that is no longer in use.
+        return isOl && at !== ollamaAt() ? look() : { models, local };
+      };
+      void (isLs && isLocalLmstudio(LMSTUDIO_BASE_URL)
+        ? startLmstudioServer(LMSTUDIO_BASE_URL).then(look)
+        : look()
+      )
+        .then(async (seen) => {
+          if (!seen) return;
+          const { models, local } = seen;
           if (sayLocalModelProblem(panelTab, backend, local)) {
             bridge.push({ type: "ack", ok: false, kind: "degraded" }, panelTab);
             logger.warn(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (${backend}) but no usable model (${local?.kind}) — degraded ack`);
