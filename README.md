@@ -706,6 +706,12 @@ signed links and private files. Maintainers should record confirmed restrictions
 in both repositories and test the blocked source and an unrelated allowed source.
 An unlisted source has no implied approval or guarantee about generated media.
 
+### Optional BeatAPI generation
+
+Cloud generation is strictly opt-in. Set `BEATAPI_API_KEY` in the MCP server environment and restart to enable `generate_image` with `action: "beatapi"`. Local jobs never fall back automatically. Only override `BEATAPI_BASE_URL` (default `https://api.beatapi.io`) with a trusted HTTPS endpoint that can receive your key.
+
+Ask before each [paid request](https://beatapi.io/pricing). After approval, pass `confirm_paid: true`, a `prompt` and a `model` (`gpt-image-2`, `nano-banana-3`, `muse-video-2` or `seedance-2.6`). Optionally supply a public HTTPS `image` URL or set `seconds` for video (4–30). The server sends these inputs to BeatAPI and returns a task ID and hosted URL. Cancelling or timing out stops polling only. Check the [task status](https://beatapi.io/docs) before resubmitting.
+
 ### Read-only Civitai downloads
 
 Local stdio users can sign in once to download login-required models with `download_model` and `action: "download_civitai"`. Anonymous downloads still work for public files. An explicit download `auth` or a configured `CIVITAI_API_TOKEN` keeps its existing priority. The panel's CivitAI tab has [its own sign-in](#sign-in-of-the-panels-civitai-tab).

@@ -542,6 +542,8 @@ async function main() {
     join(tmpdir(), "comfyui-mcp-docs-"),
   );
 
+  // Generate the default surface even when the developer has enabled cloud generation.
+  delete process.env.BEATAPI_API_KEY;
   await registerAllTools(mockServer as never);
 
   const byName = new Map(captured.map((t) => [t.name, t]));

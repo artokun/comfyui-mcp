@@ -124,7 +124,7 @@ function checkClass(
   throw refusal(host, address, cls);
 }
 
-function hostnameClass(host: string): AddressClass | undefined {
+export function hostnameClass(host: string): AddressClass | undefined {
   const h = host.toLowerCase().replace(/\.$/, "");
   if (METADATA_HOSTNAMES.has(h)) return "metadata";
   if (h === "localhost" || h.endsWith(".localhost")) return "private";
