@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, lstatSync } from "node:fs";
+import { chmodSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -32,6 +32,9 @@ const TOKEN_TIMEOUT_MS = 20_000;
 /** Longer than the request it covers, so nobody takes over a renewal that still runs. */
 const PENDING_MS = TOKEN_TIMEOUT_MS + 12_000;
 const RENEW_BEFORE_MS = 60_000;
+/** After a renewal without an answer, so many requests in a row do not each wait for one. */
+const RENEW_AGAIN_MS = 5_000;
+const REVOKE_TIMEOUT_MS = 5_000;
 
 export type CivitaiRequestCode =
   | "bad_request"
@@ -44,6 +47,8 @@ export type CivitaiRequestCode =
   | "wrong_address"
   | "signin_failed"
   | "no_callback"
+  | "replaced"
+  | "other_comfyui"
   | "storage";
 
 export class CivitaiRefusal extends Error {
@@ -105,13 +110,29 @@ function grantFrom(raw: unknown, now: number): Grant | undefined {
   };
 }
 
+/** Why the sign-in's folder can't be used, for the log. Names no other path. */
+function folderProblem(parent: string): string | undefined {
+  try {
+    const st = statSync(parent, { throwIfNoEntry: false });
+    if (!st) return undefined;
+    if (!st.isDirectory()) return "it is not a folder. Move that file away";
+    if (process.platform === "win32") return undefined;
+    if (st.uid !== process.getuid!()) return "it belongs to another user. Make it yours, or link it to a folder of yours";
+    if (st.mode & 0o022) return "other users can write to it. Run: chmod go-w ~/.comfyui-mcp";
+  } catch (err) {
+    return `it can't be read (${(err as NodeJS.ErrnoException).code ?? "error"})`;
+  }
+  return undefined;
+}
+
 function openStore(home: string): DownloadGrantStore {
   // Other parts of comfyui-mcp create this folder with the user's default mode, which on
   // some Linux systems lets the user's group write. The store refuses such a folder.
   const parent = join(home, ".comfyui-mcp");
-  const st = lstatSync(parent, { throwIfNoEntry: false });
-  if (process.platform !== "win32" && st?.isDirectory() && st.uid === process.getuid!() && st.mode & 0o022) {
-    chmodSync(parent, st.mode & 0o755);
+  const st = process.platform === "win32" ? undefined : statSync(parent, { throwIfNoEntry: false });
+  if (st?.isDirectory() && st.uid === process.getuid!() && st.mode & 0o022) {
+    chmodSync(parent, st.mode & 0o7777 & ~0o022);
+    logger.info("[civitai-panel] took write access to ~/.comfyui-mcp away from other users, because the CivitAI sign-in is kept in it");
   }
   return new DownloadGrantStore(home, CLIENT_ID, "panel", "civitai-panel");
 }
@@ -124,6 +145,9 @@ export class CivitaiPanelSession {
   private suspect?: string;
   /** The last renewal, so a request refused with the old token may use the new one. */
   private rotated?: { from: string; to: string };
+  /** The refresh token whose renewal got no answer, and when to ask again. */
+  private unanswered?: { refresh: string; until: number };
+  private folderReported = false;
 
   constructor(private readonly deps: CivitaiSessionDeps = {}) {}
 
@@ -140,12 +164,18 @@ export class CivitaiPanelSession {
       this.store ??= openStore(this.deps.home ?? homedir());
       return await run(this.store);
     } catch {
+      const problem = folderProblem(join(this.deps.home ?? homedir(), ".comfyui-mcp"));
+      if (!this.folderReported) {
+        this.folderReported = true;
+        logger.warn(`[civitai-panel] can't use ~/.comfyui-mcp for the CivitAI sign-in${problem ? `: ${problem}` : ""}`);
+      }
       throw new CivitaiRefusal("storage");
     }
   }
 
-  /** One request to the issuer. Status 0 means it gave no usable answer. */
-  private async token(params: Record<string, string>): Promise<{ status: number; grant?: Grant }> {
+  /** One request to the issuer. `declined` is its own explicit no, in the form that OAuth
+   *  prescribes. Without that and without a grant, nobody knows what became of it. */
+  private async token(params: Record<string, string>): Promise<{ declined?: boolean; grant?: Grant }> {
     try {
       const res = await this.fetch(`${HUB}/token`, {
         method: "POST",
@@ -153,14 +183,17 @@ export class CivitaiPanelSession {
         headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ client_id: CLIENT_ID, ...params }).toString(),
       });
-      if (res.status !== 200) {
+      if (![200, 400, 401].includes(res.status)) {
         await discard(res);
-        return { status: res.status };
+        return {};
       }
-      const body = await readBounded(res, 64 * 1024);
-      return { status: 200, grant: body && grantFrom(JSON.parse(body.toString("utf8")), this.now()) };
+      const text = (await readBounded(res, 64 * 1024))?.toString("utf8");
+      const body = JSON.parse(text ?? "null");
+      if (res.status === 200) return { grant: grantFrom(body, this.now()) };
+      const reason = body?.error;
+      return { declined: typeof reason === "string" && !["temporarily_unavailable", "server_error"].includes(reason) };
     } catch {
-      return { status: 0 };
+      return {};
     }
   }
 
@@ -192,8 +225,9 @@ export class CivitaiPanelSession {
     try {
       // Open the store first: no use in a consent that could not be saved.
       await this.stored(async () => undefined);
-      const port = await this.listen(id);
-      if (!port || !this.active(attempt)) throw new CivitaiRefusal("no_callback");
+      const port = await this.listen(attempt);
+      if (!this.active(attempt)) throw new CivitaiRefusal("replaced"); // by another window
+      if (!port) throw new CivitaiRefusal("no_callback");
       attempt.redirect = `http://${HOST}:${port}${CALLBACK_PATH}`;
     } catch (err) {
       this.cancel(id);
@@ -212,7 +246,7 @@ export class CivitaiPanelSession {
   }
 
   /** Wait for the browser on a free local port, or undefined when none could be opened. */
-  private async listen(id: string): Promise<number | undefined> {
+  private async listen({ id, state }: Attempt): Promise<number | undefined> {
     let port: number | undefined;
     await this.listener.open(id, (frame) => {
       if (frame.type === "civitai_return_ready") {
@@ -223,7 +257,7 @@ export class CivitaiPanelSession {
         () => logger.info("[civitai-panel] sign-in return → ok"),
         (err) => logger.info(`[civitai-panel] sign-in return → ${err instanceof CivitaiRefusal ? err.code : "error"}`),
       );
-    });
+    }, (address) => stateOf(address.searchParams, state));
     return port;
   }
 
@@ -265,19 +299,44 @@ export class CivitaiPanelSession {
     this.listener.close(attempt.id);
   }
 
-  async signOut(): Promise<void> {
+  async signOut(online = true): Promise<void> {
     this.cancel();
-    this.suspect = this.rotated = undefined;
+    this.suspect = this.rotated = this.unanswered = undefined;
+    // unknown-ok: a grant that can't be read can't be revoked, and must not block a sign-out.
+    const grant = await this.stored(async (store) => (await store.read().catch(() => undefined))?.grant);
     await this.stored((store) => store.overwrite());
+    if (grant && online) await this.revoke(grant);
+  }
+
+  /** Ask the issuer to end the grant too. The user is signed out here whatever it says. */
+  private async revoke({ access, refresh }: Grant): Promise<void> {
+    let told = false;
+    try {
+      // CivitAI ends the access tokens together with their refresh token.
+      const res = await this.fetch(`${HUB}/revoke`, {
+        method: "POST",
+        signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+        headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: CLIENT_ID, token: refresh ?? access }).toString(),
+      });
+      told = res.status === 200;
+      await discard(res);
+    } catch {
+      /* logged below; the grant is gone from here and is not kept for another try */
+    }
+    logger.info(`[civitai-panel] sign-out → ${told ? "CivitAI was told" : "only here, CivitAI could not be told"}`);
   }
 
   // ---- using the sign-in ---------------------------------------------------
 
-  async status(): Promise<{ signed_in: boolean; refreshable: boolean }> {
+  /** `never` says that this store has not held a sign-in yet. */
+  async status(): Promise<{ signed_in: boolean; refreshable: boolean; never?: true }> {
     const { suspect } = this;
     this.suspect = undefined;
     const current = await this.access(suspect);
-    return { signed_in: current !== undefined, refreshable: current?.refreshable ?? false };
+    if (current) return { signed_in: true, refreshable: current.refreshable };
+    const { revision } = await this.stored((store) => store.read());
+    return { signed_in: false, refreshable: false, ...(revision === 0 ? { never: true } : {}) };
   }
 
   /** CivitAI answered 401 to a write. The next status asks the issuer about that grant. */
@@ -287,7 +346,8 @@ export class CivitaiPanelSession {
 
   /**
    * The access token to use now, renewed when it is about to expire. Undefined means
-   * signed out. `verify` asks the issuer first: `true` for any grant, a mark for that one.
+   * signed out. Throws `unreachable` when it can't be renewed because the issuer did not
+   * answer: the sign-in stays, and the next request tries again. `verify` asks the issuer first: `true` for any grant, a mark for that one.
    */
   async access(verify?: true | string): Promise<{ access: string; refreshable: boolean } | undefined> {
     const started = Date.now();
@@ -316,17 +376,24 @@ export class CivitaiPanelSession {
         return expires > now ? { access, refreshable: refresh !== undefined } : undefined;
       }
 
-      // Retire the one-use refresh token BEFORE sending it. A lost answer, a crash or
-      // another process must never lead to a second use. The access token stays, so it
-      // can be used until it expires when the renewal gets no answer.
-      const kept: Grant = { access, expires };
+      if (this.unanswered?.refresh === mark(refresh) && now < this.unanswered.until) {
+        if (expires > now) return { access, refreshable: true };
+        throw new CivitaiRefusal("unreachable");
+      }
+
+      // The refresh token works once, so only one renewal runs at a time, here and in other
+      // processes: `pendingUntil` keeps the others waiting. It stays in the store until the
+      // issuer has answered. If the answer is lost the next try may find it used up, and the
+      // issuer then says so. A network failure alone never signs anybody out.
+      const kept: Grant = { access, refresh, expires };
       if (!(await this.stored((store) => store.replace(revision, kept, now + PENDING_MS)))) continue;
-      const { status, grant: renewed } = await this.token({ grant_type: "refresh_token", refresh_token: refresh });
-      const declined = status === 400 || status === 401;
-      const next = renewed ?? (declined || expires <= this.now() ? undefined : kept);
+      const { declined, grant: renewed } = await this.token({ grant_type: "refresh_token", refresh_token: refresh });
+      const next = renewed ?? (declined ? undefined : kept);
       if (renewed) this.rotated = { from: mark(access), to: mark(renewed.access) };
+      if (next === kept) this.unanswered = { refresh: mark(refresh), until: this.now() + RENEW_AGAIN_MS };
       // Signed out or in again meanwhile: that wins, and this answer is dropped.
       if (!(await this.stored((store) => store.replace(revision + 1, next)))) continue;
+      if (next === kept && expires <= this.now()) throw new CivitaiRefusal("unreachable");
       return next && { access: next.access, refreshable: next.refresh !== undefined };
     }
   }
@@ -372,8 +439,13 @@ function returnQuery(attempt: Attempt, address: unknown): URLSearchParams | unde
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `http://${text}`; // some browsers hide it
   if (!text.startsWith(`${attempt.redirect}?`)) return undefined;
   const query = new URLSearchParams(text.slice(attempt.redirect.length).split("#")[0]);
+  return stateOf(query, attempt.state) ? query : undefined;
+}
+
+/** Whether a return carries this attempt's state, once. */
+function stateOf(query: URLSearchParams, state: string): boolean {
   const states = query.getAll("state");
-  return states.length === 1 && same(states[0], attempt.state) ? query : undefined;
+  return states.length === 1 && same(states[0], state);
 }
 
 /** One per process. It opens nothing until the first request. */

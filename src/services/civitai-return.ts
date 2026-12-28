@@ -18,7 +18,8 @@ export const CALLBACK_PATH = "/comfyui_mcp_panel/civitai/oauth/callback";
 export const HOST = "127.0.0.1";
 /** Matches how long either caller keeps a sign-in open. */
 const TTL_MS = 600_000;
-/** Any local page can hit the port, so one stray request must not end the wait. */
+/** Any local page can hit the port, so one stray request must not end the wait. This
+ *  counts returns that `accepts` let through, or all where nobody here knows the state. */
 const MAX_RETURNS = 5;
 
 type Push = (frame: Record<string, unknown>) => void;
@@ -45,8 +46,9 @@ export class CivitaiReturnListener {
 
   constructor(private readonly ttlMs = TTL_MS) {}
 
-  /** Answer `civitai_return`. A newer request replaces an older one. Never throws. */
-  async open(cid: unknown, push: Push): Promise<void> {
+  /** Answer `civitai_return`. A newer request replaces an older one. Never throws.
+   *  A return that `accepts` refuses changes nothing. */
+  async open(cid: unknown, push: Push, accepts: (address: URL) => boolean = () => true): Promise<void> {
     if (typeof cid !== "string" || !cid) return;
     this.close();
     let port = 0;
@@ -63,7 +65,7 @@ export class CivitaiReturnListener {
         req.method !== "GET" || req.headers.host !== authority || !url ||
         url.host !== authority || url.pathname !== CALLBACK_PATH ||
         !url.searchParams.get("state") ||
-        !(url.searchParams.get("code") || url.searchParams.get("error"))
+        !(url.searchParams.get("code") || url.searchParams.get("error")) || !accepts(url)
       ) {
         page(res, 400, "This is not a CivitAI sign-in return.");
         return;

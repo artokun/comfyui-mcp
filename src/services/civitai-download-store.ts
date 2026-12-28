@@ -5,7 +5,7 @@
 import Database from "better-sqlite3";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, lstatSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Grant {
@@ -21,7 +21,9 @@ export interface Snapshot {
 }
 
 function privatePath(path: string, type: "parent" | "directory" | "file"): void {
-  const st = lstatSync(path);
+  // The parent may be a link, as people do who keep it on another disk. What counts is the
+  // folder it leads to. The two that this file makes itself are never links.
+  const st = type === "parent" ? statSync(path) : lstatSync(path);
   if (type === "file" ? !st.isFile() || st.nlink !== 1 : !st.isDirectory()) {
     throw new Error("Unsafe credential storage path.");
   }
