@@ -6748,8 +6748,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // A gated CivitAI workflow file for the panel's CivitAI browser. The browser loads
-    // public ones itself. The CivitAI sign-in and the token saved in the API Keys card
+    // A CivitAI workflow file for the panel's CivitAI browser, which can't read one from
+    // CivitAI's storage. The CivitAI sign-in and the token saved in the API Keys card
     // live HERE, so the file is fetched on this machine and neither is sent elsewhere.
     if (event.type === "civitai_file" && event.tab_id) {
       const tabId = event.tab_id;

@@ -107,18 +107,27 @@ describe("fetchCivitaiVersionFile", () => {
     expect(seen[1].headers).toEqual({});
   });
 
-  it("makes no request at all when no token is saved", async () => {
-    const { seen, fetchImpl } = recorder([]);
-    const err = await fetchCivitaiVersionFile({ versionId: 7 }, { fetchImpl }).catch((e) => e);
-    expect(err).toBeInstanceOf(CivitaiVersionFileError);
-    expect(err.code).toBe("no_token");
-    expect(err.status).toBe(401);
-    expect(seen).toHaveLength(0);
+  it("asks without a credential when none is saved, which is enough for a public file", async () => {
+    const { seen, fetchImpl } = recorder([redirectTo(SIGNED_CDN), file(ZIP)]);
+    const bytes = await fetchCivitaiVersionFile({ versionId: 7 }, { fetchImpl, resolvesPublic: publicHost });
+    expect(bytes.equals(ZIP)).toBe(true);
+    expect(seen.map((request) => request.url)).toEqual(["https://civitai.red/api/download/models/7", SIGNED_CDN]);
+    for (const request of seen) expect(request.headers).not.toHaveProperty("Authorization");
+  });
+
+  it("says that a credential is missing when CivitAI wants one", async () => {
+    for (const no of [redirectTo("/login?reason=download-auth"), new Response(null, { status: 401 })]) {
+      const { seen, fetchImpl } = recorder([no]);
+      const err = await fetchCivitaiVersionFile({ versionId: 7 }, { fetchImpl }).catch((e) => e);
+      expect(err).toBeInstanceOf(CivitaiVersionFileError);
+      expect([err.code, err.status, seen.length]).toEqual(["no_token", 401, 1]);
+    }
   });
 
   it("reads a redirect to CivitAI's sign-in page as a refused token, and does not follow it", async () => {
     const { seen, fetchImpl } = recorder([
       redirectTo("/login?returnUrl=%2Fmodel-versions%2F7&reason=download-auth"),
+      new Response(null, { status: 401 }),
     ]);
     const err = await fetchCivitaiVersionFile(
       { versionId: 7 },
@@ -126,7 +135,8 @@ describe("fetchCivitaiVersionFile", () => {
     ).catch((e) => e);
     expect(err.code).toBe("auth_required");
     expect(err.status).toBe(401);
-    expect(seen).toHaveLength(1);
+    expect(seen).toHaveLength(2); // the second without a credential
+    expect(seen[1].headers).not.toHaveProperty("Authorization");
     expect(everythingSaid(err)).not.toContain(FAKE_TOKEN);
   });
 
@@ -136,7 +146,7 @@ describe("fetchCivitaiVersionFile", () => {
       new Response("Unauthorized", { status: 401 }),
       new Response("Forbidden", { status: 403 }),
     ]) {
-      const { fetchImpl } = recorder([response]);
+      const { fetchImpl } = recorder([response, new Response(null, { status: 401 })]);
       const err = await fetchCivitaiVersionFile(
         { versionId: 7 },
         { token: FAKE_TOKEN, fetchImpl, resolvesPublic: publicHost },
@@ -257,8 +267,8 @@ describe("the CivitAI sign-in", () => {
 
   it("is enough without a saved token", async () => {
     expect((await get([file(ZIP)])).bytes?.equals(ZIP)).toBe(true);
-    const { err, seen } = await get([refused()]);
-    expect([err.code, seen.length]).toEqual(["auth_required", 1]);
+    const { err } = await get([refused(), refused()]);
+    expect(err.code).toBe("auth_required");
     expect(err.message).toContain("the CivitAI sign-in");
     expect(err.message).not.toContain("token");
   });
@@ -270,10 +280,16 @@ describe("the CivitAI sign-in", () => {
       expect(seen[1].url).toBe("https://civitai.com/api/download/models/7?format=Other");
       expect(auths(seen)).toEqual([`Bearer ${SIGN_IN}`, `Bearer ${FAKE_TOKEN}`]);
     }
-    const { err } = await get([refused(), refused()], { token: FAKE_TOKEN });
+    const { err } = await get([refused(), refused(), refused()], { token: FAKE_TOKEN });
     expect(err.code).toBe("auth_required");
     expect(err.message).toContain("the CivitAI sign-in or the saved token");
     for (const secret of [SIGN_IN, FAKE_TOKEN]) expect(everythingSaid(err)).not.toContain(secret);
+  });
+
+  it("does not stand in the way of a public file when CivitAI refuses every credential", async () => {
+    const { bytes, seen } = await get([refused(), refused(), file(ZIP)], { token: FAKE_TOKEN });
+    expect(bytes?.equals(ZIP)).toBe(true);
+    expect(auths(seen)).toEqual([`Bearer ${SIGN_IN}`, `Bearer ${FAKE_TOKEN}`, undefined]);
   });
 
   it("is the only one tried when the failure is not a refusal", async () => {
@@ -286,10 +302,10 @@ describe("the CivitAI sign-in", () => {
   it("leaves the saved token usable when it cannot be read, and is then not called missing", async () => {
     const broken = async () => { throw new Error(SIGN_IN); };
     expect((await get([file(ZIP)], { signIn: broken, token: FAKE_TOKEN })).bytes?.equals(ZIP)).toBe(true);
-    const { err, seen } = await get([], { signIn: broken });
-    expect([err.code, seen.length]).toEqual(["http_error", 0]);
+    const { err } = await get([refused()], { signIn: broken });
+    expect(err.code).toBe("http_error");
     expect(everythingSaid(err)).not.toContain(SIGN_IN);
-    expect((await get([], { signIn: async () => undefined })).err.code).toBe("no_token");
+    expect((await get([refused()], { signIn: async () => undefined })).err.code).toBe("no_token");
   });
 });
 
@@ -329,7 +345,7 @@ describe("answerCivitaiFileFrame", () => {
   it("turns every failure into a reply, and no reply carries the token", async () => {
     const cases: Array<[Record<string, unknown>, Array<Response | Error>, string]> = [
       [{ cid: "a", version_id: "7" }, [], "bad_request"],
-      [{ cid: "b", version_id: 7 }, [redirectTo("/login?reason=download-auth")], "auth_required"],
+      [{ cid: "b", version_id: 7 }, [redirectTo("/login?reason=download-auth"), new Response(null, { status: 401 })], "auth_required"],
       [{ cid: "c", version_id: 7 }, [new Error(`socket hang up ${FAKE_TOKEN}`)], "unreachable"],
       [{ cid: "d", version_id: 7 }, [new Response("nope", { status: 404 })], "http_error"],
     ];
@@ -349,7 +365,7 @@ describe("answerCivitaiFileFrame", () => {
   });
 
   it("says so when no token is saved, as a 401 the panel already knows how to show", async () => {
-    const { fetchImpl } = recorder([]);
+    const { fetchImpl } = recorder([new Response(null, { status: 401 })]);
     const reply = await answerCivitaiFileFrame({ cid: "n", version_id: 7 }, { fetchImpl });
     expect(reply).toMatchObject({ ok: false, status: 401, code: "no_token" });
   });

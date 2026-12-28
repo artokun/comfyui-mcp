@@ -8,10 +8,11 @@ import { assertHostResolvesSafe, isBlockedHost } from "./workflow-url.js";
  * Fetch one small CivitAI model-version file (a workflow .json or .zip) on the user's
  * behalf, for the panel's CivitAI browser.
  *
- * WHY THIS EXISTS. The browser loads a public workflow file by itself. A gated one needs
- * a credential, and both the CivitAI tab's sign-in and the token saved in the API Keys
- * card live on THIS machine. The sign-in is tried first, then the saved token: either
- * account may be the one with early access or a purchase.
+ * WHY THIS EXISTS. CivitAI's storage does not let a web page read a file, so the browser
+ * can't load even a public one. A gated one also needs a credential, and both the CivitAI
+ * tab's sign-in and the token saved in the API Keys card live on THIS machine. The sign-in
+ * is tried first, then the saved token: either account may be the one with early access or
+ * a purchase. Last comes a request without any, which is enough for a public file.
  *
  * The file is fetched HERE, so neither credential goes to the ComfyUI host or the page.
  * Each rides only in an `Authorization` header, only to CivitAI's own site, and is
@@ -78,7 +79,7 @@ export interface CivitaiVersionFileDeps {
 
 /** One way to ask for the file. `name` completes "CivitAI did not accept …". */
 interface Credential {
-  secret: string;
+  secret?: string;
   name: string;
   origin: string;
   headers: Readonly<Record<string, string>>;
@@ -175,7 +176,33 @@ export async function fetchCivitaiVersionFile(
   }
   // Captured ONCE: the getter re-reads the credential store on every access.
   const token = (deps.token ?? config.civitaiApiToken)?.trim();
-  if (!access && !token) {
+  const ways: Credential[] = [];
+  if (access) {
+    // The site the sign-in's other calls go to, asked the same way.
+    ways.push({ secret: access, name: "the CivitAI sign-in", origin: "https://civitai.red", headers: CIVITAI_HEADERS });
+  }
+  if (token) {
+    const name = access ? "the CivitAI sign-in or the saved token" : "the saved token";
+    ways.push({ secret: token, name, origin: "https://civitai.com", headers: {} });
+  }
+  let refused: CivitaiVersionFileError | undefined;
+  for (const way of ways) {
+    try {
+      return await fetchWith(path, deps, way);
+    } catch (err) {
+      if (!(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
+      refused = err;
+    }
+  }
+  try {
+    return await fetchWith(path, deps, {
+      name: "a request without a sign-in",
+      origin: "https://civitai.red",
+      headers: CIVITAI_HEADERS,
+    });
+  } catch (err) {
+    if (!(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
+    if (refused) throw refused;
     if (unread) {
       throw new CivitaiVersionFileError("http_error", 500, "the CivitAI sign-in could not be read or renewed");
     }
@@ -185,25 +212,6 @@ export async function fetchCivitaiVersionFile(
       "there is no CivitAI sign-in and no saved token, so this file cannot be requested on your behalf",
     );
   }
-  if (access) {
-    try {
-      return await fetchWith(path, deps, {
-        secret: access,
-        name: "the CivitAI sign-in",
-        // The site the sign-in's other calls go to, asked the same way.
-        origin: "https://civitai.red",
-        headers: CIVITAI_HEADERS,
-      });
-    } catch (err) {
-      if (!token || !(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
-    }
-  }
-  return fetchWith(path, deps, {
-    secret: token!,
-    name: access ? "the CivitAI sign-in or the saved token" : "the saved token",
-    origin: "https://civitai.com",
-    headers: {},
-  });
 }
 
 async function fetchWith(path: string, deps: CivitaiVersionFileDeps, by: Credential): Promise<Buffer> {
@@ -218,7 +226,7 @@ async function fetchWith(path: string, deps: CivitaiVersionFileDeps, by: Credent
     let res: Response;
     try {
       res = await fetchImpl(url, {
-        headers: { ...by.headers, ...(credentialed ? { Authorization: `Bearer ${by.secret}` } : {}) },
+        headers: { ...by.headers, ...(credentialed && by.secret ? { Authorization: `Bearer ${by.secret}` } : {}) },
         redirect: "manual",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });

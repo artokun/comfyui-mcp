@@ -686,7 +686,7 @@ Credentials are scoped by client, local path, instance and profile under `~/.com
 
 The sign-in button in the panel's CivitAI tab is separate from the download sign-in above. The CivitAI tab's sign-in and private calls go through ComfyUI-MCP, on the computer that runs it. There is nothing to configure. Older panels keep this sign-in in ComfyUI instead.
 
-There is one such sign-in per user account on that computer, kept under `~/.comfyui-mcp/civitai-panel/` with the same protection as the download sign-in. It covers searches, collections, likes, generation data and gated workflow files in the tab. If a gated workflow file is refused, the token from the **API Keys** card is tried next. Model downloads don't use this sign-in. Sign out in the CivitAI tab. To disconnect the app completely, also remove it in your CivitAI account settings.
+There is one such sign-in per user account on that computer, kept under `~/.comfyui-mcp/civitai-panel/` with the same protection as the download sign-in. It covers searches, collections, likes, generation data and workflow files in the tab. If CivitAI refuses a workflow file, the token from the **API Keys** card is tried next, and then a request without any sign-in, which is enough for a public file. Model downloads don't use this sign-in. Sign out in the CivitAI tab. To disconnect the app completely, also remove it in your CivitAI account settings.
 
 ### Transports
 
