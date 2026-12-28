@@ -163,11 +163,13 @@ export class CivitaiPanelSession {
     try {
       this.store ??= openStore(this.deps.home ?? homedir());
       return await run(this.store);
-    } catch {
-      const problem = folderProblem(join(this.deps.home ?? homedir(), ".comfyui-mcp"));
+    } catch (err) {
+      // Not the message: it can quote what is stored.
+      const problem = folderProblem(join(this.deps.home ?? homedir(), ".comfyui-mcp"))
+        ?? (err as NodeJS.ErrnoException).code ?? "the saved sign-in can't be read";
       if (!this.folderReported) {
         this.folderReported = true;
-        logger.warn(`[civitai-panel] can't use ~/.comfyui-mcp for the CivitAI sign-in${problem ? `: ${problem}` : ""}`);
+        logger.warn(`[civitai-panel] can't use ~/.comfyui-mcp for the CivitAI sign-in: ${problem}`);
       }
       throw new CivitaiRefusal("storage");
     }
