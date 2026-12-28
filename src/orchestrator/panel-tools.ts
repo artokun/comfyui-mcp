@@ -462,6 +462,8 @@ import {
 } from "../services/panel-secrets.js";
 import { flattenUiWorkflow } from "../services/flatten-workflow.js";
 import { describeUnappliedFilters } from "./civitai-filter-guard.js";
+import { rasterMime } from "./inline-vision.js";
+import { civitaiPictureUrl, fetchCivitaiPicture } from "../services/civitai-picture.js";
 import {
   recordTodo,
   normalizeTodoItems,
@@ -11631,9 +11633,10 @@ function fitQueryGraphReply(
 // ---- panel_civitai_results inline sample thumbnails (#623) -------------------
 // The agent recommends CivitAI models/LoRAs for a VISUAL medium, so it must be
 // able to SEE the sample images — not just read titles + download counts. The
-// civitai_results reply already carries the panel's same-origin proxy media URLs
+// civitai_results reply already carries the thumbnails' addresses: CivitAI's public
+// picture server, or from an older panel its own same-origin proxy
 // (/comfyui_mcp_panel/civitai/media?… served by the ComfyUI server the
-// orchestrator is connected to), so we fetch the top-N NON-GATED thumbnails here
+// orchestrator is connected to). So we fetch the top-N NON-GATED thumbnails here
 // and hand them back as MCP image content blocks — the same {type:"image"} bytes
 // mechanism panel_show_media / get_image (action:"view") use.
 //
@@ -11716,10 +11719,11 @@ function civitaiSampleEligible(item: Record<string, unknown>): boolean {
  * failure, non-image response, oversize body, or unreachable proxy simply yields
  * fewer (or zero) images — the caller still returns the full text results.
  *
- * SECURITY: only the panel's OWN same-origin CivitAI media proxy is fetched. urls[0]
- * must be a root-absolute path that resolves to CIVITAI_MEDIA_PROXY_PATH on the
- * ComfyUI origin; absolute/protocol-relative/off-origin/off-path URLs are refused,
- * and redirects are treated as errors. This prevents a malformed or compromised
+ * SECURITY: urls[0] is one of two things. Either CivitAI's own picture address, which
+ * fetchCivitaiPicture asks for without any credential. Or the panel's OWN same-origin
+ * CivitAI media proxy: a root-absolute path that resolves to CIVITAI_MEDIA_PROXY_PATH
+ * on the ComfyUI origin. Any other absolute/protocol-relative/off-origin/off-path URL
+ * is refused, and redirects of the proxy are treated as errors. This prevents a malformed or compromised
  * panel reply from turning the fetch into an SSRF that exfiltrates the ComfyUI auth
  * headers comfyuiFetch attaches.
  */
@@ -11756,6 +11760,21 @@ async function fetchCivitaiSampleImages(
     // model: [cover]); the full/video URL is intentionally NOT fetched.
     const raw = urls.find((u): u is string => typeof u === "string" && u.length > 0);
     if (!raw) continue;
+    const picture = civitaiPictureUrl(raw);
+    if (picture) {
+      attempts++;
+      try {
+        const buf = await fetchCivitaiPicture(picture, {
+          maxBytes: CIVITAI_SAMPLE_MAX_BYTES,
+          timeoutMs: CIVITAI_SAMPLE_FETCH_TIMEOUT_MS,
+        });
+        const mimeType = buf && rasterMime(buf); // the bytes decide, not the header
+        if (mimeType) out.push({ id: item.id, image: { type: "image", data: buf.toString("base64"), mimeType } });
+      } catch {
+        // best-effort — skip this thumbnail, the text path is unaffected
+      }
+      continue;
+    }
     // Refuse anything but a root-absolute same-origin path: no scheme (http:,
     // file:, data:, …), no protocol-relative //host prefix, and no backslash
     // (the WHATWG parser folds `\`→`/` for special schemes, so `/\host` could

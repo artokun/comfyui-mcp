@@ -3834,6 +3834,44 @@ describe("panel-tools: agent-driven CivitAI + training modals", () => {
     }
   });
 
+  it("panel_civitai_results takes a sample straight from CivitAI's picture server, without ComfyUI's credentials", async () => {
+    const base = "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA";
+    const at = (id: number, url: string, gated = false) => ({ id, kind: "image", title: null, urls: [url], gated });
+    const { ctx } = makeReplyCtx({
+      total: 5,
+      loading: false,
+      items: [
+        at(1, `${base}/a-1/width=450/x.jpeg`),
+        at(2, `${base}/b-2/width=450/x.jpeg`, true),
+        at(3, `${base}/text/width=450/x.jpeg`),
+        at(4, `${base}/../other/x.jpeg`),
+        at(5, "/comfyui_mcp_panel/civitai/media?uuid=old&ext=jpeg"),
+      ],
+    });
+    const png = Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "latin1"), Buffer.alloc(40)]);
+    const asked: Array<[string, Headers]> = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      asked.push([String(input), new Headers(init?.headers)]);
+      const body = String(input).includes("/text/") ? Buffer.from("<html>not a picture</html>") : png;
+      return new Response(body, { headers: { "content-type": "image/jpeg", "content-length": String(body.length) } });
+    }) as typeof fetch;
+    vi.stubEnv("COMFYUI_AUTH_TOKEN", "fixture-comfy-token");
+    try {
+      const res = await defByName("panel_civitai_results").handler({ limit: 20 }, ctx);
+      // The direct picture has the type its bytes say; the older route is as it was.
+      expect(imageBlocks(res).map((block) => (block as { mimeType: string }).mimeType)).toEqual(["image/png", "image/jpeg"]);
+      expect(asked.map(([url]) => url)).toEqual([
+        `${base}/a-1/width=450/x.jpeg`, `${base}/text/width=450/x.jpeg`, expect.stringContaining("uuid=old"),
+      ]);
+      expect([...asked[0][1].keys()].sort()).toEqual(["referer", "user-agent"]);
+      expect(asked[2][1].get("authorization")).toContain("fixture-comfy-token");
+    } finally {
+      globalThis.fetch = realFetch;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("panel_civitai_results WITHHOLDS pixels for gated/blurred results (#623 gating)", async () => {
     const reply = {
       total: 1,
