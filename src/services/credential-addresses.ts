@@ -84,7 +84,7 @@ export function setOwnAddressCheck(check: (host: string) => boolean): void {
   isOwnAddress = check;
 }
 
-function isThisComputer(origin: string): boolean {
+export function isThisComputer(origin: string): boolean {
   const { hostname } = new URL(origin);
   return hostname === "localhost" || hostname === "[::1]" || hostname === "0.0.0.0" || hostname === "[::]" || /^127\.\d+\.\d+\.\d+$/.test(hostname) || isOwnAddress(hostname);
 }

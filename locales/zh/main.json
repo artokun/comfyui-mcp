@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp 智能体已就绪 —— {label}，使用你的 MiniMax 平台 API 密钥。有什么需要尽管说。",
       "moonshot": "🟢 comfyui-mcp 智能体已就绪 —— {label}，使用你的 Moonshot 平台（Kimi K3）API 密钥。有什么需要尽管说。",
       "ollama": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 Ollama 在本地运行（无需账号，无需 API 密钥）。小型本地模型比前沿模型更慢、更简单，功能会少一些。有什么需要尽管说。",
+      "ollama_remote": "🟢 comfyui-mcp 智能体已就绪 —— {server} 上的 {label}。小型开放模型比前沿模型更慢、更简单，功能会少一些。有什么需要尽管说。",
       "openrouter": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 OpenRouter 运行（托管 API，使用你的 OPENROUTER_API_KEY ）。有什么需要尽管说。",
       "pi": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 pi CLI 使用你自己的服务商凭据运行（已在这台机器上找到；pi 会在你发出第一条消息时校验）。注意：pi 没有 ComfyUI 工具（没有 MCP）—— 它用自己的编码工具在本地工作区里干活，而不是面板画布。有什么需要尽管说。"
     }

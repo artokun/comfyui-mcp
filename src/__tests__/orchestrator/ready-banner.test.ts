@@ -141,7 +141,15 @@ describe("greetingLabel — a resolved model never crosses a backend switch", ()
     // "claude-opus-5-5 running locally via Ollama".
     const label = greetingLabel({ backend: "claude", model: "claude-opus-5-5" }, "ollama", "qwen3.8-27b-uncensored:q8");
     expect(label).toBe("qwen3.8-27b-uncensored:q8");
-    expect(readyBannerText("ollama", label, "", "en")).toContain("qwen3.8-27b-uncensored:q8 running locally via Ollama");
+    expect(readyBannerText("ollama", label, "", "en")).toContain("qwen3.8-27b-uncensored:q8 on this computer via Ollama");
+  });
+
+  it("names Ollama's server when it is another computer", () => {
+    const at = (address: string) => readyBannerText("ollama", "qwen3:8b", address, "en");
+    expect(at("http://gpu-box:11434")).toContain("qwen3:8b on gpu-box.");
+    expect(at("https://models.example:8443/v1")).toContain("qwen3:8b on models.example:8443.");
+    for (const remote of ["http://gpu-box:11434", "http://192.168.1.5:11434"]) expect(at(remote)).not.toMatch(/this computer|local/);
+    for (const here of ["", "http://127.0.0.1:11434", "http://localhost:1234/v1"]) expect(at(here)).toContain("on this computer via Ollama");
   });
 
   it("falls back to the pre-init label when nothing was resolved", () => {

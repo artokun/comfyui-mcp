@@ -18,7 +18,8 @@
       "lmstudio": "🟢 comfyui-mcp agent ready — {label} running locally via LM Studio (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
       "minimax": "🟢 comfyui-mcp agent ready — {label} on your MiniMax platform API key. Ask away.",
       "moonshot": "🟢 comfyui-mcp agent ready — {label} on your Moonshot platform (Kimi K3) API key. Ask away.",
-      "ollama": "🟢 comfyui-mcp agent ready — {label} running locally via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
+      "ollama": "🟢 comfyui-mcp agent ready — {label} on this computer via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
+      "ollama_remote": "🟢 comfyui-mcp agent ready — {label} on {server}. Small open models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
       "openrouter": "🟢 comfyui-mcp agent ready — {label} via OpenRouter (hosted API, your OPENROUTER_API_KEY). Ask away.",
       "pi": "🟢 comfyui-mcp agent ready — {label} via the pi CLI on your own provider credential (found on this machine; pi checks it on your first message). Note: pi has no ComfyUI tools (no MCP) — it works with its own coding tools on the local workspace, not the panel canvas. Ask away."
     }

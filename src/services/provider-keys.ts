@@ -15,6 +15,7 @@ import {
   type AddressedCredential,
 } from "./credential-addresses.js";
 import { podAnswerIsMissing } from "./own-pods.js";
+import { modelServerKey } from "./model-server-keys.js";
 import { ollamaAddress } from "./ollama-address.js";
 import { getAgentSettings } from "./panel-settings.js";
 
@@ -39,6 +40,9 @@ for (const provider of ["ollama", "custom"] as const) {
 
 /** The key to send to this address, if one may go there. */
 export function endpointKey(provider: KeyedEndpoint, address: string): string | undefined {
+  // Entered for exactly this server.
+  const own = provider === "ollama" ? modelServerKey(address) : undefined;
+  if (own) return own;
   const names: AddressedCredential[] = provider === "ollama" ? [KEY_NAME.ollama, "OPENROUTER_API_KEY"] : [KEY_NAME.custom];
   for (const name of names) {
     const key = process.env[name];

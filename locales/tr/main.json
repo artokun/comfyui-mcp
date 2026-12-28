@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp aracısı hazır — {label}, MiniMax platformu API anahtarınızla. Sorularınızı bekliyorum.",
       "moonshot": "🟢 comfyui-mcp aracısı hazır — {label}, Moonshot platformu (Kimi K3) API anahtarınızla. Sorularınızı bekliyorum.",
       "ollama": "🟢 comfyui-mcp aracısı hazır — {label}, Ollama ile yerelde çalışıyor (hesap da API anahtarı da gerekmez). Küçük yerel modeller öncü modellerden daha yavaş ve daha basittir — daha az ayrıntı bekleyin. Sorularınızı bekliyorum.",
+      "ollama_remote": "🟢 comfyui-mcp aracısı hazır — {label}, {server} üzerinde. Küçük açık modeller öncü modellerden daha yavaş ve daha basittir — daha az ayrıntı bekleyin. Sorularınızı bekliyorum.",
       "openrouter": "🟢 comfyui-mcp aracısı hazır — {label}, OpenRouter üzerinden (barındırılan API, sizin OPENROUTER_API_KEY anahtarınız). Sorularınızı bekliyorum.",
       "pi": "🟢 comfyui-mcp aracısı hazır — {label}, pi CLI üzerinden kendi sağlayıcı kimlik bilgilerinizle (bu makinede bulundu; pi bunu ilk mesajınızda doğrular). Not: pi'nin ComfyUI araçları yoktur (MCP yok) — panel tuvali yerine yerel çalışma alanında kendi kodlama araçlarıyla çalışır. Sorularınızı bekliyorum."
     }

@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，使用你的 MiniMax 平台 API 金鑰。有什麼需要儘管說。",
       "moonshot": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，使用你的 Moonshot 平台（Kimi K3）API 金鑰。有什麼需要儘管說。",
       "ollama": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，透過 Ollama 在本機執行（不需帳號，也不需 API 金鑰）。小型的本機模型比前沿模型更慢、更單純，功能會少一些。有什麼需要儘管說。",
+      "ollama_remote": "🟢 comfyui-mcp 代理程式已就緒 —— {server} 上的 {label}。小型的開放模型比前沿模型更慢、更單純，功能會少一些。有什麼需要儘管說。",
       "openrouter": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，透過 OpenRouter 執行（託管 API，使用你的 OPENROUTER_API_KEY ）。有什麼需要儘管說。",
       "pi": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，透過 pi CLI 使用你自己的供應商憑證執行（已在這台機器上找到；pi 會在你送出第一則訊息時檢查）。注意：pi 沒有 ComfyUI 工具（沒有 MCP）—— 它用自己的程式設計工具在本機工作區運作，而不是面板畫布。有什麼需要儘管說。"
     }

@@ -122,3 +122,34 @@ describe("scanModelServer", () => {
     expect((await scanModelServer("not a host")).status).toBe("bad_address");
   });
 });
+
+describe("a key the person has just entered", () => {
+  const locked = (key: string) => (req: IncomingMessage, res: ServerResponse) =>
+    req.headers.authorization === `Bearer ${key}` ? json({ data: [{ id: "chat" }] })(req, res) : json({}, 401)(req, res);
+
+  it("opens the server, and the answer says that it was used", async () => {
+    const at = await serve({ "/api/tags": json({}, 401), "/v1/models": locked("made-up") });
+    expect(await scanModelServer(`http://${at}`)).toMatchObject({ status: "needs_key", keySent: false });
+    expect(await scanModelServer(`http://${at}`, { key: "wrong" })).toMatchObject({ status: "needs_key", keySent: true });
+    expect(await scanModelServer(`http://${at}/v1`, { key: "made-up", keyFor: () => "older" })).toMatchObject({ status: "found", keySent: true, address: `http://${at}/v1`, api: "openai" });
+    expect(asked.filter((a) => a.path.includes("/api/tags")).every((a) => a.authorization === undefined)).toBe(true);
+  });
+
+  it("isn't sent when the server doesn't ask for one", async () => {
+    const at = await serve({ "/api/tags": json(TAGS) });
+    const scan = await scanModelServer(`http://${at}`, { key: "made-up" });
+    expect(scan.status).toBe("found");
+    expect(scan.keySent).toBeUndefined();
+    expect(asked.some((a) => a.authorization)).toBe(false);
+  });
+
+  it("goes to the address as it is written, to no other port or scheme", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(url);
+      return new Response("{}", { status: 401 });
+    }) as unknown as typeof fetch;
+    for (const typed of ["http://gpu-box/v1", "models.example.com"]) await scanModelServer(typed, { key: "made-up", fetchImpl });
+    expect([...new Set(urls.map((u) => new URL(u).origin))]).toEqual(["http://gpu-box", "http://models.example.com:11434"]);
+  });
+});

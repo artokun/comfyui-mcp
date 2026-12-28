@@ -348,6 +348,7 @@ import {
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
 import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
+import { forgetModelServerKey, modelServerId, saveModelServerKey } from "../services/model-server-keys.js";
 import { scanModelServer } from "../services/model-server-scan.js";
 import {
   OPENROUTER_BASE_URL,
@@ -1904,6 +1905,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // Read through a getter so a change applies to live sessions on the next turn.
   let ollamaNumCtx: OllamaContextSetting = parseOllamaContextSetting(persistedAgent.ollama?.numCtx) ?? "auto";
   const ollamaAt = () => endpointAddress("ollama", ollamaBaseUrl);
+  /** For the greeting, which names the server. */
+  const serverAddressOf = (backend: string) => (backend === "ollama" ? ollamaAt() : customBaseUrl);
   /** An address can stop being one of this computer's while a chat is open. */
   const keyAtEachRequest = (provider: "ollama" | "custom", at: string) => {
     let had = false;
@@ -3146,7 +3149,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       for (const panelTab of conversationDeliveryTabs(key, "say")) {
         const socket = bridge.tabSocketKey(panelTab);
         if (!socket) continue;
-        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, customBaseUrl);
+        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, serverAddressOf(backendForTab(panelTab)));
         if (corrected) {
           bridge.push({ type: "say", text: corrected }, panelTab);
         }
@@ -5416,7 +5419,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             const bannerLabel = !resumeHint && probe.greeting(agentLabel);
             if (bannerLabel) {
               bridge.push(
-                { type: "say", text: readyBannerText(backend, bannerLabel, customBaseUrl) },
+                { type: "say", text: readyBannerText(backend, bannerLabel, serverAddressOf(backend)) },
                 panelTab,
               );
               if (insteadOf) {
@@ -6718,25 +6721,41 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // Media upload from the mobile client: the phone sends image/video bytes
-    // (base64) to stage as a ComfyUI INPUT (LoadImage / VHS_LoadVideo), since the
-    // phone can't reach the rig's filesystem. Decode → POST to ComfyUI's
-    // /upload/image → reply with the stored input filename the agent can use.
-    // The model picker asks what a server has. Reads only: set_config switches to it, once
-    // the person has picked a model.
+    // The model picker asks what a server has. set_config switches to it, once the person has
+    // picked a model. A key they entered is saved when the server accepts it.
     if (event.type === "scan_model_server" && event.tab_id) {
       const tabId = event.tab_id;
-      const { cid, address } = event as { cid?: unknown; address?: unknown };
+      const { cid, address, key: entered } = event as { cid?: unknown; address?: unknown; key?: unknown };
+      const key = typeof entered === "string" ? entered.trim().slice(0, 8192) : "";
       void trackWork(async () => {
         const scan = await scanModelServer(typeof address === "string" ? address.slice(0, 2048) : "", {
+          ...(key ? { key } : {}),
           keyFor: (at) => endpointKey("ollama", at),
         });
-        bridge.push({ type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan }, tabId);
+        const accepted = !!key && scan.keySent === true && scan.status !== "needs_key";
+        const keySaved = accepted ? saveModelServerKey(scan.address, key) : undefined;
+        // A running agent keeps the key it started with.
+        if (accepted && modelServerId(scan.address) === modelServerId(ollamaAt())) restartProvider("ollama");
+        bridge.push(
+          { type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan, ...(accepted ? { keySaved } : {}) },
+          tabId,
+        );
         logger.info(`[panel-orchestrator] model server scan → ${scan.status} (${scan.api}, ${scan.models.length} model(s))`);
       });
       return;
     }
 
+    // The person removed a server from the picker: its key goes too.
+    if (event.type === "forget_model_server") {
+      const { address } = event as { address?: unknown };
+      if (typeof address === "string") forgetModelServerKey(address);
+      return;
+    }
+
+    // Media upload from the mobile client: the phone sends image/video bytes
+    // (base64) to stage as a ComfyUI INPUT (LoadImage / VHS_LoadVideo), since the
+    // phone can't reach the rig's filesystem. Decode → POST to ComfyUI's
+    // /upload/image → reply with the stored input filename the agent can use.
     if (event.type === "upload_media" && event.tab_id) {
       const tabId = event.tab_id;
       const ev = event as {

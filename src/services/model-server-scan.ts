@@ -26,7 +26,7 @@ export type ScanStatus =
   | "found"
   /** The server answers and has no chat model. */
   | "empty"
-  /** 401 or 403. `keySent` says whether the saved key was tried. */
+  /** 401 or 403. With `keySent`, the server didn't accept the key. */
   | "needs_key"
   /** Something answers, but it lists no models. */
   | "not_a_server"
@@ -40,10 +40,14 @@ export interface ModelServerScan {
   address: string;
   api: ModelServerApi;
   models: ScannedModel[];
+  /** The server got a key. */
   keySent?: boolean;
 }
 
 export interface ScanOptions {
+  /** A key the person has just entered. It goes to the address as it is written, and no
+   *  other reading of it is tried. */
+  key?: string;
   /** The key that may go to this address, or none. provider-keys.ts decides. */
   keyFor?: (address: string) => string | undefined;
   timeoutMs?: number;
@@ -191,10 +195,10 @@ async function scanOne(address: string, options: ScanOptions): Promise<ModelServ
 
   // The agent sends a key only over the OpenAI-compatible API, so a server that asks for one
   // is used through that.
-  const key = options.keyFor?.(`${base}/v1`);
+  const key = options.key || options.keyFor?.(`${base}/v1`);
   const compatible = await ask(`${base}/v1/models`, key, options);
   const models = compatible.kind === "json" ? openAiModels(compatible.json) : undefined;
-  if (models) return listed("openai", models);
+  if (models) return { ...listed("openai", models), ...(key ? { keySent: true } : {}) };
   const status = own.kind === "locked" || compatible.kind === "locked" ? "needs_key" : "not_a_server";
   return {
     status,
@@ -209,7 +213,7 @@ const BEST: readonly ScanStatus[] = ["found", "needs_key", "empty", "not_a_serve
 
 /** Never throws. An empty `typed` is the server the agent uses when no address is saved. */
 export async function scanModelServer(typed: string, options: ScanOptions = {}): Promise<ModelServerScan> {
-  const candidates = addressCandidates(typed);
+  const candidates = addressCandidates(typed).slice(0, options.key ? 1 : undefined);
   if (!candidates.length) return { status: "bad_address", address: typed.trim(), api: "ollama", models: [] };
   const scans = await Promise.all(candidates.map((address) => scanOne(address, options)));
   for (const status of BEST) {

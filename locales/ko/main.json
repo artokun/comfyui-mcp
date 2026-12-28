@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님의 MiniMax 플랫폼 API 키로 실행됩니다. 무엇이든 물어보세요.",
       "moonshot": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님의 Moonshot 플랫폼(Kimi K3) API 키로 실행됩니다. 무엇이든 물어보세요.",
       "ollama": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, Ollama로 로컬에서 실행됩니다 (계정도 API 키도 필요 없음). 작은 로컬 모델은 프런티어 모델보다 느리고 단순하니 기능이 적을 수 있습니다. 무엇이든 물어보세요.",
+      "ollama_remote": "🟢 comfyui-mcp 에이전트 준비 완료 — {server}의 {label}. 작은 오픈 모델은 프런티어 모델보다 느리고 단순하니 기능이 적을 수 있습니다. 무엇이든 물어보세요.",
       "openrouter": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, OpenRouter를 통해 실행됩니다 (호스팅 API, 회원님의 OPENROUTER_API_KEY). 무엇이든 물어보세요.",
       "pi": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님이 직접 등록한 제공자 자격 증명으로 pi CLI를 통해 실행됩니다 (이 컴퓨터에서 자격 증명을 찾았고, pi는 첫 메시지에서 이를 확인합니다). 참고: pi에는 ComfyUI 도구가 없습니다(MCP 없음) — 패널 캔버스가 아니라 로컬 작업 공간에서 자체 코딩 도구로 동작합니다. 무엇이든 물어보세요."
     }

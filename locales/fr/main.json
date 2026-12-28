@@ -19,6 +19,7 @@
       "minimax": "🟢 Agent comfyui-mcp prêt — {label} sur votre clé API de la plateforme MiniMax. Posez vos questions.",
       "moonshot": "🟢 Agent comfyui-mcp prêt — {label} sur votre clé API de la plateforme Moonshot (Kimi K3). Posez vos questions.",
       "ollama": "🟢 Agent comfyui-mcp prêt — {label} en local via Ollama (sans compte ni clé API). Les petits modèles locaux sont plus lents et plus simples que les modèles de pointe — attendez-vous à moins de fioritures. Posez vos questions.",
+      "ollama_remote": "🟢 Agent comfyui-mcp prêt — {label} sur {server}. Les petits modèles ouverts sont plus lents et plus simples que les modèles de pointe — attendez-vous à moins de fioritures. Posez vos questions.",
       "openrouter": "🟢 Agent comfyui-mcp prêt — {label} via OpenRouter (API hébergée, votre OPENROUTER_API_KEY). Posez vos questions.",
       "pi": "🟢 Agent comfyui-mcp prêt — {label} via le CLI pi avec vos propres identifiants de fournisseur (trouvés sur cette machine ; pi les vérifie à votre premier message). Remarque : pi n'a aucun outil ComfyUI (pas de MCP) — il travaille avec ses propres outils de développement dans l'espace de travail local, pas sur le canevas du panneau. Posez vos questions."
     }

@@ -11,11 +11,20 @@
 
 import { openAiKeyProvider } from "../services/openai-provider-registry.js";
 import { processLocale, trFor } from "../i18n/index.js";
+import { isThisComputer, originOf } from "../services/credential-addresses.js";
+
+/** The host of a server that isn't this computer, with its port unless that is Ollama's. */
+function remoteServerName(address: string): string | undefined {
+  const origin = originOf(address);
+  if (!origin || isThisComputer(origin)) return undefined;
+  const { host, hostname, port } = new URL(origin);
+  return port === "11434" ? hostname : host;
+}
 
 /**
  * The "🟢 comfyui-mcp agent ready — <label> …" greeting for a given backend, with
- * `label` (the model/agent name) substituted in. `customBaseUrl` is only used by
- * the custom-endpoint backend. Mirrors the connect-handler's provider phrasing
+ * `label` (the model/agent name) substituted in. `customBaseUrl` is the
+ * address of the server, for the custom-endpoint and the Ollama backend. Mirrors the connect-handler's provider phrasing
  * exactly so an initial banner and a later correction are identical but for the
  * model name.
  *
@@ -73,8 +82,13 @@ export function readyBannerText(
       return t("banner.ready.pi", "🟢 comfyui-mcp agent ready — {label} via the pi CLI on your own provider credential (found on this machine; pi checks it on your first message). Note: pi has no ComfyUI tools (no MCP) — it works with its own coding tools on the local workspace, not the panel canvas. Ask away.");
     case "grok":
       return t("banner.ready.grok", "🟢 comfyui-mcp agent ready — {label} on your Grok (xAI) account. Ask away.");
-    case "ollama":
-      return t("banner.ready.ollama", "🟢 comfyui-mcp agent ready — {label} running locally via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.");
+    case "ollama": {
+      const server = remoteServerName(customBaseUrl);
+      if (server) {
+        return trFor(loc, "banner.ready.ollama_remote", "🟢 comfyui-mcp agent ready — {label} on {server}. Small open models are slower and simpler than frontier ones — expect fewer frills. Ask away.", { label, server });
+      }
+      return t("banner.ready.ollama", "🟢 comfyui-mcp agent ready — {label} on this computer via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.");
+    }
     case "lmstudio":
       return t("banner.ready.lmstudio", "🟢 comfyui-mcp agent ready — {label} running locally via LM Studio (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.");
     case "llamacpp":
