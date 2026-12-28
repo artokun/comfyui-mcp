@@ -4,7 +4,7 @@ import { civitaiPictureUrl, fetchCivitaiPicture } from "../../services/civitai-p
 const BASE = "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA";
 const URL_ = `${BASE}/7e831eea-50e7/anim=false,width=450/x.jpeg`;
 const STORED = "https://blobs-b2.civitai.com/file/blobs-managed-public/A.jpg";
-const R2 = "https://civitai-delivery-worker-prod.abc.r2.cloudflarestorage.com/A?X-Amz-Signature=f";
+const R2 = "https://civitai-delivery-worker-prod.5ac0637cfd0766c97916cefa3764fbdf.r2.cloudflarestorage.com/A?X-Amz-Signature=f";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -48,7 +48,7 @@ describe("a sample picture from CivitAI", () => {
   it("is followed nowhere else", async () => {
     for (const next of [
       STORED.replace("https", "http"), "https://example.org/A", "https://civitai.com.example.org/A", "https://evilcivitai.com/A",
-      "https://127.0.0.1/A", "https://abc.r2.cloudflarestorage.com/A", R2.replace(".com", ".com.example.org"),
+      "https://127.0.0.1/A", "https://abc.r2.cloudflarestorage.com/A", "https://civitai-delivery-worker-prod.abc.r2.cloudflarestorage.com/A", R2.replace(".com", ".com.example.org"),
       STORED.replace(".com/", ".com:8443/"), "file:///etc/hosts",
     ]) expect(await get([to(next), picture()]), next).toEqual({ length: undefined, asked: [URL_] });
     await expect(get([to(STORED)], async () => { throw new Error("private"); })).rejects.toThrow("private");

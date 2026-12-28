@@ -12,10 +12,10 @@ const PICTURE = /^([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_=,-]{1,200})\/x\.(jpeg|jpg
 const MAX_REQUESTS = 4;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
-/** Where CivitAI keeps its files: its own sites, Backblaze B2 and its R2 delivery worker. */
+/** Where CivitAI keeps its pictures: its own sites, Backblaze B2 and its own R2 bucket. */
 function isCivitaiStorage(host: string): boolean {
   return ["civitai.com", "civitai.red", "backblazeb2.com"].some((d) => host === d || host.endsWith(`.${d}`)) ||
-    (host.startsWith("civitai-delivery-worker-prod.") && host.endsWith(".r2.cloudflarestorage.com"));
+    host === "civitai-delivery-worker-prod.5ac0637cfd0766c97916cefa3764fbdf.r2.cloudflarestorage.com";
 }
 
 /** The address rebuilt from its checked parts, or undefined when it is anything else. */
