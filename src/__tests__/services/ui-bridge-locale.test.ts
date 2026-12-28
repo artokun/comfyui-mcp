@@ -469,7 +469,7 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
-    fragment: "readyBannerText(backend, bannerLabel, customBaseUrl)",
+    fragment: "readyBannerText(backend, bannerLabel, serverAddressOf(backend))",
     why: "TRANSLATED ELSEWHERE (pending): ready-banner.ts owns the greeting; that file has no i18n yet",
   },
   {
