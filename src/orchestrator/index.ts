@@ -5825,6 +5825,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         modelsByBackend.delete("ollama");
         pushModels(event.tab_id);
       }
+      // Another server may be the first one that answers, and the picker shows which is in use.
+      if (ollamaBaseUrl !== addressBefore.ollama) pushReadiness(event.tab_id);
       if (cfg.ollama) sayHeldKey("ollama", event.tab_id);
       if (cucfg) sayHeldKey("custom", event.tab_id);
       if (customAt()) noAddressSaid.clear();
