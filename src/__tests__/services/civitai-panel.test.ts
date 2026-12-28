@@ -451,18 +451,33 @@ describe("which page may ask", () => {
     for (const origin of [`http://localhost:${own.port}`, "https://comfy.example"]) {
       expect(await askAs(origin, { op: "status" }), origin).toMatchObject({ signed_in: true });
     }
+    // What answers there: nothing, a server with one page for every address, then a ComfyUI.
+    let reply = "";
+    const server = createServer((_req, res) => { res.end(reply); });
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    const other = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     try {
+      setComfyuiTarget("http://127.0.0.1:9"); // as a page's own hello can do when both are down
+      expect(await askAs("http://127.0.0.1:9", { op: "status" })).toEqual(refusal("other_comfyui"));
+      for (reply of ["<html>", "{}", '{"system":{}}']) {
+        setComfyuiTarget(other);
+        expect(await askAs(other, { op: "signout" }), reply).toEqual(refusal("other_comfyui"));
+      }
+      setComfyuiTarget(start);
+      reply = '{"system":{"comfyui_version":"1"},"devices":[]}';
       // A new tab asks while this process still looks at its ComfyUI.
-      const early = askAs("http://127.0.0.1:18999", { op: "status" }, { originWaitMs: 2_000 });
-      setTimeout(() => setComfyuiTarget("http://127.0.0.1:18999"), 120);
+      const early = askAs(other, { op: "status" }, { originWaitMs: 2_000 });
+      setTimeout(() => setComfyuiTarget(other), 120);
       expect(await early).toMatchObject({ signed_in: true });
       setComfyuiTarget("https://pod.example");
-      for (const origin of [OWN, "http://127.0.0.1:18999", "https://pod.example"]) {
+      reply = "";
+      for (const origin of [OWN, other, "https://pod.example"]) {
         expect(await askAs(origin, { op: "status" }), origin).toMatchObject({ signed_in: true });
       }
       expect(await askAs("http://localhost:3000", { op: "status" })).toEqual(refusal("other_comfyui"));
     } finally {
       setComfyuiTarget(start);
+      server.close();
     }
   });
 });

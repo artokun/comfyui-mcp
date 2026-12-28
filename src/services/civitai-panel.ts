@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { comfyuiTargetsSoFar } from "../config.js";
+import { comfyuiTargetsSoFar, isLoopbackHost } from "../config.js";
 import { logger } from "../utils/logger.js";
 import {
   CIVITAI_HEADERS,
@@ -62,13 +62,33 @@ export interface CivitaiRequestDeps {
  *  first looks whether that ComfyUI answers, and only then works with it. */
 const ORIGIN_WAIT_MS = 3_000;
 
-/** Whether the page at `origin`, as its browser stated it, is one of our ComfyUI's own. */
+const comfyuis = new Set<string>();
+/** Whether a ComfyUI answers there. A page can point this process at its own address, and
+ *  an address where nothing or something else answers must not count as a ComfyUI. */
+async function isComfyUI(target: string): Promise<boolean> {
+  if (comfyuis.has(target)) return true;
+  try {
+    const res = await fetch(`${target}/system_stats`, { redirect: "error", signal: AbortSignal.timeout(2_000) });
+    const stats = JSON.parse((await readBounded(res, 256 * 1024))?.toString("utf8") ?? "null");
+    if (!res.ok || !stats?.system || !Array.isArray(stats.devices)) return false;
+  } catch {
+    return false;
+  }
+  comfyuis.add(target);
+  return true;
+}
+
+/** Whether the page at `origin`, as its browser stated it, is one of our ComfyUI's own. The
+ *  first target is the user's own setting. Pages from other computers had to bring a token. */
 export async function isOwnPage(origin: string | undefined, waitMs = ORIGIN_WAIT_MS): Promise<boolean> {
   const until = Date.now() + waitMs;
   while (origin) {
-    if (comfyuiTargetsSoFar().some((target) => mayBeSameComfyUI(origin, target))) return true;
+    const [first, ...later] = comfyuiTargetsSoFar();
+    if (mayBeSameComfyUI(origin, first)) return true;
+    const target = later.find((other) => mayBeSameComfyUI(origin, other));
+    if (target && (!isLoopbackHost(new URL(origin).hostname) || (await isComfyUI(target)))) return true;
     if (Date.now() >= until) return false;
-    await delay(50);
+    await delay(target ? 500 : 50);
   }
   return false;
 }

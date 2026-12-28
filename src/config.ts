@@ -905,11 +905,11 @@ const comfyuiTargetListeners = new Set<ComfyuiTargetListener>();
 // mutation, including a round trip back to the same base, bumps it.
 let comfyuiTargetGeneration = 0;
 
-const earlierTargets = new Set<string>();
-/** Every ComfyUI this process works with or has worked with since it started. The panel
- *  stays on the page of its own ComfyUI while the target moves to a pod, for example. */
+const targetsSoFar: string[] = [];
+/** Every ComfyUI this process was pointed at since it started, the first one first. The
+ *  panel stays on the page of its own ComfyUI while the target moves to a pod, for example. */
 export function comfyuiTargetsSoFar(): string[] {
-  return [getComfyUIBaseUrl(), ...earlierTargets];
+  return [...new Set([...targetsSoFar, getComfyUIBaseUrl()])];
 }
 
 /** The current target generation — increments on every successful setComfyuiTarget. */
@@ -1032,7 +1032,7 @@ export function setComfyuiTarget(url: string): boolean {
   // harmless by comparison (consumers like the #742 r10 check simply refuse
   // conservatively), and nothing past this point can fail the retarget anyway.
   comfyuiTargetGeneration += 1;
-  earlierTargets.add(getComfyUIBaseUrl());
+  targetsSoFar.push(getComfyUIBaseUrl());
   config.comfyuiHost = t.host;
   config.comfyuiPort = t.port;
   config.resolvedPort = t.port;
