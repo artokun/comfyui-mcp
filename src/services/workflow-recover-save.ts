@@ -82,7 +82,7 @@ function hostOf(url: string): string | undefined {
  * a tunnel, a proxy or a network name has another address than the loopback one used
  * here, so only that difference is allowed. The file's hash is checked in every case.
  */
-function mayBeSameComfyUI(tabOrigin: string | undefined, target: string): boolean {
+export function mayBeSameComfyUI(tabOrigin: string | undefined, target: string): boolean {
   if (!tabOrigin) return false;
   if (sameOrigin(tabOrigin, target)) return true;
   const tabHost = hostOf(tabOrigin);

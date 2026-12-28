@@ -116,7 +116,7 @@ import {
 import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
 import { calliopeStatus, openCalliope } from "../services/calliope.js";
-import { handleCivitaiRequestFrame, type CivitaiRequestFrame } from "../services/civitai-panel.js";
+import { fileCredentials, handleCivitaiRequestFrame, type CivitaiRequestFrame } from "../services/civitai-panel.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
 import { handleRecoverSaveFrame, type RecoverSaveFrame } from "../services/workflow-recover-save.js";
 import { CivitaiReturnListener } from "../services/civitai-return.js";
@@ -6753,13 +6753,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // live HERE, so the file is fetched on this machine and neither is sent elsewhere.
     if (event.type === "civitai_file" && event.tab_id) {
       const tabId = event.tab_id;
+      const asker = bridge.asker(event);
+      if (!asker) return;
       // Receipt first: it is how the panel tells this orchestrator from an older
       // one that drops the frame (see civitaiFileAck).
-      bridge.push(civitaiFileAck(event as { cid?: unknown }), tabId);
-      void trackWork(() => answerCivitaiFileFrame(
+      asker.push(civitaiFileAck(event as { cid?: unknown }));
+      void trackWork(async () => answerCivitaiFileFrame(
         event as { cid?: unknown; version_id?: unknown; file_type?: unknown; format?: unknown },
+        await fileCredentials(asker.origin),
       )).then((reply) => {
-        bridge.push(reply, tabId);
+        asker.push(reply);
         logger.info(
           `[panel-orchestrator] civitai_file → ${reply.ok ? `ok (${reply.bytes}B)` : `refused (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
         );
@@ -6770,7 +6773,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // The CivitAI tab's sign-in and its private calls.
     if (event.type === "civitai_request" && event.tab_id) {
       const tabId = event.tab_id;
-      void trackWork(() => handleCivitaiRequestFrame(bridge, tabId, event as CivitaiRequestFrame));
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => handleCivitaiRequestFrame(asker, tabId, event as CivitaiRequestFrame));
       return;
     }
 

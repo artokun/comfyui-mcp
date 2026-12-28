@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { comfyuiTargetsSoFar } from "../config.js";
 import { logger } from "../utils/logger.js";
 import {
   CIVITAI_HEADERS,
@@ -9,14 +10,19 @@ import {
   type CivitaiPanelSession,
   type CivitaiRequestCode,
 } from "./civitai-panel-session.js";
+import type { CivitaiVersionFileDeps } from "./civitai-version-file.js";
 import { civitaiDisabled } from "./model-resolver.js";
-import type { UiBridge } from "./ui-bridge.js";
+import type { PanelAsker } from "./ui-bridge.js";
+import { mayBeSameComfyUI } from "./workflow-recover-save.js";
 
 /**
  * Answers `civitai_request`: the CivitAI tab's sign-in and its private calls.
  *
  * The panel names an operation and never an address. A failure crosses as a code; the
  * panel owns the sentences.
+ *
+ * The sign-in is only for the page of a ComfyUI that this process works with. Other pages
+ * can open a connection too, and get CivitAI's public leaderboard and nothing else.
  */
 
 const API = "https://civitai.red/api/trpc/";
@@ -41,7 +47,7 @@ const CALLS = new Map<unknown, "read" | "public" | "write">([
   ["collection.upsert", "write"],
 ]);
 const OPS = new Set<unknown>(["status", "signin_start", "signin_complete", "signin_cancel", "signout", "api"]);
-const RETRYABLE = new Set<CivitaiRequestCode>(["unreachable", "wrong_address", "no_callback"]);
+const RETRYABLE = new Set<CivitaiRequestCode>(["unreachable", "wrong_address", "no_callback", "replaced"]);
 
 export type CivitaiRequestFrame = Record<string, unknown>;
 
@@ -49,6 +55,22 @@ export interface CivitaiRequestDeps {
   session?: CivitaiPanelSession;
   deadlineMs?: number;
   maxBodyBytes?: number;
+  originWaitMs?: number;
+}
+
+/** A new tab names its ComfyUI and asks for the sign-in in the same moment. This process
+ *  first looks whether that ComfyUI answers, and only then works with it. */
+const ORIGIN_WAIT_MS = 3_000;
+
+/** Whether the page at `origin`, as its browser stated it, is one of our ComfyUI's own. */
+export async function isOwnPage(origin: string | undefined, waitMs = ORIGIN_WAIT_MS): Promise<boolean> {
+  const until = Date.now() + waitMs;
+  while (origin) {
+    if (comfyuiTargetsSoFar().some((target) => mayBeSameComfyUI(origin, target))) return true;
+    if (Date.now() >= until) return false;
+    await delay(50);
+  }
+  return false;
 }
 
 /** CivitAI's own "missing scope" answer, not just any 403. */
@@ -144,14 +166,26 @@ async function callApi(
   }
 }
 
-async function answer(frame: CivitaiRequestFrame, deps: CivitaiRequestDeps): Promise<Record<string, unknown>> {
+/** What a workflow file may be asked for with. Another page gets what anybody can download. */
+export async function fileCredentials(origin: string | undefined, waitMs?: number): Promise<CivitaiVersionFileDeps> {
+  return (await isOwnPage(origin, waitMs)) ? {} : { signIn: async () => undefined, token: "" };
+}
+
+async function answer(
+  frame: CivitaiRequestFrame,
+  origin: string | undefined,
+  deps: CivitaiRequestDeps,
+): Promise<Record<string, unknown>> {
   const session = deps.session ?? civitaiPanel;
   const { op, attempt } = frame;
   const refuse = (): never => { throw new CivitaiRefusal("bad_request"); };
   if (!OPS.has(op)) refuse();
+  if (!(op === "api" && CALLS.get(frame.call) === "public") && !(await isOwnPage(origin, deps.originWaitMs))) {
+    throw new CivitaiRefusal("other_comfyui");
+  }
 
   if (op === "signout") {
-    await session.signOut();
+    await session.signOut(!civitaiDisabled());
     return {};
   }
   if (op === "signin_cancel") {
@@ -184,25 +218,26 @@ async function answer(frame: CivitaiRequestFrame, deps: CivitaiRequestDeps): Pro
   return callApi(session, call, input, deps);
 }
 
-/** The bridge's side of one request: receipt at once, then exactly one result. Never throws. */
+/** The bridge's side of one request: receipt at once, then exactly one result, both only to
+ *  the page that asked. Never throws. */
 export async function handleCivitaiRequestFrame(
-  bridge: Pick<UiBridge, "push">,
+  asker: PanelAsker,
   tabId: string,
   frame: CivitaiRequestFrame,
   deps: CivitaiRequestDeps = {},
 ): Promise<void> {
   const { cid, op, call } = frame;
   if (typeof cid !== "string" || !cid) return;
-  bridge.push({ type: "civitai_request_ack", cid }, tabId);
+  asker.push({ type: "civitai_request_ack", cid });
   const reply = { type: "civitai_request_result", cid };
   let outcome: string;
   try {
-    const result = await answer(frame, deps);
-    bridge.push({ ...reply, ok: true, ...result }, tabId);
+    const result = await answer(frame, asker.origin, deps);
+    asker.push({ ...reply, ok: true, ...result });
     outcome = String(result.status ?? "ok");
   } catch (err) {
     const code = err instanceof CivitaiRefusal ? err.code : "unreachable";
-    bridge.push({ ...reply, ok: false, code, retryable: RETRYABLE.has(code) }, tabId);
+    asker.push({ ...reply, ok: false, code, retryable: RETRYABLE.has(code) });
     outcome = code;
   }
   // The panel asks for the status every 2 s during a sign-in.

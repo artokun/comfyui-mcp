@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,8 +7,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { DownloadGrantStore, type Grant } from "../../services/civitai-download-store.js";
-import { handleCivitaiRequestFrame } from "../../services/civitai-panel.js";
+import { fileCredentials, handleCivitaiRequestFrame } from "../../services/civitai-panel.js";
+import { answerCivitaiFileFrame } from "../../services/civitai-version-file.js";
 import { CivitaiPanelSession } from "../../services/civitai-panel-session.js";
+import { getComfyUIBaseUrl, setComfyuiTarget } from "../../config.js";
 import { UiBridge } from "../../services/ui-bridge.js";
 import { logger } from "../../utils/logger.js";
 
@@ -17,6 +19,7 @@ const HUB = "https://auth.civitai.com/api/auth/oauth";
 const API = "https://civitai.red/api/trpc/";
 const NEW = "fixture-new-access";
 const HOUR = 3_600_000;
+const OWN = new URL(getComfyUIBaseUrl()).origin;
 const posix = process.platform !== "win32";
 
 type Reply = Response | Error;
@@ -33,6 +36,7 @@ let logs: string[];
 /** The stand-in for CivitAI: the issuer, and its API. */
 let token: (form: URLSearchParams) => Reply | Promise<Reply>;
 let userinfo: (auth: string | null) => Reply;
+let revoke: (form: URLSearchParams) => Reply;
 let api: (request: Seen) => Reply | Promise<Reply>;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -48,7 +52,7 @@ const civitai = (async (input: unknown, init: RequestInit = {}) => {
   };
   seen.push(request);
   init.signal?.throwIfAborted();
-  const reply = await (request.path === "/token" ? token(new URLSearchParams(request.body))
+  const reply = await (request.path === "/revoke" ? revoke(new URLSearchParams(request.body)) : request.path === "/token" ? token(new URLSearchParams(request.body))
     : request.path === "/userinfo" ? userinfo(request.auth) : api(request));
   init.signal?.throwIfAborted();
   if (reply instanceof Error) throw reply;
@@ -69,8 +73,8 @@ function service(): CivitaiPanelSession {
 async function ask(frame: Record<string, unknown>, deps = {}): Promise<Record<string, unknown>> {
   const got: Array<Record<string, unknown>> = [];
   await handleCivitaiRequestFrame(
-    { push: (sent: Record<string, unknown>) => { got.push(sent); return 1; } },
-    "tab-1", { type: "civitai_request", cid: "c1", ...frame }, { session, ...deps },
+    { origin: OWN, push: (sent) => void got.push(sent) },
+    "tab-1", { type: "civitai_request", cid: "c1", ...frame }, { session, originWaitMs: 0, ...deps },
   );
   frames.push(...got);
   expect(got).toHaveLength(2);
@@ -79,6 +83,14 @@ async function ask(frame: Record<string, unknown>, deps = {}): Promise<Record<st
   expect([type, cid]).toEqual(["civitai_request_result", "c1"]);
   return result;
 }
+const askAs = async (origin: string | undefined, frame: Record<string, unknown>, deps = {}) => {
+  const got: Array<Record<string, unknown>> = [];
+  await handleCivitaiRequestFrame({ origin, push: (sent) => void got.push(sent) }, "tab-1",
+    { type: "civitai_request", cid: "c1", ...frame }, { session, originWaitMs: 0, ...deps });
+  frames.push(...got);
+  const { type: _type, cid: _cid, ...result } = got[1];
+  return result;
+};
 const call = (name: string, input: unknown = { json: { id: 42 } }, deps = {}) => ask({ op: "api", call: name, input }, deps);
 const refusal = (code: string, retryable = false) => ({ ok: false, code, retryable });
 
@@ -104,6 +116,7 @@ beforeEach(() => {
   store = new DownloadGrantStore(home, CLIENT, "panel", "civitai-panel");
   token = () => granted();
   userinfo = (auth) => auth === `Bearer ${NEW}` ? json({ email: "private@example.com" }) : json({ error: "invalid_token" }, 401);
+  revoke = () => json({});
   api = () => json({ ok: true });
   logs = [];
   for (const level of ["debug", "info", "warn", "error"] as const) {
@@ -132,7 +145,7 @@ describe("signing in", { timeout: 30_000 }, () => {
     expect(Object.fromEntries(query)).toMatchObject({
       response_type: "code", client_id: CLIENT, scope: "917537 offline_access", code_challenge_method: "S256",
     });
-    expect(await ask({ op: "status", attempt })).toEqual({ ok: true, signed_in: false, refreshable: false, pending: true });
+    expect(await ask({ op: "status", attempt })).toEqual({ ok: true, signed_in: false, refreshable: false, never: true, pending: true });
     const page = await fetch(address);
     expect(page.status).toBe(200);
     expect(await page.text()).not.toContain("fixture-");
@@ -187,6 +200,18 @@ describe("signing in", { timeout: 30_000 }, () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("still signs in after any number of returns with another state", async () => {
+    const { attempt, address, redirect } = await start();
+    for (let i = 0; i < 12; i++) {
+      const wrong = await fetch(address.replace(/state=.*/, i % 2 ? `state=wrong-${i}` : "state=x&state=y"));
+      expect(wrong.status).toBe(400);
+    }
+    expect(seen).toEqual([]);
+    expect((await fetch(address)).status).toBe(200);
+    await expect.poll(() => ask({ op: "status", attempt })).toMatchObject({ signed_in: true, pending: false });
+    await expect(fetch(redirect)).rejects.toThrow();
+  });
+
   it("redeems a return that arrives twice once", async () => {
     let release = (): void => undefined;
     token = () => new Promise((ok) => { release = () => ok(granted()); });
@@ -216,7 +241,7 @@ describe("signing in", { timeout: 30_000 }, () => {
 
   it("answers both of two starts at the same time, and leaves one attempt open", async () => {
     const replies = await Promise.all([1, 2].map(() => ask({ op: "signin_start", stay_signed_in: false })));
-    expect(replies[0]).toEqual(refusal("no_callback", true));
+    expect(replies[0]).toEqual(refusal("replaced", true));
     expect(await ask({ op: "status", attempt: replies[1].attempt })).toMatchObject({ pending: true });
   });
 
@@ -300,9 +325,30 @@ describe("the store", () => {
 
   it.runIf(posix)("works in a folder made with a group-writable default mode", async () => {
     const parent = join(home, ".comfyui-mcp");
-    chmodSync(parent, 0o775);
+    chmodSync(parent, 0o3775);
+    const special = statSync(parent).mode & 0o7000; // the system may refuse the group bit
+    expect(special & 0o1000).toBe(0o1000);
     expect(await ask({ op: "status" })).toMatchObject({ ok: true });
-    expect(statSync(parent).mode & 0o777).toBe(0o755);
+    expect(await ask({ op: "status" })).toMatchObject({ ok: true });
+    expect(statSync(parent).mode & 0o7777).toBe(special | 0o755); // only the write bits went
+    expect(logs.filter((line) => line.includes("took write access"))).toHaveLength(1);
+  });
+
+  it.runIf(posix)("works through a link to the user's own folder, and says what is wrong with any other", async () => {
+    const real = mkdtempSync(join(tmpdir(), "civitai-real-"));
+    const linked = mkdtempSync(join(tmpdir(), "civitai-link-"));
+    symlinkSync(real, join(linked, ".comfyui-mcp"));
+    const through = new CivitaiPanelSession({ fetch: civitai, home: linked });
+    sessions.push(through);
+    expect(await ask({ op: "status" }, { session: through })).toMatchObject({ ok: true, signed_in: false });
+    expect(existsSync(join(real, "civitai-panel"))).toBe(true);
+
+    const nowhere = mkdtempSync(join(tmpdir(), "civitai-file-"));
+    writeFileSync(join(nowhere, ".comfyui-mcp"), "");
+    const broken = new CivitaiPanelSession({ fetch: civitai, home: nowhere });
+    for (let i = 0; i < 2; i++) expect(await ask({ op: "status" }, { session: broken })).toEqual(refusal("storage"));
+    expect(logs.filter((line) => line.includes("it is not a folder"))).toHaveLength(1);
+    for (const dir of [real, linked, nowhere]) rmSync(dir, { recursive: true, force: true });
   });
 
   it("reports storage that cannot be used, while public searches go on signed out", async () => {
@@ -317,6 +363,107 @@ describe("the store", () => {
     expect(await call("semanticImageSearch.search", {}, deps)).toMatchObject({ ok: true, status: 200 });
     expect(seen.map((request) => request.auth)).toEqual([null]);
     rmSync(broken, { recursive: true, force: true });
+  });
+});
+
+describe("signing out", () => {
+  it("clears the store and tells CivitAI, whose answer changes nothing", async () => {
+    for (const [reply, line] of [
+      [() => json({}), "CivitAI was told"], [() => json({}, 503), "only here"], [() => new Error("reset"), "only here"],
+    ] as const) {
+      seen = [];
+      logs = [];
+      revoke = reply;
+      await save();
+      expect(await ask({ op: "signout" })).toEqual({ ok: true });
+      expect(await saved()).toBeUndefined();
+      expect(seen.map(({ url, method, body }) => [url, method, Object.fromEntries(new URLSearchParams(body))]))
+        .toEqual([[`${HUB}/revoke`, "POST", { client_id: CLIENT, token: "one-use" }]]);
+      expect(logs.join()).toContain(line);
+    }
+    await save({ refresh: undefined });
+    await ask({ op: "signout" });
+    expect(new URLSearchParams(seen.at(-1)!.body).get("token")).toBe("old");
+    seen = [];
+    await ask({ op: "signout" });
+    expect(seen).toEqual([]);
+  });
+
+  it("tells a store that never held a sign-in from one that did", async () => {
+    expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: false, refreshable: false, never: true });
+    await save();
+    await ask({ op: "signout" });
+    expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: false, refreshable: false });
+  });
+});
+
+describe("which page may ask", () => {
+  const OPS = [
+    { op: "status" }, { op: "signin_start", stay_signed_in: true }, { op: "signin_complete", attempt: "a", address: "b" },
+    { op: "signin_cancel", attempt: "a" }, { op: "signout" },
+    ...["semanticImageSearch.search", "image.getGenerationData", "collection.getAllUser", "image.getInfinite",
+      "reaction.toggle", "collection.saveItem", "collection.upsert"].map((name) => ({ op: "api", call: name, input: {} })),
+  ];
+  const own = new URL(OWN);
+
+  it.each(OPS)("answers $op $call only for its own ComfyUI's page", async (frame) => {
+    await save();
+    const before = await store.read();
+    for (const origin of ["http://localhost:3000", `http://127.0.0.1:${Number(own.port) + 1}`, `https://127.0.0.1:${own.port}`, undefined]) {
+      expect(await askAs(origin, frame), origin).toEqual(refusal("other_comfyui"));
+    }
+    expect(seen).toEqual([]);
+    expect(await store.read()).toEqual(before);
+  });
+
+  it("leaves the public leaderboard to everybody", async () => {
+    await save();
+    expect(await askAs("http://localhost:3000", { op: "api", call: "leaderboard.getLeaderboard", input: {} })).toMatchObject({ status: 200 });
+    expect(seen.map((request) => request.auth)).toEqual([null]);
+  });
+
+  it("asks for a workflow file without any credential for another page", async () => {
+    await save();
+    const asked: Array<[string, string | null]> = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      asked.push([new URL(url).origin, new Headers(init.headers).get("authorization")]);
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const files = async (origin: string) => answerCivitaiFileFrame({ cid: "f", version_id: 5 }, {
+      signIn: async () => "mine", token: "saved", ...(await fileCredentials(origin, 0)), fetchImpl,
+    });
+    expect(await files("http://localhost:3000")).toMatchObject({ ok: true });
+    expect(asked.map(([, auth]) => auth)).toEqual([null]);
+    expect(await files(OWN)).toMatchObject({ ok: true });
+    expect(asked.at(-1)![1]).toBe("Bearer mine");
+  });
+
+  it("keeps an open sign-in out of another page's reach", async () => {
+    const { attempt } = await start();
+    await askAs("http://localhost:3000", { op: "signin_start", stay_signed_in: true });
+    await askAs("http://localhost:3000", { op: "signin_cancel", attempt });
+    expect(await ask({ op: "status", attempt })).toMatchObject({ pending: true });
+  });
+
+  it("knows the page by another spelling, through a tunnel, and after the target moved on", async () => {
+    const start = getComfyUIBaseUrl();
+    await save();
+    for (const origin of [`http://localhost:${own.port}`, "https://comfy.example"]) {
+      expect(await askAs(origin, { op: "status" }), origin).toMatchObject({ signed_in: true });
+    }
+    try {
+      // A new tab asks while this process still looks at its ComfyUI.
+      const early = askAs("http://127.0.0.1:18999", { op: "status" }, { originWaitMs: 2_000 });
+      setTimeout(() => setComfyuiTarget("http://127.0.0.1:18999"), 120);
+      expect(await early).toMatchObject({ signed_in: true });
+      setComfyuiTarget("https://pod.example");
+      for (const origin of [OWN, "http://127.0.0.1:18999", "https://pod.example"]) {
+        expect(await askAs(origin, { op: "status" }), origin).toMatchObject({ signed_in: true });
+      }
+      expect(await askAs("http://localhost:3000", { op: "status" })).toEqual(refusal("other_comfyui"));
+    } finally {
+      setComfyuiTarget(start);
+    }
   });
 });
 
@@ -338,30 +485,49 @@ describe("renewal", { timeout: 30_000 }, () => {
     expect(refreshes()).toEqual(["one-use"]);
   });
 
-  it("has retired the refresh token before it is sent", async () => {
+  it("keeps others waiting while a renewal runs", async () => {
     await save({ expires: clock + 30_000 });
     let during: unknown;
     token = async () => { during = await store.read(); return granted(); };
     await ask({ op: "status" });
     expect(during).toMatchObject({ pendingUntil: clock + 32_000, grant: { access: "old" } });
-    expect((during as { grant: Grant }).grant.refresh).toBeUndefined();
   });
 
-  it("keeps only an unexpired access token when the renewal gets no answer, and never resends", async () => {
+  it("keeps the sign-in when the renewal gets no answer or no clear one, and tries again", async () => {
+    for (const reply of [
+      () => new Error("reset"), () => json({}, 429), () => json({}, 500), () => new Response("<html>", { status: 502 }),
+      () => json({ error: "temporarily_unavailable" }, 400), () => json({}, 400),
+      () => new Response("<html>proxy</html>", { status: 401 }), () => new Response("<html>", { status: 200 }),
+    ]) {
+      seen = [];
+      token = reply;
+      await save({ expires: clock - 1 });
+      const stored = await saved();
+      for (let i = 0; i < 3; i++) expect(await ask({ op: "status" })).toEqual(refusal("unreachable", true));
+      expect(refreshes()).toHaveLength(1); // not again at once
+      expect(await call("reaction.toggle")).toEqual(refusal("unreachable", true));
+      expect(paths()).not.toContain("reaction.toggle");
+      expect(await saved()).toEqual(stored);
+      clock += 5_001;
+      token = () => granted();
+      expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: true, refreshable: true });
+      expect(refreshes()).toEqual(["one-use", "one-use"]);
+    }
+  });
+
+  it("goes on with an access token that is still valid meanwhile", async () => {
     token = () => new Error("reset");
-    await save({ expires: clock - 1 });
-    for (let i = 0; i < 3; i++) expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
-    expect(refreshes()).toHaveLength(1);
     await save({ expires: clock + 45_000 });
-    for (let i = 0; i < 2; i++) expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: true, refreshable: false });
-    expect(refreshes()).toHaveLength(2);
+    for (let i = 0; i < 2; i++) expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: true, refreshable: true });
+    expect(refreshes()).toHaveLength(1);
     clock += 45_000;
-    expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
+    expect(await ask({ op: "status" })).toEqual(refusal("unreachable", true));
+    expect((await saved())?.refresh).toBe("one-use");
   });
 
-  it("clears the sign-in when CivitAI declines the renewal", async () => {
-    for (const status of [400, 401]) {
-      token = () => json({}, status);
+  it("clears the sign-in when CivitAI itself declines the renewal", async () => {
+    for (const [status, error] of [[400, "invalid_grant"], [401, "invalid_client"]] as const) {
+      token = () => json({ error }, status);
       await save({ expires: clock + 45_000 });
       expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
       expect(await saved()).toBeUndefined();
@@ -502,7 +668,7 @@ describe("api calls", { timeout: 30_000 }, () => {
       expect(await call("reaction.toggle")).toEqual(refusal("not_signed_in"));
       expect(await saved()).toBeUndefined();
       await save();
-      token = () => new Error("reset");
+      token = () => json({ error: "invalid_grant" }, 400);
       expect(await call("reaction.toggle")).toEqual(refusal("not_signed_in"));
       expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
       expect(refreshes()).toHaveLength(1);
@@ -582,9 +748,10 @@ describe("api calls", { timeout: 30_000 }, () => {
     it("does not retry when the renewal got no answer", async () => {
       await save();
       token = () => new Error("reset");
-      expect(await call(GEN)).toMatchObject({ status: 401 });
-      expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
+      expect(await call(GEN)).toEqual(refusal("unreachable", true));
+      expect(await ask({ op: "status" })).toEqual(refusal("unreachable", true));
       expect([reads().length, refreshes().length]).toEqual([1, 1]);
+      expect((await saved())?.refresh).toBe("one-use");
     });
 
     it.each([["another account signs in", { access: NEW }], ["the user signs out", null]])(
@@ -669,7 +836,7 @@ describe("the bridge's handler", () => {
     }
     bridge.onPanelMessage = (event) => {
       if (event.type === "civitai_request" && event.tab_id) {
-        void handleCivitaiRequestFrame(bridge, event.tab_id, event as Record<string, unknown>, { session });
+        void handleCivitaiRequestFrame(bridge.asker(event)!, event.tab_id, event as Record<string, unknown>, { session, originWaitMs: 0 });
       } else others.push(event.type);
     };
   });
@@ -678,8 +845,8 @@ describe("the bridge's handler", () => {
     await bridge.stop();
   });
 
-  async function tab(id: string) {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}`, { origin: "http://127.0.0.1:8188" });
+  async function tab(id: string, origin = OWN) {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}`, { origin });
     sockets.push(socket);
     const got: Array<Record<string, unknown>> = [];
     socket.on("message", (data) => {
@@ -707,6 +874,26 @@ describe("the bridge's handler", () => {
     expect(other.got).toEqual([]);
   });
 
+  it("goes by the connection that asked, also when it mirrors another tab", async () => {
+    await save();
+    const own = await tab("tab-a");
+    const viewer = await tab("tab-b", "http://localhost:3000");
+    viewer.send({ type: "attach_tab", target_tab_id: "tab-a", tab_id: "tab-b" });
+    await new Promise((ok) => setTimeout(ok, 100));
+    for (const [cid, frame] of [["v1", { op: "status" }], ["v2", { op: "signout" }]] as const) {
+      viewer.send({ type: "civitai_request", cid, ...frame });
+      viewer.send({ type: "civitai_request", cid: `${cid}-a`, ...frame, tab_id: "tab-a" });
+    }
+    await expect.poll(() => viewer.got.filter((m) => m.type === "civitai_request_result").length).toBe(4);
+    for (const reply of viewer.got.filter((m) => m.type === "civitai_request_result")) {
+      expect(reply).toMatchObject({ ok: false, code: "other_comfyui" });
+    }
+    own.send({ type: "civitai_request", cid: "o1", op: "status" });
+    await expect.poll(() => own.got.length).toBe(2);
+    expect(own.got[1]).toMatchObject({ cid: "o1", ok: true, signed_in: true });
+    expect(viewer.got.some((m) => m.cid === "o1")).toBe(false); // the answer is not mirrored
+  });
+
   it("leaves an older panel's frames to their own handlers", async () => {
     const old = await tab("tab-a");
     for (const type of ["civitai_return", "civitai_return_stop", "civitai_file"]) old.send({ type, cid: "o1" });
@@ -722,7 +909,7 @@ describe("the bridge's handler", () => {
     expect(at).toBeGreaterThan(-1);
     expect(generic).toBeGreaterThan(at); // everything after this line is dropped
     expect(source.slice(at, generic)).toContain(
-      "trackWork(() => handleCivitaiRequestFrame(bridge, tabId, event as CivitaiRequestFrame))",
+      "trackWork(() => handleCivitaiRequestFrame(asker, tabId, event as CivitaiRequestFrame))",
     );
     for (const type of ["civitai_return", "civitai_return_stop", "civitai_file"]) {
       expect(source.indexOf(`if (event.type === "${type}"`)).toBeGreaterThan(-1);
