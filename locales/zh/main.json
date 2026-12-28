@@ -196,6 +196,7 @@
       "minimax": "后台智能体没有响应 —— MiniMax 无法启动。请设置在 platform.minimax.io 获取的 MINIMAX_API_KEY ，然后依次“断开连接”→“连接”重试。",
       "moonshot": "后台智能体没有响应 —— Moonshot（Kimi K3）无法启动。请设置在 platform.kimi.ai 获取的 MOONSHOT_API_KEY ，然后依次“断开连接”→“连接”重试。",
       "ollama": "后台智能体没有响应 —— 连不上 Ollama 。请用 `ollama serve` 启动，并拉取我们的微调模型（`ollama pull artokun/gemma4-comfyui-mcp:e4b` —— 基于 comfyui-mcp 工具套件训练的 gemma4，竞技场里表现最好的本地模型；显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
+      "ollama_remote": "后台智能体没有响应：无法连接到 {server} 上的 Ollama。请检查它是否在那里运行并允许其他计算机访问，或者选择其他模型。",
       "ollama_no_model": "Ollama 正在运行，但还没有任何模型。请在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`（显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
       "pi": "后台智能体没有响应 —— pi CLI 无法运行 `pi --list-models` 。请从 https://pi.dev 安装（`curl -fsSL https://pi.dev/install.sh | sh`），配置一个服务商（设置服务商 API 密钥，或运行一次 `pi` 再执行 `/login`），然后依次“断开连接”→“连接”重试。",
       "qwen": "后台智能体没有响应 —— Qwen Code CLI 无法启动。请确认已安装 Qwen Code（npm i -g @qwen-code/qwen-code）并已登录（运行一次 `qwen` 并完成 /auth，或设置 DASHSCOPE_API_KEY），然后依次“断开连接”→“连接”重试。"

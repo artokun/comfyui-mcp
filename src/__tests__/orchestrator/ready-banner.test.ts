@@ -144,6 +144,15 @@ describe("greetingLabel — a resolved model never crosses a backend switch", ()
     expect(readyBannerText("ollama", label, "", "en")).toContain("qwen3.8-27b-uncensored:q8 on this computer via Ollama");
   });
 
+  it("isn't corrected once the person has picked a model on another server", () => {
+    const banners = new ReadyBanners();
+    const socket = {};
+    banners.begin(socket, "a", "ollama")!.greeting("small:1b");
+    banners.chosen(socket);
+    expect(banners.resolve(socket, "ollama", "qwen3:8b", "http://gpu-box:11434")).toBeNull();
+    banners.chosen(undefined);
+  });
+
   it("names Ollama's server when it is another computer", () => {
     const at = (address: string) => readyBannerText("ollama", "qwen3:8b", address, "en");
     expect(at("http://gpu-box:11434")).toContain("qwen3:8b on gpu-box.");

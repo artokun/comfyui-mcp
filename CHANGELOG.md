@@ -4,6 +4,20 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### MCP
+
+#### Added
+- Ollama on another computer can be added in the panel's model picker: type its address, and ComfyUI-MCP looks for its models and works out what kind of server it is. This needs a panel version with **Add an Ollama server**.
+- A server that asks for a key keeps its own key. It is stored on the agent's computer in `model-server-keys.json`, readable only by you, and is sent only to that server.
+
+#### Changed
+- The greeting names the computer that Ollama runs on. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
+
+#### Fixed
+- An OpenAI-style server that needs a key counts as available for Ollama. The check used to ask it without the key.
+
 ## [1.3.1] - 2026-12-26
 
 ### MCP

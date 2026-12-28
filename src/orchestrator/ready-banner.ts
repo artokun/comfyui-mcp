@@ -11,15 +11,7 @@
 
 import { openAiKeyProvider } from "../services/openai-provider-registry.js";
 import { processLocale, trFor } from "../i18n/index.js";
-import { isThisComputer, originOf } from "../services/credential-addresses.js";
-
-/** The host of a server that isn't this computer, with its port unless that is Ollama's. */
-function remoteServerName(address: string): string | undefined {
-  const origin = originOf(address);
-  if (!origin || isThisComputer(origin)) return undefined;
-  const { host, hostname, port } = new URL(origin);
-  return port === "11434" ? hostname : host;
-}
+import { remoteServerName } from "../services/credential-addresses.js";
 
 /**
  * The "🟢 comfyui-mcp agent ready — <label> …" greeting for a given backend, with
@@ -148,6 +140,7 @@ interface Greeting {
   backend: string;
   advertised?: string;
   resolved?: { backend: string; model: string };
+  chosen?: boolean;
   probe?: { route: string; at: number };
 }
 
@@ -180,9 +173,17 @@ export class ReadyBanners {
     const state = this.states.get(socket);
     if (!state || state.backend !== backend || !model?.trim()) return null;
     state.resolved = { backend, model };
+    if (state.chosen) return null;
     const corrected = bannerCorrection({ backend, advertisedLabel: state.advertised, resolvedModel: model, customBaseUrl });
     if (corrected) state.advertised = model;
     return corrected;
+  }
+
+  /** The person chose a model themselves, and the panel says so in the chat: from here on
+   *  the greeting needs no correction. */
+  chosen(socket: object | undefined): void {
+    const state = socket && this.states.get(socket);
+    if (state) state.chosen = true;
   }
 
   forget(socket: object | undefined): void {

@@ -58,6 +58,8 @@ export type BackendDiscoveryOptions = {
   home?: string;
   ollamaBaseUrl?: string;
   ollamaApi?: "ollama" | "openai";
+  /** For an OpenAI-style server that asks for one. */
+  ollamaKey?: string;
   lmstudioBaseUrl?: string;
   llamacppBaseUrl?: string;
   /** The person's own model per local server, and the ones they pinned for Ollama. */
@@ -293,12 +295,13 @@ function modelsEndpoint(baseUrl: string): string {
 async function probeJsonShape(
   url: string,
   valid: (value: unknown) => boolean,
-  options: Required<Pick<BackendDiscoveryOptions, "timeoutMs" | "fetchImpl">>,
+  options: Required<Pick<BackendDiscoveryOptions, "timeoutMs" | "fetchImpl">> & { key?: string },
 ): Promise<boolean> {
   try {
     const response = await options.fetchImpl(url, {
       signal: AbortSignal.timeout(options.timeoutMs),
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...(options.key ? { Authorization: `Bearer ${options.key}` } : {}) },
+      ...(options.key ? { redirect: "manual" as const } : {}),
     });
     if (!response.ok) return false;
     return valid(await response.json());
@@ -323,7 +326,7 @@ export async function discoverBackendAvailability(
     [
       "ollama",
       options.ollamaApi === "openai"
-        ? probeJsonShape(modelsEndpoint(ollamaBase), (v) => Array.isArray((v as { data?: unknown })?.data), json)
+        ? probeJsonShape(modelsEndpoint(ollamaBase), (v) => Array.isArray((v as { data?: unknown })?.data), { ...json, key: options.ollamaKey })
         : probeJsonShape(`${ollamaBase.replace(/\/v1$/i, "")}/api/tags`, (v) => Array.isArray((v as { models?: unknown })?.models), json),
     ],
     [

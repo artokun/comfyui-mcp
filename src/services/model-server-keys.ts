@@ -10,6 +10,7 @@ import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rm
 import { dirname, join } from "node:path";
 import { comfyuiEnvFilePath } from "../env-file.js";
 import { logger } from "../utils/logger.js";
+import { scanModelServer, type ModelServerScan, type ScanOptions } from "./model-server-scan.js";
 import { assertNotWritingRealHomeInTests } from "./test-isolation-guard.js";
 
 export function modelServerKeysPath(): string {
@@ -111,6 +112,14 @@ export function forgetModelServerKey(address: string): void {
     change((keys) => void keys.delete(id));
     logger.info(`[model-server-keys] the key for ${id} was removed`);
   }
+}
+
+/** Scans, and saves the key that the person entered once the server accepts it. `keySaved` is
+ *  there only then; false means it is kept until the bridge ends. */
+export async function scanWithKey(typed: string, key: string, options: Omit<ScanOptions, "key"> = {}): Promise<ModelServerScan & { keySaved?: boolean }> {
+  const scan = await scanModelServer(typed, { ...options, ...(key ? { key } : {}) });
+  const accepted = !!key && scan.keySent === true && (scan.status === "found" || scan.status === "empty");
+  return accepted ? { ...scan, keySaved: saveModelServerKey(scan.address, key) } : scan;
 }
 
 export function resetModelServerKeysForTests(): void {

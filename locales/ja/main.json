@@ -196,6 +196,7 @@
       "minimax": "バックグラウンドエージェントが応答しません — MiniMax を起動できませんでした。platform.minimax.io で取得した MINIMAX_API_KEY を設定してから、切断 → 接続でやり直してください。",
       "moonshot": "バックグラウンドエージェントが応答しません — Moonshot（Kimi K3）を起動できませんでした。platform.kimi.ai で取得した MOONSHOT_API_KEY を設定してから、切断 → 接続でやり直してください。",
       "ollama": "バックグラウンドエージェントが応答しません — Ollama に接続できません。`ollama serve` で起動し、私たちのファインチューンモデルを取得してください（`ollama pull artokun/gemma4-comfyui-mcp:e4b` — comfyui-mcp のツール群で学習した gemma4 で、アリーナ最高のローカルモデルです。VRAM 8 GB 程度なら `:12b`）。そのあと切断 → 接続でやり直してください。",
+      "ollama_remote": "バックグラウンドエージェントが応答しません。{server} の Ollama に接続できません。そこで起動していて、ほかのコンピューターからの接続を許可しているか確認するか、別のモデルを選んでください。",
       "ollama_no_model": "Ollama は起動していますが、まだモデルがありません。ターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行してください（VRAM 8 GB 程度なら `:12b`）。そのあと切断 → 接続でやり直してください。",
       "pi": "バックグラウンドエージェントが応答しません — pi CLI が `pi --list-models` を実行できませんでした。https://pi.dev からインストールし（`curl -fsSL https://pi.dev/install.sh | sh`）、プロバイダーを設定してから（プロバイダーの API キーを設定するか、`pi` を一度実行して `/login`）、切断 → 接続でやり直してください。",
       "qwen": "バックグラウンドエージェントが応答しません — Qwen Code CLI を起動できませんでした。Qwen Code がインストール済みで（npm i -g @qwen-code/qwen-code）、サインイン済み（`qwen` を一度実行して /auth を完了するか、DASHSCOPE_API_KEY を設定）であることを確認してから、切断 → 接続でやり直してください。"

@@ -348,8 +348,7 @@ import {
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
 import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
-import { forgetModelServerKey, modelServerId, saveModelServerKey } from "../services/model-server-keys.js";
-import { scanModelServer } from "../services/model-server-scan.js";
+import { forgetModelServerKey, modelServerId, scanWithKey } from "../services/model-server-keys.js";
 import {
   OPENROUTER_BASE_URL,
   endpointAddress,
@@ -370,6 +369,7 @@ import {
   mayCarry,
   onCredentialEntered,
   onLoginHeldAtRedirect,
+  remoteServerName,
   setCurrentAddress,
 } from "../services/credential-addresses.js";
 import { addressForApp, createPodPairing, isRemoteHttpsUrl, mayPair } from "../services/pod-pairing.js";
@@ -4663,6 +4663,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       void discoverBackendAvailability(backends, {
         ollamaBaseUrl: ollamaAddress(ollamaBaseUrl),
         ollamaApi,
+        ...(ollamaApi === "openai" ? { ollamaKey: endpointKey("ollama", ollamaAt()) } : {}),
         chosenModels: {
           ollama: manager.modelOverrideFor(sharedKeyFor("ollama")) ?? ollamaModelChoice,
           lmstudio: manager.modelOverrideFor(sharedKeyFor("lmstudio")) ?? lmstudioModelChoice,
@@ -5475,7 +5476,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                 : isQw
                   ? dtr("qwen", "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry.")
                 : isOl
-                  ? dtr("ollama", "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
+                  ? remoteServerName(ollamaAt())
+                    ? dtr("ollama_remote", "The background agent isn't responding: Ollama on {server} can't be reached. Check that it's running there and allows other computers, or pick another model.", { server: remoteServerName(ollamaAt())! })
+                    : dtr("ollama", "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
                   : isLs
                     ? dtr("lmstudio", "The background agent isn't responding — LM Studio isn't reachable at {url}. Open LM Studio → Developer → Start Server and load a tool-calling model (our gemma4-comfyui-mcp GGUFs from Hugging Face work great), or set COMFYUI_MCP_LMSTUDIO_HOST if it serves elsewhere — then Disconnect → Connect to retry.", { url: LMSTUDIO_BASE_URL })
                     : isLc
@@ -5829,7 +5832,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         pushModels(event.tab_id);
       }
       // Another server may be the first one that answers, and the picker shows which is in use.
-      if (ollamaBaseUrl !== addressBefore.ollama) pushReadiness(event.tab_id);
+      if (ollamaBaseUrl !== addressBefore.ollama) {
+        readyBanners.chosen(bridge.tabSocketKey(event.tab_id));
+        pushReadiness(event.tab_id);
+      }
       if (cfg.ollama) sayHeldKey("ollama", event.tab_id);
       if (cucfg) sayHeldKey("custom", event.tab_id);
       if (customAt()) noAddressSaid.clear();
@@ -6728,18 +6734,12 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       const { cid, address, key: entered } = event as { cid?: unknown; address?: unknown; key?: unknown };
       const key = typeof entered === "string" ? entered.trim().slice(0, 8192) : "";
       void trackWork(async () => {
-        const scan = await scanModelServer(typeof address === "string" ? address.slice(0, 2048) : "", {
-          ...(key ? { key } : {}),
+        const scan = await scanWithKey(typeof address === "string" ? address.slice(0, 2048) : "", key, {
           keyFor: (at) => endpointKey("ollama", at),
         });
-        const accepted = !!key && scan.keySent === true && scan.status !== "needs_key";
-        const keySaved = accepted ? saveModelServerKey(scan.address, key) : undefined;
         // A running agent keeps the key it started with.
-        if (accepted && modelServerId(scan.address) === modelServerId(ollamaAt())) restartProvider("ollama");
-        bridge.push(
-          { type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan, ...(accepted ? { keySaved } : {}) },
-          tabId,
-        );
+        if (scan.keySaved !== undefined && modelServerId(scan.address) === modelServerId(ollamaAt())) restartProvider("ollama");
+        bridge.push({ type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan }, tabId);
         logger.info(`[panel-orchestrator] model server scan → ${scan.status} (${scan.api}, ${scan.models.length} model(s))`);
       });
       return;

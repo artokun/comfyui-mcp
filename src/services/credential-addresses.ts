@@ -84,9 +84,17 @@ export function setOwnAddressCheck(check: (host: string) => boolean): void {
   isOwnAddress = check;
 }
 
-export function isThisComputer(origin: string): boolean {
+function isThisComputer(origin: string): boolean {
   const { hostname } = new URL(origin);
   return hostname === "localhost" || hostname === "[::1]" || hostname === "0.0.0.0" || hostname === "[::]" || /^127\.\d+\.\d+\.\d+$/.test(hostname) || isOwnAddress(hostname);
+}
+
+/** The host of a server that isn't this computer, with its port unless that is Ollama's. */
+export function remoteServerName(address: string): string | undefined {
+  const origin = originOf(address);
+  if (!origin || isThisComputer(origin)) return undefined;
+  const { host, hostname, port } = new URL(origin);
+  return port === "11434" ? hostname : host;
 }
 
 // ── Addresses from the environment and the command line ─────────────────────

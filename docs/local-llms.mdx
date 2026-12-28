@@ -315,6 +315,27 @@ orchestrator log: it warns when a turn fills ≥85% of the window. Weights, LoRA
 pipeline are open: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 (dataset: [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
 
+### Ollama on another computer
+
+1. On the computer with Ollama, set `OLLAMA_HOST=0.0.0.0` and restart Ollama.
+   Without it, Ollama answers only that computer. Do this only on a network you
+   trust: Ollama itself has no password.
+2. In the panel, open the model picker, choose **Add an Ollama server** and type
+   the address, for example `gpu-box` or `192.168.1.20`. The port is 11434 unless
+   you type another one. An OpenAI-style address that ends in `/v1` works too.
+3. Pick a model. The panel changes to that server and remembers it.
+
+The picker lists each server's models under its name. The two buttons beside the
+name scan it again or remove it from the list.
+
+If a server asks for a key, the picker shows a field for it. The agent keeps the
+key in `model-server-keys.json` beside its `.env` file, readable only by you, and
+sends it only to that server. It is never saved in ComfyUI's settings or in the
+browser. Removing the server deletes its key.
+
+If `COMFYUI_MCP_OLLAMA_BASE_URL` is set where comfyui-mcp starts, that address is
+used and the picker can't change it.
+
 ## LM Studio
 
 The panel speaks LM Studio natively: pick **LM Studio** in the backend picker

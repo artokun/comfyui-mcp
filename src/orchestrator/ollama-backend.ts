@@ -31,6 +31,7 @@ import type {
   NeutralTurn,
 } from "./agent-backend.js";
 import type { ImageRef } from "./panel-agent.js";
+import { remoteServerName } from "../services/credential-addresses.js";
 import { ollamaAddress } from "../services/ollama-address.js";
 import { noteOllamaChat } from "../services/ollama-vram.js";
 import { DEFAULT_OLLAMA_MODEL } from "../services/local-model-choice.js";
@@ -1221,6 +1222,8 @@ export class OllamaBackend implements AgentBackend {
       throw new Error(
         this.api === "openai"
           ? `The OpenAI-compatible endpoint at ${this.host} is not reachable or rejected the key (${msgOf(err)}).`
+          : remoteServerName(this.host)
+          ? `Ollama is not reachable at ${this.host} (${msgOf(err)}). Check that it is running there and allows other computers, or pick another model.`
           : `Ollama is not reachable at ${this.host} (${msgOf(err)}). Start it with \`ollama serve\` (install: https://ollama.com/download), then \`ollama pull ${this.model}\` — our gemma4 fine-tuned on the comfyui-mcp tool suite (free, runs locally; \`:e2b\` fits ~2 GB VRAM, \`:e4b\` ~3.5 GB, \`:12b\` ~8 GB).`,
       );
     }

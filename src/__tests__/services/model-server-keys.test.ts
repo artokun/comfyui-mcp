@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetModelServerKey, modelServerId, modelServerKey, modelServerKeysPath, resetModelServerKeysForTests, saveModelServerKey } from "../../services/model-server-keys.js";
+import { forgetModelServerKey, modelServerId, modelServerKey, modelServerKeysPath, resetModelServerKeysForTests, saveModelServerKey, scanWithKey } from "../../services/model-server-keys.js";
 import { endpointKey } from "../../services/provider-keys.js";
 import { logger } from "../../utils/logger.js";
 
@@ -80,4 +80,22 @@ it("the keys never reach process.env, which child processes inherit", () => {
   saveModelServerKey(A, "made-up-a");
   expect(existsSync(modelServerKeysPath())).toBe(true);
   expect(Object.values(process.env)).not.toContain("made-up-a");
+});
+
+it("an entered key is saved only when the server accepts it, for that server", async () => {
+  const server = (key: string | null, models: unknown[] = [{ id: "chat" }]) =>
+    (async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/v1/models")) return new Response("{}", { status: 404 });
+      const sent = new Headers(init?.headers).get("authorization");
+      return key === null || sent === `Bearer ${key}` ? Response.json({ data: models }) : new Response("{}", { status: 401 });
+    }) as unknown as typeof fetch;
+  const scan = (key: string, fetchImpl: typeof fetch) => scanWithKey("https://models.example", key, { fetchImpl });
+  expect(await scan("wrong", server("made-up"))).toMatchObject({ status: "needs_key", keySent: true });
+  expect(existsSync(modelServerKeysPath())).toBe(false);
+  expect((await scan("", server("made-up"))).keySaved).toBeUndefined();
+  expect(await scan("made-up", server("made-up"))).toMatchObject({ status: "found", keySaved: true, address: B });
+  expect([modelServerKey(B), modelServerKey(A)]).toEqual(["made-up", undefined]);
+  // A later wrong one doesn't replace it.
+  await scan("wrong", server("made-up"));
+  expect(modelServerKey(B)).toBe("made-up");
 });
