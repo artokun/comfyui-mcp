@@ -34,6 +34,7 @@ import type {
 import type { ImageRef } from "./panel-agent.js";
 import { remoteServerName } from "../services/credential-addresses.js";
 import { ollamaAddress } from "../services/ollama-address.js";
+import { nativeAddress } from "../services/ollama-endpoint.js";
 import { noteOllamaChat } from "../services/ollama-vram.js";
 import { DEFAULT_OLLAMA_MODEL } from "../services/local-model-choice.js";
 import { type ToolModeDecision, resolveToolModeForModel } from "../services/tool-mode-policy.js";
@@ -1047,6 +1048,7 @@ export class OllamaBackend implements AgentBackend {
     this.api = deps.api ?? "ollama";
     this.apiKey = deps.apiKey;
     this.host = (deps.host ?? ollamaAddress()).replace(/\/$/, "");
+    if (this.api === "ollama") this.host = nativeAddress(this.host);
     this.model = deps.model ?? DEFAULT_MODEL;
   }
 

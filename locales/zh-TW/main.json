@@ -219,6 +219,7 @@
     "message_queued_opt_out": "如果想在算圖期間繼續聊天，請在 ~/.comfyui-mcp/.env 中設定 COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 並重新啟動 —— 本機模型會和 ComfyUI 共用同一張 GPU，可能拖慢算圖，甚至耗盡 VRAM。",
     "new_chat_durable_clear_failed": "新對話已開始，但上一段對話儲存在磁碟上的工作階段沒能刪除（寫入失敗 —— 可能磁碟已滿或檔案被鎖住）。如果在這段對話完成第一輪往返之前編排器重新啟動，舊對話可能會被復原；真的發生時請再開一次新對話。",
     "oauth_signin_failed": "{provider} 登入失敗：{message}",
+    "ollama_pick_pinned": "代理程式仍使用 {server}，因為啟動 ComfyUI-MCP 的地方設定了 {setting}。",
     "openrouter_no_key": "OpenRouter 還沒有 API 金鑰 —— 這樣連線會在你的第一則訊息時失敗。請在設定 → OpenRouter →「設定 API 金鑰…」中填寫（會遮罩，由編排器儲存 —— 立即生效，不需重新連線），或設定 OPENROUTER_API_KEY 環境變數並重新啟動編排器。金鑰取得：https://openrouter.ai/keys",
     "options_change_failed": "無法變更模型 / 推理強度：{message}",
     "panel_heal": {
