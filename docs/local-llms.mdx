@@ -315,6 +315,44 @@ orchestrator log: it warns when a turn fills ≥85% of the window. Weights, LoRA
 pipeline are open: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 (dataset: [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
 
+### Ollama on another computer
+
+1. On the computer with Ollama, set `OLLAMA_HOST=0.0.0.0` and restart Ollama.
+   Without it, Ollama answers only that computer. Do this only on a network you
+   trust: Ollama itself has no password.
+2. In the panel, open the model picker, choose **Add an Ollama server** and paste
+   the address, for example `gpu-box` or `192.168.1.20`. Without a port, 11434 is
+   tried first, then the usual web port. Servers with an OpenAI-style API, such as
+   vLLM and LM Studio, work too. You can also paste the address straight into the
+   picker's search box.
+3. Pick a model. The panel changes to that server and remembers it.
+
+**Auto**, the first row of each server, uses the model named beside it: the one that is
+loaded there, else the one you last used there, else one you pinned, else our own
+model, else the smallest. It never loads a model above 20 GB that you haven't picked
+yourself. If the server has only such models, the chat says so and has a button to use
+one. If a chat on Auto uses a large model because it was already loaded, and the
+server unloads it later, the next message loads it again.
+
+The picker lists each server's models under its name, with a model that is already
+loaded first. Click the name to change it. The two buttons beside it scan the server
+again or remove it from the list; **Undo** brings a removed one back. A server that
+is off stays in the list, and its models return when it does.
+
+If a server asks for a key, **Add key** opens its entry under **API Keys**, named
+"Ollama · " and the server. Each server has its own key. The agent keeps it in
+`model-server-keys.json` beside its `.env` file, readable only by you, and sends it
+only to that server. It is never saved in ComfyUI's settings or in the browser.
+Removing the server deletes its key. If the agent runs on another computer than your
+browser, API Keys shows only this one entry; change the other keys on the agent's
+computer.
+
+An address with a user name and password in it isn't accepted. Link-local addresses
+(169.254.x.x and fe80::) aren't scanned either.
+
+If `COMFYUI_MCP_OLLAMA_BASE_URL` is set where comfyui-mcp starts, that address is
+used and the picker can't change it.
+
 ## LM Studio
 
 The panel speaks LM Studio natively: pick **LM Studio** in the backend picker

@@ -3,7 +3,8 @@
 // SDK-init handler uses to re-send a corrected banner.
 
 import { describe, expect, it } from "vitest";
-import { ReadyBanners, readyBannerText, bannerCorrection, greetingLabel } from "../../orchestrator/ready-banner.js";
+import { nameServer } from "../../services/credential-addresses.js";
+import { ReadyBanners, readyBannerText, bannerCorrection, greetingLabel, whileInUse } from "../../orchestrator/ready-banner.js";
 
 describe("connection readiness across workflow changes", () => {
   it("acknowledges a save on the same connection without re-greeting, then acknowledges a fast reconnect", () => {
@@ -141,10 +142,53 @@ describe("greetingLabel — a resolved model never crosses a backend switch", ()
     // "claude-opus-5-5 running locally via Ollama".
     const label = greetingLabel({ backend: "claude", model: "claude-opus-5-5" }, "ollama", "qwen3.8-27b-uncensored:q8");
     expect(label).toBe("qwen3.8-27b-uncensored:q8");
-    expect(readyBannerText("ollama", label, "", "en")).toContain("qwen3.8-27b-uncensored:q8 running locally via Ollama");
+    expect(readyBannerText("ollama", label, "", "en")).toContain("qwen3.8-27b-uncensored:q8 on this computer via Ollama");
+  });
+
+  it("isn't corrected once the person has picked a model on another server", () => {
+    const banners = new ReadyBanners();
+    const socket = {};
+    banners.begin(socket, "a", "ollama")!.greeting("small:1b");
+    banners.chosen(socket);
+    expect(banners.resolve(socket, "ollama", "qwen3:8b", "http://gpu-box:11434")).toBeNull();
+    banners.chosen(undefined);
+  });
+
+  it("calls Ollama's server what the person calls it, and by its host once that is taken back", () => {
+    const at = () => readyBannerText("ollama", "qwen3:8b", "http://gpu-box:11434/v1", "en");
+    nameServer("http://gpu-box:11434", "  Big `box`\n[x](http://y) ");
+    expect(at()).toContain("qwen3:8b on Big box x(http://y).");
+    expect(readyBannerText("ollama", "qwen3:8b", "http://other-box:11434", "en")).toContain("on other-box.");
+    nameServer("http://127.0.0.1:11434", "Mine");
+    expect(readyBannerText("ollama", "qwen3:8b", "http://127.0.0.1:11434", "en")).toContain("on this computer via Ollama");
+    nameServer("http://gpu-box:11434", "");
+    expect(at()).toContain("on gpu-box.");
+  });
+
+  it("names Ollama's server when it is another computer", () => {
+    const at = (address: string) => readyBannerText("ollama", "qwen3:8b", address, "en");
+    expect(at("http://gpu-box:11434")).toContain("qwen3:8b on gpu-box.");
+    expect(at("https://models.example:8443/v1")).toContain("qwen3:8b on models.example:8443.");
+    for (const remote of ["http://gpu-box:11434", "http://192.168.1.5:11434"]) expect(at(remote)).not.toMatch(/this computer|local/);
+    for (const here of ["", "http://127.0.0.1:11434", "http://localhost:1234/v1"]) expect(at(here)).toContain("on this computer via Ollama");
   });
 
   it("falls back to the pre-init label when nothing was resolved", () => {
     expect(greetingLabel(undefined, "ollama", "artokun/gemma4-comfyui-mcp:e4b")).toBe("artokun/gemma4-comfyui-mcp:e4b");
+  });
+});
+
+describe("the server in use while the panel's settings arrive", () => {
+  it("is asked again when the settings move Ollama meanwhile", async () => {
+    let address = "http://127.0.0.1:11434";
+    const asked: string[] = [];
+    const answer = await whileInUse(() => address, async () => {
+      const at = address;
+      asked.push(at);
+      if (asked.length === 1) address = "http://gpu-box:11434";
+      return `models of ${at}`;
+    });
+    expect(answer).toBe("models of http://gpu-box:11434");
+    expect(asked).toHaveLength(2);
   });
 });

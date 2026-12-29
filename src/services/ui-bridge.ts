@@ -5233,10 +5233,15 @@ export class UiBridge {
    * into two. English is always an acceptable answer; an exception never is.
    */
   tabLocale(tabId: string): Locale {
+    return this.toldLocale(tabId) ?? "en";
+  }
+
+  /** The same, or undefined where the panel didn't say. The greeting then follows `--lang`. */
+  toldLocale(tabId: string): Locale | undefined {
     try {
-      return this.resolveTarget(tabId).locale ?? "en";
+      return this.resolveTarget(tabId).locale;
     } catch {
-      return "en";
+      return undefined;
     }
   }
 

@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp 智能体已就绪 —— {label}，使用你的 MiniMax 平台 API 密钥。有什么需要尽管说。",
       "moonshot": "🟢 comfyui-mcp 智能体已就绪 —— {label}，使用你的 Moonshot 平台（Kimi K3）API 密钥。有什么需要尽管说。",
       "ollama": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 Ollama 在本地运行（无需账号，无需 API 密钥）。小型本地模型比前沿模型更慢、更简单，功能会少一些。有什么需要尽管说。",
+      "ollama_remote": "🟢 comfyui-mcp 智能体已就绪 —— {server} 上的 {label}。小型开放模型比前沿模型更慢、更简单，功能会少一些。有什么需要尽管说。",
       "openrouter": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 OpenRouter 运行（托管 API，使用你的 OPENROUTER_API_KEY ）。有什么需要尽管说。",
       "pi": "🟢 comfyui-mcp 智能体已就绪 —— {label}，通过 pi CLI 使用你自己的服务商凭据运行（已在这台机器上找到；pi 会在你发出第一条消息时校验）。注意：pi 没有 ComfyUI 工具（没有 MCP）—— 它用自己的编码工具在本地工作区里干活，而不是面板画布。有什么需要尽管说。"
     }
@@ -195,6 +196,7 @@
       "minimax": "后台智能体没有响应 —— MiniMax 无法启动。请设置在 platform.minimax.io 获取的 MINIMAX_API_KEY ，然后依次“断开连接”→“连接”重试。",
       "moonshot": "后台智能体没有响应 —— Moonshot（Kimi K3）无法启动。请设置在 platform.kimi.ai 获取的 MOONSHOT_API_KEY ，然后依次“断开连接”→“连接”重试。",
       "ollama": "后台智能体没有响应 —— 连不上 Ollama 。请用 `ollama serve` 启动，并拉取我们的微调模型（`ollama pull artokun/gemma4-comfyui-mcp:e4b` —— 基于 comfyui-mcp 工具套件训练的 gemma4，竞技场里表现最好的本地模型；显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
+      "ollama_remote": "后台智能体没有响应：无法连接到 {server} 上的 Ollama。请检查它是否在那里运行并允许其他计算机访问，或者选择其他模型。",
       "ollama_no_model": "Ollama 正在运行，但还没有任何模型。请在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`（显存约 8 GB 可用 `:12b`），然后依次“断开连接”→“连接”重试。",
       "pi": "后台智能体没有响应 —— pi CLI 无法运行 `pi --list-models` 。请从 https://pi.dev 安装（`curl -fsSL https://pi.dev/install.sh | sh`），配置一个服务商（设置服务商 API 密钥，或运行一次 `pi` 再执行 `/login`），然后依次“断开连接”→“连接”重试。",
       "qwen": "后台智能体没有响应 —— Qwen Code CLI 无法启动。请确认已安装 Qwen Code（npm i -g @qwen-code/qwen-code）并已登录（运行一次 `qwen` 并完成 /auth，或设置 DASHSCOPE_API_KEY），然后依次“断开连接”→“连接”重试。"
@@ -250,7 +252,8 @@
         "custom": "请在设置 → 自定义端点中检查基础地址和 API 密钥，然后依次“断开连接”→“连接”重试。",
         "generic": "请检查该服务商的凭据 / 登录状态，然后依次“断开连接”→“连接”重试。",
         "key_provider": "请在 API 密钥卡片中检查你的 {provider} API 密钥（{env}），然后依次“断开连接”→“连接”重试。",
-        "openrouter": "请在 API 密钥卡片中检查你的 OpenRouter API 密钥（OPENROUTER_API_KEY），然后依次“断开连接”→“连接”重试。"
+        "openrouter": "请在 API 密钥卡片中检查你的 OpenRouter API 密钥（OPENROUTER_API_KEY），然后依次“断开连接”→“连接”重试。",
+        "ollama": "然后发送一条消息重试。"
       },
       "notice": "{backend} 智能体无法启动：{message} —— {hint}"
     },
@@ -287,6 +290,16 @@
       "runpod_open": "RunPod 尚未答复 {to} 上的 pod 是否属于你。在此之前，代理不会向它发送登录信息，也不会为它的面板打开安全连接。代理会继续询问，并在得到答复后自动继续。",
       "saved": "{key} 已为 {to} 保存。如果这不是你想要的地址，请改正地址，然后重新输入密钥。",
       "saved_none": "{key} 已保存，但还没有为它设置地址。请设置地址，然后重新输入密钥。"
+    },
+    "server_key": {
+      "missing": "{server} 需要密钥。请在“API 密钥”中添加。",
+      "refused": "{server} 不接受已保存的密钥。请在“API 密钥”中输入正确的密钥。"
+    },
+    "large_model": {
+      "only": "{server} 只有一个可供智能体使用的模型：{model}（{size}）。除非您亲自选择，否则“自动”不会加载大于 20 GB 的模型。",
+      "only_unknown": "{server} 只有一个可供智能体使用的模型 {model}，但未显示其大小。除非您亲自选择，否则“自动”不会加载它。",
+      "smallest": "{server} 只有“自动”不会加载的模型，因为它们大于 20 GB 或未显示大小。最小的是 {model}（{size}）。请选择一个来使用。",
+      "unknown_sizes": "{server} 未显示其模型的大小，因此“自动”不会加载任何模型。请在模型菜单中选择一个。"
     }
   }
 }

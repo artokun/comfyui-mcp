@@ -58,11 +58,15 @@ export type BackendDiscoveryOptions = {
   home?: string;
   ollamaBaseUrl?: string;
   ollamaApi?: "ollama" | "openai";
+  /** For an OpenAI-style server that asks for one. */
+  ollamaKey?: string;
   lmstudioBaseUrl?: string;
   llamacppBaseUrl?: string;
   /** The person's own model per local server, and the ones they pinned for Ollama. */
   chosenModels?: { ollama?: string; lmstudio?: string };
   preferredModels?: string[];
+  /** The model last used on Ollama's server, which Auto goes back to. */
+  ollamaLastModel?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 };
@@ -293,12 +297,13 @@ function modelsEndpoint(baseUrl: string): string {
 async function probeJsonShape(
   url: string,
   valid: (value: unknown) => boolean,
-  options: Required<Pick<BackendDiscoveryOptions, "timeoutMs" | "fetchImpl">>,
+  options: Required<Pick<BackendDiscoveryOptions, "timeoutMs" | "fetchImpl">> & { key?: string },
 ): Promise<boolean> {
   try {
     const response = await options.fetchImpl(url, {
       signal: AbortSignal.timeout(options.timeoutMs),
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...(options.key ? { Authorization: `Bearer ${options.key}` } : {}) },
+      ...(options.key ? { redirect: "manual" as const } : {}),
     });
     if (!response.ok) return false;
     return valid(await response.json());
@@ -323,7 +328,7 @@ export async function discoverBackendAvailability(
     [
       "ollama",
       options.ollamaApi === "openai"
-        ? probeJsonShape(modelsEndpoint(ollamaBase), (v) => Array.isArray((v as { data?: unknown })?.data), json)
+        ? probeJsonShape(modelsEndpoint(ollamaBase), (v) => Array.isArray((v as { data?: unknown })?.data), { ...json, key: options.ollamaKey })
         : probeJsonShape(`${ollamaBase.replace(/\/v1$/i, "")}/api/tags`, (v) => Array.isArray((v as { models?: unknown })?.models), json),
     ],
     [
@@ -341,7 +346,7 @@ export async function discoverBackendAvailability(
   const [ollamaModels, lmstudioModels] = await Promise.all([
     options.ollamaApi === "openai"
       ? undefined
-      : checks.get("ollama")!.then((up) => up ? ollamaModelState({ address: ollamaBase, chosen: chosen?.ollama, preferred: options.preferredModels, timeoutMs, fetchImpl }) : undefined),
+      : checks.get("ollama")!.then((up) => up ? ollamaModelState({ address: ollamaBase, chosen: chosen?.ollama, preferred: options.preferredModels, lastUsed: options.ollamaLastModel, timeoutMs, fetchImpl }) : undefined),
     checks.get("lmstudio")!.then((up) => up ? lmstudioModelState({ address: lmstudioBase, chosen: chosen?.lmstudio, timeoutMs, fetchImpl }) : undefined),
     ...[...checks].map(async ([backend, check]) => { live.set(backend, await check); }),
   ]);

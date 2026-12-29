@@ -455,6 +455,21 @@ describe("live backend discovery", () => {
     expect(result.find((b) => b.backend === "codex")?.available).toBe(true);
   });
 
+  it("asks an OpenAI-style server for Ollama with its key, and nothing else with it", async () => {
+    const keyed: string[] = [];
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (!new Headers(init?.headers).has("authorization")) return new Response("{}", { status: 401 });
+      keyed.push(String(input));
+      return new Response('{"data":[{"id":"chat"}]}', { status: 200 });
+    }) as typeof fetch;
+    const at = { ollamaBaseUrl: "https://models.example/v1", ollamaApi: "openai" as const, fetchImpl, timeoutMs: 50 };
+    const available = async (options: Parameters<typeof discoverBackendAvailability>[1]) =>
+      (await discoverBackendAvailability(snapshot, options)).find((b) => b.backend === "ollama")?.available;
+    expect(await available(at)).toBe(false);
+    expect(await available({ ...at, ollamaKey: "made-up" })).toBe(true);
+    expect(keyed).toEqual(["https://models.example/v1/models"]);
+  });
+
   it("marks installed-but-stopped local providers unavailable without downgrading readiness", async () => {
     const result = await discoverBackendAvailability(snapshot, {
       fetchImpl: vi.fn(async () => {

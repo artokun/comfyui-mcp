@@ -27,6 +27,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 // #873 — the operator's tool-surface policy also governs the panel surface.
+import { refuseKeyFile } from "../services/model-server-keys.js";
 import {
   resolveToolSurfacePolicy,
   toolActionPolicyError,
@@ -17156,6 +17157,7 @@ async function readWorkflowFromPath(
   }
 
   const readLocal = (resolved: string): Record<string, unknown> => {
+    refuseKeyFile(resolved);
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileSync(resolved, "utf8"));

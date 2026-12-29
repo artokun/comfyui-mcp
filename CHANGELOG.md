@@ -4,6 +4,27 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### MCP
+
+#### Added
+- Ollama on another computer can be added in the panel's model picker: paste its address in any usual form, and ComfyUI-MCP looks for its models and works out the port and what kind of server it is. This needs a panel version with **Add an Ollama server**.
+- A server that asks for a key gets its own entry under **API Keys**. The key is stored on the agent's computer in `model-server-keys.json`, readable only by you, and is sent only to that server. `COMFYUI_MCP_OLLAMA_API_KEY` works as before; an entry goes before it.
+- When a message fails because an Ollama server wants a key or refuses the one it got, the chat says so and has a button for that entry.
+
+#### Changed
+- The greeting names the computer that Ollama runs on. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
+- The greeting and the messages about a server call it by the name you gave it in the panel.
+- On **Auto**, Ollama on another computer answers with the model that is loaded there. If none is, it takes the one you last used on that server, then one you pinned, then our own model, then the smallest. On this computer our own model still comes first.
+- **Auto** no longer loads an Ollama model that is larger than 20 GB, or whose size the server doesn't show, unless you picked or pinned it before. If there is no other, the chat names the one there is with its size and offers a button to use it, instead of loading a model or ending in an error. Your message is kept until then. This also applies to Ollama on this computer.
+- Choosing **Auto** for Ollama now takes effect at once. Before, the model you had picked stayed in use.
+- ComfyUI-MCP's tools, and Claude's own file tools, refuse to open the file with the keys of your model servers.
+
+#### Fixed
+- An OpenAI-style server that needs a key counts as available for Ollama. The check used to ask it without the key.
+- An OpenAI-style server with no chosen model is no longer asked for the Claude model `opus`.
+
 ## [1.3.1] - 2026-12-26
 
 ### MCP

@@ -19,6 +19,7 @@
       "minimax": "🟢 Agent comfyui-mcp prêt — {label} sur votre clé API de la plateforme MiniMax. Posez vos questions.",
       "moonshot": "🟢 Agent comfyui-mcp prêt — {label} sur votre clé API de la plateforme Moonshot (Kimi K3). Posez vos questions.",
       "ollama": "🟢 Agent comfyui-mcp prêt — {label} en local via Ollama (sans compte ni clé API). Les petits modèles locaux sont plus lents et plus simples que les modèles de pointe — attendez-vous à moins de fioritures. Posez vos questions.",
+      "ollama_remote": "🟢 Agent comfyui-mcp prêt — {label} sur {server}. Les petits modèles ouverts sont plus lents et plus simples que les modèles de pointe — attendez-vous à moins de fioritures. Posez vos questions.",
       "openrouter": "🟢 Agent comfyui-mcp prêt — {label} via OpenRouter (API hébergée, votre OPENROUTER_API_KEY). Posez vos questions.",
       "pi": "🟢 Agent comfyui-mcp prêt — {label} via le CLI pi avec vos propres identifiants de fournisseur (trouvés sur cette machine ; pi les vérifie à votre premier message). Remarque : pi n'a aucun outil ComfyUI (pas de MCP) — il travaille avec ses propres outils de développement dans l'espace de travail local, pas sur le canevas du panneau. Posez vos questions."
     }
@@ -195,6 +196,7 @@
       "minimax": "L'agent d'arrière-plan ne répond pas — MiniMax n'a pas pu démarrer. Définissez MINIMAX_API_KEY depuis platform.minimax.io, puis Déconnecter → Connecter pour réessayer.",
       "moonshot": "L'agent d'arrière-plan ne répond pas — Moonshot (Kimi K3) n'a pas pu démarrer. Définissez MOONSHOT_API_KEY depuis platform.kimi.ai, puis Déconnecter → Connecter pour réessayer.",
       "ollama": "L'agent d'arrière-plan ne répond pas — Ollama est injoignable. Lancez-le avec `ollama serve` et récupérez notre modèle affiné (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 entraîné sur la suite d'outils comfyui-mcp, le meilleur modèle local de l'arène ; `:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
+      "ollama_remote": "L'agent en arrière-plan ne répond pas : Ollama sur {server} est injoignable. Vérifiez qu'il y est lancé et qu'il accepte les autres ordinateurs, ou choisissez un autre modèle.",
       "ollama_no_model": "Ollama est lancé, mais n'a encore aucun modèle. Exécutez `ollama pull artokun/gemma4-comfyui-mcp:e4b` dans un terminal (`:12b` pour environ 8 Go de VRAM), puis Déconnecter → Connecter pour réessayer.",
       "pi": "L'agent d'arrière-plan ne répond pas — le CLI pi n'a pas pu exécuter `pi --list-models`. Installez-le depuis https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configurez un fournisseur (définissez une clé API de fournisseur ou lancez `pi` une fois puis `/login`), puis Déconnecter → Connecter pour réessayer.",
       "qwen": "L'agent d'arrière-plan ne répond pas — le CLI Qwen Code n'a pas pu démarrer. Assurez-vous que Qwen Code est installé (npm i -g @qwen-code/qwen-code) et connecté (lancez `qwen` une fois et terminez /auth, ou définissez DASHSCOPE_API_KEY), puis Déconnecter → Connecter pour réessayer."
@@ -250,7 +252,8 @@
         "custom": "Vérifiez l'URL de base et la clé API dans Paramètres → Point de terminaison personnalisé, puis Déconnecter → Connecter pour réessayer.",
         "generic": "Vérifiez les identifiants ou la connexion du fournisseur, puis Déconnecter → Connecter pour réessayer.",
         "key_provider": "Vérifiez votre clé API {provider} dans la carte Clés API ({env}), puis Déconnecter → Connecter pour réessayer.",
-        "openrouter": "Vérifiez votre clé API OpenRouter dans la carte Clés API (OPENROUTER_API_KEY), puis Déconnecter → Connecter pour réessayer."
+        "openrouter": "Vérifiez votre clé API OpenRouter dans la carte Clés API (OPENROUTER_API_KEY), puis Déconnecter → Connecter pour réessayer.",
+        "ollama": "Envoyez ensuite un message pour réessayer."
       },
       "notice": "L'agent {backend} n'a pas pu démarrer : {message} — {hint}"
     },
@@ -287,6 +290,16 @@
       "runpod_open": "RunPod n'a pas encore répondu si le pod à {to} est le vôtre. D'ici là, l'agent n'y envoie aucun identifiant et n'ouvre pas de connexion sécurisée pour son panneau. Il continue de demander et reprend de lui-même.",
       "saved": "{key} a été enregistré pour {to}. Si ce n'est pas l'adresse voulue, corrigez l'adresse et saisissez de nouveau la clé.",
       "saved_none": "{key} a été enregistré, mais aucune adresse n'est encore définie. Définissez l'adresse, puis saisissez de nouveau la clé."
+    },
+    "server_key": {
+      "missing": "{server} demande une clé. Ajoutez-la dans Clés API.",
+      "refused": "{server} n'accepte pas la clé enregistrée. Saisissez la bonne dans Clés API."
+    },
+    "large_model": {
+      "only": "{server} n'a qu'un modèle pour l'agent : {model} ({size}). Auto n'en charge pas de plus de 20 Go, sauf si vous le choisissez.",
+      "only_unknown": "{server} n'a qu'un modèle pour l'agent, {model}, et n'indique pas sa taille. Auto ne le charge pas, sauf si vous le choisissez.",
+      "smallest": "{server} n'a que des modèles qu'Auto ne charge pas, car ils dépassent 20 Go ou leur taille n'est pas indiquée. Le plus petit est {model} ({size}). Choisissez-en un pour l'utiliser.",
+      "unknown_sizes": "{server} n'indique pas la taille de ses modèles, donc Auto n'en charge aucun. Choisissez-en un dans le menu des modèles."
     }
   }
 }

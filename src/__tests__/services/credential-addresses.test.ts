@@ -796,7 +796,7 @@ it("nothing else reads or sends these credentials", () => {
     "services/held-login.ts": 1, // leaves it out of a text
     "services/instance-witness.ts": 1,
     "services/panel-secrets.ts": 9, // saves them
-    "services/provider-keys.ts": 12,
+    "services/provider-keys.ts": 13,
     "services/queue-monitor.ts": 1,
   });
 });

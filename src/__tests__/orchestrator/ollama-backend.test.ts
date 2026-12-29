@@ -1830,6 +1830,7 @@ describe("acceptsModelId — a live switch must not be silently ignored (#788)",
     // This is the one thing the guard actually exists for.
     for (const api of ["ollama", "openai"] as const) {
       expect(acceptsModelId("claude-opus-5", api)).toBe(false);
+      expect(acceptsModelId("opus", api)).toBe(false);
       expect(acceptsModelId("gpt-5.6-terra", api)).toBe(false);
       expect(acceptsModelId("gemini-3-pro", api)).toBe(false);
       expect(acceptsModelId("", api)).toBe(false);
@@ -2177,4 +2178,13 @@ describe("#2428 — a tool-less ollama ready names its cause", () => {
       ),
     ).toBe(true);
   });
+});
+
+it("advice for an Ollama that can't be reached fits where it is", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("fetch failed"); }));
+  const said = async (host: string) => new OllamaBackend({ host, connectToolClients: async () => ({}) } as never).prepare().then(() => "", (err: Error) => err.message);
+  expect(await said("http://gpu-box:11434")).toContain("Check that it is running there and allows other computers");
+  expect(await said("http://gpu-box:11434")).not.toContain("ollama serve");
+  expect(await said("http://127.0.0.1:11434")).toContain("ollama serve");
+  vi.unstubAllGlobals();
 });

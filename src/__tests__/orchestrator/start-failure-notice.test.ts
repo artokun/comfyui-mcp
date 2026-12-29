@@ -14,6 +14,7 @@ import {
   backendOfKey,
   buildStartFailureNotice,
   panelTabOfKey,
+  missingKeySay,
   startFailureHint,
 } from "../../orchestrator/start-failure-notice.js";
 
@@ -83,5 +84,15 @@ describe("buildStartFailureNotice frames", () => {
     expect(panelTab).toBe("tab-solo");
     expect(backend).toBe("claude");
     expect(frames[0]!.text).toContain("The claude agent could not start: boom");
+  });
+});
+
+describe("a server for local models that asks for a key", () => {
+  it("is named, and the text says where the key goes", () => {
+    expect(missingKeySay({ address: "http://gpu-box:11434/v1", refused: false })).toBe("⚠️ gpu-box asks for a key. Add it under API Keys.");
+    expect(missingKeySay({ address: "http://127.0.0.1:8000/v1", refused: true })).toContain("127.0.0.1:8000 doesn't accept the saved key");
+  });
+  it("one that can't be reached gets no advice about logins", () => {
+    expect(startFailureHint("ollama")).toBe("Then send a message to try again.");
   });
 });

@@ -6,6 +6,7 @@ import { isShellProvided } from "../env-file.js";
 import { trFor } from "../i18n/index.js";
 import {
   OPENROUTER_ORIGIN,
+  isSetFor,
   mayCarry,
   originOf,
   setCurrentAddress,
@@ -15,6 +16,8 @@ import {
   type AddressedCredential,
 } from "./credential-addresses.js";
 import { podAnswerIsMissing } from "./own-pods.js";
+import { hasKeyEntry, modelServerKey, noteModelServerKey } from "./model-server-keys.js";
+import { scanModelServer, type ModelServerScan } from "./model-server-scan.js";
 import { ollamaAddress } from "./ollama-address.js";
 import { getAgentSettings } from "./panel-settings.js";
 
@@ -39,12 +42,33 @@ for (const provider of ["ollama", "custom"] as const) {
 
 /** The key to send to this address, if one may go there. */
 export function endpointKey(provider: KeyedEndpoint, address: string): string | undefined {
+  // Entered for exactly this server.
+  const own = provider === "ollama" ? modelServerKey(address) : undefined;
+  if (own) return own;
   const names: AddressedCredential[] = provider === "ollama" ? [KEY_NAME.ollama, "OPENROUTER_API_KEY"] : [KEY_NAME.custom];
   for (const name of names) {
     const key = process.env[name];
     if (key && mayCarry(name, address)) return key;
   }
   return undefined;
+}
+
+/** The key for a server that is only being looked at. The one from the environment goes to the
+ *  address it was set for, and not to whatever else runs on this computer. */
+export function scanKey(address: string): string | undefined {
+  const inUse = originOf(address) === originOf(endpointAddress("ollama", getAgentSettings().ollama?.baseUrl));
+  return modelServerKey(address) ?? (inUse || isSetFor(KEY_NAME.ollama, address) || originOf(address) === OPENROUTER_ORIGIN ? endpointKey("ollama", address) : undefined);
+}
+
+/** What the server at this address has. That changes nothing here, except in an entry that
+ *  is under API Keys already: it says how the server took its key. */
+export async function scanOllamaServer(typed: string, signal?: AbortSignal): Promise<ModelServerScan> {
+  const scan = await scanModelServer(typed, { keyFor: scanKey, signal });
+  if (hasKeyEntry(scan.address)) {
+    if (scan.status === "needs_key") noteModelServerKey(scan.address, scan.keySent ? "refused" : "missing");
+    else if (scan.keySent) noteModelServerKey(scan.address, "accepted");
+  }
+  return scan;
 }
 
 /** The key for OpenRouter itself. Ollama's key counts while Ollama's address is OpenRouter. */

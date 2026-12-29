@@ -20,6 +20,8 @@ import type {
   ModelChoice,
 } from "../../orchestrator/agent-backend.js";
 import { CLAUDE_CAPABILITIES } from "../../orchestrator/agent-backend.js";
+import { NeedsModelError } from "../../orchestrator/ollama-backend.js";
+import { needsModelSay } from "../../orchestrator/start-failure-notice.js";
 import { PackageIncompleteError } from "../../services/package-files.js";
 
 let PanelAgentManager: typeof import("../../orchestrator/panel-agent.js").PanelAgentManager;
@@ -92,7 +94,7 @@ class InstantlyDroppingBackend implements AgentBackend {
 
 interface Recorded {
   says: Array<{ tab: string; text: string }>;
-  startFailures: Array<{ tab: string; message: string }>;
+  startFailures: Array<{ tab: string; message: string; unread: boolean; needs?: object }>;
 }
 
 function makeManager(
@@ -111,8 +113,8 @@ function makeManager(
     ...(opts.wireStartFailure === false
       ? {}
       : {
-          onStartFailure: (tab: string, message: string) =>
-            rec.startFailures.push({ tab, message }),
+          onStartFailure: (tab: string, message: string, _files: boolean, unread: boolean, needs?: object) =>
+            rec.startFailures.push({ tab, message, unread, needs }),
         }),
     ...extra,
   } as never);
@@ -155,6 +157,47 @@ describe("per-tab start failure (issue #250)", () => {
     await waitFor(() => good.turnTexts.length >= 2);
     expect(good.turnTexts).toContain("still alive?");
 
+    await manager.stopAll();
+  });
+
+  it("sendHeld starts the agent again with the message that the missing key held up", async () => {
+    const good = new HealthyBackend();
+    let locked = true;
+    const { manager, rec } = makeManager(() => (locked ? new Rejecting401Backend() : good));
+    const tab = "tab::ollama";
+    expect(manager.sendHeld(tab)).toBe(false);
+    manager.send(tab, "hello");
+    await waitFor(() => rec.startFailures.length === 1);
+    locked = false;
+    expect(manager.sendHeld(tab)).toBe(true);
+    await waitFor(() => good.turnTexts.length === 1);
+    expect(good.turnTexts).toEqual(["hello"]);
+    expect(manager.sendHeld(tab)).toBe(false);
+    await manager.stopAll();
+  });
+
+  it("says which model there is when Auto may load none, keeps the message, and sends it once one is picked", async () => {
+    const needsModel = { address: "http://gpu-box:11434", model: "large:32b", size: 35.2e9, only: true };
+    class NoneForAuto extends Rejecting401Backend {
+      override async prepare(): Promise<void> {
+        throw new NeedsModelError(needsModel);
+      }
+    }
+    const good = new HealthyBackend();
+    let picked = false;
+    const { manager, rec } = makeManager(() => (picked ? good : new NoneForAuto()));
+    const tab = "tab::ollama";
+    manager.send(tab, "hello");
+    await waitFor(() => rec.startFailures.length === 1);
+    expect(rec.startFailures[0]).toMatchObject({ unread: true, needs: { needsModel } });
+    expect(needsModelSay(needsModel)).toBe("⚠️ gpu-box has only one model for the agent, large:32b (35.2 GB). Auto doesn't load one above 20 GB unless you pick it.");
+    expect(needsModelSay({ ...needsModel, address: "http://127.0.0.1:11434", only: false })).toContain("Ollama has only models that Auto doesn't load");
+    expect(needsModelSay({ address: needsModel.address, model: "a", only: true })).toContain("doesn't say how large it is");
+    expect(needsModelSay({ address: needsModel.address, only: false })).toContain("Pick one in the model menu");
+    picked = true;
+    expect(manager.sendHeld(tab)).toBe(true);
+    await waitFor(() => good.turnTexts.length === 1);
+    expect(good.turnTexts).toEqual(["hello"]);
     await manager.stopAll();
   });
 

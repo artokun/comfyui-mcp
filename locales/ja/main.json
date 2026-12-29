@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp エージェントの準備ができました — {label}、あなたの MiniMax プラットフォームの API キーで動きます。何でも聞いてください。",
       "moonshot": "🟢 comfyui-mcp エージェントの準備ができました — {label}、あなたの Moonshot プラットフォーム（Kimi K3）の API キーで動きます。何でも聞いてください。",
       "ollama": "🟢 comfyui-mcp エージェントの準備ができました — {label}、Ollama でローカルに動きます（アカウントも API キーも不要）。小さなローカルモデルはフロンティアモデルより遅く単純なので、できることは少なめです。何でも聞いてください。",
+      "ollama_remote": "🟢 comfyui-mcp エージェントの準備ができました — {server} の {label}。小さなオープンモデルはフロンティアモデルより遅く単純なので、できることは少なめです。何でも聞いてください。",
       "openrouter": "🟢 comfyui-mcp エージェントの準備ができました — {label}、OpenRouter 経由で動きます（ホスト型 API、あなたの OPENROUTER_API_KEY ）。何でも聞いてください。",
       "pi": "🟢 comfyui-mcp エージェントの準備ができました — {label}、あなた自身のプロバイダー資格情報で pi CLI 経由で動きます（このマシン上で見つかりました。pi は最初のメッセージのときに確認します）。注意: pi には ComfyUI のツールがありません（MCP なし）— パネルのキャンバスではなく、ローカルのワークスペースで自身のコーディングツールを使って動きます。何でも聞いてください。"
     }
@@ -195,6 +196,7 @@
       "minimax": "バックグラウンドエージェントが応答しません — MiniMax を起動できませんでした。platform.minimax.io で取得した MINIMAX_API_KEY を設定してから、切断 → 接続でやり直してください。",
       "moonshot": "バックグラウンドエージェントが応答しません — Moonshot（Kimi K3）を起動できませんでした。platform.kimi.ai で取得した MOONSHOT_API_KEY を設定してから、切断 → 接続でやり直してください。",
       "ollama": "バックグラウンドエージェントが応答しません — Ollama に接続できません。`ollama serve` で起動し、私たちのファインチューンモデルを取得してください（`ollama pull artokun/gemma4-comfyui-mcp:e4b` — comfyui-mcp のツール群で学習した gemma4 で、アリーナ最高のローカルモデルです。VRAM 8 GB 程度なら `:12b`）。そのあと切断 → 接続でやり直してください。",
+      "ollama_remote": "バックグラウンドエージェントが応答しません。{server} の Ollama に接続できません。そこで起動していて、ほかのコンピューターからの接続を許可しているか確認するか、別のモデルを選んでください。",
       "ollama_no_model": "Ollama は起動していますが、まだモデルがありません。ターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行してください（VRAM 8 GB 程度なら `:12b`）。そのあと切断 → 接続でやり直してください。",
       "pi": "バックグラウンドエージェントが応答しません — pi CLI が `pi --list-models` を実行できませんでした。https://pi.dev からインストールし（`curl -fsSL https://pi.dev/install.sh | sh`）、プロバイダーを設定してから（プロバイダーの API キーを設定するか、`pi` を一度実行して `/login`）、切断 → 接続でやり直してください。",
       "qwen": "バックグラウンドエージェントが応答しません — Qwen Code CLI を起動できませんでした。Qwen Code がインストール済みで（npm i -g @qwen-code/qwen-code）、サインイン済み（`qwen` を一度実行して /auth を完了するか、DASHSCOPE_API_KEY を設定）であることを確認してから、切断 → 接続でやり直してください。"
@@ -250,7 +252,8 @@
         "custom": "設定 → カスタムエンドポイントでベース URL と API キーを確認してから、切断 → 接続でやり直してください。",
         "generic": "プロバイダーの資格情報 / ログインを確認してから、切断 → 接続でやり直してください。",
         "key_provider": "API キーのカードで {provider} の API キーを確認してから（{env}）、切断 → 接続でやり直してください。",
-        "openrouter": "API キーのカードで OpenRouter の API キーを確認してから（OPENROUTER_API_KEY）、切断 → 接続でやり直してください。"
+        "openrouter": "API キーのカードで OpenRouter の API キーを確認してから（OPENROUTER_API_KEY）、切断 → 接続でやり直してください。",
+        "ollama": "その後、メッセージを送るとやり直せます。"
       },
       "notice": "{backend} エージェントを起動できませんでした: {message} — {hint}"
     },
@@ -287,6 +290,16 @@
       "runpod_open": "{to} のポッドが自分のものかどうか、RunPod からまだ回答がありません。それまでエージェントはそこへログイン情報を送信せず、パネル用の安全な接続も開きません。エージェントは確認を続け、回答があれば自動で続行します。",
       "saved": "{key} を {to} 用に保存しました。意図したアドレスと違う場合は、アドレスを直してからキーをもう一度入力してください。",
       "saved_none": "{key} を保存しましたが、アドレスがまだ設定されていません。アドレスを設定してから、キーをもう一度入力してください。"
+    },
+    "server_key": {
+      "missing": "{server} にはキーが必要です。「API キー」で追加してください。",
+      "refused": "{server} は保存されているキーを受け付けません。「API キー」で正しいキーを入力してください。"
+    },
+    "large_model": {
+      "only": "{server} でエージェントが使えるモデルは {model}（{size}）だけです。自動では、選ばれていない 20 GB 超のモデルは読み込みません。",
+      "only_unknown": "{server} でエージェントが使えるモデルは {model} だけですが、サイズがわかりません。自動では、選ばれていないかぎり読み込みません。",
+      "smallest": "{server} には、自動で読み込まないモデルしかありません。20 GB を超えているか、サイズがわからないためです。いちばん小さいのは {model}（{size}）です。使うモデルを選んでください。",
+      "unknown_sizes": "{server} はモデルのサイズを示さないため、自動ではどれも読み込みません。モデルメニューで選んでください。"
     }
   }
 }

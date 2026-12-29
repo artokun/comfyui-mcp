@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，使用你的 MiniMax 平台 API 金鑰。有什麼需要儘管說。",
       "moonshot": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，使用你的 Moonshot 平台（Kimi K3）API 金鑰。有什麼需要儘管說。",
       "ollama": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，透過 Ollama 在本機執行（不需帳號，也不需 API 金鑰）。小型的本機模型比前沿模型更慢、更單純，功能會少一些。有什麼需要儘管說。",
+      "ollama_remote": "🟢 comfyui-mcp 代理程式已就緒 —— {server} 上的 {label}。小型的開放模型比前沿模型更慢、更單純，功能會少一些。有什麼需要儘管說。",
       "openrouter": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，透過 OpenRouter 執行（託管 API，使用你的 OPENROUTER_API_KEY ）。有什麼需要儘管說。",
       "pi": "🟢 comfyui-mcp 代理程式已就緒 —— {label}，透過 pi CLI 使用你自己的供應商憑證執行（已在這台機器上找到；pi 會在你送出第一則訊息時檢查）。注意：pi 沒有 ComfyUI 工具（沒有 MCP）—— 它用自己的程式設計工具在本機工作區運作，而不是面板畫布。有什麼需要儘管說。"
     }
@@ -195,6 +196,7 @@
       "minimax": "背景代理程式沒有回應 —— MiniMax 無法啟動。請設定在 platform.minimax.io 取得的 MINIMAX_API_KEY ，然後依序「中斷連線」→「連線」重試。",
       "moonshot": "背景代理程式沒有回應 —— Moonshot（Kimi K3）無法啟動。請設定在 platform.kimi.ai 取得的 MOONSHOT_API_KEY ，然後依序「中斷連線」→「連線」重試。",
       "ollama": "背景代理程式沒有回應 —— 連不上 Ollama 。請用 `ollama serve` 啟動，並拉取我們的微調模型（`ollama pull artokun/gemma4-comfyui-mcp:e4b` —— 以 comfyui-mcp 工具套件訓練的 gemma4，競技場中表現最好的本機模型；顯示記憶體約 8 GB 可用 `:12b`），然後依序「中斷連線」→「連線」重試。",
+      "ollama_remote": "背景代理程式沒有回應：無法連線到 {server} 上的 Ollama。請檢查它是否在那裡執行並允許其他電腦存取，或選擇其他模型。",
       "ollama_no_model": "Ollama 正在執行，但還沒有任何模型。請在終端機執行 `ollama pull artokun/gemma4-comfyui-mcp:e4b`（顯示記憶體約 8 GB 可用 `:12b`），然後依序「中斷連線」→「連線」重試。",
       "pi": "背景代理程式沒有回應 —— pi CLI 無法執行 `pi --list-models` 。請從 https://pi.dev 安裝（`curl -fsSL https://pi.dev/install.sh | sh`），設定一個供應商（設定供應商 API 金鑰，或執行一次 `pi` 再執行 `/login`），然後依序「中斷連線」→「連線」重試。",
       "qwen": "背景代理程式沒有回應 —— Qwen Code CLI 無法啟動。請確認已安裝 Qwen Code（npm i -g @qwen-code/qwen-code）並已登入（執行一次 `qwen` 並完成 /auth，或設定 DASHSCOPE_API_KEY），然後依序「中斷連線」→「連線」重試。"
@@ -250,7 +252,8 @@
         "custom": "請在設定 → 自訂端點中檢查基礎網址與 API 金鑰，然後依序「中斷連線」→「連線」重試。",
         "generic": "請檢查該供應商的憑證 / 登入狀態，然後依序「中斷連線」→「連線」重試。",
         "key_provider": "請在 API 金鑰卡片中檢查你的 {provider} API 金鑰（{env}），然後依序「中斷連線」→「連線」重試。",
-        "openrouter": "請在 API 金鑰卡片中檢查你的 OpenRouter API 金鑰（OPENROUTER_API_KEY），然後依序「中斷連線」→「連線」重試。"
+        "openrouter": "請在 API 金鑰卡片中檢查你的 OpenRouter API 金鑰（OPENROUTER_API_KEY），然後依序「中斷連線」→「連線」重試。",
+        "ollama": "然後傳送一則訊息重試。"
       },
       "notice": "{backend} 代理程式無法啟動：{message} —— {hint}"
     },
@@ -287,6 +290,16 @@
       "runpod_open": "RunPod 尚未答覆 {to} 上的 pod 是否屬於你。在此之前，代理不會向它傳送登入資訊，也不會為它的面板開啟安全連線。代理會繼續詢問，並在得到答覆後自動繼續。",
       "saved": "{key} 已為 {to} 儲存。如果這不是你要的網址，請更正網址，然後重新輸入金鑰。",
       "saved_none": "{key} 已儲存，但還沒有為它設定網址。請設定網址，然後重新輸入金鑰。"
+    },
+    "server_key": {
+      "missing": "{server} 需要金鑰。請在「API 金鑰」中新增。",
+      "refused": "{server} 不接受已儲存的金鑰。請在「API 金鑰」中輸入正確的金鑰。"
+    },
+    "large_model": {
+      "only": "{server} 只有一個可供代理使用的模型：{model}（{size}）。除非您親自選擇，否則「自動」不會載入大於 20 GB 的模型。",
+      "only_unknown": "{server} 只有一個可供代理使用的模型 {model}，但未顯示其大小。除非您親自選擇，否則「自動」不會載入它。",
+      "smallest": "{server} 只有「自動」不會載入的模型，因為它們大於 20 GB 或未顯示大小。最小的是 {model}（{size}）。請選擇一個來使用。",
+      "unknown_sizes": "{server} 未顯示其模型的大小，因此「自動」不會載入任何模型。請在模型選單中選擇一個。"
     }
   }
 }

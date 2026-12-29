@@ -41,7 +41,7 @@ import {
   type PreviewLedger,
 } from "./preview-budget.js";
 import type { SessionStore } from "./session-store.js";
-import type { AgentBackend, AgentEvent, AssistantUsage, NeutralTurn } from "./agent-backend.js";
+import type { AgentBackend, AgentEvent, AssistantUsage, NeededKey, NeededModel, NeutralTurn } from "./agent-backend.js";
 import { type AudioRef, dedupeAudioRefs, noAudioPartText } from "./audio-attachment.js";
 import { runErrorNotice } from "./cli-remedy.js";
 import { stoppedMidActionSay } from "./start-failure-notice.js";
@@ -262,6 +262,8 @@ export interface SayMeta {
   id?: string;
   /** True when this text was already streamed via onStream (so the bubble exists). */
   streamed?: boolean;
+  /** The text is about this server's key, so the panel shows a button for it. */
+  needsKey?: NeededKey;
 }
 
 /** A ComfyUI image reference the panel sends so the orchestrator can fetch the
@@ -2540,6 +2542,11 @@ export class PanelAgent {
           // model twice and bury the one actionable fact behind two prefixes, and
           // the generic tail would offer "check the terminal" for a condition the
           // terminal has nothing to add to.
+          if (ev.needsKey) {
+            this.deps.onSay(this.tabId, `⚠️ ${detail}`, { needsKey: ev.needsKey });
+            logger.warn(`[panel-agent ${this.short()}] backend error: ${detail}`);
+            break;
+          }
           const complete = ev.unverifiedCompletion || ev.outcomeUnknown || ev.rateLimit || ev.finished;
           if (this.turnToolStarted && (!complete || ev.finished)) this.stoppedMidAction(detail);
           else this.deps.onSay(
@@ -2736,7 +2743,7 @@ export interface PanelAgentManagerOptions {
    * down every other tab. When absent, the manager falls back to a generic
    * onSay notice (still per-tab, still no fatal escalation).
    */
-  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean, unread: boolean) => void;
+  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean, unread: boolean, needs?: { needsKey?: NeededKey; needsModel?: NeededModel }) => void;
   /** npm may be replacing our files. Undefined when they are fine; otherwise settles once they are, or rejects. */
   waitForFiles?: () => Promise<void> | undefined;
   /** An agent is waiting for that. */
@@ -2932,6 +2939,13 @@ export class PanelAgentManager {
    *  instead of the backend default the override supersedes. */
   modelOverrideFor(tabId: string): string | undefined {
     return this.modelByKey.get(tabId);
+  }
+
+  /** The person picked "Auto": the picker's model no longer counts. Returns that model. */
+  clearModelOverride(tabId: string): string | undefined {
+    const model = this.modelByKey.get(tabId);
+    this.modelByKey.delete(tabId);
+    return model;
   }
 
   /** The reasoning effort this key runs at — its picker override when set, else
@@ -3855,8 +3869,11 @@ export class PanelAgentManager {
         // Report under the CURRENT key (not the spawn-time tabId) so the
         // orchestrator's composite-key → panel-tab split reaches the tab that
         // owns the agent NOW, even after a rebind (issue #255).
-        if (this.opts.onStartFailure) this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError, pending.length > 0);
-        else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
+        if (this.opts.onStartFailure) {
+          const { needsKey, needsModel } = err as { needsKey?: NeededKey; needsModel?: NeededModel };
+          const needs = needsKey || needsModel ? [{ needsKey, needsModel }] as const : [];
+          this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError, pending.length > 0, ...needs);
+        } else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
         // Insurance, not correctness: every current backend self-cleans when
         // prepare() throws, but that's per-backend convention — stop() makes
         // backend.close?.() a guarantee now that the process SURVIVES this
@@ -3906,6 +3923,13 @@ export class PanelAgentManager {
     const agent = this.agents.get(tabId);
     if (!agent || agent.isStopped) return false;
     agent.requestRewind(anchor);
+    return true;
+  }
+
+  /** Starts the agent again with the messages that its failed start left behind. */
+  sendHeld(tabId: string): boolean {
+    if (this.agents.has(tabId) || !this.heldMessages.get(tabId)?.length) return false;
+    this.spawn(tabId, this.storedSession(tabId));
     return true;
   }
 
