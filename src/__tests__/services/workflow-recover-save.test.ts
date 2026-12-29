@@ -37,15 +37,20 @@ let gets: string[];
 let posts: Array<{ url: string; user: string | undefined }>;
 let onPost: (() => number | undefined | Promise<number | undefined>) | undefined;
 let afterRead: (() => void) | undefined;
+/** What answers at /system_stats, as a ComfyUI does. */
+const STATS = '{"system":{},"devices":[]}';
+let stats: string;
 let server: Server;
 
 beforeEach(async () => {
   files = new Map([[PATH, OLD]]);
   posts = [];
   gets = [];
+  stats = STATS;
   onPost = afterRead = undefined;
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
+    if (url.pathname === "/system_stats") return void res.end(stats);
     // A proxy may forward only `/api/*`, so nothing else is answered here.
     if (!url.pathname.startsWith("/api/userdata/")) return void res.writeHead(404).end();
     const name = decodeURIComponent(url.pathname.slice("/api/userdata/".length));
@@ -213,7 +218,7 @@ describe("the bridge's handler", () => {
     }
     bridge.onPanelMessage = (event) => {
       if (event.type === "workflow_recover_save" && event.tab_id) {
-        work = handleRecoverSaveFrame(bridge, event.tab_id, event as RecoverSaveFrame);
+        work = handleRecoverSaveFrame(bridge.asker(event)!, event.tab_id, event as RecoverSaveFrame);
       }
     };
   });
@@ -234,7 +239,7 @@ describe("the bridge's handler", () => {
     await new Promise((ok, no) => socket.once("open", ok).once("error", no));
     socket.send(JSON.stringify({ type: "hello", tab_id: id, title: id }));
     await expect.poll(() => bridge.tabs().some((known) => known.tab_id === id)).toBe(true);
-    return { got, save: (over = {}) => socket.send(JSON.stringify({ type: "workflow_recover_save", tab_id: id, ...frame(over) })) };
+    return { got, send: (sent: object) => socket.send(JSON.stringify(sent)), save: (over = {}) => socket.send(JSON.stringify({ type: "workflow_recover_save", tab_id: id, ...frame(over) })) };
   }
 
   it("sends the receipt before the work is done, and both only to the tab that asked", async () => {
@@ -263,6 +268,65 @@ describe("the bridge's handler", () => {
     expect(posts).toEqual([]);
   });
 
+  it("answers the connection that asked, also when it mirrors another tab", async () => {
+    const own = await tab("tab-a", target.url);
+    const viewer = await tab("tab-b", "http://localhost:3000");
+    viewer.send({ type: "attach_tab", target_tab_id: "tab-a", tab_id: "tab-b" });
+    await new Promise((ok) => setTimeout(ok, 100));
+    viewer.save();
+    await expect.poll(() => viewer.got.length).toBe(2);
+    expect(viewer.got[1]).toMatchObject({ ok: false, code: "other_comfyui" });
+    expect(own.got).toEqual([]);
+    expect([gets, posts]).toEqual([[], []]);
+    own.save();
+    await expect.poll(() => own.got.length).toBe(2);
+    expect(own.got[1]).toMatchObject({ ok: true });
+    expect(viewer.got).toHaveLength(2);
+  });
+
+  it("saves for a page whose hello set the target only when a ComfyUI answers there", async () => {
+    // The orchestrator follows a hello's comfyui_url with setComfyuiTarget, as beforeEach did.
+    const asking = await tab("tab-a", target.url);
+    for (stats of ["<html>", "{}", '{"system":{}}']) {
+      asking.got.length = 0;
+      asking.save();
+      await expect.poll(() => asking.got.length).toBe(2);
+      expect(asking.got[1], stats).toMatchObject({ ok: false, code: "other_comfyui" });
+    }
+    expect([gets, posts]).toEqual([[], []]);
+    stats = STATS;
+    asking.save();
+    await expect.poll(() => asking.got.length).toBe(4);
+    expect(asking.got[3]).toMatchObject({ ok: true });
+  });
+
+  it("saves for a folder on another port only in that folder's own server", async () => {
+    const asked: string[] = [];
+    const folder = createServer((req, res) => {
+      asked.push(`${req.method} ${String(req.url).split("?")[0]}`);
+      if (req.url === "/system_stats") res.end(STATS); else res.writeHead(404).end();
+    });
+    await new Promise<void>((ok) => folder.listen(0, "127.0.0.1", ok));
+    const url = `http://127.0.0.1:${(folder.address() as AddressInfo).port}`;
+    const real = target.url;
+    try {
+      const asking = await tab("tab-a", url);
+      asking.save(); // while the target is still the real ComfyUI
+      await expect.poll(() => asking.got.length).toBe(2);
+      expect(asking.got[1]).toMatchObject({ ok: false, code: "other_comfyui" });
+      pointAt(url); // its hello did that
+      asking.save();
+      await expect.poll(() => asking.got.length).toBe(4);
+      expect(asking.got[3]).toMatchObject({ ok: false, code: "not_found" });
+      expect(asked).toEqual(["GET /system_stats", `GET /api/userdata/${encodeURIComponent(PATH)}`]);
+      expect([gets, posts, files.get(PATH)]).toEqual([[], [], OLD]);
+    } finally {
+      pointAt(real);
+      folder.closeAllConnections();
+      await new Promise((ok) => folder.close(ok));
+    }
+  });
+
   it("SOURCE: the orchestrator gives the request to this handler", () => {
     const source = readFileSync(new URL("../../orchestrator/index.ts", import.meta.url), "utf8");
     const start = source.indexOf('if (event.type === "workflow_recover_save" && event.tab_id) {');
@@ -270,7 +334,7 @@ describe("the bridge's handler", () => {
     expect(start).toBeGreaterThan(-1);
     expect(generic).toBeGreaterThan(start); // everything after this line is dropped
     expect(source.slice(start, generic)).toContain(
-      "trackWork(() => handleRecoverSaveFrame(bridge, tabId, event as RecoverSaveFrame))",
+      "trackWork(() => handleRecoverSaveFrame(asker, tabId, event as RecoverSaveFrame))",
     );
   });
 });

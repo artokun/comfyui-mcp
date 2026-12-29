@@ -76,6 +76,14 @@ describe("CivitaiReturnListener", () => {
     await expect(hit(brief.port, "/")).rejects.toThrow();
   });
 
+  it("answers a request that a newer one replaced before its port was open", async () => {
+    listener = new CivitaiReturnListener();
+    const frames: Array<Record<string, unknown>> = [];
+    await Promise.all(["a", "b"].map((cid) => listener.open(cid, (f) => frames.push(f))));
+    expect(frames).toContainEqual({ type: "civitai_return_ready", cid: "a", ok: false });
+    expect(frames).toContainEqual(expect.objectContaining({ cid: "b", ok: true }));
+  });
+
   it("ignores a request with no id to answer", async () => {
     listener = new CivitaiReturnListener();
     const frames: unknown[] = [];

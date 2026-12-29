@@ -5,19 +5,21 @@ import type { AddressInfo } from "node:net";
 /**
  * Catches CivitAI's browser sign-in return on the user's own computer.
  *
- * The panel's CivitAI sign-in is run by ComfyUI, but CivitAI only returns to
- * 127.0.0.1. When ComfyUI is on another computer that address reaches this
- * process's machine instead, so the panel asks for a temporary port here and
- * hands the address it receives back to ComfyUI.
+ * CivitAI only returns to 127.0.0.1, which is this process's machine. Two callers:
  *
- * The address carries a short-lived code. It cannot be redeemed here: ComfyUI
- * alone holds the PKCE verifier and checks the state. It is never logged.
+ * - civitai-panel-session.ts, which runs the CivitAI tab's sign-in itself.
+ * - `civitai_return`, for older panels whose sign-in is run by ComfyUI. ComfyUI may
+ *   be on another computer, so the panel hands it the address received here.
+ *
+ * The address carries a short-lived code. This listener cannot redeem it: whoever
+ * started the sign-in holds the PKCE verifier and checks the state. It is never logged.
  */
-const CALLBACK_PATH = "/comfyui_mcp_panel/civitai/oauth/callback";
-const HOST = "127.0.0.1";
-/** Matches how long ComfyUI keeps a sign-in from another computer open. */
+export const CALLBACK_PATH = "/comfyui_mcp_panel/civitai/oauth/callback";
+export const HOST = "127.0.0.1";
+/** Matches how long either caller keeps a sign-in open. */
 const TTL_MS = 600_000;
-/** Any local page can hit the port, so one stray request must not end the wait. */
+/** Any local page can hit the port, so one stray request must not end the wait. This
+ *  counts returns that `accepts` let through, or all where nobody here knows the state. */
 const MAX_RETURNS = 5;
 
 type Push = (frame: Record<string, unknown>) => void;
@@ -44,8 +46,9 @@ export class CivitaiReturnListener {
 
   constructor(private readonly ttlMs = TTL_MS) {}
 
-  /** Answer `civitai_return`. A newer request replaces an older one. Never throws. */
-  async open(cid: unknown, push: Push): Promise<void> {
+  /** Answer `civitai_return`. A newer request replaces an older one. Never throws.
+   *  A return that `accepts` refuses changes nothing. */
+  async open(cid: unknown, push: Push, accepts: (address: URL) => boolean = () => true): Promise<void> {
     if (typeof cid !== "string" || !cid) return;
     this.close();
     let port = 0;
@@ -62,7 +65,7 @@ export class CivitaiReturnListener {
         req.method !== "GET" || req.headers.host !== authority || !url ||
         url.host !== authority || url.pathname !== CALLBACK_PATH ||
         !url.searchParams.get("state") ||
-        !(url.searchParams.get("code") || url.searchParams.get("error"))
+        !(url.searchParams.get("code") || url.searchParams.get("error")) || !accepts(url)
       ) {
         page(res, 400, "This is not a CivitAI sign-in return.");
         return;
@@ -79,6 +82,7 @@ export class CivitaiReturnListener {
     try {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
+        server.once("close", reject); // replaced before it was open: answer, don't wait on
         server.listen(0, HOST, resolve);
       });
       port = (server.address() as AddressInfo).port;

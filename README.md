@@ -671,7 +671,7 @@ npx -y comfyui-mcp@latest --comfyui-url http://localhost:8188 --force-remote
 
 ### Read-only Civitai downloads
 
-Local stdio users can sign in once to download login-required models with `download_model` and `action: "download_civitai"`. Anonymous downloads still work for public files. An explicit download `auth` or a configured `CIVITAI_API_TOKEN` keeps its existing priority. The panel browser has its own sign-in.
+Local stdio users can sign in once to download login-required models with `download_model` and `action: "download_civitai"`. Anonymous downloads still work for public files. An explicit download `auth` or a configured `CIVITAI_API_TOKEN` keeps its existing priority. The panel's CivitAI tab has [its own sign-in](#sign-in-of-the-panels-civitai-tab).
 
 1. In [Civitai Security & Apps](https://civitai.com/user/account), register a dedicated **public** OAuth application for this downloader. Allow only **ModelsRead** and the mandatory **UserRead**. Register `http://127.0.0.1:8188/civitai/download/callback`. The [loopback callback](https://github.com/civitai/civitai/blob/main/apps/auth/src/lib/server/oauth/redirect-uri.ts) uses that path on a temporary free port. No client secret is needed.
 2. Set the same local `COMFYUI_PATH`, `COMFYUI_PORT` and `COMFYUI_MCP_CIVITAI_CLIENT_ID` in your terminal and your MCP client's environment. Optionally set `COMFYUI_MCP_CIVITAI_PROFILE` in both. Restart the stdio client after changing its environment.
@@ -681,6 +681,12 @@ Local stdio users can sign in once to download login-required models with `downl
 Run `comfyui-mcp civitai status` to inspect expiry and renewal without refreshing. Run `comfyui-mcp civitai logout` with the same settings to clear local credentials and request revocation. Civitai can revoke other sessions for the same app. If offline, disconnect the app in Civitai settings as well.
 
 Credentials are scoped by client, local path, instance and profile under `~/.comfyui-mcp/civitai-downloader/`. Storage uses owner-only permissions on macOS and Linux, and Windows DPAPI on Windows. If a refresh response is lost, sign in again. The downloader retires each rotating token before use.
+
+### Sign-in of the panel's CivitAI tab
+
+The sign-in button in the panel's CivitAI tab is separate from the download sign-in above. The CivitAI tab's sign-in and private calls go through ComfyUI-MCP, on the computer that runs it. There is nothing to configure. Older panels keep this sign-in in ComfyUI instead.
+
+The sign-in belongs to the address in the browser where you made it, and is kept under `~/.comfyui-mcp/civitai-panel/` with the same protection as the download sign-in. It covers searches, collections, likes, generation data and workflow files in the tab. If CivitAI refuses a workflow file, the token from the **API Keys** card is tried next, and then a request without any sign-in, which is enough for a public file. Model downloads don't use this sign-in. At another address you sign in separately, also with another account: that goes for a second ComfyUI, and for the same ComfyUI opened through a tunnel or its network address. `localhost` and `127.0.0.1` count as one. The token from the **API Keys** card serves workflow files only on the page of the ComfyUI that ComfyUI-MCP was started with. Signing out in the CivitAI tab removes the sign-in of that address from the computer and asks CivitAI to end it. Sign out before you give up an address, such as a temporary tunnel. If CivitAI can't be reached at that moment, also remove the app in your CivitAI account settings.
 
 ### Transports
 

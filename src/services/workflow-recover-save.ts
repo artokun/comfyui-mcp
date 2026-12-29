@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { comfyApiFetch } from "../comfyui/client.js";
-import { getComfyUIBaseUrl, isLoopbackHost } from "../config.js";
+import { getComfyUIBaseUrl } from "../config.js";
 import { logger } from "../utils/logger.js";
-import { sameOrigin } from "../utils/origin.js";
-import type { UiBridge } from "./ui-bridge.js";
+import { isPageOf } from "./own-page.js";
+import type { PanelAsker } from "./ui-bridge.js";
 
 /**
  * Save an open workflow for a panel tab whose own save got no answer (panel#2302).
@@ -69,26 +69,6 @@ export function recoverSaveAck(frame: { cid?: unknown }): { type: string; cid?: 
   };
 }
 
-function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Whether the ComfyUI this process talks to can be the tab's own. A page opened through
- * a tunnel, a proxy or a network name has another address than the loopback one used
- * here, so only that difference is allowed. The file's hash is checked in every case.
- */
-function mayBeSameComfyUI(tabOrigin: string | undefined, target: string): boolean {
-  if (!tabOrigin) return false;
-  if (sameOrigin(tabOrigin, target)) return true;
-  const tabHost = hostOf(tabOrigin);
-  return tabHost !== undefined && !isLoopbackHost(tabHost) && isLoopbackHost(hostOf(target));
-}
-
 function isWorkflowPath(path: unknown): path is string {
   if (typeof path !== "string" || path.length > 2048 || !path.endsWith(".json")) return false;
   // oxlint-disable-next-line no-control-regex -- control characters are what this refuses
@@ -121,7 +101,7 @@ async function save(frame: RecoverSaveFrame, deps: RecoverSaveDeps, signal: Abor
   }
 
   const target = getComfyUIBaseUrl();
-  if (!mayBeSameComfyUI(deps.tabOrigin, target)) throw new Refusal("other_comfyui");
+  if (!(await isPageOf(deps.tabOrigin, target))) throw new Refusal("other_comfyui");
 
   const route = `/api/userdata/${encodeURIComponent(path)}`;
   const headers = user ? { "Comfy-User": user } : undefined;
@@ -188,15 +168,16 @@ export async function answerRecoverSaveFrame(
   }
 }
 
-/** The bridge's side of one request: receipt at once, then the result, to the tab that asked. */
+/** The bridge's side of one request: receipt at once, then the result, both only to
+ *  the page that asked. */
 export async function handleRecoverSaveFrame(
-  bridge: Pick<UiBridge, "push" | "tabServerOrigin">,
+  asker: PanelAsker,
   tabId: string,
   frame: RecoverSaveFrame,
 ): Promise<void> {
-  bridge.push(recoverSaveAck(frame), tabId);
-  const reply = await answerRecoverSaveFrame(frame, { tabOrigin: bridge.tabServerOrigin(tabId) });
-  bridge.push(reply, tabId);
+  asker.push(recoverSaveAck(frame));
+  const reply = await answerRecoverSaveFrame(frame, { tabOrigin: asker.origin });
+  asker.push(reply);
   logger.info(
     `[panel-orchestrator] workflow_recover_save → ${reply.ok ? "saved" : `not saved (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
   );

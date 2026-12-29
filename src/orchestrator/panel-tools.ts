@@ -462,6 +462,8 @@ import {
 } from "../services/panel-secrets.js";
 import { flattenUiWorkflow } from "../services/flatten-workflow.js";
 import { describeUnappliedFilters } from "./civitai-filter-guard.js";
+import { rasterMime } from "./inline-vision.js";
+import { civitaiPictureUrl, fetchCivitaiPicture } from "../services/civitai-picture.js";
 import {
   recordTodo,
   normalizeTodoItems,
@@ -11631,9 +11633,10 @@ function fitQueryGraphReply(
 // ---- panel_civitai_results inline sample thumbnails (#623) -------------------
 // The agent recommends CivitAI models/LoRAs for a VISUAL medium, so it must be
 // able to SEE the sample images — not just read titles + download counts. The
-// civitai_results reply already carries the panel's same-origin proxy media URLs
+// civitai_results reply already carries the thumbnails' addresses: CivitAI's public
+// picture server, or from an older panel its own same-origin proxy
 // (/comfyui_mcp_panel/civitai/media?… served by the ComfyUI server the
-// orchestrator is connected to), so we fetch the top-N NON-GATED thumbnails here
+// orchestrator is connected to). So we fetch the top-N NON-GATED thumbnails here
 // and hand them back as MCP image content blocks — the same {type:"image"} bytes
 // mechanism panel_show_media / get_image (action:"view") use.
 //
@@ -11716,10 +11719,11 @@ function civitaiSampleEligible(item: Record<string, unknown>): boolean {
  * failure, non-image response, oversize body, or unreachable proxy simply yields
  * fewer (or zero) images — the caller still returns the full text results.
  *
- * SECURITY: only the panel's OWN same-origin CivitAI media proxy is fetched. urls[0]
- * must be a root-absolute path that resolves to CIVITAI_MEDIA_PROXY_PATH on the
- * ComfyUI origin; absolute/protocol-relative/off-origin/off-path URLs are refused,
- * and redirects are treated as errors. This prevents a malformed or compromised
+ * SECURITY: urls[0] is one of two things. Either CivitAI's own picture address, which
+ * fetchCivitaiPicture asks for without any credential. Or the panel's OWN same-origin
+ * CivitAI media proxy: a root-absolute path that resolves to CIVITAI_MEDIA_PROXY_PATH
+ * on the ComfyUI origin. Any other absolute/protocol-relative/off-origin/off-path URL
+ * is refused, and redirects of the proxy are treated as errors. This prevents a malformed or compromised
  * panel reply from turning the fetch into an SSRF that exfiltrates the ComfyUI auth
  * headers comfyuiFetch attaches.
  */
@@ -11756,6 +11760,21 @@ async function fetchCivitaiSampleImages(
     // model: [cover]); the full/video URL is intentionally NOT fetched.
     const raw = urls.find((u): u is string => typeof u === "string" && u.length > 0);
     if (!raw) continue;
+    const picture = civitaiPictureUrl(raw);
+    if (picture) {
+      attempts++;
+      try {
+        const buf = await fetchCivitaiPicture(picture, {
+          maxBytes: CIVITAI_SAMPLE_MAX_BYTES,
+          timeoutMs: CIVITAI_SAMPLE_FETCH_TIMEOUT_MS,
+        });
+        const mimeType = buf && rasterMime(buf); // the bytes decide, not the header
+        if (mimeType) out.push({ id: item.id, image: { type: "image", data: buf.toString("base64"), mimeType } });
+      } catch {
+        // best-effort — skip this thumbnail, the text path is unaffected
+      }
+      continue;
+    }
     // Refuse anything but a root-absolute same-origin path: no scheme (http:,
     // file:, data:, …), no protocol-relative //host prefix, and no backslash
     // (the WHATWG parser folds `\`→`/` for special schemes, so `/\host` could
@@ -26887,7 +26906,7 @@ export function buildPanelToolDefs(): PanelToolDef[] {
     ),
     def(
       "panel_civitai_results",
-      "READ the CivitAI browser's CURRENT results — metadata AND the actual SAMPLE IMAGES. This is the READ step of the show-don't-tell flow: rather than answering a 'good X model/LoRA?' question from a text table, open the docked browser, read the real results here, then panel_civitai_highlight your picks so the user SEES the cards. You ARE shown pixels now: the top few NON-GATED results' sample thumbnails are fetched and returned as inline IMAGE blocks after the JSON, each preceded by a line naming its result id — so you can actually JUDGE whether a LoRA's samples match the user's request (a visual medium) instead of reasoning from titles + download counts alone. Content gating is preserved: any result the panel would BLUR (a rating outside the user's enabled browsing levels, e.g. on the favorites tab) is WITHHELD — its pixels are never fetched — so this never bypasses the NSFW/consent gate. Control the image budget with `images` (default 4, max 8, 0 = metadata only). Open the browser first with panel_open_civitai. Returns { items, total, loading } as text, then the sample images. Each item carries these fields — a MEDIA item is { id, kind:'image'|'video', title:null, creator, baseModel, type, stats:{ reactions }, prompt (length-capped ~600 chars), urls:[], gated }; a MODEL item is { id, kind:'model', title (the model's name), creator, baseModel, type, stats:{ downloadCount, thumbsUp }, prompt:null, urls:[], gated }. Note: stats is a NESTED object (reactions for media; downloadCount+thumbsUp for models), urls is an ARRAY of media URL(s), and media items have title:null while models have prompt:null. `gated:true` marks a result the panel BLURS (rating outside the enabled browsing levels) — its sample image is withheld from the inline pixels above. Only results explicitly flagged `gated:false` get pixels; an older panel that doesn't send `gated` returns metadata only (no inline samples), never a blurred one. Model descriptions are NOT included (they require a separate detail fetch) — do not expect them. Use this to see what's on screen before you highlight, switch tabs, or open the lightbox. `loading:true` means a fetch is still in flight and the panel is reporting what it has so far. The browser must be open — otherwise the panel replies with an honest error.\n\nDISAMBIGUATING AN EMPTY GRID: a `total:0` result is NOT automatically 'no matches'. Newer panels attach status fields you MUST check before concluding anything from an empty set: `error` (e.g. { status:503, message:'CivitAI API 503: Service Unavailable' } — an UPSTREAM failure, retry rather than narrowing filters), and on the favorites tab a `favoritesStatus` (e.g. 'ok' | 'signed_out' | 'no_likes_collection' | 'filtered_out') plus `authenticated`. If `error` is present the grid is empty because the request FAILED, not because nothing matched; if `favoritesStatus` is 'signed_out'/'no_likes_collection' the favorites couldn't be located at all. Only treat total:0 as a true empty result when `error` is null and (off the favorites tab, or favoritesStatus is 'ok').",
+      "READ the CivitAI browser's CURRENT results — metadata AND the actual SAMPLE IMAGES. This is the READ step of the show-don't-tell flow: rather than answering a 'good X model/LoRA?' question from a text table, open the docked browser, read the real results here, then panel_civitai_highlight your picks so the user SEES the cards. You ARE shown pixels now: the top few NON-GATED results' sample thumbnails are fetched and returned as inline IMAGE blocks after the JSON, each preceded by a line naming its result id — so you can actually JUDGE whether a LoRA's samples match the user's request (a visual medium) instead of reasoning from titles + download counts alone. Content gating is preserved: any result the panel would BLUR (a rating outside the user's enabled browsing levels, e.g. on the favorites tab) is WITHHELD — its pixels are never fetched — so this never bypasses the NSFW/consent gate. Control the image budget with `images` (default 4, max 8, 0 = metadata only). Open the browser first with panel_open_civitai. Returns { items, total, loading } as text, then the sample images. Each item carries these fields — a MEDIA item is { id, kind:'image'|'video', title:null, creator, baseModel, type, stats:{ reactions }, prompt (length-capped ~600 chars), urls:[], gated }; a MODEL item is { id, kind:'model', title (the model's name), creator, baseModel, type, stats:{ downloadCount, thumbsUp }, prompt:null, urls:[], gated }. Note: stats is a NESTED object (reactions for media; downloadCount+thumbsUp for models), urls is an ARRAY of media URL(s), and media items have title:null while models have prompt:null. `gated:true` marks a result the panel BLURS (rating outside the enabled browsing levels) — its sample image is withheld from the inline pixels above. Only results explicitly flagged `gated:false` get pixels; an older panel that doesn't send `gated` returns metadata only (no inline samples), never a blurred one. Model descriptions are NOT included (they require a separate detail fetch) — do not expect them. Use this to see what's on screen before you highlight, switch tabs, or open the lightbox. `loading:true` means a fetch is still in flight and the panel is reporting what it has so far. The browser must be open — otherwise the panel replies with an honest error.\n\nDISAMBIGUATING AN EMPTY GRID: a `total:0` result is NOT automatically 'no matches'. Newer panels attach status fields you MUST check before concluding anything from an empty set: `error` (e.g. { status:503, message:'CivitAI API 503: Service Unavailable' } — an UPSTREAM failure, retry rather than narrowing filters), and on the favorites tab a `favoritesStatus` (e.g. 'ok' | 'signed_out' | 'no_likes_collection' | 'filtered_out' | 'unknown') plus `authenticated` (null when the account could not be read). If `error` is present the grid is empty because the request FAILED, not because nothing matched; if `favoritesStatus` is 'signed_out'/'no_likes_collection' the favorites couldn't be located at all; if it is 'unknown' the panel could not find out whether anyone is signed in, so don't say signed out: `error` has the reason. Only treat total:0 as a true empty result when `error` is null and (off the favorites tab, or favoritesStatus is 'ok').",
       {
         limit: z
           .number()

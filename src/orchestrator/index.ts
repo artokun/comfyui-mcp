@@ -116,6 +116,7 @@ import {
 import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
 import { calliopeStatus, openCalliope } from "../services/calliope.js";
+import { fileCredentials, handleCivitaiRequestFrame, type CivitaiRequestFrame } from "../services/civitai-panel.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
 import { handleRecoverSaveFrame, type RecoverSaveFrame } from "../services/workflow-recover-save.js";
 import { CivitaiReturnListener } from "../services/civitai-return.js";
@@ -170,7 +171,8 @@ import { buildPanelToolDefs } from "./panel-tools.js";
  *  or two entries where the per-tab map grew with every id ever minted. */
 const loggedVocabularySkew = new Set<string>();
 
-/** One per process: a user signs in to CivitAI in one window at a time. */
+/** For older panels, whose CivitAI sign-in runs in ComfyUI. One per process: a user
+ *  signs in to CivitAI in one window at a time. */
 const civitaiReturn = new CivitaiReturnListener();
 // One per process: a panel-sync outcome is said in the chat once, then again only
 // when it changes (panel-sync-announce.ts).
@@ -6730,8 +6732,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // CivitAI sign-in for a ComfyUI on another computer: its 127.0.0.1 return
-    // arrives on THIS machine. The return address carries a code, so never log it.
+    // Older panels only: ComfyUI runs their CivitAI sign-in, and may be on another
+    // computer. The 127.0.0.1 return then arrives on THIS machine. The return address
+    // carries a code, so never log it.
     if (event.type === "civitai_return" && event.tab_id) {
       const tabId = event.tab_id;
       void civitaiReturn.open((event as { cid?: unknown }).cid, (frame) => {
@@ -6745,20 +6748,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // A gated CivitAI workflow file for the panel's CivitAI browser. The browser
-    // normally loads these through the pack's proxy inside ComfyUI, which knows
-    // only its own browser sign-in; the token saved in the API Keys card lives
-    // HERE. So the panel asks here when that proxy answers "sign in", and the file
-    // is fetched on this machine — the token is never sent to the ComfyUI host.
+    // A CivitAI workflow file for the panel's CivitAI browser, which can't read one from
+    // CivitAI's storage. The CivitAI sign-in and the token saved in the API Keys card
+    // live HERE, so the file is fetched on this machine and neither is sent elsewhere.
     if (event.type === "civitai_file" && event.tab_id) {
       const tabId = event.tab_id;
+      const asker = bridge.asker(event);
+      if (!asker) return;
       // Receipt first: it is how the panel tells this orchestrator from an older
       // one that drops the frame (see civitaiFileAck).
-      bridge.push(civitaiFileAck(event as { cid?: unknown }), tabId);
-      void trackWork(() => answerCivitaiFileFrame(
+      asker.push(civitaiFileAck(event as { cid?: unknown }));
+      void trackWork(async () => answerCivitaiFileFrame(
         event as { cid?: unknown; version_id?: unknown; file_type?: unknown; format?: unknown },
+        await fileCredentials(asker.origin),
       )).then((reply) => {
-        bridge.push(reply, tabId);
+        asker.push(reply);
         logger.info(
           `[panel-orchestrator] civitai_file → ${reply.ok ? `ok (${reply.bytes}B)` : `refused (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
         );
@@ -6766,11 +6770,20 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
+    // The CivitAI tab's sign-in and its private calls.
+    if (event.type === "civitai_request" && event.tab_id) {
+      const tabId = event.tab_id;
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => handleCivitaiRequestFrame(asker, tabId, event as CivitaiRequestFrame));
+      return;
+    }
+
     // The tab's own save got no answer from ComfyUI. Save the same graph from here,
     // through ComfyUI's own save route.
     if (event.type === "workflow_recover_save" && event.tab_id) {
       const tabId = event.tab_id;
-      void trackWork(() => handleRecoverSaveFrame(bridge, tabId, event as RecoverSaveFrame));
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => handleRecoverSaveFrame(asker, tabId, event as RecoverSaveFrame));
       return;
     }
 

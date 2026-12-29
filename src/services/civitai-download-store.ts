@@ -1,10 +1,11 @@
-// #3026. The downloader owns this store. No panel secrets, tool arguments or
-// workflow directories participate. SQLite compare-and-swap is cross-process:
-// two stdio clients must never both submit a single-use refresh token.
+// #3026. One CivitAI grant per file. The downloader and the panel's CivitAI tab each
+// keep their own directory. No tool arguments or workflow directories participate.
+// SQLite compare-and-swap is cross-process: two processes must never both submit a
+// single-use refresh token.
 import Database from "better-sqlite3";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, lstatSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Grant {
@@ -20,7 +21,9 @@ export interface Snapshot {
 }
 
 function privatePath(path: string, type: "parent" | "directory" | "file"): void {
-  const st = lstatSync(path);
+  // The parent may be a link, as people do who keep it on another disk. What counts is the
+  // folder it leads to. The two that this file makes itself are never links.
+  const st = type === "parent" ? statSync(path) : lstatSync(path);
   if (type === "file" ? !st.isFile() || st.nlink !== 1 : !st.isDirectory()) {
     throw new Error("Unsafe credential storage path.");
   }
@@ -54,12 +57,17 @@ function dpapi(method: "Protect" | "Unprotect", bytes: Buffer): Promise<Buffer> 
   });
 }
 
+async function seal(grant: Grant): Promise<Buffer> {
+  const bytes = Buffer.from(JSON.stringify(grant));
+  return process.platform === "win32" ? dpapi("Protect", bytes) : bytes;
+}
+
 export class DownloadGrantStore {
   private db: Database.Database;
 
-  constructor(home: string, client: string, instance: string) {
+  constructor(home: string, client: string, instance: string, directory = "civitai-downloader") {
     const parent = join(home, ".comfyui-mcp");
-    const dir = join(parent, "civitai-downloader");
+    const dir = join(parent, directory);
     mkdirSync(parent, { recursive: true, mode: 0o700 });
     privatePath(parent, "parent");
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -97,15 +105,21 @@ export class DownloadGrantStore {
   // One committed update, no transaction held while waiting for the browser
   // or network. A late response cannot overwrite a newer login or logout.
   async replace(revision: number, grant?: Grant, pendingUntil = 0): Promise<boolean> {
-    let payload: Buffer | null = null;
-    if (grant) {
-      const bytes = Buffer.from(JSON.stringify(grant));
-      payload = process.platform === "win32" ? await dpapi("Protect", bytes) : bytes;
-    }
+    const payload = grant ? await seal(grant) : null;
     const result = this.db.prepare(
       "UPDATE session SET revision=revision+1, pendingUntil=?, payload=? WHERE id=1 AND revision=?",
     ).run(pendingUntil, payload, revision);
     return result.changes === 1;
+  }
+
+  // A new sign-in or a sign-out, whatever is stored. It never reads the old payload,
+  // so one that cannot be read does not stand in the way. The revision still moves,
+  // which discards a renewal in progress. `wanted` is asked right before the write.
+  async overwrite(grant?: Grant, wanted: () => boolean = () => true): Promise<boolean> {
+    const payload = grant ? await seal(grant) : null;
+    if (!wanted()) return false;
+    this.db.prepare("UPDATE session SET revision=revision+1, pendingUntil=0, payload=? WHERE id=1").run(payload);
+    return true;
   }
 
   close(): void {

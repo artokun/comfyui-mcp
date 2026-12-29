@@ -87,6 +87,19 @@ describe("download-only proxy routing (#2136)", () => {
     expect(dispatcherOf(fetchMock.mock.calls[0])).toBeUndefined();
   });
 
+  it("uses the proxy for every address that is not local, whatever a direct fetch would do", async () => {
+    vi.stubEnv("COMFYUI_DOWNLOAD_PROXY", "http://proxy.example.test:8080");
+    const addresses = ["198.18.0.7", "198.19.255.254", "240.0.0.1", "224.0.0.1", "64:ff9b::808:808", "2002:808:808::1", "2001::1"];
+    for (const address of addresses) {
+      lookupMock.mockResolvedValue([{ address, family: address.includes(":") ? 6 : 4 }]);
+      await downloadFetch("https://cdn.example.test/model.safetensors");
+      await downloadFetch(`http://${address.includes(":") ? `[${address}]` : address}/model.safetensors`);
+    }
+
+    expect(fetchMock.mock.calls).toHaveLength(addresses.length * 2);
+    for (const call of fetchMock.mock.calls) expect(dispatcherOf(call), String(call[0])).toBeDefined();
+  });
+
   it("keeps an unresolved hostname off the proxy instead of delegating DNS to it", async () => {
     vi.stubEnv("COMFYUI_DOWNLOAD_PROXY", "http://proxy.example.test:8080");
     lookupMock.mockRejectedValue(new Error("EAI_AGAIN"));

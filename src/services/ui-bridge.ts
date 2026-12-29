@@ -1983,6 +1983,13 @@ function normalizeHandshakeOrigin(raw: string | string[] | undefined): string | 
   }
 }
 
+/** The page behind one connection. `origin` is what the browser stated in the handshake,
+ *  undefined for a client that is no browser. */
+export interface PanelAsker {
+  origin: string | undefined;
+  push(frame: Record<string, unknown>): void;
+}
+
 /** Capture explicit trust at startup, before any tab can retarget ComfyUI.
  * Only exact HTTP(S) origins are accepted, never wildcards or URL prefixes. */
 function configuredPanelOrigins(): Set<string> {
@@ -2555,6 +2562,9 @@ export class UiBridge {
    *  socket-scoped. Keyed by the mirrored (primary) tabId. Empty in the normal
    *  case → zero effect on existing panel behavior. */
   private subscribers = new Map<string, Set<BridgeSocket>>();
+  /** Which connection sent a frame. A viewer's frames carry the id of the tab it mirrors,
+   *  so the tab id alone does not say who asked. See {@link asker}. */
+  private askers = new WeakMap<object, PanelAsker>();
   /** A mirroring viewer's socket → the desktop tab it drives. While attached, the
    *  viewer's INBOUND events (user_message, interrupt, new_session, …) are routed
    *  to THIS tab's shared session instead of the viewer's own — that's what makes
@@ -4283,6 +4293,16 @@ export class UiBridge {
           this.recordLateRunReceipt(msg, effectiveTab);
           return;
         }
+        this.askers.set(msg, {
+          origin: serverOrigin,
+          push: (frame) => {
+            try {
+              sock.send(JSON.stringify(frame));
+            } catch {
+              /* the socket died: whoever asked is gone */
+            }
+          },
+        });
         this.deliverPanelEvent(msg as PanelEvent);
       }
     });
@@ -5177,6 +5197,12 @@ export class UiBridge {
     } catch {
       return undefined;
     }
+  }
+
+  /** The connection that sent this event: its handshake origin, and a way to answer it and
+   *  nobody else. Use it where the answer or the action is private to one page. */
+  asker(event: object): PanelAsker | undefined {
+    return this.askers.get(event);
   }
 
   /** SERVER-OBSERVED, syntactically validated origin (scheme://host:port) of the given
