@@ -99,6 +99,10 @@ describe("loopback URL classification", () => {
     "https://gpu-box.example:11434",
     "ftp://127.0.0.1:11434",
     "not a URL",
+    "http:127.0.0.1:11434",
+    "http://0.0.0.0:11434",
+    "http://[::]:11434",
+    "http://localhost:11434@192.0.2.9",
     "http://[::ffff:127.0.0.1",
   ])("does not classify %s as loopback", (address) => {
     expect(isLoopbackServerUrl(address)).toBe(false);

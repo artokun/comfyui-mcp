@@ -19,9 +19,11 @@ import { knownAddresses, lookUp } from "./host-addresses.js";
 /** Loopback-URL locality test (127/8, localhost, [::1], and IPv4-mapped IPv6),
  *  for explicit HTTP(S) URLs with any port or path. */
 export function isLoopbackServerUrl(address: string): boolean {
+  if (!/^https?:\/\//i.test(address)) return false;
   try {
-    const url = new URL(address);
-    return /^https?:$/.test(url.protocol) && isLoopback(bare(url.hostname));
+    const host = bare(new URL(address).hostname);
+    // Keep wildcard bind addresses outside this loopback-only URL gate.
+    return host !== "0.0.0.0" && host !== "::" && isLoopback(host);
   } catch {
     return false;
   }
