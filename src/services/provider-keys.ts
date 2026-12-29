@@ -6,6 +6,7 @@ import { isShellProvided } from "../env-file.js";
 import { trFor } from "../i18n/index.js";
 import {
   OPENROUTER_ORIGIN,
+  isSetFor,
   mayCarry,
   originOf,
   setCurrentAddress,
@@ -15,7 +16,7 @@ import {
   type AddressedCredential,
 } from "./credential-addresses.js";
 import { podAnswerIsMissing } from "./own-pods.js";
-import { modelServerKey, noteModelServerKey } from "./model-server-keys.js";
+import { hasKeyEntry, modelServerKey, noteModelServerKey } from "./model-server-keys.js";
 import { scanModelServer, type ModelServerScan } from "./model-server-scan.js";
 import { ollamaAddress } from "./ollama-address.js";
 import { getAgentSettings } from "./panel-settings.js";
@@ -52,11 +53,21 @@ export function endpointKey(provider: KeyedEndpoint, address: string): string | 
   return undefined;
 }
 
-/** What the server at this address has. Notes how it took its key, for its entry under API Keys. */
-export async function scanOllamaServer(typed: string): Promise<ModelServerScan> {
-  const scan = await scanModelServer(typed, { keyFor: (address) => endpointKey("ollama", address) });
-  if (scan.status === "needs_key") noteModelServerKey(scan.address, scan.keySent ? "refused" : "missing");
-  else if (scan.keySent) noteModelServerKey(scan.address, "accepted");
+/** The key for a server that is only being looked at. The one from the environment goes to the
+ *  address it was set for, and not to whatever else runs on this computer. */
+export function scanKey(address: string): string | undefined {
+  const inUse = originOf(address) === originOf(endpointAddress("ollama", getAgentSettings().ollama?.baseUrl));
+  return modelServerKey(address) ?? (inUse || isSetFor(KEY_NAME.ollama, address) || originOf(address) === OPENROUTER_ORIGIN ? endpointKey("ollama", address) : undefined);
+}
+
+/** What the server at this address has. That changes nothing here, except in an entry that
+ *  is under API Keys already: it says how the server took its key. */
+export async function scanOllamaServer(typed: string, signal?: AbortSignal): Promise<ModelServerScan> {
+  const scan = await scanModelServer(typed, { keyFor: scanKey, signal });
+  if (hasKeyEntry(scan.address)) {
+    if (scan.status === "needs_key") noteModelServerKey(scan.address, scan.keySent ? "refused" : "missing");
+    else if (scan.keySent) noteModelServerKey(scan.address, "accepted");
+  }
   return scan;
 }
 

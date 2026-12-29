@@ -348,7 +348,9 @@ import {
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
 import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
-import { forgetModelServer, modelServerId, noteModelServerKey, onModelServerKeyChanged, restoreModelServer } from "../services/model-server-keys.js";
+import { MODEL_SERVER_FRAMES, PanelPages } from "../services/model-server-gate.js";
+import { modelServerFrames } from "./model-server-frames.js";
+import { modelServerId, noteModelServerKey, onModelServerKeyChanged } from "../services/model-server-keys.js";
 import {
   OPENROUTER_BASE_URL,
   endpointAddress,
@@ -370,6 +372,7 @@ import {
   mayCarry,
   onCredentialEntered,
   onLoginHeldAtRedirect,
+  nameServer,
   remoteServerName,
   setCurrentAddress,
 } from "../services/credential-addresses.js";
@@ -4620,6 +4623,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const loginGoesTo = (address: string): boolean =>
     configuredComfyuiLogin().length > 0 && configuredComfyuiLogin().every((name) => mayCarry(name, address));
   const earlyRedirects: Array<[from: string, to: string, signIn: boolean]> = [];
+  /** Whose pages may have model servers looked at, and forgotten. */
+  const panelPages = new PanelPages();
+  panelPages.add(getComfyUIBaseUrl());
+  onComfyuiTargetChanged((url) => panelPages.add(url));
+  /** The last hello may still be on its way to another ComfyUI. */
+  let retargeting: Promise<unknown> = Promise.resolve();
+  const modelServerFrame = modelServerFrames({
+    pages: panelPages,
+    settled: () => retargeting,
+    push: (frame, tabId) => void bridge.push(frame, tabId),
+    forgotten: (address) => {
+      const { [modelServerId(address) ?? ""]: gone, ...ollamaLastModels } = getAgentSettings().ollamaLastModels ?? {};
+      if (gone) setAgentSettings({ ollamaLastModels });
+    },
+  });
   /** Goes to the ComfyUI that a page names in its hello, if judgeHelloRetarget allows it. */
   async function retargetFromHello(helloUrl: unknown, panelTab: string): Promise<void> {
     for (const [from, to, signIn] of earlyRedirects.splice(0)) {
@@ -5000,7 +5018,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       if ((event as { address_confirmed?: unknown }).address_confirmed === true && typeof helloUrl === "string") {
         confirmAddress([...COMFYUI_LOGIN, COMFYUI_PAIRING], helloUrl.trim());
       }
-      void trackWork(() => retargetFromHello(helloUrl, panelTab));
+      void trackWork(() => (retargeting = retargetFromHello(helloUrl, panelTab)));
       // Re-advertise the secure bridge on EVERY hello, not just when the URL
       // changes: advertiseBridge's own retries are short (~3s) and can race a
       // pod-side ComfyUI restart, permanently leaving the pod's stored bridge
@@ -5805,7 +5823,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         }
       }
       if (cfg.ollama && typeof cfg.ollama === "object") {
-        const o = cfg.ollama as { model?: unknown; api?: unknown; base_url?: unknown; num_ctx?: unknown };
+        const o = cfg.ollama as { model?: unknown; api?: unknown; base_url?: unknown; num_ctx?: unknown; label?: unknown };
         const patch: { model?: string; modelAt?: string; api?: "ollama" | "openai"; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
         // Only count a field as changed when it's env-unset AND the value actually
         // differs from the current one — so a repeated identical heartbeat config is
@@ -5831,6 +5849,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           if (!nb && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.ollama);
           if (!process.env.COMFYUI_MCP_OLLAMA_BASE_URL && nb !== ollamaBaseUrl) { changed = true; ollamaBaseUrl = nb; }
         }
+        if ("label" in o) nameServer(ollamaAt(), o.label);
         const nc = parseOllamaContextSetting(o.num_ctx);
         if (nc !== undefined) {
           patch.numCtx = nc;
@@ -6835,29 +6854,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // The model picker asks what a server has. set_config switches to it, once the person has
-    // picked a model.
-    if (event.type === "scan_model_server" && event.tab_id) {
-      const tabId = event.tab_id;
-      const { cid, address } = event as { cid?: unknown; address?: unknown };
-      void trackWork(async () => {
-        const scan = await scanOllamaServer(typeof address === "string" ? address.slice(0, 2048) : "");
-        bridge.push({ type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan }, tabId);
-        logger.info(`[panel-orchestrator] model server scan → ${scan.status} (${scan.api}, ${scan.models.length} model(s))`);
-      });
-      return;
-    }
-
-    // The person removed a server from the picker, so its key goes too, or took that back.
-    if ((event.type === "forget_model_server" || event.type === "restore_model_server") && event.tab_id) {
-      const { address } = event as { address?: unknown };
-      if (typeof address === "string") (event.type === "forget_model_server" ? forgetModelServer : restoreModelServer)(address);
-      if (typeof address === "string" && event.type === "forget_model_server") {
-        const { [modelServerId(address) ?? ""]: gone, ...ollamaLastModels } = getAgentSettings().ollamaLastModels ?? {};
-        if (gone) setAgentSettings({ ollamaLastModels });
-      }
-      return;
-    }
+    if (MODEL_SERVER_FRAMES.has(event.type)) return void trackWork(async () => modelServerFrame(event));
 
     // "Send again", after a start failed on a missing key.
     if (event.type === "send_held" && event.tab_id) {

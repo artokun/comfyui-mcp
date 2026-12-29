@@ -53,8 +53,9 @@ export type KeyState = "missing" | "refused" | "accepted";
 const states = new Map<string, KeyState>();
 const MAX_STATES = 50;
 /** Removed with their server, for the "Undo" that the panel shows for a few seconds. */
-const removed = new Map<string, string>();
-const UNDO_MS = 60_000;
+const removed = new Map<string, { key: string; timer: NodeJS.Timeout }>();
+/** The panel offers it for 8 seconds. */
+const UNDO_MS = 10_000;
 const changes = new EventEmitter();
 
 /** Used when the file can't be written: the keys apply until the bridge ends. */
@@ -127,13 +128,18 @@ export function modelServerKey(address: string): string | undefined {
   }
 }
 
+/** Is the server under API Keys? */
+export function hasKeyEntry(address: string): boolean {
+  const id = modelServerId(address);
+  return !!id && (states.has(id) || !!modelServerKey(id));
+}
+
 /** What a server said about its key. Then it has an entry under API Keys. */
 export function noteModelServerKey(address: string, state: KeyState): void {
   const id = modelServerId(address);
   if (!id) return;
   states.delete(id);
   states.set(id, state);
-  // Any address that was scanned can get here, so the oldest make room.
   for (const oldest of [...states.keys()].slice(0, -MAX_STATES)) states.delete(oldest);
 }
 
@@ -172,8 +178,8 @@ export function forgetModelServer(address: string): void {
   states.delete(id);
   const key = modelServerKey(id);
   if (!key) return;
-  removed.set(id, key);
-  setTimeout(() => removed.delete(id), UNDO_MS).unref();
+  clearTimeout(removed.get(id)?.timer);
+  removed.set(id, { key, timer: setTimeout(() => removed.delete(id), UNDO_MS).unref() });
   change((keys) => void keys.delete(id));
   logger.info(`[model-server-keys] the key for ${id} was removed`);
 }
@@ -181,10 +187,11 @@ export function forgetModelServer(address: string): void {
 /** The person took that back. */
 export function restoreModelServer(address: string): void {
   const id = modelServerId(address);
-  const key = id && removed.get(id);
-  if (!key) return;
+  const gone = id && removed.get(id);
+  if (!gone) return;
+  clearTimeout(gone.timer);
   removed.delete(id);
-  change((keys) => void keys.set(id, key));
+  change((keys) => void keys.set(id, gone.key));
 }
 
 // ── The entries under API Keys ──────────────────────────────────────────────
@@ -232,6 +239,7 @@ export function keyEntries(mask: (key: string) => string): KeyEntry[] {
 export function resetModelServerKeysForTests(): void {
   unsaved = undefined;
   states.clear();
+  for (const { timer } of removed.values()) clearTimeout(timer);
   removed.clear();
   changes.removeAllListeners();
 }

@@ -34,6 +34,7 @@ import {
   describePanelUpdateRecovery,
   type PanelBundleSkew,
 } from "./panel-recovery.js";
+import { MODEL_SERVER_FRAMES } from "./model-server-gate.js";
 import { primePanelBase, verifiedPanelDiskVersion } from "./panel-workspace.js";
 import { compareSemver, detectInstallMode, isNewer } from "./self-update.js";
 import { SHARED_SESSION_SCOPE, isScopeAddress } from "./session-scope.js";
@@ -4285,6 +4286,13 @@ export class UiBridge {
           msg.tab_id = effectiveTab;
           msg.title = this.conns.get(effectiveTab)?.title;
           if (msg.type === "user_message") this.setLastActiveTab(effectiveTab);
+        }
+        // Who sent it, never what the sender says about itself: "panel" when it proved the
+        // pairing or its page was allowed at the start, else the page's origin. Nothing for a
+        // phone, or a program that names no page.
+        if (MODEL_SERVER_FRAMES.has(msg.type)) {
+          const own = !!tabId && this.conns.get(tabId)?.sock === sock && !this.mirrorViewers.has(sock) && !socketHeadless;
+          msg.sent_by = !own ? undefined : !local || (serverOrigin && this.configuredOrigins.has(serverOrigin)) ? "panel" : serverOrigin;
         }
         // #1728 — this is a control receipt, not an agent-facing completion.
         // Retain it by the original graph_run rid so panel_run can open the

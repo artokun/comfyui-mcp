@@ -28,7 +28,7 @@ import {
   maskSecret,
 } from "../services/panel-secrets.js";
 import { clearModelServerKey, keyEntries, modelServerKey, saveModelServerKey, serverOfKeyEntry } from "../services/model-server-keys.js";
-import { scanOllamaServer } from "../services/provider-keys.js";
+import { setServerKey } from "./model-server-frames.js";
 import {
   clearPromptOverride,
   isKnownPrompt,
@@ -858,19 +858,8 @@ export function startPanelConsoleHttpServer(opts: {
         const server = serverOfKeyEntry(slot);
         if (server) {
           // Not in .env: one key per server (services/model-server-keys.ts).
-          if (!clear && !/^[\x21-\x7e]+$/.test(value.trim())) {
-            sendJson(res, 400, { ok: false, error: "That isn't a key: it has a space, a line break or a special character in it. Nothing was saved." });
-            return;
-          }
-          const done = clear ? clearModelServerKey(server) || !modelServerKey(server) : saveModelServerKey(server, value);
-          if (!clear) await scanOllamaServer(server); // is it the right one?
-          const entry = keyEntries(maskSecret).find((e) => e.id === slot);
-          sendJson(res, done ? 200 : 500, {
-            ok: done,
-            slot,
-            ...(clear ? { cleared: done } : { masked: entry?.masked ?? null, state: entry?.state }),
-            ...(done ? {} : { error: "The file with the keys can't be changed, so this applies only until comfyui-mcp restarts." }),
-          });
+          const { unusable, ...done } = await setServerKey(server, value, clear);
+          sendJson(res, done.ok ? 200 : unusable ? 400 : 500, { ...done, ...(unusable ? {} : { slot }) });
           return;
         }
         try {

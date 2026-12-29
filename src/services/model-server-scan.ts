@@ -5,6 +5,7 @@
 // This works out the rest: the port, the scheme, and whether the server speaks Ollama's own
 // API or the OpenAI-compatible one.
 
+import { isRefusedHost } from "./model-server-gate.js";
 import { normalizeOllamaAddress, ollamaAddress } from "./ollama-address.js";
 
 export type ModelServerApi = "ollama" | "openai";
@@ -44,6 +45,8 @@ export type UnreachableReason =
   | "no_host"
   /** Its certificate isn't trusted. */
   | "certificate"
+  /** An address of one cable or one cloud machine. The bridge doesn't ask those. */
+  | "link_local"
   | "no_answer";
 
 export interface ModelServerScan {
@@ -65,9 +68,13 @@ export interface ScanOptions {
   timeoutMs?: number;
   /** For the whole scan, which asks a server up to three things. */
   deadlineMs?: number;
+  /** Ends the scan early. */
+  signal?: AbortSignal;
   /** How long a server that has answered waits for a likelier reading of the address. */
   settleMs?: number;
   fetchImpl?: typeof fetch;
+  /** The IP addresses of a name. */
+  resolve?: (name: string) => Promise<string[]>;
 }
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -90,10 +97,10 @@ export function pastedAddress(pasted: string): string {
 
 /** On the person's own network, where plain http is usual. */
 function isPrivateHost(host: string): boolean {
-  if (host.startsWith("[")) return /^\[(?:::1|f[cd]|fe[89ab])/i.test(host);
+  if (host.startsWith("[")) return /^\[(?:::1|f[cd])/i.test(host);
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
     // 100.64.0.0/10 is Tailscale's.
-    return /^(?:10|127)\.|^192\.168\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
+    return /^(?:10|127)\.|^192\.168\.|^172\.(?:1[6-9]|2\d|3[01])\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
   }
   return !host.includes(".") || /\.(?:local|localdomain|lan|home|internal|intranet|corp|home\.arpa|ts\.net)$/i.test(host);
 }
@@ -279,7 +286,23 @@ export async function scanModelServer(typed: string, options: ScanOptions = {}):
   const candidates = addressCandidates(typed);
   if (!candidates.length) return { status: "bad_address", address: "", api: "ollama", models: [] };
   const stop = new AbortController();
-  const deadline = setTimeout(() => stop.abort(), options.deadlineMs ?? 8000);
+  const end = () => stop.abort();
+  const deadline = setTimeout(end, options.deadlineMs ?? 6000);
+  if (options.signal?.aborted) end();
+  options.signal?.addEventListener("abort", end, { once: true });
+  const finish = (scan: ModelServerScan): ModelServerScan => {
+    clearTimeout(deadline);
+    options.signal?.removeEventListener("abort", end);
+    end();
+    return scan;
+  };
+  const silent = (reason: UnreachableReason): ModelServerScan => ({ status: "unreachable", reason, address: root(candidates[0]), api: "ollama", models: [] });
+  const ended = new Promise<"ended">((done) => {
+    if (stop.signal.aborted) done("ended");
+    stop.signal.addEventListener("abort", () => done("ended"), { once: true });
+  });
+  const refused = await Promise.race([ended, isRefusedHost(new URL(candidates[0]).hostname, options.resolve)]);
+  if (refused) return finish(silent(refused === "ended" ? "no_answer" : "link_local"));
   const scans: ModelServerScan[] = [];
   // Another port of the same computer can stay silent for seconds. A server that has
   // answered doesn't wait for that, only a moment for a likelier address.
@@ -293,11 +316,9 @@ export async function scanModelServer(typed: string, options: ScanOptions = {}):
       });
     });
   });
-  clearTimeout(deadline);
-  stop.abort();
   const answered = scans.filter(Boolean);
   const best = BEST.flatMap((status) => answered.filter((scan) => scan.status === status))[0];
-  if (best.status !== "unreachable") return best;
+  if (best.status !== "unreachable") return finish(best);
   const untrusted = answered.find((scan) => scan.reason === "certificate");
-  return untrusted ?? best;
+  return finish(untrusted ?? best);
 }

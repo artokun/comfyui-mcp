@@ -51,6 +51,13 @@ describe("what people paste", () => {
     "me:made-up@gpu-box",
     "OLLAMA_HOST=http://me:made-up@gpu-box:11434",
     "(http://me@gpu-box:11434)",
+    "export OLLAMA_HOST='http://me:made-up@gpu-box:11434'",
+    '$env:OLLAMA_HOST = "me:made-up@gpu-box:11434"',
+    'Environment="OLLAMA_HOST=me:made-up@gpu-box"',
+    "\"http://me:made-up@gpu-box:11434\"",
+    "<http://me:made-up@gpu-box:11434/v1>",
+    "curl -s http://me:made-up@gpu-box:11434/api/tags",
+    "http://me:made-up@[fd00::5]:11434",
   ])("asks nothing with a user name or a password in it: %s", async (typed) => {
     const fetchImpl = vi.fn();
     const scan = await scanModelServer(typed, { fetchImpl });
@@ -198,6 +205,48 @@ describe("scanModelServer", () => {
     const other = await serve({ "/api/tags": json(TAGS) });
     const at = await serve({ "/api/tags": (_, res) => res.writeHead(302, { location: `http://${other}/api/tags` }).end() });
     expect((await scanModelServer(at)).status).toBe("not_a_server");
+  });
+
+  it("asks no link-local and no metadata address, however it is written", async () => {
+    const fetchImpl = vi.fn();
+    const resolve = async (name: string) => ({ "sly.example": ["93.184.216.34", "169.254.169.254"], "cable.local": ["fe80::1", "169.254.3.4"] })[name] ?? [];
+    for (const typed of [
+      "169.254.169.254", "http://169.254.169.254/latest", "http://2852039166", "http://0xa9fea9fe:11434", "169.254.1.2:11434",
+      "[fe80::1]:11434", "http://[::ffff:169.254.169.254]", "http://[fd00:ec2::254]", "100.100.100.200",
+      "metadata.google.internal", "http://metadata.google.internal.", "metadata", "sly.example", "cable.local",
+    ]) {
+      expect(await scanModelServer(typed, { fetchImpl, resolve }), typed).toMatchObject({ status: "unreachable", reason: "link_local", models: [] });
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("asks a home computer that has a link-local address beside its own", async () => {
+    const fetchImpl = (async (url: string) => (url.endsWith("/api/tags") ? Response.json(TAGS) : new Response("", { status: 404 }))) as unknown as typeof fetch;
+    expect(await scanModelServer("gpu-box.local", { fetchImpl, resolve: async () => ["fe80::1", "192.168.1.20"] })).toMatchObject({ status: "found" });
+  });
+
+  it("ends when it is cancelled, also while the name is looked up", async () => {
+    const at = await serve({ "/api/tags": () => {} });
+    for (const resolve of [undefined, () => new Promise<string[]>(() => {})]) {
+      const stop = new AbortController();
+      const scan = scanModelServer(resolve ? "gpu-box" : at, { signal: stop.signal, resolve });
+      setTimeout(() => stop.abort(), 30);
+      expect(await scan).toMatchObject({ status: "unreachable" });
+    }
+  });
+
+  it("gives up after 6 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let done = false;
+      const scan = scanModelServer("gpu-box", { resolve: () => new Promise(() => {}) }).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(5_900);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      await scan;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives up as a whole, however many questions are open", async () => {

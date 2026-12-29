@@ -3,6 +3,7 @@
 // SDK-init handler uses to re-send a corrected banner.
 
 import { describe, expect, it } from "vitest";
+import { nameServer } from "../../services/credential-addresses.js";
 import { ReadyBanners, readyBannerText, bannerCorrection, greetingLabel, whileInUse } from "../../orchestrator/ready-banner.js";
 
 describe("connection readiness across workflow changes", () => {
@@ -151,6 +152,17 @@ describe("greetingLabel — a resolved model never crosses a backend switch", ()
     banners.chosen(socket);
     expect(banners.resolve(socket, "ollama", "qwen3:8b", "http://gpu-box:11434")).toBeNull();
     banners.chosen(undefined);
+  });
+
+  it("calls Ollama's server what the person calls it, and by its host once that is taken back", () => {
+    const at = () => readyBannerText("ollama", "qwen3:8b", "http://gpu-box:11434/v1", "en");
+    nameServer("http://gpu-box:11434", "  Big `box`\n[x](http://y) ");
+    expect(at()).toContain("qwen3:8b on Big box x(http://y).");
+    expect(readyBannerText("ollama", "qwen3:8b", "http://other-box:11434", "en")).toContain("on other-box.");
+    nameServer("http://127.0.0.1:11434", "Mine");
+    expect(readyBannerText("ollama", "qwen3:8b", "http://127.0.0.1:11434", "en")).toContain("on this computer via Ollama");
+    nameServer("http://gpu-box:11434", "");
+    expect(at()).toContain("on gpu-box.");
   });
 
   it("names Ollama's server when it is another computer", () => {

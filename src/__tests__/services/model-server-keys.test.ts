@@ -7,7 +7,7 @@ import { keyFileHook } from "../../orchestrator/key-file-gate.js";
 import { uploadImage } from "../../services/image-management.js";
 import { loadManifestFile } from "../../services/manifest.js";
 import { buildAgentSpawnEnv, buildComfyuiMcpEnv, maskSecret } from "../../services/panel-secrets.js";
-import { endpointKey, scanOllamaServer } from "../../services/provider-keys.js";
+import { endpointKey, scanKey, scanOllamaServer } from "../../services/provider-keys.js";
 import { logger } from "../../utils/logger.js";
 
 let home: string;
@@ -50,6 +50,18 @@ describe("one key per server", () => {
     saveModelServerKey("http://127.0.0.1:8000/v1", "made-up-own");
     expect(endpointKey("ollama", "http://127.0.0.1:8000/v1")).toBe("made-up-own");
     expect(endpointKey("ollama", "http://127.0.0.1:9000/v1")).toBe("made-up-env");
+  });
+
+  it("a scan sends the one from the environment only to the address it was set for", () => {
+    vi.stubEnv("COMFYUI_MCP_OLLAMA_API_KEY", "made-up-env");
+    vi.stubEnv("COMFYUI_MCP_OLLAMA_BASE_URL", "http://127.0.0.1:8000/v1");
+    expect(scanKey("http://127.0.0.1:8000/v1")).toBe("made-up-env");
+    for (const other of ["http://127.0.0.1:9000/v1", "http://localhost:3000/v1", "http://127.0.0.1:11434/v1", "https://api.openai.com/v1", "http://gpu-box:8000/v1"]) expect(scanKey(other), other).toBeUndefined();
+    vi.stubEnv("COMFYUI_MCP_OLLAMA_BASE_URL", "");
+    vi.stubEnv("OLLAMA_HOST", "");
+    expect(scanKey("http://127.0.0.1:11434/v1")).toBe("made-up-env"); // the one in use when none is set
+    saveModelServerKey("http://127.0.0.1:9000/v1", "made-up-own");
+    expect(scanKey("http://127.0.0.1:9000/v1")).toBe("made-up-own");
   });
 
   it("removing one leaves the others", () => {
@@ -149,12 +161,20 @@ describe("the entries under API Keys", () => {
     expect(entries()).toContainEqual(["Ollama · gpu-box", true, undefined]);
   });
 
-  it("a removed key is gone for good after a minute", () => {
+  it("a removed key is gone for good when Undo is, 10 seconds later", () => {
     vi.useFakeTimers();
     try {
       saveModelServerKey(A, "made-up-a");
       forgetModelServer(A);
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(9_000);
+      restoreModelServer(A);
+      expect(modelServerKey(A)).toBe("made-up-a");
+      forgetModelServer(A);
+      vi.advanceTimersByTime(9_000); // counts from the last time it was removed
+      restoreModelServer(A);
+      expect(modelServerKey(A)).toBe("made-up-a");
+      forgetModelServer(A);
+      vi.advanceTimersByTime(10_000);
       restoreModelServer(A);
       expect(modelServerKey(A)).toBeUndefined();
     } finally {
@@ -193,8 +213,14 @@ describe("the entries under API Keys", () => {
       saveModelServerKey(B, "right-made-up");
       expect(await scanOllamaServer("https://models.example")).toMatchObject({ status: "found", keySent: true });
       expect(entries()).toEqual([["Ollama · models.example", true, "accepted"]]);
+      // Looking at a server adds nothing here. The person's "Add key" does.
       await scanOllamaServer("https://other.example");
-      expect(entries()).toContainEqual(["Ollama · other.example", false, "missing"]);
+      expect(entries()).toHaveLength(1);
+      noteModelServerKey("https://other.example", "missing");
+      vi.stubEnv("COMFYUI_MCP_OLLAMA_API_KEY", "wrong-made-up");
+      vi.stubEnv("COMFYUI_MCP_OLLAMA_BASE_URL", "https://other.example/v1");
+      await scanOllamaServer("https://other.example");
+      expect(entries()).toContainEqual(["Ollama · other.example", false, "refused"]);
     } finally {
       vi.unstubAllGlobals();
     }

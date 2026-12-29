@@ -336,8 +336,12 @@ If a server asks for a key, **Add key** opens its entry under **API Keys**, name
 "Ollama · " and the server. Each server has its own key. The agent keeps it in
 `model-server-keys.json` beside its `.env` file, readable only by you, and sends it
 only to that server. It is never saved in ComfyUI's settings or in the browser.
-Removing the server deletes its key. API Keys opens only when the agent's own
-console can be reached from your browser, which is always so on the same computer.
+Removing the server deletes its key. If the agent runs on another computer than your
+browser, API Keys shows only this one entry; change the other keys on the agent's
+computer.
+
+An address with a user name and password in it isn't accepted. Link-local addresses
+(169.254.x.x and fe80::) aren't scanned either.
 
 If `COMFYUI_MCP_OLLAMA_BASE_URL` is set where comfyui-mcp starts, that address is
 used and the picker can't change it.

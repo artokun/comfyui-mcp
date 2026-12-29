@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import WebSocket from "ws";
+import { modelServerFrames } from "../../orchestrator/model-server-frames.js";
+import { NO_ANSWER, PanelPages, ScanQueue } from "../../services/model-server-gate.js";
+import { hasKeyEntry, modelServerKey, noteModelServerKey, resetModelServerKeysForTests, saveModelServerKey } from "../../services/model-server-keys.js";
+import type { ModelServerScan } from "../../services/model-server-scan.js";
+import { UiBridge, type PanelEvent } from "../../services/ui-bridge.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+let home: string;
+const bridges: UiBridge[] = [];
+const sockets: WebSocket[] = [];
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "model-server-gate-"));
+  vi.stubEnv("COMFYUI_MCP_ENV_FILE", join(home, ".env"));
+  vi.stubEnv("COMFYUI_URL", "");
+  resetModelServerKeysForTests();
+});
+afterEach(async () => {
+  for (const socket of sockets.splice(0)) socket.close();
+  await Promise.all(bridges.splice(0).map((b) => b.stop()));
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+const freePort = () => new Promise<number>((done) => {
+  const s = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = s.address() as AddressInfo;
+    s.close(() => done(port));
+  });
+});
+
+const FOUND: ModelServerScan = { status: "found", address: "http://gpu-box:11434", api: "ollama", models: [{ id: "chat" }] };
+
+async function start(token?: string) {
+  const port = await freePort();
+  const bridge = new UiBridge(port, token);
+  bridges.push(bridge);
+  bridge.start();
+  await bridge.whenReady();
+  const pages = new PanelPages();
+  pages.add("http://127.0.0.1:8188");
+  const scan = vi.fn(async (_address: string, _signal: AbortSignal) => FOUND);
+  const forgotten = vi.fn();
+  let settled: Promise<unknown> = Promise.resolve();
+  const frame = modelServerFrames({ pages, settled: () => settled, push: (f, tab) => void bridge.push(f, tab), forgotten, scan });
+  bridge.onPanelMessage = (event: PanelEvent) => void frame(event);
+  return {
+    bridge, pages, scan, forgotten,
+    settle: (p: Promise<unknown>) => (settled = p),
+    async connect(tabId: string, opts: { origin?: string; headless?: boolean } = {}) {
+      const got: Array<Record<string, unknown>> = [];
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/${token ? `?token=${token}` : ""}`, { origin: opts.origin });
+      sockets.push(socket);
+      socket.on("message", (raw) => got.push(JSON.parse(String(raw)) as Record<string, unknown>));
+      await new Promise((done, fail) => socket.once("open", done).once("error", fail));
+      const send = (f: object) => socket.send(JSON.stringify(f));
+      send({ type: "hello", tab_id: tabId, title: "wf", ...(opts.headless ? { headless: true } : {}) });
+      await vi.waitFor(() => expect(bridge.tabs().some((t) => t.tab_id === tabId)).toBe(true));
+      return {
+        send,
+        async ask(address: string) {
+          const cid = Math.random().toString(36);
+          send({ type: "scan_model_server", cid, address, sent_by: "panel" });
+          return vi.waitFor(() => {
+            const answer = got.find((f) => f.type === "model_server_scan" && f.cid === cid);
+            expect(answer).toBeDefined();
+            const { type: _, cid: __, ...scan } = answer!;
+            return scan;
+          });
+        },
+      };
+    },
+  };
+}
+
+it("the panel's page gets the answer, also under this computer's other name", async () => {
+  const at = await start();
+  expect(await (await at.connect("a", { origin: "http://127.0.0.1:8188" })).ask("gpu-box")).toEqual(FOUND);
+  expect(await (await at.connect("b", { origin: "http://localhost:8188" })).ask("gpu-box")).toEqual(FOUND);
+});
+
+it("another page, a program and a phone get one and the same, and nothing is asked", async () => {
+  const at = await start();
+  const page = await at.connect("page", { origin: "http://localhost:3000" });
+  const program = await at.connect("program");
+  const phone = await at.connect("phone", { origin: "http://127.0.0.1:8188", headless: true });
+  for (const sender of [page, program, phone]) {
+    for (const address of ["gpu-box", "127.0.0.1:22", "169.254.169.254", "nonsense here"]) expect(await sender.ask(address)).toEqual(NO_ANSWER);
+  }
+  expect(at.scan).not.toHaveBeenCalled();
+});
+
+it("a phone that drives the panel's tab is still the phone", async () => {
+  const at = await start();
+  await at.connect("desk", { origin: "http://127.0.0.1:8188" });
+  const phone = await at.connect("phone", { origin: "http://127.0.0.1:8188", headless: true });
+  phone.send({ type: "attach_tab", tab_id: "desk" });
+  saveModelServerKey("http://gpu-box:11434", "made-up");
+  phone.send({ type: "forget_model_server", address: "http://gpu-box:11434" });
+  phone.send({ type: "scan_model_server", address: "gpu-box" });
+  await new Promise((done) => setTimeout(done, 100));
+  expect(modelServerKey("http://gpu-box:11434")).toBe("made-up");
+  expect(at.scan).not.toHaveBeenCalled();
+});
+
+it("over a connection with a token, the page's address doesn't matter", async () => {
+  const at = await start("made-up-token");
+  expect(await (await at.connect("pod", { origin: "https://pod-8188.proxy.example" })).ask("gpu-box")).toEqual(FOUND);
+});
+
+it("a page counts once the bridge has gone to its ComfyUI", async () => {
+  const at = await start();
+  const page = await at.connect("other", { origin: "http://127.0.0.1:8200" });
+  at.settle(new Promise<void>((done) => setTimeout(() => (at.pages.add("http://127.0.0.1:8200/"), done()), 50)));
+  expect(await page.ask("gpu-box")).toEqual(FOUND);
+});
+
+it("only the panel adds, forgets and restores a key's entry", async () => {
+  const at = await start();
+  const address = "http://gpu-box:11434";
+  const other = await at.connect("page", { origin: "http://localhost:3000" });
+  saveModelServerKey(address, "made-up");
+  other.send({ type: "forget_model_server", address });
+  other.send({ type: "want_model_server_key", address: "http://planted:11434" });
+  await other.ask("x");
+  expect([modelServerKey(address), hasKeyEntry("http://planted:11434")]).toEqual(["made-up", false]);
+
+  const panel = await at.connect("panel", { origin: "http://127.0.0.1:8188" });
+  panel.send({ type: "forget_model_server", address });
+  await panel.ask("x");
+  expect([modelServerKey(address), at.forgotten.mock.calls]).toEqual([undefined, [[address]]]);
+  other.send({ type: "restore_model_server", address });
+  await other.ask("x");
+  expect(modelServerKey(address)).toBeUndefined();
+  panel.send({ type: "restore_model_server", address });
+  panel.send({ type: "want_model_server_key", address: "http://new-box:11434" });
+  await panel.ask("x");
+  expect([modelServerKey(address), hasKeyEntry("http://new-box:11434")]).toEqual(["made-up", true]);
+  noteModelServerKey(address, "accepted");
+});
+
+it("a key can be saved over the panel's own connection, and only there", async () => {
+  vi.stubGlobal("fetch", async (_: string, init?: RequestInit) =>
+    new Headers(init?.headers).get("authorization") === "Bearer made-up-right" ? Response.json({ data: [{ id: "chat" }] }) : new Response("{}", { status: 401 }));
+  try {
+    const at = await start();
+    const address = "http://gpu-box:11434/v1";
+    const pushed = vi.spyOn(at.bridge, "push");
+    const answers = () => pushed.mock.calls.map(([f]) => f as Record<string, unknown>).filter((f) => f.type === "model_server_key_entry");
+    const other = await at.connect("page", { origin: "http://localhost:3000" });
+    const panel = await at.connect("panel", { origin: "http://127.0.0.1:8188" });
+    other.send({ type: "save_model_server_key", cid: "x", address, value: "made-up-planted" });
+    await other.ask("x");
+    expect([modelServerKey(address), answers()]).toEqual([undefined, []]);
+    const steps: Array<[object, object]> = [
+      [{ type: "want_model_server_key" }, { entry: { id: "ollama:http://gpu-box:11434", label: "Ollama · gpu-box", set: false, masked: null, state: "missing" } }],
+      [{ value: "not a key" }, { ok: false }],
+      [{ value: "made-up-wrong" }, { ok: true, state: "refused" }],
+      [{ value: "made-up-right" }, { ok: true, state: "accepted" }],
+      [{ clear: true }, { ok: true, cleared: true }],
+    ];
+    for (const [i, [frame, answer]] of steps.entries()) {
+      panel.send({ type: "save_model_server_key", cid: String(i), address, ...frame });
+      await vi.waitFor(() => expect(answers()).toHaveLength(i + 1));
+      expect(answers()[i]).toMatchObject({ cid: String(i), ...answer });
+    }
+    expect(JSON.stringify(answers())).not.toContain("made-up-");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("a cancelled scan ends, and nothing comes back for it", async () => {
+  const at = await start();
+  const ended = vi.fn();
+  at.scan.mockImplementationOnce((_address, signal) => new Promise((done) => signal.addEventListener("abort", () => (ended(), done(FOUND)))));
+  const panel = await at.connect("panel", { origin: "http://127.0.0.1:8188" });
+  panel.send({ type: "scan_model_server", cid: "slow", address: "gpu-box" });
+  await vi.waitFor(() => expect(at.scan).toHaveBeenCalled());
+  const pushed = vi.spyOn(at.bridge, "push");
+  panel.send({ type: "cancel_model_server_scan", cid: "slow" });
+  await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+  await panel.ask("gpu-box");
+  expect(pushed.mock.calls.filter(([f]) => (f as { type: string }).type === "model_server_scan")).toHaveLength(1);
+});
+
+it("8 scans run at once, the newest of the others is next, and 40 wait", async () => {
+  const queue = new ScanQueue();
+  const ran: number[] = [];
+  const finish: Array<() => void> = [];
+  const results = Array.from({ length: 50 }, (_, i) => queue.run(() => (ran.push(i), new Promise<number>((done) => finish.push(() => done(i))))));
+  await new Promise((done) => setTimeout(done));
+  expect(ran).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  expect([await results[8], await results[9]]).toEqual([undefined, undefined]);
+  finish[0]();
+  await results[0];
+  await new Promise((done) => setTimeout(done));
+  expect(ran.slice(8)).toEqual([49]);
+});
+
+it("60 in 10 seconds, and then the next ones wait", async () => {
+  vi.useFakeTimers();
+  try {
+    const queue = new ScanQueue();
+    let ran = 0;
+    for (let i = 0; i < 60; i++) await queue.run(async () => ran++);
+    void queue.run(async () => ran++);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(ran).toBe(60);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(ran).toBe(61);
+  } finally {
+    vi.useRealTimers();
+  }
+});
