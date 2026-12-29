@@ -52,6 +52,7 @@ import {
   CLAUDE_CAPABILITIES,
 } from "./agent-backend.js";
 import { makeBlindNativeHook } from "./blind-native-gate.js";
+import { keyFileHook } from "./key-file-gate.js";
 import { claudePresetRequested, claudeSystemPrompt, CLAUDE_PROMPT_MODE_ENV } from "./claude-system-prompt.js";
 import { claudeSpawnEnv } from "../services/claude-user-settings.js";
 import type { Effort, ImageRef } from "./panel-agent.js";
@@ -742,7 +743,7 @@ export class ClaudeBackend implements AgentBackend {
       // The hook consults isBlind() per call, so a live toggle applies to the
       // NEXT tool call — no respawn required, unlike the env gate.
       hooks: {
-        PreToolUse: [{ hooks: [makeBlindNativeHook(this.deps.isBlind) as never] }],
+        PreToolUse: [{ hooks: [makeBlindNativeHook(this.deps.isBlind) as never, keyFileHook as never] }],
       },
       // Our own prompt, not the SDK's coding-tool preset (claude-system-prompt.ts).
       systemPrompt: claudeSystemPrompt(this.deps.systemAppend),

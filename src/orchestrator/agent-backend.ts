@@ -133,6 +133,23 @@ export interface AssistantUsage {
   cache_creation_input_tokens?: number | null;
 }
 
+/** A server for local models asks for a key, or with `refused` for another one. */
+export interface NeededKey {
+  address: string;
+  refused: boolean;
+}
+
+/** Auto loads none of the server's models by itself: each is large, or doesn't show its size. */
+export interface NeededModel {
+  address: string;
+  /** The one to suggest. None when there are several and none shows its size. */
+  model?: string;
+  /** Its size in bytes. */
+  size?: number;
+  /** The agent can use no other one there. */
+  only: boolean;
+}
+
 export type AgentEvent = (
   /** Session opened/continued; `model` is the SDK-reported active model, if any. */
   | { type: "session"; sessionId: string; model?: string }
@@ -199,6 +216,8 @@ export type AgentEvent = (
       rateLimit?: boolean;
       /** `message` is a finished sentence that says what to do, so it is shown alone. */
       finished?: boolean;
+      /** The server for local models wants a key, or another one. */
+      needsKey?: NeededKey;
     }
 ) & {
   /** Backend-minted TURN MARKER (#728): a monotonically increasing id (1 = the

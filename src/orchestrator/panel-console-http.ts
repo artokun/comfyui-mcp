@@ -25,7 +25,10 @@ import {
   slotShellProvidedKeys,
   unconfirmedSlotKeys,
   CREDENTIAL_SLOTS,
+  maskSecret,
 } from "../services/panel-secrets.js";
+import { clearModelServerKey, keyEntries, modelServerKey, saveModelServerKey, serverOfKeyEntry } from "../services/model-server-keys.js";
+import { setServerKey } from "./model-server-frames.js";
 import {
   clearPromptOverride,
   isKnownPrompt,
@@ -841,7 +844,7 @@ export function startPanelConsoleHttpServer(opts: {
     const path = (req.url ?? "/").split("?")[0];
     if (path === "/api/secrets") {
       if (!tokenOk(req, opts.token)) { sendJson(res, 401, { ok: false, error: "unauthorized" }); return; }
-      if (req.method === "GET") { sendJson(res, 200, { ok: true, slots: listPanelSecretsMasked() }); return; }
+      if (req.method === "GET") { sendJson(res, 200, { ok: true, slots: [...listPanelSecretsMasked(), ...keyEntries(maskSecret)] }); return; }
       if (req.method === "POST") {
         let body: any;
         try { body = await readJsonBody(req); } catch { sendJson(res, 400, { ok: false, error: "bad json" }); return; }
@@ -850,6 +853,13 @@ export function startPanelConsoleHttpServer(opts: {
         const clear = body?.clear === true;
         if (!slot || (!value && !clear)) {
           sendJson(res, 400, { ok: false, error: "slot and value required (or clear: true to revoke)" });
+          return;
+        }
+        const server = serverOfKeyEntry(slot);
+        if (server) {
+          // Not in .env: one key per server (services/model-server-keys.ts).
+          const { unusable, ...done } = await setServerKey(server, value, clear);
+          sendJson(res, done.ok ? 200 : unusable ? 400 : 500, { ...done, ...(unusable ? {} : { slot }) });
           return;
         }
         try {
@@ -1191,7 +1201,7 @@ export function startPanelConsoleHttpServer(opts: {
       sendFramedHtml(
         res,
         200,
-        credentialsHtml(CREDENTIAL_SLOTS, `http://${host}:${boundPort}`, opts.token ?? "", locale),
+        credentialsHtml([...CREDENTIAL_SLOTS, ...keyEntries(maskSecret)], `http://${host}:${boundPort}`, opts.token ?? "", locale),
       );
       return;
     }

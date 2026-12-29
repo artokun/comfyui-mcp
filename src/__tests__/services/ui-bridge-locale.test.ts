@@ -424,6 +424,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
+    fragment: "text: needsModelSay(needed, locale)",
+    why: "needsModelSay() in start-failure-notice.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
     fragment: "keySavedSay(name, origin, bridge.tabLocale(tab_id))",
     why: "keySavedSay() in services/provider-keys.ts is a trFor call in the tab's language",
   },
@@ -439,12 +444,12 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
-    fragment: `{ type: "say", text: build("en") }`,
+    fragment: `{ type: "say", text: build("en"), ...extra }`,
     why: "pushSayToConversation's own park path — `build` IS the translator",
   },
   {
     file: "orchestrator/index.ts",
-    fragment: `{ type: "say", text: build(bridge.tabLocale(t)) }`,
+    fragment: `{ type: "say", text: build(bridge.tabLocale(t)), ...extra }`,
     why: "pushSayToConversation's own fan-out — `build` IS the translator",
   },
   {
@@ -455,7 +460,7 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   {
     file: "orchestrator/index.ts",
     fragment: `{ type: "say", text: corrected }`,
-    why: "TRANSLATED ELSEWHERE (pending): bannerCorrection() in ready-banner.ts owns it; that file has no i18n yet",
+    why: "bannerCorrection() in ready-banner.ts trFor's it in the tab's language",
   },
   {
     file: "orchestrator/index.ts",
@@ -469,8 +474,8 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
-    fragment: "readyBannerText(backend, bannerLabel, customBaseUrl)",
-    why: "TRANSLATED ELSEWHERE (pending): ready-banner.ts owns the greeting; that file has no i18n yet",
+    fragment: "readyBannerText(backend, bannerLabel, serverAddressOf(backend), bridge.toldLocale(panelTab))",
+    why: "ready-banner.ts trFor's the greeting in the tab's language",
   },
   {
     file: "orchestrator/index.ts",

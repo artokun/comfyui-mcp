@@ -49,6 +49,10 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 });
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resetModelServerKeysForTests, saveModelServerKey } from "../../services/model-server-keys.js";
 import { CodexBackend } from "../../orchestrator/codex-backend.js";
 
 beforeEach(() => {
@@ -102,4 +106,17 @@ describe("CodexBackend spawn env (tool-secret scoping)", () => {
     }
     expect(found, "app-server args must include `-c notify=[]`").toBe(true);
   });
+});
+
+it("the key of a model server is in neither the environment nor the arguments", async () => {
+  vi.stubEnv("COMFYUI_MCP_ENV_FILE", join(mkdtempSync(join(tmpdir(), "codex-spawn-env-keys-")), ".env"));
+  try {
+    expect(saveModelServerKey("http://gpu-box:11434", "made-up-server-key")).toBe(true);
+    await new CodexBackend({}).prepare().catch(() => {}); // the fake child dies, as above
+    expect(hoisted.spawnEnvs[0]).toBeDefined();
+    expect(JSON.stringify([hoisted.spawnEnvs, hoisted.spawnArgs])).not.toContain("made-up-server-key");
+  } finally {
+    resetModelServerKeysForTests();
+    vi.unstubAllEnvs();
+  }
 });

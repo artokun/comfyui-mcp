@@ -18,7 +18,8 @@
       "lmstudio": "🟢 comfyui-mcp agent ready — {label} running locally via LM Studio (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
       "minimax": "🟢 comfyui-mcp agent ready — {label} on your MiniMax platform API key. Ask away.",
       "moonshot": "🟢 comfyui-mcp agent ready — {label} on your Moonshot platform (Kimi K3) API key. Ask away.",
-      "ollama": "🟢 comfyui-mcp agent ready — {label} running locally via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
+      "ollama": "🟢 comfyui-mcp agent ready — {label} on this computer via Ollama (no account, no API key). Small local models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
+      "ollama_remote": "🟢 comfyui-mcp agent ready — {label} on {server}. Small open models are slower and simpler than frontier ones — expect fewer frills. Ask away.",
       "openrouter": "🟢 comfyui-mcp agent ready — {label} via OpenRouter (hosted API, your OPENROUTER_API_KEY). Ask away.",
       "pi": "🟢 comfyui-mcp agent ready — {label} via the pi CLI on your own provider credential (found on this machine; pi checks it on your first message). Note: pi has no ComfyUI tools (no MCP) — it works with its own coding tools on the local workspace, not the panel canvas. Ask away."
     }
@@ -196,6 +197,7 @@
       "moonshot": "The background agent isn't responding — Moonshot (Kimi K3) couldn't start. Set MOONSHOT_API_KEY from platform.kimi.ai, then Disconnect → Connect to retry.",
       "ollama": "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.",
       "ollama_no_model": "Ollama is running, but it has no model yet. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal (`:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.",
+      "ollama_remote": "The background agent isn't responding: Ollama on {server} can't be reached. Check that it's running there and allows other computers, or pick another model.",
       "pi": "The background agent isn't responding — the pi CLI couldn't run `pi --list-models`. Install it from https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configure a provider (set a provider API key or run `pi` once and `/login`), then Disconnect → Connect to retry.",
       "qwen": "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry."
     },
@@ -214,6 +216,12 @@
       "runpod_open": "RunPod hasn't answered yet whether the pod at {to} is yours. Until then, the agent sends no login there and opens no secure connection for its panel. It keeps asking and goes on by itself.",
       "saved": "{key} was saved for {to}. If this isn't the address you meant, correct the address and enter the key again.",
       "saved_none": "{key} was saved, but no address is set for it yet. Set the address, then enter the key again."
+    },
+    "large_model": {
+      "only": "{server} has only one model for the agent, {model} ({size}). Auto doesn't load one above 20 GB unless you pick it.",
+      "only_unknown": "{server} has only one model for the agent, {model}, and doesn't say how large it is. Auto doesn't load it unless you pick it.",
+      "smallest": "{server} has only models that Auto doesn't load, because they are above 20 GB or don't show their size. The smallest is {model} ({size}). Pick one to use it.",
+      "unknown_sizes": "{server} doesn't say how large its models are, so Auto doesn't load one. Pick one in the model menu."
     },
     "llamacpp_no_jinja": "Your llama-server is running WITHOUT `--jinja`, so tool calling is disabled — every agent action would fail. Restart it with tool support: `llama-server -m <model>.gguf --jinja -c 16384` (current builds enable jinja by default; older ones need the flag), then Disconnect → Connect.",
     "llamacpp_small_context": "Your llama-server context is {tokens} tokens (launch flag -c). The agent's tool payload wants ≥16384 — below that, long turns silently truncate. Consider restarting with `-c 16384` or higher.",
@@ -270,11 +278,16 @@
       "runs": "{count} finished render result(s) could not be delivered ({runs}). Their outcome is UNDETERMINED from the agent's point of view — ask it to check `get_history (action:\"list\")` for those runs once it reconnects rather than assuming it saw them.",
       "withheld": "{count} further answer(s) on this tab belong to an earlier conversation that has since been replaced; they were never delivered either, but they are not shown here because they were not given to the conversation you are in now."
     },
+    "server_key": {
+      "missing": "{server} asks for a key. Add it under API Keys.",
+      "refused": "{server} doesn't accept the saved key. Enter the right one under API Keys."
+    },
     "start_failure": {
       "hint": {
         "custom": "Check the base URL and API key in Settings → Custom endpoint, then Disconnect → Connect to retry.",
         "generic": "Check the provider's credentials/login, then Disconnect → Connect to retry.",
         "key_provider": "Check your {provider} API key in the API Keys card ({env}), then Disconnect → Connect to retry.",
+        "ollama": "Then send a message to try again.",
         "openrouter": "Check your OpenRouter API key in the API Keys card (OPENROUTER_API_KEY), then Disconnect → Connect to retry."
       },
       "notice": "The {backend} agent could not start: {message} — {hint}"

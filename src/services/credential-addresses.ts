@@ -89,6 +89,24 @@ function isThisComputer(origin: string): boolean {
   return hostname === "localhost" || hostname === "[::1]" || hostname === "0.0.0.0" || hostname === "[::]" || /^127\.\d+\.\d+\.\d+$/.test(hostname) || isOwnAddress(hostname);
 }
 
+let named: { origin: string; name: string } | undefined;
+/** What the person calls the server in use. Shown in the chat, so without markup. */
+export function nameServer(address: string, name: unknown): void {
+  const origin = originOf(address);
+  const plain = typeof name === "string" ? name.replace(/\s+/g, " ").replace(/[\p{C}\x60*_[\]<>|\\]/gu, "").trim().slice(0, 60) : "";
+  named = origin && plain ? { origin, name: plain } : undefined;
+}
+
+/** What the person calls a server that isn't this computer, or its host, with the port unless
+ *  that is Ollama's. */
+export function remoteServerName(address: string): string | undefined {
+  const origin = originOf(address);
+  if (!origin || isThisComputer(origin)) return undefined;
+  if (named?.origin === origin) return named.name;
+  const { host, hostname, port } = new URL(origin);
+  return port === "11434" ? hostname : host;
+}
+
 // ── Addresses from the environment and the command line ─────────────────────
 
 const START_ENV = "COMFYUI_MCP_START_COMFYUI_ORIGIN";
@@ -337,6 +355,13 @@ export function mayCarry(name: AddressedCredential, address: string | URL | unde
   return pod !== undefined && record.pods.some((id) => id.toLowerCase() === pod);
 }
 
+/** Was this address set for the credential, at the start or by the person? Being on this
+ *  computer isn't enough, unlike in `mayCarry`. */
+export function isSetFor(name: AddressedCredential, address: string): boolean {
+  const origin = originOf(address);
+  return !!origin && (startOrigins(name).includes(origin) || entryOf(readRecord(), name).origins.includes(origin));
+}
+
 /** Of these credentials, those that aren't sent to this address and that the person hasn't
  *  been told about yet. They count as told from now on. */
 export function takeUntold<T extends AddressedCredential>(names: readonly T[], address: string): T[] {
@@ -381,4 +406,5 @@ export function resetCredentialAddressesForTests(): void {
   comfyuiStart.clear();
   unknownStart = undefined;
   redirectsSeen.clear();
+  named = undefined;
 }

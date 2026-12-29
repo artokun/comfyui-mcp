@@ -19,6 +19,7 @@
       "minimax": "🟢 Agente comfyui-mcp pronto — {label} com a sua chave de API da plataforma MiniMax. Pode perguntar.",
       "moonshot": "🟢 Agente comfyui-mcp pronto — {label} com a sua chave de API da plataforma Moonshot (Kimi K3). Pode perguntar.",
       "ollama": "🟢 Agente comfyui-mcp pronto — {label} rodando localmente via Ollama (sem conta e sem chave de API). Modelos locais pequenos são mais lentos e mais simples que os de ponta — espere menos recursos. Pode perguntar.",
+      "ollama_remote": "🟢 Agente comfyui-mcp pronto — {label} em {server}. Modelos abertos pequenos são mais lentos e mais simples que os de ponta — espere menos recursos. Pode perguntar.",
       "openrouter": "🟢 Agente comfyui-mcp pronto — {label} via OpenRouter (API hospedada, sua OPENROUTER_API_KEY). Pode perguntar.",
       "pi": "🟢 Agente comfyui-mcp pronto — {label} pela CLI do pi com as suas próprias credenciais de provedor (encontradas nesta máquina; o pi as verifica na sua primeira mensagem). Observação: o pi não tem ferramentas do ComfyUI (sem MCP) — ele trabalha com as próprias ferramentas de desenvolvimento no espaço de trabalho local, não no canvas do painel. Pode perguntar."
     }
@@ -195,6 +196,7 @@
       "minimax": "O agente em segundo plano não está respondendo — o MiniMax não conseguiu iniciar. Defina MINIMAX_API_KEY a partir de platform.minimax.io; depois Desconectar → Conectar para tentar de novo.",
       "moonshot": "O agente em segundo plano não está respondendo — o Moonshot (Kimi K3) não conseguiu iniciar. Defina MOONSHOT_API_KEY a partir de platform.kimi.ai; depois Desconectar → Conectar para tentar de novo.",
       "ollama": "O agente em segundo plano não está respondendo — o Ollama não está acessível. Suba-o com `ollama serve` e baixe o nosso modelo ajustado (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 treinado no conjunto de ferramentas do comfyui-mcp, o melhor modelo local da arena; `:12b` para cerca de 8 GB de VRAM); depois Desconectar → Conectar para tentar de novo.",
+      "ollama_remote": "O agente em segundo plano não está respondendo: não foi possível acessar o Ollama em {server}. Verifique se ele está em execução lá e se permite outros computadores, ou escolha outro modelo.",
       "ollama_no_model": "O Ollama está em execução, mas ainda não tem nenhum modelo. Execute `ollama pull artokun/gemma4-comfyui-mcp:e4b` em um terminal (`:12b` para cerca de 8 GB de VRAM); depois Desconectar → Conectar para tentar de novo.",
       "pi": "O agente em segundo plano não está respondendo — a CLI do pi não conseguiu executar `pi --list-models`. Instale a partir de https://pi.dev (`curl -fsSL https://pi.dev/install.sh | sh`), configure um provedor (defina uma chave de API de provedor ou rode `pi` uma vez e `/login`); depois Desconectar → Conectar para tentar de novo.",
       "qwen": "O agente em segundo plano não está respondendo — a CLI do Qwen Code não pôde ser iniciada. Verifique se o Qwen Code está instalado (npm i -g @qwen-code/qwen-code) e conectado (rode `qwen` uma vez e conclua o /auth, ou defina DASHSCOPE_API_KEY); depois Desconectar → Conectar para tentar de novo."
@@ -250,7 +252,8 @@
         "custom": "Confira a URL base e a chave de API em Configurações → Endpoint personalizado; depois Desconectar → Conectar para tentar de novo.",
         "generic": "Confira as credenciais / o login do provedor; depois Desconectar → Conectar para tentar de novo.",
         "key_provider": "Confira a sua chave de API do {provider} no cartão Chaves de API ({env}); depois Desconectar → Conectar para tentar de novo.",
-        "openrouter": "Confira a sua chave de API do OpenRouter no cartão Chaves de API (OPENROUTER_API_KEY); depois Desconectar → Conectar para tentar de novo."
+        "openrouter": "Confira a sua chave de API do OpenRouter no cartão Chaves de API (OPENROUTER_API_KEY); depois Desconectar → Conectar para tentar de novo.",
+        "ollama": "Depois, envie uma mensagem para tentar de novo."
       },
       "notice": "O agente {backend} não conseguiu iniciar: {message} — {hint}"
     },
@@ -287,6 +290,16 @@
       "runpod_open": "O RunPod ainda não respondeu se o pod em {to} é seu. Até lá, o agente não envia nenhum login para ele nem abre uma conexão segura para o painel. Ele continua perguntando e prossegue sozinho.",
       "saved": "{key} foi salva para {to}. Se não é esse o endereço que você queria, corrija o endereço e digite a chave novamente.",
       "saved_none": "{key} foi salva, mas ainda não há um endereço definido para ela. Defina o endereço e depois digite a chave novamente."
+    },
+    "server_key": {
+      "missing": "{server} pede uma chave. Adicione-a em Chaves de API.",
+      "refused": "{server} não aceita a chave salva. Digite a correta em Chaves de API."
+    },
+    "large_model": {
+      "only": "{server} só tem um modelo para o agente: {model} ({size}). O Auto não carrega um com mais de 20 GB, a menos que você o escolha.",
+      "only_unknown": "{server} só tem um modelo para o agente, {model}, e não mostra o tamanho dele. O Auto não o carrega, a menos que você o escolha.",
+      "smallest": "{server} só tem modelos que o Auto não carrega, porque passam de 20 GB ou não mostram o tamanho. O menor é {model} ({size}). Escolha um para usá-lo.",
+      "unknown_sizes": "{server} não mostra o tamanho dos modelos, então o Auto não carrega nenhum. Escolha um no menu de modelos."
     }
   }
 }

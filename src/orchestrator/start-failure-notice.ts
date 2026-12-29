@@ -30,7 +30,9 @@
  * and stay untranslated.
  */
 import { trFor } from "../i18n/index.js";
+import { remoteServerName } from "../services/credential-addresses.js";
 import { openAiKeyProvider } from "../services/openai-provider-registry.js";
+import type { NeededModel } from "./agent-backend.js";
 
 export const AGENT_KEY_SEP = "::";
 
@@ -73,11 +75,38 @@ export function startFailureHint(backend: string, locale = "en"): string {
       "Check the base URL and API key in Settings → Custom endpoint, then Disconnect → Connect to retry.",
     );
   }
+  // Its own message says what to do about the server.
+  if (backend === "ollama") return trFor(locale, "say.start_failure.hint.ollama", "Then send a message to try again.");
   return trFor(
     locale,
     "say.start_failure.hint.generic",
     "Check the provider's credentials/login, then Disconnect → Connect to retry.",
   );
+}
+
+/** A server for local models wants a key. The panel puts a button for it below this. */
+export function missingKeySay({ address, refused }: { address: string; refused: boolean }, locale = "en"): string {
+  const server = remoteServerName(address) ?? new URL(address).host;
+  return `⚠️ ${
+    refused
+      ? trFor(locale, "say.server_key.refused", "{server} doesn't accept the saved key. Enter the right one under API Keys.", { server })
+      : trFor(locale, "say.server_key.missing", "{server} asks for a key. Add it under API Keys.", { server })
+  }`;
+}
+
+/** Only models that Auto doesn't load by itself. The panel puts a button for `model` below this. */
+export function needsModelSay({ address, model, size, only }: NeededModel, locale = "en"): string {
+  const server = remoteServerName(address) ?? "Ollama";
+  const gb = size === undefined ? "" : `${(size / 1e9).toFixed(1)} GB`;
+  return `⚠️ ${
+    !model
+      ? trFor(locale, "say.large_model.unknown_sizes", "{server} doesn't say how large its models are, so Auto doesn't load one. Pick one in the model menu.", { server })
+      : !gb
+      ? trFor(locale, "say.large_model.only_unknown", "{server} has only one model for the agent, {model}, and doesn't say how large it is. Auto doesn't load it unless you pick it.", { server, model })
+      : only
+      ? trFor(locale, "say.large_model.only", "{server} has only one model for the agent, {model} ({size}). Auto doesn't load one above 20 GB unless you pick it.", { server, model, size: gb })
+      : trFor(locale, "say.large_model.smallest", "{server} has only models that Auto doesn't load, because they are above 20 GB or don't show their size. The smallest is {model} ({size}). Pick one to use it.", { server, model, size: gb })
+  }`;
 }
 
 /** An agent waits because npm is replacing our files. */

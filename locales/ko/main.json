@@ -19,6 +19,7 @@
       "minimax": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님의 MiniMax 플랫폼 API 키로 실행됩니다. 무엇이든 물어보세요.",
       "moonshot": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님의 Moonshot 플랫폼(Kimi K3) API 키로 실행됩니다. 무엇이든 물어보세요.",
       "ollama": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, Ollama로 로컬에서 실행됩니다 (계정도 API 키도 필요 없음). 작은 로컬 모델은 프런티어 모델보다 느리고 단순하니 기능이 적을 수 있습니다. 무엇이든 물어보세요.",
+      "ollama_remote": "🟢 comfyui-mcp 에이전트 준비 완료 — {server}의 {label}. 작은 오픈 모델은 프런티어 모델보다 느리고 단순하니 기능이 적을 수 있습니다. 무엇이든 물어보세요.",
       "openrouter": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, OpenRouter를 통해 실행됩니다 (호스팅 API, 회원님의 OPENROUTER_API_KEY). 무엇이든 물어보세요.",
       "pi": "🟢 comfyui-mcp 에이전트 준비 완료 — {label}, 회원님이 직접 등록한 제공자 자격 증명으로 pi CLI를 통해 실행됩니다 (이 컴퓨터에서 자격 증명을 찾았고, pi는 첫 메시지에서 이를 확인합니다). 참고: pi에는 ComfyUI 도구가 없습니다(MCP 없음) — 패널 캔버스가 아니라 로컬 작업 공간에서 자체 코딩 도구로 동작합니다. 무엇이든 물어보세요."
     }
@@ -195,6 +196,7 @@
       "minimax": "백그라운드 에이전트가 응답하지 않습니다 — MiniMax를 시작할 수 없습니다. platform.minimax.io 에서 발급한 MINIMAX_API_KEY 를 설정한 뒤, 연결 해제 → 연결로 다시 시도하세요.",
       "moonshot": "백그라운드 에이전트가 응답하지 않습니다 — Moonshot(Kimi K3)을 시작할 수 없습니다. platform.kimi.ai 에서 발급한 MOONSHOT_API_KEY 를 설정한 뒤, 연결 해제 → 연결로 다시 시도하세요.",
       "ollama": "백그라운드 에이전트가 응답하지 않습니다 — Ollama에 연결할 수 없습니다. `ollama serve` 로 실행하고 저희 파인튜닝 모델을 받으세요 (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — comfyui-mcp 도구 모음으로 학습한 gemma4이며 아레나 기준 최고의 로컬 모델입니다. VRAM 8GB 정도라면 `:12b`). 그런 다음 연결 해제 → 연결로 다시 시도하세요.",
+      "ollama_remote": "백그라운드 에이전트가 응답하지 않습니다. {server}의 Ollama에 연결할 수 없습니다. 그곳에서 실행 중이고 다른 컴퓨터의 연결을 허용하는지 확인하거나 다른 모델을 선택하세요.",
       "ollama_no_model": "Ollama는 실행 중이지만 아직 모델이 없습니다. 터미널에서 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 를 실행하세요 (VRAM 8GB 정도라면 `:12b`). 그런 다음 연결 해제 → 연결로 다시 시도하세요.",
       "pi": "백그라운드 에이전트가 응답하지 않습니다 — pi CLI가 `pi --list-models` 를 실행하지 못했습니다. https://pi.dev 에서 설치하고 (`curl -fsSL https://pi.dev/install.sh | sh`), 제공자를 설정한 뒤 (제공자 API 키를 설정하거나 `pi` 를 한 번 실행해 `/login`), 연결 해제 → 연결로 다시 시도하세요.",
       "qwen": "백그라운드 에이전트가 응답하지 않습니다 — Qwen Code CLI를 시작하지 못했습니다. Qwen Code가 설치되어 있고 (npm i -g @qwen-code/qwen-code) 로그인되어 있는지 확인한 뒤 (`qwen` 을 한 번 실행해 /auth 를 완료하거나 DASHSCOPE_API_KEY 를 설정), 연결 해제 → 연결로 다시 시도하세요."
@@ -250,7 +252,8 @@
         "custom": "설정 → 커스텀 엔드포인트에서 기본 URL과 API 키를 확인한 뒤, 연결 해제 → 연결로 다시 시도하세요.",
         "generic": "제공자의 자격 증명/로그인을 확인한 뒤, 연결 해제 → 연결로 다시 시도하세요.",
         "key_provider": "API 키 카드에서 {provider} API 키를 확인한 뒤 ({env}), 연결 해제 → 연결로 다시 시도하세요.",
-        "openrouter": "API 키 카드에서 OpenRouter API 키를 확인한 뒤 (OPENROUTER_API_KEY), 연결 해제 → 연결로 다시 시도하세요."
+        "openrouter": "API 키 카드에서 OpenRouter API 키를 확인한 뒤 (OPENROUTER_API_KEY), 연결 해제 → 연결로 다시 시도하세요.",
+        "ollama": "그런 다음 메시지를 보내 다시 시도하세요."
       },
       "notice": "{backend} 에이전트를 시작할 수 없습니다: {message} — {hint}"
     },
@@ -287,6 +290,16 @@
       "runpod_open": "{to}의 팟이 내 것인지 RunPod이 아직 응답하지 않았습니다. 그때까지 에이전트는 그곳으로 로그인 정보를 보내지 않고 패널용 보안 연결도 열지 않습니다. 에이전트가 계속 확인하고 저절로 이어서 진행합니다.",
       "saved": "{key}을(를) {to}용으로 저장했습니다. 의도한 주소가 아니라면 주소를 바로잡고 키를 다시 입력하세요.",
       "saved_none": "{key}을(를) 저장했지만 아직 주소가 설정되지 않았습니다. 주소를 설정한 다음 키를 다시 입력하세요."
+    },
+    "server_key": {
+      "missing": "{server}에 키가 필요합니다. API 키에서 추가하세요.",
+      "refused": "{server}에서 저장된 키를 받아들이지 않습니다. API 키에서 올바른 키를 입력하세요."
+    },
+    "large_model": {
+      "only": "{server}에서 에이전트가 쓸 수 있는 모델은 {model}({size})뿐입니다. 자동은 직접 선택하지 않은 20GB 초과 모델을 불러오지 않습니다.",
+      "only_unknown": "{server}에서 에이전트가 쓸 수 있는 모델은 {model}뿐인데 크기를 알 수 없습니다. 자동은 직접 선택하지 않으면 이 모델을 불러오지 않습니다.",
+      "smallest": "{server}에는 자동이 불러오지 않는 모델만 있습니다. 20GB보다 크거나 크기를 알 수 없기 때문입니다. 가장 작은 모델은 {model}({size})입니다. 사용할 모델을 선택하세요.",
+      "unknown_sizes": "{server}에서 모델 크기를 알려 주지 않아 자동이 아무것도 불러오지 않습니다. 모델 메뉴에서 선택하세요."
     }
   }
 }
