@@ -379,6 +379,7 @@ import {
   DEFAULT_OLLAMA_MODEL,
   lmstudioModelState,
   ollamaModelState,
+  openaiModelState,
   type LocalModelState,
 } from "../services/local-model-choice.js";
 import { ollamaMaySlowRender, unloadOllamaForRender, warmOllama } from "../services/ollama-vram.js";
@@ -3181,6 +3182,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // spawn-time env var could not: setModel is live and never respawns, so
       // it would stamp reports with the model the user switched AWAY from.
       if (state === "working") republishAgentIdentity(key);
+      if (state === "working" && backendOf(key) === "ollama") rememberOllamaModel(key);
       pushToConversation(key, { type: "turn", state });
     },
     // Live extended-thinking token count → "thinking… (N)" indicator.
@@ -4199,13 +4201,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
 
   // What Ollama and LM Studio can really answer with, as of the last model probe.
   const localModels = new Map<string, LocalModelState>();
-  const settlesLocalModel = (backend: string): boolean =>
-    (backend === "ollama" && ollamaApi === "ollama") || backend === "lmstudio";
+  const settlesLocalModel = (backend: string): boolean => backend === "ollama" || backend === "lmstudio";
+  /** The server on which Auto last settled for a model. */
+  let ollamaSettledAt = "";
+  const lastOllamaModel = () => getAgentSettings().ollamaLastModels?.[modelServerId(ollamaAt()) ?? ""];
 
-  function localModelState(backend: string, chosen: string | undefined, inUse?: string): Promise<LocalModelState> {
-    return backend === "ollama"
-      ? ollamaModelState({ address: ollamaAddress(ollamaBaseUrl), chosen, inUse, preferred: getAgentSettings().preferredModels })
-      : lmstudioModelState({ address: LMSTUDIO_BASE_URL, chosen, inUse });
+  async function localModelState(backend: string, chosen: string | undefined, inUse?: string): Promise<LocalModelState> {
+    if (backend !== "ollama") return lmstudioModelState({ address: LMSTUDIO_BASE_URL, chosen, inUse });
+    const q = { chosen, inUse, lastUsed: lastOllamaModel(), preferred: getAgentSettings().preferredModels };
+    if (ollamaApi === "ollama") return ollamaModelState({ address: ollamaAddress(ollamaBaseUrl), ...q });
+    return openaiModelState(chosen ? [] : (await scanOllamaServer(ollamaAt())).models, q);
   }
 
   /** Without a choice of the person's own, use a model the server has. */
@@ -4214,8 +4219,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     const chosen = () => manager.modelOverrideFor(key) ?? (backend === "ollama" ? ollamaModelChoice : lmstudioModelChoice);
     const current = () => (backend === "ollama" ? ollamaModel : lmstudioModel);
     // A running conversation keeps its model, or it would change without being told.
-    const state = await localModelState(backend, chosen(), manager.hasLiveAgent(key) ? current() : undefined);
+    // On another server Auto decides anew.
+    const at = backend === "ollama" ? ollamaAt() : "";
+    const state = await localModelState(backend, chosen(), manager.hasLiveAgent(key) && (backend !== "ollama" || at === ollamaSettledAt) ? current() : undefined);
+    if (backend === "ollama") {
+      if (at !== ollamaAt()) return; // moved meanwhile, and that asks again
+      ollamaSettledAt = at;
+    }
     localModels.set(backend, state);
+    // Auto found nothing it may load. The model of another server must not be loaded instead.
+    if (backend === "ollama" && state.kind === "too-big" && !chosen()) ollamaModel = DEFAULT_OLLAMA_MODEL;
     if (state.kind !== "ready" || chosen()) return;
     if (state.model === current()) return;
     if (backend === "ollama") ollamaModel = state.model;
@@ -4225,6 +4238,42 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     manager.restartForProviderKey(key);
   }
 
+  /** For Auto, which goes back to it. A large one counts only if the person picked it by name:
+   *  Auto may use one that is loaded, but never load it. */
+  function rememberOllamaModel(key: string): void {
+    const server = modelServerId(ollamaAt());
+    const chosen = manager.modelOverrideFor(key) ?? ollamaModelChoice;
+    const state = localModels.get("ollama");
+    if (!server || (!chosen && (state?.kind !== "ready" || state.big))) return;
+    const used = chosen ?? ollamaModel;
+    const { [server]: before, ...others } = getAgentSettings().ollamaLastModels ?? {};
+    if (before === used) return;
+    setAgentSettings({ ollamaLastModels: Object.fromEntries([...Object.entries(others).slice(-49), [server, used]]) });
+  }
+
+  /** The person picked "Auto" for Ollama: the model they picked before no longer counts. */
+  function dropOllamaPick(): void {
+    const key = sharedKeyFor("ollama");
+    const picked = manager.clearModelOverride(key);
+    if (process.env.COMFYUI_MCP_OLLAMA_MODEL) {
+      if (picked && picked !== ollamaModel) manager.restartForProviderKey(key);
+      return;
+    }
+    // What a running agent uses, so that another model restarts it.
+    ollamaModel = picked ?? ollamaModel;
+    ollamaModelChoice = undefined;
+    setAgentSettings({ ollama: { model: undefined, modelAt: undefined } });
+    ollamaSettledAt = "";
+    modelsByBackend.delete("ollama");
+  }
+
+  async function settleOllamaAuto(tabId: string): Promise<void> {
+    await ensureModels("ollama");
+    for (const { tab_id } of bridge.tabs()) if (backendForTab(tab_id) === "ollama") pushModels(tab_id);
+    pushReadiness(tabId);
+    if (backendForTab(tabId) === "ollama") sayLocalModelProblem(tabId, "ollama", localModels.get("ollama"));
+  }
+
   /** The person picked an installed model while their saved one is gone. Save the pick, or
    *  the desktop app, which can't see the panel's menu, keeps asking for the old one. */
   async function replaceMissingChoice(backend: string, picked: string): Promise<void> {
@@ -4232,7 +4281,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (ollama ? process.env.COMFYUI_MCP_OLLAMA_MODEL : process.env.COMFYUI_MCP_LMSTUDIO_MODEL) return;
     const saved = ollama ? ollamaModelChoice : lmstudioModelChoice;
     if (!saved || saved === picked || (await localModelState(backend, saved)).kind !== "missing") return;
-    setAgentSettings(ollama ? { ollama: { model: picked } } : { lmstudio: { model: picked } });
+    setAgentSettings(ollama ? { ollama: { model: picked, modelAt: ollamaBaseUrl ?? "" } } : { lmstudio: { model: picked } });
     if (ollama) ollamaModelChoice = ollamaModel = picked;
     else lmstudioModelChoice = lmstudioModel = picked;
     logger.info(`[panel-orchestrator] ${backend} saved model ${saved} is gone → saved the picked ${picked}`);
@@ -4253,6 +4302,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       ? trFor(locale, "say.local_model.no_tools", "None of the models installed in Ollama can use tools, so the agent can't work with them: {models}. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal, then Disconnect → Connect.", { models })
       : state.kind === "cloud-only"
       ? trFor(locale, "say.local_model.cloud_only", "Ollama only has cloud models: {models}. They send your chat to Ollama's servers, so none is picked for you. Choose one in the model menu, or run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal for a local one, then Disconnect → Connect.", { models })
+      : state.kind === "too-big"
+      ? trFor(locale, "say.local_model.too_big", "Auto doesn't load a model that is larger than 20 GB or doesn't show its size, and Ollama has no other one for the agent. Pick one in the model menu: {models}.", { models })
       : backend === "ollama"
       ? trFor(locale, "say.degraded.ollama_no_model", "Ollama is running, but it has no model yet. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal (`:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
       : trFor(locale, "say.local_model.lmstudio_none", "LM Studio is running, but it offers no chat model. Search for artokun/gemma4-comfyui-mcp in LM Studio, download and load it, then Disconnect → Connect.");
@@ -4315,16 +4366,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           ...(m.supportedEffortLevels ? { supportedEffortLevels: m.supportedEffortLevels } : {}),
         }));
         if (settlesLocalModel(backend)) await settleLocalModel(backend);
-        // An OpenAI-compatible server names its models itself, so the default is hardly ever
-        // among them. One that is loaded answers at once.
-        if (backend === "ollama" && ollamaApi === "openai" && !ollamaModelChoice) {
-          const usable = (await scanOllamaServer(ollamaAt())).models.filter((m) => m.tools !== false && !m.cloud);
-          const wanted = (usable.find((m) => m.loaded) ?? usable.find((m) => m.id === DEFAULT_OLLAMA_MODEL) ?? usable[0])?.id;
-          if (wanted && !usable.some((m) => m.id === ollamaModel)) {
-            ollamaModel = wanted;
-            manager.restartForProviderKey(sharedKeyFor(backend));
-          }
-        }
         // llama.cpp ships no sane hardcoded default (the model is whatever the user
         // launched) — adopt the server's first offering when unset. llama-server
         // serves exactly one model, so this IS the model.
@@ -4391,7 +4432,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (backend === "pi") return piModel;
     if (backend === "grok") return grokModel;
     if (backend === "qwen") return qwenModel;
-    if (backend === "ollama") return ollamaModel;
+    if (backend === "ollama") {
+      // On Auto there is none while the server hasn't answered, or when it has none for Auto.
+      const none = ollamaSettledAt !== ollamaAt() || localModels.get("ollama")?.kind === "too-big";
+      return !ollamaModelChoice && none ? undefined : ollamaModel;
+    }
     if (backend === "openrouter") return openrouterModel;
     if (backend === "lmstudio") return lmstudioModel || undefined;
     if (backend === "llamacpp") return llamacppModel || undefined;
@@ -4693,6 +4738,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           lmstudio: manager.modelOverrideFor(sharedKeyFor("lmstudio")) ?? lmstudioModelChoice,
         },
         preferredModels: getAgentSettings().preferredModels,
+        ollamaLastModel: lastOllamaModel(),
         lmstudioBaseUrl: LMSTUDIO_BASE_URL,
         llamacppBaseUrl: LLAMACPP_BASE_URL,
       })
@@ -5336,9 +5382,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         const models = await ensureModels(backend);
         if (!currentProbe()) return;
         let local = settlesLocalModel(backend) ? localModels.get(backend) : undefined;
-        if (local && (local.kind !== "ready" || local.insteadOf)) {
-          // A panel sends its saved pick right after it gets the model list. Wait for
-          // that, or we would talk about a model the person didn't pick.
+        if (local && (local.kind !== "ready" || local.insteadOf || isOl)) {
+          // A panel sends its settings and its saved pick right after this. Wait for them, or
+          // we would talk about a server or a model the person didn't pick.
           await new Promise((done) => setTimeout(done, 500));
           const picked = manager.modelOverrideFor(key);
           if (picked) local = await localModelState(backend, picked);
@@ -5739,6 +5785,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       });
       const addressBefore = { ollama: ollamaBaseUrl, custom: customBaseUrl };
       let ollamaChanged = false;
+      let ollamaAuto = false;
       if (Array.isArray(cfg.preferred_models)) {
         // The panel re-sends set_config on EVERY heartbeat. Only apply + re-push on
         // an ACTUAL change — otherwise re-pushing models makes the panel re-send,
@@ -5759,14 +5806,20 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       }
       if (cfg.ollama && typeof cfg.ollama === "object") {
         const o = cfg.ollama as { model?: unknown; api?: unknown; base_url?: unknown; num_ctx?: unknown };
-        const patch: { model?: string; api?: "ollama" | "openai"; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
+        const patch: { model?: string; modelAt?: string; api?: "ollama" | "openai"; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
         // Only count a field as changed when it's env-unset AND the value actually
         // differs from the current one — so a repeated identical heartbeat config is
         // a no-op (no re-push, no loop). An env override wins and never "changes".
         let changed = false;
         if (typeof o.model === "string" && o.model.trim()) {
           patch.model = o.model.trim();
+          patch.modelAt = typeof o.base_url === "string" ? o.base_url.trim() : undefined;
           if (!process.env.COMFYUI_MCP_OLLAMA_MODEL && patch.model !== ollamaModelChoice) { changed = true; ollamaModelChoice = ollamaModel = patch.model; }
+        }
+        // Auto on this server, picked together with it.
+        if (typeof o.model === "string" && !o.model.trim() && typeof o.base_url === "string") {
+          dropOllamaPick();
+          ollamaChanged = ollamaAuto = true;
         }
         if (o.api === "openai" || o.api === "ollama") {
           patch.api = o.api;
@@ -5865,6 +5918,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           );
         }
       }
+      // What was picked or used on the other server must not be loaded on this one. A panel
+      // with a pick for this one sends it.
+      if (ollamaBaseUrl !== addressBefore.ollama) {
+        const { modelAt } = getAgentSettings().ollama ?? {};
+        if (modelAt !== undefined && modelAt !== (ollamaBaseUrl ?? "")) dropOllamaPick();
+        else manager.clearModelOverride(sharedKeyFor("ollama"));
+        ollamaModel = ollamaModelChoice ?? DEFAULT_OLLAMA_MODEL;
+      }
       // A running agent keeps the address and the key it started with, so it starts again.
       if (confirmed.includes("ollama") || ollamaBaseUrl !== addressBefore.ollama) restartProvider("ollama");
       if (confirmed.includes("custom") || customBaseUrl !== addressBefore.custom) restartProvider("custom");
@@ -5872,6 +5933,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         modelsByBackend.delete("ollama");
         pushModels(event.tab_id);
       }
+      if (ollamaAuto) void trackWork(() => settleOllamaAuto(event.tab_id!));
       // Another server may be the first one that answers, and the picker shows which is in use.
       if (ollamaBaseUrl !== addressBefore.ollama) {
         readyBanners.chosen(bridge.tabSocketKey(event.tab_id));
@@ -6303,6 +6365,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             ? event.effort
             : undefined;
       void trackWork(async () => {
+        const picked = manager.modelOverrideFor(sharedKeyFor("ollama")) ?? ollamaModelChoice;
+        if (event.auto === true && picked && backendForTab(tabId) === "ollama") {
+          dropOllamaPick();
+          await settleOllamaAuto(tabId);
+        }
         let nextModel = reqModel;
         // Guard: never switch to a model the account can't use — an unknown id
         // makes the SDK session hang on init. (Defense in depth; the panel only
@@ -6785,6 +6852,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (event.type === "forget_model_server" || event.type === "restore_model_server") {
       const { address } = event as { address?: unknown };
       if (typeof address === "string") (event.type === "forget_model_server" ? forgetModelServer : restoreModelServer)(address);
+      if (typeof address === "string" && event.type === "forget_model_server") {
+        const { [modelServerId(address) ?? ""]: gone, ...ollamaLastModels } = getAgentSettings().ollamaLastModels ?? {};
+        if (gone) setAgentSettings({ ollamaLastModels });
+      }
       return;
     }
 

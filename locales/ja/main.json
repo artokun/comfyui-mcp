@@ -207,6 +207,7 @@
     "local_agent_resumed": "レンダーが終わり、ローカルのエージェントが戻ってきました。キューに入れたメッセージにこれから答えます。",
     "local_model": {
       "cloud_only": "Ollama にはクラウドモデルしかありません: {models}。チャットが Ollama のサーバーに送信されるため、自動では選択しません。モデルメニューで選ぶか、ローカルモデルを使うにはターミナルで `ollama pull artokun/gemma4-comfyui-mcp:e4b` を実行し、切断 → 接続してください。",
+      "too_big": "自動では、20 GB を超えるモデルやサイズがわからないモデルは読み込みません。Ollama にはエージェントが使えるほかのモデルがありません。モデルメニューで選んでください: {models}。",
       "default_missing": "{model} が Ollama にインストールされていないため、{used} を使います。モデルメニューで別のモデルを選べます。",
       "lmstudio_none": "LM Studio は起動していますが、チャットモデルがありません。LM Studio で artokun/gemma4-comfyui-mcp を検索し、ダウンロードして読み込んでから、切断 → 接続してください。",
       "missing": "選択したモデル {model} は {server} で利用できません。モデルメニューで別のモデルを選んでください: {models}。{model} を使い続けるには {server} にインストールし、切断 → 接続してください。",

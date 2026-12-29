@@ -9,14 +9,32 @@
 
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { comfyuiEnvFilePath } from "../env-file.js";
+import { ValidationError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { assertNotWritingRealHomeInTests } from "./test-isolation-guard.js";
 
 export function modelServerKeysPath(): string {
   return join(dirname(comfyuiEnvFilePath()), "model-server-keys.json");
+}
+
+/** Under this name or any other, such as a link. */
+export function isKeyFile(path: string, keyFile = modelServerKeysPath()): boolean {
+  const [a, b] = [path, keyFile].map((file) => statSync(file, { throwIfNoEntry: false }));
+  return !!a && !!b && a.ino === b.ino && a.dev === b.dev;
+}
+
+/** For the tools that open a file the agent names: neither this file nor .env is one for it. */
+export function refuseKeyFile(path: string): void {
+  let held = false;
+  try {
+    held = isKeyFile(path) || isKeyFile(path, comfyuiEnvFilePath());
+  } catch {
+    /* it can't be opened either */
+  }
+  if (held) throw new ValidationError("That file holds the user's keys, so no tool opens it.");
 }
 
 /** One server, with or without /v1. Undefined when it is no web address. */

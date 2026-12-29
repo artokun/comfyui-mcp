@@ -207,6 +207,7 @@
     "local_agent_resumed": "İşleme bitti — yerel aracı geri döndü. Sıradaki mesajınızı şimdi yanıtlıyorum.",
     "local_model": {
       "cloud_only": "Ollama'da yalnızca bulut modelleri var: {models}. Bunlar sohbetinizi Ollama'nın sunucularına gönderir, bu yüzden sizin yerinize hiçbiri seçilmez. Model menüsünden birini seçin ya da yerel bir model için bir terminalde `ollama pull artokun/gemma4-comfyui-mcp:e4b` komutunu çalıştırın, sonra Bağlantıyı kes → Bağlan.",
+      "too_big": "Otomatik, 20 GB'den büyük olan veya boyutunu göstermeyen bir modeli yüklemez ve Ollama'da ajan için başka model yok. Model menüsünden birini seçin: {models}.",
       "default_missing": "{model} Ollama'da kurulu değil, bu yüzden {used} kullanıyorum. Model menüsünden başka birini seçebilirsiniz.",
       "lmstudio_none": "LM Studio çalışıyor, ancak hiçbir sohbet modeli sunmuyor. LM Studio'da artokun/gemma4-comfyui-mcp modelini arayın, indirip yükleyin, sonra Bağlantıyı kes → Bağlan.",
       "missing": "Seçtiğiniz {model} modeli {server} içinde yok. Model menüsünden başka birini seçin: {models}. {model} ile devam etmek için onu {server} içine kurun, sonra Bağlantıyı kes → Bağlan.",

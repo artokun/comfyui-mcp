@@ -15,6 +15,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import { refuseKeyFile } from "./model-server-keys.js";
 import {
   config,
   getComfyUIBaseUrl,
@@ -279,6 +280,7 @@ function parseManifestText(path: string, text: string): unknown {
 }
 
 export async function loadManifestFile(path: string): Promise<ComfyManifest> {
+  refuseKeyFile(path);
   const info = await stat(path);
   if (info.size > MAX_MANIFEST_BYTES) {
     throw new ValidationError(

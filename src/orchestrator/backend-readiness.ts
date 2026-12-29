@@ -65,6 +65,8 @@ export type BackendDiscoveryOptions = {
   /** The person's own model per local server, and the ones they pinned for Ollama. */
   chosenModels?: { ollama?: string; lmstudio?: string };
   preferredModels?: string[];
+  /** The model last used on Ollama's server, which Auto goes back to. */
+  ollamaLastModel?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 };
@@ -344,7 +346,7 @@ export async function discoverBackendAvailability(
   const [ollamaModels, lmstudioModels] = await Promise.all([
     options.ollamaApi === "openai"
       ? undefined
-      : checks.get("ollama")!.then((up) => up ? ollamaModelState({ address: ollamaBase, chosen: chosen?.ollama, preferred: options.preferredModels, timeoutMs, fetchImpl }) : undefined),
+      : checks.get("ollama")!.then((up) => up ? ollamaModelState({ address: ollamaBase, chosen: chosen?.ollama, preferred: options.preferredModels, lastUsed: options.ollamaLastModel, timeoutMs, fetchImpl }) : undefined),
     checks.get("lmstudio")!.then((up) => up ? lmstudioModelState({ address: lmstudioBase, chosen: chosen?.lmstudio, timeoutMs, fetchImpl }) : undefined),
     ...[...checks].map(async ([backend, check]) => { live.set(backend, await check); }),
   ]);

@@ -207,6 +207,7 @@
     "local_agent_resumed": "Renderização concluída — o agente local voltou. Vou responder agora à sua mensagem que estava na fila.",
     "local_model": {
       "cloud_only": "O Ollama só tem modelos na nuvem: {models}. Eles enviam seu chat para os servidores do Ollama, por isso nenhum é escolhido por você. Escolha um no menu de modelos ou execute `ollama pull artokun/gemma4-comfyui-mcp:e4b` em um terminal para ter um local; depois Desconectar → Conectar.",
+      "too_big": "O Auto não carrega um modelo com mais de 20 GB ou que não mostre o tamanho, e o Ollama não tem outro para o agente. Escolha um no menu de modelos: {models}.",
       "default_missing": "{model} não está instalado no Ollama, então estou usando {used}. Você pode escolher outro no menu de modelos.",
       "lmstudio_none": "O LM Studio está em execução, mas não oferece nenhum modelo de chat. Procure artokun/gemma4-comfyui-mcp no LM Studio, baixe e carregue o modelo; depois Desconectar → Conectar.",
       "missing": "O modelo que você escolheu, {model}, não está disponível no {server}. Escolha outro no menu de modelos: {models}. Para continuar com {model}, instale-o no {server}; depois Desconectar → Conectar.",

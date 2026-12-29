@@ -2941,6 +2941,13 @@ export class PanelAgentManager {
     return this.modelByKey.get(tabId);
   }
 
+  /** The person picked "Auto": the picker's model no longer counts. Returns that model. */
+  clearModelOverride(tabId: string): string | undefined {
+    const model = this.modelByKey.get(tabId);
+    this.modelByKey.delete(tabId);
+    return model;
+  }
+
   /** The reasoning effort this key runs at — its picker override when set, else
    *  the shared default. Unlike {@link modelOverrideFor} this folds the default
    *  in, because there is no second source to fall back to: the caller (the

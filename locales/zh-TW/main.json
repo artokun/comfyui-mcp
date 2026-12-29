@@ -207,6 +207,7 @@
     "local_agent_resumed": "算圖完成，本機代理程式回來了。現在回覆你排隊中的訊息。",
     "local_model": {
       "cloud_only": "Ollama 中只有雲端模型：{models}。它們會把你的聊天內容傳送到 Ollama 的伺服器，因此不會自動替你選擇。請在模型選單中選擇一個，或在終端機執行 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 安裝本機模型，然後依序「中斷連線」→「連線」。",
+      "too_big": "「自動」不會載入大於 20 GB 或未顯示大小的模型，而 Ollama 中沒有其他可供代理使用的模型。請在模型選單中選擇一個：{models}。",
       "default_missing": "Ollama 中沒有安裝 {model}，因此我使用 {used}。你可以在模型選單中另選一個。",
       "lmstudio_none": "LM Studio 正在執行，但沒有提供任何聊天模型。請在 LM Studio 中搜尋 artokun/gemma4-comfyui-mcp，下載並載入，然後依序「中斷連線」→「連線」。",
       "missing": "你選擇的模型 {model} 在 {server} 中無法使用。請在模型選單中另選一個：{models}。若要繼續使用 {model}，請在 {server} 中安裝它，然後依序「中斷連線」→「連線」。",

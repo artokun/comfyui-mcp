@@ -86,7 +86,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "../../orchestrator/panel-console-http.js";
-import { modelServerKey, modelServerKeysPath, noteModelServerKey, resetModelServerKeysForTests } from "../../services/model-server-keys.js";
+import { forgetModelServer, modelServerKey, modelServerKeysPath, noteModelServerKey, resetModelServerKeysForTests } from "../../services/model-server-keys.js";
 import { DEFAULT_PANEL_BRIDGE_PORT } from "../../services/bridge-ports.js";
 
 const TOKEN = "test-console-token";
@@ -421,12 +421,17 @@ describe("console /api/secrets", () => {
       expect(await post({ value: "wrong-made-up" })).toMatchObject([200, { ok: true, masked: "wron…-up", state: "refused" }]);
       expect(await post({ value: "right-made-up" })).toMatchObject([200, { ok: true, state: "accepted" }]);
       expect(await entry()).toMatchObject({ set: true, masked: "righ…-up", state: "accepted" });
+      for (const page of ["api/secrets", "credentials"]) {
+        expect(await (await fetch(`${base()}/${page}?token=${TOKEN}`)).text(), page).not.toContain("right-made-up");
+      }
       expect(await (await fetch(`${base()}/credentials?token=${TOKEN}`)).text()).toContain(slot);
       expect((await post({ value: "two\nlines" }))[0]).toBe(400);
       expect(modelServerKey(server)).toBe("right-made-up");
       expect(existsSync(envPath)).toBe(false); // not in the file that the agent programs inherit
       expect(await post({ clear: true })).toMatchObject([200, { ok: true, cleared: true }]);
       expect(await entry()).toMatchObject({ set: false, state: "missing" });
+      forgetModelServer(server);
+      expect(await entry()).toBeUndefined();
     } finally {
       await new Promise((done) => locked.close(done));
       rmSync(modelServerKeysPath(), { force: true });

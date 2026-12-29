@@ -15,7 +15,10 @@ All notable changes to this project are documented here. This project adheres to
 
 #### Changed
 - The greeting names the computer that Ollama runs on. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
-- Without a model of your choice, Ollama on another computer answers with the model that is already loaded there.
+- On **Auto**, Ollama on another computer answers with the model that is loaded there. If none is, it takes the one you last used on that server, then one you pinned, then our own model, then the smallest. On this computer our own model still comes first.
+- **Auto** no longer loads an Ollama model larger than 20 GB unless you picked or pinned it before. If there is no other, the chat asks you to pick one. This also applies to Ollama on this computer.
+- Choosing **Auto** for Ollama now takes effect at once. Before, the model you had picked stayed in use.
+- ComfyUI-MCP's tools, and Claude's own file tools, refuse to open the file with the keys of your model servers.
 
 #### Fixed
 - An OpenAI-style server that needs a key counts as available for Ollama. The check used to ask it without the key.

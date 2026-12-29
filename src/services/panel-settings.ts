@@ -28,6 +28,8 @@ export interface NsfwConsent {
 export interface OllamaAgentConfig {
   /** Default model tag/id (e.g. "gemma4:12b", "xiaomi/mimo-v2.5"). */
   model?: string;
+  /** The address `model` was picked on, together with it. On another server it doesn't count. */
+  modelAt?: string;
   /** "ollama" (local /api/chat) or "openai" (any OpenAI-compatible endpoint). */
   api?: "ollama" | "openai";
   /** Endpoint base URL (e.g. https://openrouter.ai/api/v1, incl. /v1). */
@@ -51,6 +53,8 @@ export interface AgentSettings {
   /** User-curated model ids pinned to the top of the panel's model picker. */
   preferredModels?: string[];
   ollama?: OllamaAgentConfig;
+  /** The model last used on each of Ollama's servers, by address. "Auto" goes back to it. */
+  ollamaLastModels?: Record<string, string>;
   /** LM Studio provider (issue #160) — same shape; api/baseUrl unused today
    *  (fixed openai dialect + COMFYUI_MCP_LMSTUDIO_HOST) but kept for #162. */
   lmstudio?: OllamaAgentConfig;
@@ -417,6 +421,7 @@ export function setAgentSettings(patch: AgentSettings): AgentSettings {
   if (patch.ollama !== undefined) {
     next.ollama = { ...prev.ollama, ...patch.ollama };
   }
+  if (patch.ollamaLastModels !== undefined) next.ollamaLastModels = patch.ollamaLastModels;
   if (patch.lmstudio !== undefined) {
     next.lmstudio = { ...prev.lmstudio, ...patch.lmstudio };
   }

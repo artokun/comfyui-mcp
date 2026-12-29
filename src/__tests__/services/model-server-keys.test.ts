@@ -1,9 +1,12 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearModelServerKey, forgetModelServer, keyEntries, modelServerId, modelServerKey, modelServerKeysPath, noteModelServerKey, onModelServerKeyChanged, resetModelServerKeysForTests, restoreModelServer, saveModelServerKey, serverOfKeyEntry } from "../../services/model-server-keys.js";
-import { maskSecret } from "../../services/panel-secrets.js";
+import { keyFileHook } from "../../orchestrator/key-file-gate.js";
+import { uploadImage } from "../../services/image-management.js";
+import { loadManifestFile } from "../../services/manifest.js";
+import { buildAgentSpawnEnv, buildComfyuiMcpEnv, maskSecret } from "../../services/panel-secrets.js";
 import { endpointKey, scanOllamaServer } from "../../services/provider-keys.js";
 import { logger } from "../../utils/logger.js";
 
@@ -80,7 +83,46 @@ it("a broken file is left alone, and neither it nor a key gets into the log", ()
 it("the keys never reach process.env, which child processes inherit", () => {
   saveModelServerKey(A, "made-up-a");
   expect(existsSync(modelServerKeysPath())).toBe(true);
-  expect(Object.values(process.env)).not.toContain("made-up-a");
+  for (const env of [process.env, buildAgentSpawnEnv(), buildComfyuiMcpEnv({})]) expect(JSON.stringify(env)).not.toContain("made-up-a");
+});
+
+describe("the agent's tools can't open the file", () => {
+  const refused = /holds the user's keys/;
+  it("ours refuse it, under another name too, and .env with it", async () => {
+    saveModelServerKey(A, "made-up-a");
+    writeFileSync(join(home, ".env"), "X=1");
+    symlinkSync(modelServerKeysPath(), join(home, "picture.png"));
+    linkSync(modelServerKeysPath(), join(home, "graph.json"));
+    for (const file of [modelServerKeysPath(), join(home, ".env"), join(home, "picture.png"), join(home, "graph.json")]) {
+      await expect(uploadImage(file, "x.png"), file).rejects.toThrow(refused);
+      await expect(loadManifestFile(file), file).rejects.toThrow(refused);
+    }
+    writeFileSync(join(home, "other.json"), "{}");
+    await expect(loadManifestFile(join(home, "other.json"))).resolves.toBeDefined();
+  });
+
+  it("Claude's own are stopped before they read or search it", async () => {
+    saveModelServerKey(A, "made-up-a");
+    symlinkSync(modelServerKeysPath(), join(home, "notes.txt"));
+    mkdirSync(join(home, "work"));
+    const denied = async (tool_name: string, tool_input: object, cwd = join(home, "work")) =>
+      "hookSpecificOutput" in (await keyFileHook({ hook_event_name: "PreToolUse", tool_name, tool_input, cwd }));
+    for (const [tool, input] of [
+      ["Read", { file_path: modelServerKeysPath() }],
+      ["Read", { file_path: join(home, "notes.txt") }],
+      ["Bash", { command: "cat ~/.comfyui-mcp/model-server-keys.json" }],
+      ["Grep", { pattern: "key", path: home }],
+      ["Grep", { pattern: "key", path: "/" }],
+      ["Grep", { pattern: "key", path: ".." }],
+    ] as const) expect(await denied(tool, input), `${tool} ${JSON.stringify(input)}`).toBe(true);
+    expect(await denied("Grep", { pattern: "key" }, home)).toBe(true);
+    for (const [tool, input] of [
+      ["Read", { file_path: join(home, "work", "a.txt") }],
+      ["Grep", { pattern: "key" }],
+      ["Bash", { command: "ls" }],
+      ["mcp__comfyui__upload_image", { path: "x.png" }],
+    ] as const) expect(await denied(tool, input), `${tool} ${JSON.stringify(input)}`).toBe(false);
+  });
 });
 
 describe("the entries under API Keys", () => {

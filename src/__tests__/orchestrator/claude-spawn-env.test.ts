@@ -120,6 +120,34 @@ describe("Claude backend spawn env (tool-secret scoping)", () => {
   });
 });
 
+describe("the keys of the model servers", () => {
+  it("are in the environment of no Claude process", async () => {
+    const { ClaudeBackend, fetchSupportedModels } = await import("../../orchestrator/claude-backend.js");
+    const { resetModelServerKeysForTests, saveModelServerKey } = await import("../../services/model-server-keys.js");
+    vi.stubEnv("COMFYUI_MCP_ENV_FILE", join(mkdtempSync(join(tmpdir(), "claude-spawn-env-keys-")), ".env"));
+    try {
+      expect(saveModelServerKey("http://gpu-box:11434", "made-up-server-key")).toBe(true);
+      await fetchSupportedModels("opus");
+      async function* channel() {
+        yield { text: "hi" };
+      }
+      try {
+        for await (const _ of new ClaudeBackend({ mcpServers: {} }).run({ channel: channel() as never })) void _;
+      } catch {
+        // As above: the call, and its env, came before.
+      }
+      expect(hoisted.optionsSeen).toHaveLength(2);
+      for (const { env } of hoisted.optionsSeen) {
+        expect(env).toBeDefined();
+        expect(JSON.stringify(env)).not.toContain("made-up-server-key");
+      }
+    } finally {
+      resetModelServerKeysForTests();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("ai-proposer spawn env (tool-secret scoping)", () => {
   it("proposeModelCard passes an env WITHOUT tool-only secrets", async () => {
     const { proposeModelCard } = await import("../../orchestrator/ai-proposer.js");
