@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { unreachableHostMessage, ValidationError } from "../utils/errors.js";
-import { isSpecialUse, innerIpv4 } from "../utils/special-address.js";
+import { innerIpv4, isSpecialUse, isStandIn } from "../utils/special-address.js";
 import { guardedDispatcher } from "./outbound-url-guard.js";
 import { logger } from "../utils/logger.js";
 
@@ -119,13 +119,19 @@ export function assertSafeUrl(rawUrl: string): URL {
   return u;
 }
 
-/** True for every host that a fetch from the internet must not go to: the local machine, a
- *  private network, or an address for a special use. */
+/** True for every host in a link that must not be fetched: the local machine, a private
+ *  network, or an address for a special use. */
 export function isBlockedHost(host: string): boolean {
+  const ip = host.replace(/^\[|\]$/g, "");
+  return isBlockedAddress(host) || isStandIn(ip.includes(":") ? innerIpv4(canonicalIpv6Host(ip)) ?? "" : ip);
+}
+
+/** The same for an address that a name lookup answered. */
+export function isBlockedAddress(host: string): boolean {
   if (isLocalHost(host)) return true;
   const ip = host.includes(":") ? canonicalIpv6Host(host.replace(/^\[|\]$/g, "")) : host;
   const inside = innerIpv4(ip);
-  if (inside) return isBlockedHost(inside);
+  if (inside) return isBlockedAddress(inside);
   return (ip.includes(":") || isIP(ip) === 4) && isSpecialUse(ip);
 }
 
@@ -217,7 +223,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 export async function assertHostResolvesSafe(
   host: string,
   timeoutMs: number = DEFAULT_DNS_TIMEOUT_MS,
-  blocked: (host: string) => boolean = isBlockedHost,
+  blocked: (host: string) => boolean = isBlockedAddress,
 ): Promise<void> {
   let results: Array<{ address: string }>;
   try {

@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { promisify } from "node:util";
 import { Agent, type Dispatcher } from "undici";
 import { ValidationError } from "../utils/errors.js";
-import { isSpecialUse, innerIpv4 } from "../utils/special-address.js";
+import { innerIpv4, isSpecialUse, isStandIn } from "../utils/special-address.js";
 
 /**
  * Shared guard for requests the server sends to a URL its caller chose (#3008).
@@ -158,7 +158,9 @@ export async function assertOutboundHttpTarget(rawUrl: string, opts: OutboundGua
   const named = hostnameClass(host);
   if (named) checkClass(host, undefined, named, opts.allowPrivate);
   if (isIP(host)) {
-    checkClass(host, undefined, classifyAddress(host), opts.allowPrivate);
+    const cls = classifyAddress(host);
+    const inside = isIP(host) === 6 ? innerIpv4(canonicalIpv6(host)) ?? "" : host;
+    checkClass(host, undefined, cls === "public" && isStandIn(inside) ? "private" : cls, opts.allowPrivate);
     return u;
   }
 

@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 import { describe, expect, it } from "vitest";
-import { classifyAddress } from "../../services/outbound-url-guard.js";
-import { isBlockedHost, isLocalHost } from "../../services/workflow-url.js";
+import { assertOutboundHttpTarget, classifyAddress } from "../../services/outbound-url-guard.js";
+import { assertSafeUrl, isBlockedAddress, isBlockedHost, isLocalHost } from "../../services/workflow-url.js";
 
 describe("isBlockedHost", () => {
   it.each([
@@ -24,12 +24,23 @@ describe("isBlockedHost", () => {
 
   it("lets public addresses through, right up to the edges", () => {
     for (const host of [
-      "198.17.255.255", "198.20.0.1", "198.18.0.1", "198.19.255.254", // stand-ins from proxy tools
-      "64:ff9b::c612:1", "223.255.255.254", "8.8.8.8", "civitai.com",
+      "198.17.255.255", "198.20.0.1", "223.255.255.254", "8.8.8.8", "civitai.com",
       "64:ff9b::808:808", "2001:4860:4860::8888", "2001:1::1", "2003::1", "2606:4700::1111", "::ffff:808:808",
     ]) {
       expect(isBlockedHost(host), host).toBe(false);
       expect(classifyAddress(host), host).toBe("public");
+    }
+  });
+
+  it("takes a stand-in address from a name lookup, but not in the link itself", async () => {
+    for (const host of ["198.18.0.1", "198.19.255.254", "::ffff:c612:1", "64:ff9b::c612:1"]) {
+      const url = `http://${host.includes(":") ? `[${host}]` : host}/x.json`;
+      expect(isBlockedAddress(host), host).toBe(false);
+      expect(() => assertSafeUrl(url), host).toThrow("Refusing to fetch");
+      await expect(assertOutboundHttpTarget(url, { allowPrivate: false }), host).rejects.toThrow("special use");
+      await expect(assertOutboundHttpTarget(url, { allowPrivate: true }), host).resolves.toBeDefined();
+      const lookup = async () => [{ address: host, family: isIP(host) }];
+      await expect(assertOutboundHttpTarget("https://files.example/x", { allowPrivate: false, lookup })).resolves.toBeDefined();
     }
   });
 

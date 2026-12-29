@@ -24,8 +24,7 @@ export function innerIpv4(ip: string): string | undefined {
  * link-local ones that the callers know: IPv4 multicast and reserved, IPv6 multicast, 6to4,
  * Teredo, local-use NAT64 and the old IPv4-compatible form. Malformed IPv6 counts too.
  *
- * 198.18.0.0/15 is left out on purpose: many proxy tools hand out addresses from it in place
- * of the real ones of public sites.
+ * Not 198.18.0.0/15, see isStandIn.
  */
 export function isSpecialUse(ip: string): boolean {
   if (!ip.includes(":")) return Number(ip.split(".")[0]) >= 224;
@@ -34,4 +33,10 @@ export function isSpecialUse(ip: string): boolean {
   const [a, b] = groups;
   return a >= 0xff00 || a === 0x2002 || (a === 0x2001 && b === 0) ||
     (a === 0x64 && b === 0xff9b && !innerIpv4(ip)) || groups.slice(0, 6).every((g) => g === 0);
+}
+
+/** 198.18.0.0/15. Many proxy tools answer the lookup of every public name with an address
+ *  from it, so it is fine as an answer. Nobody has a reason to write one in a link. */
+export function isStandIn(ipv4: string): boolean {
+  return /^198\.1[89]\.\d+\.\d+$/.test(ipv4);
 }
