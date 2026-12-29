@@ -11,7 +11,7 @@ import {
 } from "./civitai-panel-session.js";
 import type { CivitaiVersionFileDeps } from "./civitai-version-file.js";
 import { civitaiDisabled } from "./model-resolver.js";
-import { isOwnPage } from "./own-page.js";
+import { ownPage, type OwnPage } from "./own-page.js";
 import type { PanelAsker } from "./ui-bridge.js";
 
 /**
@@ -20,8 +20,9 @@ import type { PanelAsker } from "./ui-bridge.js";
  * The panel names an operation and never an address. A failure crosses as a code; the
  * panel owns the sentences.
  *
- * The sign-in is only for the page of a ComfyUI that this process works with. Other pages
- * can open a connection too, and get CivitAI's public leaderboard and nothing else.
+ * Only the page of a ComfyUI that this process works with is answered. Other pages can open
+ * a connection too, and get CivitAI's public leaderboard and nothing else. Which of the
+ * answered pages may use the sign-in is up to the session.
  */
 
 const API = "https://civitai.red/api/trpc/";
@@ -72,6 +73,7 @@ function scopeDenied(text: string): boolean {
 
 async function callApi(
   session: CivitaiPanelSession,
+  page: OwnPage | undefined,
   call: string,
   input: unknown,
   deps: CivitaiRequestDeps,
@@ -80,9 +82,9 @@ async function callApi(
   const write = kind === "write";
   const signal = AbortSignal.timeout(deps.deadlineMs ?? API_DEADLINE_MS);
   let access: string | undefined;
-  if (kind !== "public") {
+  if (page && kind !== "public") {
     try {
-      access = (await session.access(call === REACTION ? true : undefined))?.access;
+      access = (await session.access(page, call === REACTION ? true : undefined))?.access;
     } catch (err) {
       // Both also work signed out. `status` tells the panel about the sign-in.
       if (call !== SEARCH && call !== INFINITE) throw err;
@@ -133,8 +135,8 @@ async function callApi(
     const text = body.toString("utf8");
 
     if (status === 401 && access && write) session.refusedWrite(access);
-    if (status === 401 && access && call === GENERATION && !last) {
-      const renewed = await session.successor(access);
+    if (status === 401 && page && access && call === GENERATION && !last) {
+      const renewed = await session.successor(page, access);
       if (renewed) {
         access = renewed;
         last = true;
@@ -150,9 +152,18 @@ async function callApi(
   }
 }
 
-/** What a workflow file may be asked for with. Another page gets what anybody can download. */
-export async function fileCredentials(origin: string | undefined, waitMs?: number): Promise<CivitaiVersionFileDeps> {
-  return (await isOwnPage(origin, waitMs)) ? {} : { signIn: async () => undefined, token: "" };
+/** What a workflow file may be asked for with. Without a sign-in that the page may use, a
+ *  page of a later target gets what anybody can download, and so does every other page. */
+export async function fileCredentials(
+  origin: string | undefined,
+  waitMs?: number,
+  session = civitaiPanel,
+): Promise<CivitaiVersionFileDeps> {
+  const page = await ownPage(origin, waitMs);
+  return {
+    signIn: async () => page && (await session.access(page))?.access,
+    ...(page?.first ? {} : { token: "" }),
+  };
 }
 
 async function answer(
@@ -164,31 +175,32 @@ async function answer(
   const { op, attempt } = frame;
   const refuse = (): never => { throw new CivitaiRefusal("bad_request"); };
   if (!OPS.has(op)) refuse();
-  if (!(op === "api" && CALLS.get(frame.call) === "public") && !(await isOwnPage(origin, deps.originWaitMs))) {
-    throw new CivitaiRefusal("other_comfyui");
-  }
+  const open = op === "api" && CALLS.get(frame.call) === "public";
+  const page = open ? undefined : await ownPage(origin, deps.originWaitMs);
 
-  if (op === "signout") {
-    await session.signOut(!civitaiDisabled());
-    return {};
-  }
-  if (op === "signin_cancel") {
-    if (typeof attempt !== "string") return refuse();
-    session.cancel(attempt);
-    return {};
-  }
+  if (page) {
+    if (op === "signout") {
+      await session.signOut(page, !civitaiDisabled());
+      return {};
+    }
+    if (op === "signin_cancel") {
+      if (typeof attempt !== "string") return refuse();
+      session.cancel(attempt);
+      return {};
+    }
+  } else if (!open) throw new CivitaiRefusal("other_comfyui");
   if (civitaiDisabled()) throw new CivitaiRefusal("disabled");
 
-  if (op === "status") {
-    if (attempt === undefined) return session.status();
+  if (page && op === "status") {
+    if (attempt === undefined) return session.status(page);
     if (typeof attempt !== "string") return refuse();
     // Asked first: a sign-in that finishes in between then shows as signed in.
     const pending = session.isPending(attempt);
-    return { ...(await session.status()), pending };
+    return { ...(await session.status(page)), pending };
   }
-  if (op === "signin_start") {
+  if (page && op === "signin_start") {
     if (typeof frame.stay_signed_in !== "boolean") return refuse();
-    return session.start(frame.stay_signed_in);
+    return session.start(page, frame.stay_signed_in);
   }
   if (op === "signin_complete") {
     if (typeof attempt !== "string" || typeof frame.address !== "string") return refuse();
@@ -199,7 +211,7 @@ async function answer(
   if (typeof call !== "string" || !CALLS.has(call) || !input || typeof input !== "object" || Array.isArray(input)) {
     return refuse();
   }
-  return callApi(session, call, input, deps);
+  return callApi(session, page, call, input, deps);
 }
 
 /** The bridge's side of one request: receipt at once, then exactly one result, both only to

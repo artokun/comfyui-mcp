@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { CIVITAI_HEADERS, civitaiPanel } from "./civitai-panel-session.js";
+import { CIVITAI_HEADERS } from "./civitai-panel-session.js";
 import { civitaiDisabled, CIVITAI_DISABLED_MESSAGE } from "./model-resolver.js";
 import { isCivitaiHost } from "./download-token-entry.js";
 import { assertHostResolvesSafe, isBlockedHost } from "./workflow-url.js";
@@ -170,7 +170,7 @@ export async function fetchCivitaiVersionFile(
   let access: string | undefined;
   let unread: unknown;
   try {
-    access = await (deps.signIn ?? (async () => (await civitaiPanel.access())?.access))();
+    access = await deps.signIn?.();
   } catch (err) {
     unread = err; // the saved token may still do
   }

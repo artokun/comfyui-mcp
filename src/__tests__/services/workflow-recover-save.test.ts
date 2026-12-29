@@ -300,6 +300,33 @@ describe("the bridge's handler", () => {
     expect(asking.got[3]).toMatchObject({ ok: true });
   });
 
+  it("saves for a folder on another port only in that folder's own server", async () => {
+    const asked: string[] = [];
+    const folder = createServer((req, res) => {
+      asked.push(`${req.method} ${String(req.url).split("?")[0]}`);
+      if (req.url === "/system_stats") res.end(STATS); else res.writeHead(404).end();
+    });
+    await new Promise<void>((ok) => folder.listen(0, "127.0.0.1", ok));
+    const url = `http://127.0.0.1:${(folder.address() as AddressInfo).port}`;
+    const real = target.url;
+    try {
+      const asking = await tab("tab-a", url);
+      asking.save(); // while the target is still the real ComfyUI
+      await expect.poll(() => asking.got.length).toBe(2);
+      expect(asking.got[1]).toMatchObject({ ok: false, code: "other_comfyui" });
+      pointAt(url); // its hello did that
+      asking.save();
+      await expect.poll(() => asking.got.length).toBe(4);
+      expect(asking.got[3]).toMatchObject({ ok: false, code: "not_found" });
+      expect(asked).toEqual(["GET /system_stats", `GET /api/userdata/${encodeURIComponent(PATH)}`]);
+      expect([gets, posts, files.get(PATH)]).toEqual([[], [], OLD]);
+    } finally {
+      pointAt(real);
+      folder.closeAllConnections();
+      await new Promise((ok) => folder.close(ok));
+    }
+  });
+
   it("SOURCE: the orchestrator gives the request to this handler", () => {
     const source = readFileSync(new URL("../../orchestrator/index.ts", import.meta.url), "utf8");
     const start = source.indexOf('if (event.type === "workflow_recover_save" && event.tab_id) {');

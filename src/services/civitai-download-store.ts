@@ -12,6 +12,8 @@ export interface Grant {
   access: string;
   refresh?: string;
   expires: number;
+  /** The page that signed in, for the panel's sign-in. */
+  origin?: string;
 }
 
 export interface Snapshot {

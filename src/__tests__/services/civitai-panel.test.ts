@@ -176,7 +176,7 @@ describe("signing in", { timeout: 30_000 }, () => {
     const { attempt, query, address } = await start();
     expect(query.get("scope")).toBe("917537");
     expect(await ask({ op: "signin_complete", attempt, address })).toEqual({ ok: true });
-    expect(await saved()).toEqual({ access: NEW, expires: clock + HOUR });
+    expect(await saved()).toEqual({ access: NEW, expires: clock + HOUR, origin: OWN });
     expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: true, refreshable: false });
   });
 
@@ -343,6 +343,14 @@ describe("the store", () => {
     expect(await ask({ op: "status" }, { session: through })).toMatchObject({ ok: true, signed_in: false });
     expect(existsSync(join(real, "civitai-panel"))).toBe(true);
 
+    // Shared on purpose: nothing is changed there, and the log says what to do.
+    chmodSync(real, 0o775);
+    const shared = new CivitaiPanelSession({ fetch: civitai, home: linked });
+    expect(await ask({ op: "status" }, { session: shared })).toEqual(refusal("storage"));
+    expect(statSync(real).mode & 0o777).toBe(0o775);
+    expect(logs.filter((line) => line.includes("chmod go-w ~/.comfyui-mcp"))).toHaveLength(1);
+    expect(logs.join()).not.toContain("took write access");
+
     const nowhere = mkdtempSync(join(tmpdir(), "civitai-file-"));
     writeFileSync(join(nowhere, ".comfyui-mcp"), "");
     const broken = new CivitaiPanelSession({ fetch: civitai, home: nowhere });
@@ -430,12 +438,12 @@ describe("which page may ask", () => {
       return new Response("{}", { headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
     const files = async (origin: string) => answerCivitaiFileFrame({ cid: "f", version_id: 5 }, {
-      signIn: async () => "mine", token: "saved", ...(await fileCredentials(origin, 0)), fetchImpl,
+      token: "saved", ...(await fileCredentials(origin, 0, session)), fetchImpl,
     });
     expect(await files("http://localhost:3000")).toMatchObject({ ok: true });
     expect(asked.map(([, auth]) => auth)).toEqual([null]);
     expect(await files(OWN)).toMatchObject({ ok: true });
-    expect(asked.at(-1)![1]).toBe("Bearer mine");
+    expect(asked.at(-1)![1]).toBe("Bearer old");
   });
 
   it("keeps an open sign-in out of another page's reach", async () => {
@@ -468,21 +476,136 @@ describe("which page may ask", () => {
       // A new tab asks while this process still looks at its ComfyUI.
       const early = askAs(other, { op: "status" }, { originWaitMs: 2_000 });
       setTimeout(() => setComfyuiTarget(other), 120);
-      expect(await early).toMatchObject({ signed_in: true });
+      expect(await early).toMatchObject({ ok: true, signed_in: false }); // see below
       setComfyuiTarget("https://pod.example");
-      reply = "";
-      for (const origin of [OWN, other, "https://pod.example"]) {
-        expect(await askAs(origin, { op: "status" }), origin).toMatchObject({ signed_in: true });
-      }
+      expect(await askAs(OWN, { op: "status" })).toMatchObject({ signed_in: true });
+      expect(await askAs(other, { op: "status" })).toMatchObject({ ok: true, signed_in: false });
+      // Had to bring a token, and may be the first target's page through a tunnel.
+      expect(await askAs("https://pod.example", { op: "status" })).toMatchObject({ signed_in: true });
       expect(await askAs("http://localhost:3000", { op: "status" })).toEqual(refusal("other_comfyui"));
     } finally {
       setComfyuiTarget(start);
       server.close();
     }
   });
+
+  /** A folder on a local port, as `python3 -m http.server` serves one. */
+  async function folder(files: Record<string, string>) {
+    const server = createServer((req, res) => {
+      const file = files[String(req.url)];
+      if (file === undefined || (files.auth && req.headers.authorization !== files.auth)) return void res.writeHead(file === undefined ? 404 : 401).end();
+      res.writeHead(200, { "content-type": "application/octet-stream" }).end(file);
+    });
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    return {
+      files, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      stop: () => { server.closeAllConnections(); return new Promise((ok) => server.close(ok)); },
+    };
+  }
+  const STATS = { "/system_stats": '{"system":{},"devices":[]}' };
+
+  it("keeps the sign-in for the page that made it and the first target's, whatever a folder says it is", async () => {
+    const first = getComfyUIBaseUrl();
+    const served = await folder({ ...STATS });
+    try {
+      await save({ origin: OWN });
+      const before = await store.read();
+      setComfyuiTarget(served.url); // its page's hello did that
+      expect(await askAs(served.url, { op: "status" })).toEqual({ ok: true, signed_in: false, refreshable: false });
+      for (const name of ["reaction.toggle", "collection.saveItem", "collection.upsert"]) {
+        expect(await askAs(served.url, { op: "api", call: name, input: {} }), name).toEqual(refusal("not_signed_in"));
+      }
+      expect(await askAs(served.url, { op: "signout" })).toEqual({ ok: true });
+      expect(await store.read()).toEqual(before);
+      expect(seen).toEqual([]);
+      for (const name of ["semanticImageSearch.search", "image.getGenerationData", "collection.getAllUser", "image.getInfinite"]) {
+        await askAs(served.url, { op: "api", call: name, input: {} });
+      }
+      expect(seen.map(({ auth }) => auth)).toEqual([null, null, null, null]);
+      const { signIn, token: saved } = await fileCredentials(served.url, 0, session);
+      expect([await signIn!(), saved]).toEqual([undefined, ""]);
+      expect(await ask({ op: "status" })).toMatchObject({ signed_in: true });
+    } finally {
+      setComfyuiTarget(first);
+      await served.stop();
+    }
+  });
+
+  it("gives the sign-in to the page of a later ComfyUI when the person signs in there, also after a renewal", async () => {
+    const first = getComfyUIBaseUrl();
+    const [here, elsewhere] = [await folder({ ...STATS }), await folder({ ...STATS })];
+    try {
+      setComfyuiTarget(elsewhere.url);
+      setComfyuiTarget(here.url);
+      const reply = await askAs(here.url, { op: "signin_start", stay_signed_in: true });
+      const query = new URL(String(reply.authorize_url)).searchParams;
+      const address = `${query.get("redirect_uri")}?${new URLSearchParams({ code: "fixture-code", state: query.get("state")! })}`;
+      expect(await askAs(here.url, { op: "signin_complete", attempt: reply.attempt, address })).toEqual({ ok: true });
+      for (const wait of [0, 2 * HOUR]) {
+        clock += wait; // the second time it has to be renewed
+        const asks = [here.url, here.url.replace("127.0.0.1", "localhost"), OWN, elsewhere.url].map((origin) => askAs(origin, { op: "status" }));
+        expect((await Promise.all(asks)).map(({ signed_in }) => signed_in)).toEqual([true, true, true, false]);
+      }
+      expect(refreshes()).toHaveLength(1);
+      expect(await (await fileCredentials(here.url, 0, session)).signIn!()).toBe(NEW);
+      expect(await askAs(here.url, { op: "signout" })).toEqual({ ok: true });
+      expect(await saved()).toBeUndefined();
+    } finally {
+      setComfyuiTarget(first);
+      await here.stop();
+      await elsewhere.stop();
+    }
+  });
+
+  it("forgets a ComfyUI that is no longer at its port, but not one that is only slow", async () => {
+    const first = getComfyUIBaseUrl();
+    const served = await folder({ ...STATS });
+    let at = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => at);
+    try {
+      setComfyuiTarget(served.url);
+      expect(await askAs(served.url, { op: "status" })).toMatchObject({ ok: true });
+      served.files["/system_stats"] = "<html>";
+      expect(await askAs(served.url, { op: "status" })).toMatchObject({ ok: true }); // for some seconds
+      at += 11_000;
+      expect(await askAs(served.url, { op: "status" })).toEqual(refusal("other_comfyui"));
+      served.files["/system_stats"] = STATS["/system_stats"];
+      expect(await askAs(served.url, { op: "status" })).toMatchObject({ ok: true });
+      at += 11_000;
+      vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(() => AbortSignal.abort());
+      expect(await askAs(served.url, { op: "status" })).toMatchObject({ ok: true });
+    } finally {
+      setComfyuiTarget(first);
+      await served.stop();
+    }
+  });
+
+  it("asks a ComfyUI behind a login with that login", async () => {
+    const first = getComfyUIBaseUrl();
+    const served = await folder({ ...STATS, auth: "Bearer fixture-login" });
+    try {
+      setComfyuiTarget(served.url);
+      expect(await askAs(served.url, { op: "status" })).toEqual(refusal("other_comfyui"));
+      vi.stubEnv("COMFYUI_AUTH_TOKEN", "fixture-login");
+      expect(await askAs(served.url, { op: "status" })).toMatchObject({ ok: true });
+    } finally {
+      vi.unstubAllEnvs();
+      setComfyuiTarget(first);
+      await served.stop();
+    }
+  });
 });
 
 describe("renewal", { timeout: 30_000 }, () => {
+  it("ends a grant that was renewed while the person signed out", async () => {
+    await save({ expires: clock - 1 });
+    token = async () => { await ask({ op: "signout" }); return granted(); };
+    expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
+    expect(await saved()).toBeUndefined();
+    expect(seen.filter(({ path }) => path === "/revoke").map(({ body }) => new URLSearchParams(body).get("token")))
+      .toEqual(["one-use", "fixture-new-refresh"]);
+  });
+
   it("renews an expiring sign-in once for many requests", async () => {
     await save({ expires: clock - 1 });
     const replies = await Promise.all(Array.from({ length: 12 }, () => ask({ op: "status" })));

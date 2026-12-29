@@ -21,19 +21,27 @@ function mayBeSameComfyUI(origin: string, target: string): boolean {
   return host !== undefined && !isLoopbackHost(host) && isLoopbackHost(hostOf(target));
 }
 
-const comfyuis = new Set<string>();
+/** When a ComfyUI last answered at an address. Something else can run there later. */
+const comfyuis = new Map<string, number>();
+const SEEN_MS = 10_000;
+
 /** Whether a ComfyUI answers there. A page can point this process at its own address, and
  *  an address where nothing or something else answers must not count as a ComfyUI. */
 async function isComfyUI(target: string): Promise<boolean> {
-  if (comfyuis.has(target)) return true;
+  const seen = comfyuis.get(target);
+  if (seen !== undefined && Date.now() - seen < SEEN_MS) return true;
+  const signal = AbortSignal.timeout(2_000);
   try {
-    const res = await comfyuiFetch(`${target}/system_stats`, { redirect: "error", signal: AbortSignal.timeout(2_000) });
+    const res = await comfyuiFetch(`${target}/system_stats`, { redirect: "error", signal });
     const stats = JSON.parse(await res.text());
-    if (!res.ok || !stats?.system || !Array.isArray(stats.devices)) return false;
+    if (!res.ok || !stats?.system || !Array.isArray(stats.devices)) throw new Error("not a ComfyUI");
   } catch {
+    // A ComfyUI that is loading a model can take long to answer. It is still there.
+    if (seen !== undefined && signal.aborted) return true;
+    comfyuis.delete(target);
     return false;
   }
-  comfyuis.add(target);
+  comfyuis.set(target, Date.now());
   return true;
 }
 
@@ -49,14 +57,22 @@ export async function isPageOf(origin: string | undefined, target: string): Prom
  *  first looks whether that ComfyUI answers, and only then works with it. */
 const ORIGIN_WAIT_MS = 3_000;
 
-/** Whether the page at `origin` belongs to any ComfyUI this process works or worked with. */
-export async function isOwnPage(origin: string | undefined, waitMs = ORIGIN_WAIT_MS): Promise<boolean> {
+/** A page of a ComfyUI that this process works or worked with. */
+export interface OwnPage {
+  origin: string;
+  /** Of the first target. Any later one can have come from a page's own hello. */
+  first: boolean;
+}
+
+/** What the page at `origin` is here, or undefined when it belongs to no target. */
+export async function ownPage(origin: string | undefined, waitMs = ORIGIN_WAIT_MS): Promise<OwnPage | undefined> {
   const until = Date.now() + waitMs;
   while (origin) {
-    const target = comfyuiTargetsSoFar().find((each) => mayBeSameComfyUI(origin, each));
-    if (target && (await isPageOf(origin, target))) return true;
-    if (Date.now() >= until) return false;
+    const targets = comfyuiTargetsSoFar();
+    const target = targets.find((each) => mayBeSameComfyUI(origin, each));
+    if (target && (await isPageOf(origin, target))) return { origin, first: target === targets[0] };
+    if (Date.now() >= until) return undefined;
     await delay(target ? 500 : 50);
   }
-  return false;
+  return undefined;
 }
