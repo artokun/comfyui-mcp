@@ -6782,7 +6782,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // through ComfyUI's own save route.
     if (event.type === "workflow_recover_save" && event.tab_id) {
       const tabId = event.tab_id;
-      void trackWork(() => handleRecoverSaveFrame(bridge, tabId, event as RecoverSaveFrame));
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => handleRecoverSaveFrame(asker, tabId, event as RecoverSaveFrame));
       return;
     }
 
