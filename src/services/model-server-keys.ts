@@ -51,8 +51,10 @@ export function modelServerId(address: string): string | undefined {
 /** How a server that asks for a key took the last one: "missing", none was sent. */
 export type KeyState = "missing" | "refused" | "accepted";
 const states = new Map<string, KeyState>();
-/** Removed with their server, for the "Undo" in the panel. */
+const MAX_STATES = 50;
+/** Removed with their server, for the "Undo" that the panel shows for a few seconds. */
 const removed = new Map<string, string>();
+const UNDO_MS = 60_000;
 const changes = new EventEmitter();
 
 /** Used when the file can't be written: the keys apply until the bridge ends. */
@@ -128,7 +130,11 @@ export function modelServerKey(address: string): string | undefined {
 /** What a server said about its key. Then it has an entry under API Keys. */
 export function noteModelServerKey(address: string, state: KeyState): void {
   const id = modelServerId(address);
-  if (id) states.set(id, state);
+  if (!id) return;
+  states.delete(id);
+  states.set(id, state);
+  // Any address that was scanned can get here, so the oldest make room.
+  for (const oldest of [...states.keys()].slice(0, -MAX_STATES)) states.delete(oldest);
 }
 
 /** `cb` gets the address of a server whose key was entered or cleared. */
@@ -167,6 +173,7 @@ export function forgetModelServer(address: string): void {
   const key = modelServerKey(id);
   if (!key) return;
   removed.set(id, key);
+  setTimeout(() => removed.delete(id), UNDO_MS).unref();
   change((keys) => void keys.delete(id));
   logger.info(`[model-server-keys] the key for ${id} was removed`);
 }

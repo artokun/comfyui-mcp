@@ -6849,7 +6849,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
 
     // The person removed a server from the picker, so its key goes too, or took that back.
-    if (event.type === "forget_model_server" || event.type === "restore_model_server") {
+    if ((event.type === "forget_model_server" || event.type === "restore_model_server") && event.tab_id) {
       const { address } = event as { address?: unknown };
       if (typeof address === "string") (event.type === "forget_model_server" ? forgetModelServer : restoreModelServer)(address);
       if (typeof address === "string" && event.type === "forget_model_server") {

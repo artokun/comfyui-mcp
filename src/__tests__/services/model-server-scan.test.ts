@@ -47,6 +47,19 @@ const TAGS = {
 
 describe("what people paste", () => {
   it.each([
+    "http://me:made-up@gpu-box:11434",
+    "me:made-up@gpu-box",
+    "OLLAMA_HOST=http://me:made-up@gpu-box:11434",
+    "(http://me@gpu-box:11434)",
+  ])("asks nothing with a user name or a password in it: %s", async (typed) => {
+    const fetchImpl = vi.fn();
+    const scan = await scanModelServer(typed, { fetchImpl });
+    expect(scan.status).toBe("bad_address");
+    expect(JSON.stringify(scan)).not.toContain("made-up");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [" 'gpu-box' ", "gpu-box"],
     ["`192.168.1.20:11434`,", "192.168.1.20:11434"],
     ["http://gpu-box:11434/", "http://gpu-box:11434"],
@@ -185,6 +198,13 @@ describe("scanModelServer", () => {
     const other = await serve({ "/api/tags": json(TAGS) });
     const at = await serve({ "/api/tags": (_, res) => res.writeHead(302, { location: `http://${other}/api/tags` }).end() });
     expect((await scanModelServer(at)).status).toBe("not_a_server");
+  });
+
+  it("gives up as a whole, however many questions are open", async () => {
+    const at = await serve({ "/api/tags": (_, res) => void setTimeout(() => res.writeHead(404).end(), 150), "/v1/models": () => {} });
+    const started = Date.now();
+    expect((await scanModelServer(at, { deadlineMs: 300 })).status).toBe("not_a_server");
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("tells an empty server, another kind of server and none apart", async () => {

@@ -142,6 +142,26 @@ describe("the entries under API Keys", () => {
     expect(serverOfKeyEntry("ollama:nonsense")).toBeUndefined();
   });
 
+  it("servers that only ask for a key don't pile up", () => {
+    saveModelServerKey(A, "made-up-a");
+    for (let i = 0; i < 80; i++) noteModelServerKey(`http://10.0.0.${i}:8000`, "missing");
+    expect(entries()).toHaveLength(51);
+    expect(entries()).toContainEqual(["Ollama · gpu-box", true, undefined]);
+  });
+
+  it("a removed key is gone for good after a minute", () => {
+    vi.useFakeTimers();
+    try {
+      saveModelServerKey(A, "made-up-a");
+      forgetModelServer(A);
+      vi.advanceTimersByTime(60_000);
+      restoreModelServer(A);
+      expect(modelServerKey(A)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a cleared key leaves the entry, a removed server takes it along, and undo brings both back", () => {
     const changed = vi.fn();
     onModelServerKeyChanged(changed);

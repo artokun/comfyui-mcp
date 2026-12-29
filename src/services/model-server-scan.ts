@@ -63,6 +63,8 @@ export interface ScanOptions {
   /** The key that may go to this address, or none. provider-keys.ts decides. */
   keyFor?: (address: string) => string | undefined;
   timeoutMs?: number;
+  /** For the whole scan, which asks a server up to three things. */
+  deadlineMs?: number;
   /** How long a server that has answered waits for a likelier reading of the address. */
   settleMs?: number;
   fetchImpl?: typeof fetch;
@@ -109,6 +111,8 @@ export function addressCandidates(typed: string): string[] {
     return [];
   }
   if (!/^https?:$/.test(url.protocol) || !url.hostname) return [];
+  // It would be saved with the address, and the chat can't use such an address either.
+  if (url.username || url.password) return [];
   const at = (scheme: "http" | "https", port: string) => {
     const other = new URL(url.href);
     other.protocol = `${scheme}:`;
@@ -172,16 +176,8 @@ async function readJson(response: Response): Promise<unknown> {
 
 async function ask(url: string, key: string | undefined, options: ScanOptions & { signal: AbortSignal }, timeoutMs = options.timeoutMs ?? 5000): Promise<Answer> {
   try {
-    const target = new URL(url);
-    // fetch refuses an address with a user and password in it.
-    const login = target.username || target.password
-      ? `Basic ${Buffer.from(`${decodeURIComponent(target.username)}:${decodeURIComponent(target.password)}`).toString("base64")}`
-      : undefined;
-    target.username = "";
-    target.password = "";
-    const authorization = key ? `Bearer ${key}` : login;
-    const response = await (options.fetchImpl ?? fetch)(target.href, {
-      headers: { accept: "application/json", ...(authorization ? { authorization } : {}) },
+    const response = await (options.fetchImpl ?? fetch)(url, {
+      headers: { accept: "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
       // Another address than the one that was typed isn't followed.
       redirect: "manual",
       signal: AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]),
@@ -281,8 +277,9 @@ const BEST: readonly ScanStatus[] = ["found", "needs_key", "empty", "not_a_serve
 /** Never throws. An empty `typed` is the server the agent uses when no address is saved. */
 export async function scanModelServer(typed: string, options: ScanOptions = {}): Promise<ModelServerScan> {
   const candidates = addressCandidates(typed);
-  if (!candidates.length) return { status: "bad_address", address: typed.trim(), api: "ollama", models: [] };
+  if (!candidates.length) return { status: "bad_address", address: "", api: "ollama", models: [] };
   const stop = new AbortController();
+  const deadline = setTimeout(() => stop.abort(), options.deadlineMs ?? 8000);
   const scans: ModelServerScan[] = [];
   // Another port of the same computer can stay silent for seconds. A server that has
   // answered doesn't wait for that, only a moment for a likelier address.
@@ -296,6 +293,7 @@ export async function scanModelServer(typed: string, options: ScanOptions = {}):
       });
     });
   });
+  clearTimeout(deadline);
   stop.abort();
   const answered = scans.filter(Boolean);
   const best = BEST.flatMap((status) => answered.filter((scan) => scan.status === status))[0];
