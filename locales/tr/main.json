@@ -292,8 +292,8 @@
       "saved_none": "{key} kaydedildi, ancak onun için henüz bir adres ayarlanmadı. Adresi ayarlayın, sonra anahtarı yeniden girin."
     },
     "server_key": {
-      "missing": "{server} bir anahtar istiyor. API Anahtarları bölümüne ekleyin, sonra mesajınızı yeniden gönderin.",
-      "refused": "{server} burada kayıtlı anahtarı kabul etmiyor. Doğrusunu API Anahtarları bölümüne girin, sonra mesajınızı yeniden gönderin."
+      "missing": "{server} bir anahtar istiyor. API Anahtarları bölümüne ekleyin.",
+      "refused": "{server} kayıtlı anahtarı kabul etmiyor. Doğrusunu API Anahtarları bölümüne girin."
     }
   }
 }

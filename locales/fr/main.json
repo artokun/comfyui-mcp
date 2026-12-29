@@ -292,8 +292,8 @@
       "saved_none": "{key} a été enregistré, mais aucune adresse n'est encore définie. Définissez l'adresse, puis saisissez de nouveau la clé."
     },
     "server_key": {
-      "missing": "{server} demande une clé. Ajoutez-la dans Clés API, puis renvoyez votre message.",
-      "refused": "{server} n'accepte pas la clé enregistrée ici. Saisissez la bonne dans Clés API, puis renvoyez votre message."
+      "missing": "{server} demande une clé. Ajoutez-la dans Clés API.",
+      "refused": "{server} n'accepte pas la clé enregistrée. Saisissez la bonne dans Clés API."
     }
   }
 }

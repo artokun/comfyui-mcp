@@ -22,6 +22,7 @@ import { fetchFollowing, isSignInPage } from "../utils/fetch-following.js";
 import { logger } from "../utils/logger.js";
 import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText } from "./error-text.js";
+import { parseClaudeModel } from "./model-defaults.js";
 import type {
   AgentBackend,
   AgentEvent,
@@ -926,7 +927,7 @@ function isHostedFrontierModel(id: string): boolean {
  */
 export function acceptsModelId(id: string, api: "ollama" | "openai"): boolean {
   if (!id.trim()) return false;
-  if (isHostedFrontierModel(id)) return false;
+  if (isHostedFrontierModel(id) || parseClaudeModel(id)) return false; // "opus" too
   // Native Ollama: a real tag always carries a ":" or an org "/" prefix, and the
   // heuristic is what keeps a stray bare word from being adopted as a model.
   if (api === "ollama") return id.includes(":") || id.includes("/");

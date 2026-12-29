@@ -320,18 +320,24 @@ pipeline are open: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun
 1. On the computer with Ollama, set `OLLAMA_HOST=0.0.0.0` and restart Ollama.
    Without it, Ollama answers only that computer. Do this only on a network you
    trust: Ollama itself has no password.
-2. In the panel, open the model picker, choose **Add an Ollama server** and type
-   the address, for example `gpu-box` or `192.168.1.20`. The port is 11434 unless
-   you type another one. An OpenAI-style address that ends in `/v1` works too.
+2. In the panel, open the model picker, choose **Add an Ollama server** and paste
+   the address, for example `gpu-box` or `192.168.1.20`. Without a port, 11434 is
+   tried first, then the usual web port. Servers with an OpenAI-style API, such as
+   vLLM and LM Studio, work too. You can also paste the address straight into the
+   picker's search box.
 3. Pick a model. The panel changes to that server and remembers it.
 
-The picker lists each server's models under its name. The two buttons beside the
-name scan it again or remove it from the list.
+The picker lists each server's models under its name, with a model that is already
+loaded first. Click the name to change it. The two buttons beside it scan the server
+again or remove it from the list; **Undo** brings a removed one back. A server that
+is off stays in the list, and its models return when it does.
 
-If a server asks for a key, the picker shows a field for it. The agent keeps the
-key in `model-server-keys.json` beside its `.env` file, readable only by you, and
-sends it only to that server. It is never saved in ComfyUI's settings or in the
-browser. Removing the server deletes its key.
+If a server asks for a key, **Add key** opens its entry under **API Keys**, named
+"Ollama · " and the server. Each server has its own key. The agent keeps it in
+`model-server-keys.json` beside its `.env` file, readable only by you, and sends it
+only to that server. It is never saved in ComfyUI's settings or in the browser.
+Removing the server deletes its key. API Keys opens only when the agent's own
+console can be reached from your browser, which is always so on the same computer.
 
 If `COMFYUI_MCP_OLLAMA_BASE_URL` is set where comfyui-mcp starts, that address is
 used and the picker can't change it.

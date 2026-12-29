@@ -292,8 +292,8 @@
       "saved_none": "{key} 已儲存，但還沒有為它設定網址。請設定網址，然後重新輸入金鑰。"
     },
     "server_key": {
-      "missing": "{server} 需要金鑰。請在「API 金鑰」中新增，然後重新傳送訊息。",
-      "refused": "{server} 不接受此處儲存的金鑰。請在「API 金鑰」中輸入正確的金鑰，然後重新傳送訊息。"
+      "missing": "{server} 需要金鑰。請在「API 金鑰」中新增。",
+      "refused": "{server} 不接受已儲存的金鑰。請在「API 金鑰」中輸入正確的金鑰。"
     }
   }
 }

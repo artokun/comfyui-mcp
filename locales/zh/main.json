@@ -292,8 +292,8 @@
       "saved_none": "{key} 已保存，但还没有为它设置地址。请设置地址，然后重新输入密钥。"
     },
     "server_key": {
-      "missing": "{server} 需要密钥。请在“API 密钥”中添加，然后重新发送消息。",
-      "refused": "{server} 不接受此处保存的密钥。请在“API 密钥”中输入正确的密钥，然后重新发送消息。"
+      "missing": "{server} 需要密钥。请在“API 密钥”中添加。",
+      "refused": "{server} 不接受已保存的密钥。请在“API 密钥”中输入正确的密钥。"
     }
   }
 }

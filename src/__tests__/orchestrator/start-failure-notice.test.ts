@@ -89,8 +89,8 @@ describe("buildStartFailureNotice frames", () => {
 
 describe("a server for local models that asks for a key", () => {
   it("is named, and the text says where the key goes", () => {
-    expect(missingKeySay({ address: "http://gpu-box:11434/v1", refused: false })).toBe("⚠️ gpu-box asks for a key. Add it under API Keys, then send your message again.");
-    expect(missingKeySay({ address: "http://127.0.0.1:8000/v1", refused: true })).toContain("127.0.0.1:8000 doesn't accept the key");
+    expect(missingKeySay({ address: "http://gpu-box:11434/v1", refused: false })).toBe("⚠️ gpu-box asks for a key. Add it under API Keys.");
+    expect(missingKeySay({ address: "http://127.0.0.1:8000/v1", refused: true })).toContain("127.0.0.1:8000 doesn't accept the saved key");
   });
   it("one that can't be reached gets no advice about logins", () => {
     expect(startFailureHint("ollama")).toBe("Then send a message to try again.");

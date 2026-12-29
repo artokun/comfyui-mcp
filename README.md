@@ -740,7 +740,7 @@ server-verified trajectories over the full ComfyUI-MCP tool set, and is the
 panel's Ollama default. Stock `gemma4:*`/`qwen3:4b` are also validated end-to-end
 (`npm run test:local-llm`); gemma3 has no native tool calling and is
 unsupported. Ollama can run on another computer: choose **Add an Ollama server** in the
-panel's model picker and type its address. The full guide, covering hosted-model guidance (DeepSeek/MiMo/GLM class),
+panel's model picker and paste its address. The full guide, covering hosted-model guidance (DeepSeek/MiMo/GLM class),
 per-harness setup, and troubleshooting, is
 **[Local LLMs & other agents](https://comfyui-mcp.artokun.io/docs/local-llms)**.
 

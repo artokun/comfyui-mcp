@@ -273,8 +273,8 @@
       "withheld": "{count} further answer(s) on this tab belong to an earlier conversation that has since been replaced; they were never delivered either, but they are not shown here because they were not given to the conversation you are in now."
     },
     "server_key": {
-      "missing": "{server} asks for a key. Add it under API Keys, then send your message again.",
-      "refused": "{server} doesn't accept the key it has here. Enter the right one under API Keys, then send your message again."
+      "missing": "{server} asks for a key. Add it under API Keys.",
+      "refused": "{server} doesn't accept the saved key. Enter the right one under API Keys."
     },
     "start_failure": {
       "hint": {

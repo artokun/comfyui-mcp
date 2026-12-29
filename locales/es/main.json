@@ -292,8 +292,8 @@
       "saved_none": "{key} se ha guardado, pero aún no tiene ninguna dirección. Indica la dirección y después introduce la clave de nuevo."
     },
     "server_key": {
-      "missing": "{server} pide una clave. Añádela en Claves de API y vuelve a enviar tu mensaje.",
-      "refused": "{server} no acepta la clave que tiene aquí. Introduce la correcta en Claves de API y vuelve a enviar tu mensaje."
+      "missing": "{server} pide una clave. Añádela en Claves de API.",
+      "refused": "{server} no acepta la clave guardada. Introduce la correcta en Claves de API."
     }
   }
 }

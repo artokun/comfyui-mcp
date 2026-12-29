@@ -9,14 +9,17 @@ All notable changes to this project are documented here. This project adheres to
 ### MCP
 
 #### Added
-- Ollama on another computer can be added in the panel's model picker: type its address, and ComfyUI-MCP looks for its models and works out what kind of server it is. This needs a panel version with **Add an Ollama server**.
-- A server that asks for a key keeps its own key. It is stored on the agent's computer in `model-server-keys.json`, readable only by you, and is sent only to that server.
+- Ollama on another computer can be added in the panel's model picker: paste its address in any usual form, and ComfyUI-MCP looks for its models and works out the port and what kind of server it is. This needs a panel version with **Add an Ollama server**.
+- A server that asks for a key gets its own entry under **API Keys**. The key is stored on the agent's computer in `model-server-keys.json`, readable only by you, and is sent only to that server. `COMFYUI_MCP_OLLAMA_API_KEY` works as before; an entry goes before it.
+- When a message fails because an Ollama server wants a key or refuses the one it got, the chat says so and has a button for that entry.
 
 #### Changed
 - The greeting names the computer that Ollama runs on. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
+- Without a model of your choice, Ollama on another computer answers with the model that is already loaded there.
 
 #### Fixed
 - An OpenAI-style server that needs a key counts as available for Ollama. The check used to ask it without the key.
+- An OpenAI-style server with no chosen model is no longer asked for the Claude model `opus`.
 
 ## [1.3.1] - 2026-12-26
 

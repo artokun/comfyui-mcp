@@ -292,8 +292,8 @@
       "saved_none": "{key} foi salva, mas ainda não há um endereço definido para ela. Defina o endereço e depois digite a chave novamente."
     },
     "server_key": {
-      "missing": "{server} pede uma chave. Adicione-a em Chaves de API e envie sua mensagem de novo.",
-      "refused": "{server} não aceita a chave salva aqui. Digite a correta em Chaves de API e envie sua mensagem de novo."
+      "missing": "{server} pede uma chave. Adicione-a em Chaves de API.",
+      "refused": "{server} não aceita a chave salva. Digite a correta em Chaves de API."
     }
   }
 }

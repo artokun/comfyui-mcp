@@ -88,8 +88,8 @@ export function missingKeySay({ address, refused }: { address: string; refused: 
   const server = remoteServerName(address) ?? new URL(address).host;
   return `⚠️ ${
     refused
-      ? trFor(locale, "say.server_key.refused", "{server} doesn't accept the key it has here. Enter the right one under API Keys, then send your message again.", { server })
-      : trFor(locale, "say.server_key.missing", "{server} asks for a key. Add it under API Keys, then send your message again.", { server })
+      ? trFor(locale, "say.server_key.refused", "{server} doesn't accept the saved key. Enter the right one under API Keys.", { server })
+      : trFor(locale, "say.server_key.missing", "{server} asks for a key. Add it under API Keys.", { server })
   }`;
 }
 

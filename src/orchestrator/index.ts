@@ -4315,6 +4315,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           ...(m.supportedEffortLevels ? { supportedEffortLevels: m.supportedEffortLevels } : {}),
         }));
         if (settlesLocalModel(backend)) await settleLocalModel(backend);
+        // An OpenAI-compatible server names its models itself, so the default is hardly ever
+        // among them. One that is loaded answers at once.
+        if (backend === "ollama" && ollamaApi === "openai" && !ollamaModelChoice) {
+          const usable = (await scanOllamaServer(ollamaAt())).models.filter((m) => m.tools !== false && !m.cloud);
+          const wanted = (usable.find((m) => m.loaded) ?? usable.find((m) => m.id === DEFAULT_OLLAMA_MODEL) ?? usable[0])?.id;
+          if (wanted && !usable.some((m) => m.id === ollamaModel)) {
+            ollamaModel = wanted;
+            manager.restartForProviderKey(sharedKeyFor(backend));
+          }
+        }
         // llama.cpp ships no sane hardcoded default (the model is whatever the user
         // launched) — adopt the server's first offering when unset. llama-server
         // serves exactly one model, so this IS the model.
@@ -5463,6 +5473,15 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             bridge.push({ type: "ack", ok: true, kind: "ready", agent: agentLabel, backend }, panelTab);
             logger.debug(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (${backend}) — agent healthy, ready ack`);
           } else {
+            if (isOl) {
+              const { status, keySent } = await scanOllamaServer(ollamaAt());
+              if (!currentProbe()) return;
+              if (status === "needs_key") {
+                sayMissingKey(key, { address: ollamaAt(), refused: !!keySent }, false);
+                bridge.push({ type: "ack", ok: false, kind: "degraded" }, panelTab);
+                return;
+              }
+            }
             // Each variant names a per-provider remedy the user performs by hand ("Open LM
             // Studio → Developer → Start Server", "Settings → Custom endpoint"), so it
             // renders in THIS tab's panel language. CLI invocations, env-var names, URLs and
