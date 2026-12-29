@@ -4,26 +4,37 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.3.2] - 2026-12-28
 
 ### MCP
 
 #### Added
-- Ollama on another computer can be added in the panel's model picker: paste its address in any usual form, and ComfyUI-MCP looks for its models and works out the port and what kind of server it is. This needs a panel version with **Add an Ollama server**.
+- Ollama on another computer can be added in the panel's model picker: paste its address in any usual form, and ComfyUI-MCP looks for its models and works out the port and what kind of server it is. This needs panel 1.3.2. (#3211)
 - A server that asks for a key gets its own entry under **API Keys**. The key is stored on the agent's computer in `model-server-keys.json`, readable only by you, and is sent only to that server. `COMFYUI_MCP_OLLAMA_API_KEY` works as before; an entry goes before it.
 - When a message fails because an Ollama server wants a key or refuses the one it got, the chat says so and has a button for that entry.
 
 #### Changed
-- The greeting names the computer that Ollama runs on. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
-- The greeting and the messages about a server call it by the name you gave it in the panel.
+- The CivitAI tab's sign-in and private calls now go through ComfyUI-MCP, on the computer that runs it: search in pictures, favorites, likes, collections and generation data. This needs panel 1.3.2. Sign in to CivitAI once more after the update. An older panel keeps working as before. (#3210)
+- You sign in to CivitAI once, at whatever address you open ComfyUI: `localhost`, a network address, a tunnel or a pod. Signing out signs you out on all of them, and also asks CivitAI to end the sign-in. (#3212)
+- Workflow files from CivitAI load through ComfyUI-MCP when CivitAI doesn't let the browser read them, up to 32 MB. It tries your sign-in first, then the token from the **API Keys** card, then a request without either.
+- When the agent looks at sample pictures from the CivitAI tab, ComfyUI-MCP gets them straight from CivitAI's picture server.
+- The save through ComfyUI-MCP answers only the page that asked.
+- A link to a workflow must lead to a public address. Addresses reserved for special uses no longer count as public. Proxy tools that answer names with addresses from 198.18.0.0/15 keep working.
+- The greeting names the computer that Ollama runs on, by the name you gave it in the panel. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
 - On **Auto**, Ollama on another computer answers with the model that is loaded there. If none is, it takes the one you last used on that server, then one you pinned, then our own model, then the smallest. On this computer our own model still comes first.
-- **Auto** no longer loads an Ollama model that is larger than 20 GB, or whose size the server doesn't show, unless you picked or pinned it before. If there is no other, the chat names the one there is with its size and offers a button to use it, instead of loading a model or ending in an error. Your message is kept until then. This also applies to Ollama on this computer.
+- **Auto** no longer loads an Ollama model that is larger than 20 GB, or whose size the server doesn't show, unless you picked or pinned it before. If there is no other, the chat names the one there is with its size and offers a button to use it.
 - Choosing **Auto** for Ollama now takes effect at once. Before, the model you had picked stayed in use.
 - ComfyUI-MCP's tools, and Claude's own file tools, refuse to open the file with the keys of your model servers.
 
 #### Fixed
 - An OpenAI-style server that needs a key counts as available for Ollama. The check used to ask it without the key.
 - An OpenAI-style server with no chosen model is no longer asked for the Claude model `opus`.
+- Ollama and Custom endpoint: when a model repeats a tool call that failed, the repeated answer is marked as failed too. (#3202)
+- LM Studio: the log names only the models that were really unloaded. (#3204)
+
+#### Docs
+- The setup page says that the git copy of the panel is newer than an installed 1.3.0. (#3200)
+- ComfyUI-MCP and the panel share the version number 1.3.2. (#RELEASE_PR)
 
 ## [1.3.1] - 2026-12-26
 
