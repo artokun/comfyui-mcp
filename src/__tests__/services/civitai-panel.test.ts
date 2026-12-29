@@ -629,6 +629,16 @@ describe("which page may ask", () => {
       expect(asked).toEqual([null, null, null]);
       expect(await code(OWN, "saved")).toBe("auth_required");
       expect(asked).toEqual([null, null, null, "Bearer saved", null]);
+      // Signed in there: only the sign-in was refused. On the first page both were.
+      const later = storeOf(served.url);
+      await later.overwrite({ access: "theirs", expires: clock + HOUR });
+      later.close();
+      asked.length = 0;
+      expect(await code(served.url, "saved")).toBe("signin_refused");
+      expect(asked).toEqual(["Bearer theirs", null]);
+      await save();
+      expect(await code(OWN, "saved")).toBe("auth_required");
+      expect(await code(OWN, "")).toBe("signin_refused");
     } finally {
       setComfyuiTarget(first);
       await served.stop();

@@ -41,6 +41,7 @@ export type CivitaiVersionFileErrorCode =
   | "no_token"
   | "token_withheld"
   | "auth_required"
+  | "signin_refused"
   | "too_large"
   | "http_error"
   | "unreachable";
@@ -206,6 +207,8 @@ export async function fetchCivitaiVersionFile(
     });
   } catch (err) {
     if (!(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
+    // Its own code when the saved token played no part, so nobody is sent to replace it.
+    if (refused && !token) throw new CivitaiVersionFileError("signin_refused", 401, refused.message);
     if (refused) throw refused;
     if (unread) {
       throw new CivitaiVersionFileError("http_error", 500, "the CivitAI sign-in could not be read or renewed");
