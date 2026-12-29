@@ -4331,12 +4331,12 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   /** Tell a tab why its local server can't answer yet. False when it can. */
   function sayLocalModelProblem(tabId: string, backend: string, state: LocalModelState | undefined): boolean {
     if (!state || state.kind === "ready" || state.kind === "unknown") return false;
+    const locale = bridge.tabLocale(tabId);
     const needed = neededModel(state);
     if (needed) {
-      bridge.push({ type: "say", text: needsModelSay(needed, bridge.tabLocale(tabId)), needs_model: { ...needed, held: false } }, tabId);
+      bridge.push({ type: "say", text: needsModelSay(needed, locale), needs_model: { ...needed, held: false } }, tabId);
       return true;
     }
-    const locale = bridge.tabLocale(tabId);
     const server = backend === "ollama" ? "Ollama" : "LM Studio";
     // A long list belongs in the model menu, not in the chat.
     const models = "installed" in state

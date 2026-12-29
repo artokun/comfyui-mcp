@@ -424,6 +424,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
+    fragment: "text: needsModelSay(needed, locale)",
+    why: "needsModelSay() in start-failure-notice.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
     fragment: "keySavedSay(name, origin, bridge.tabLocale(tab_id))",
     why: "keySavedSay() in services/provider-keys.ts is a trFor call in the tab's language",
   },
