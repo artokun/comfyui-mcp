@@ -402,6 +402,7 @@ import {
 import {
   backendSharesRenderGpu,
   isLocalLlamacpp,
+  lookUpHosts,
   pauseLocalOnGenEnabled,
   RenderHoldNotice,
 } from "../services/local-vram.js";
@@ -3867,6 +3868,12 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     comfyuiUrl,
     forceRemote: isForceRemoteFlagSet(),
   });
+  /** Whether a chat must wait for a render depends on the computers behind the two addresses.
+   *  Looked up at the start and after each change, so that no chat waits for it. */
+  const lookUpComputers = (): void => {
+    if (pauseLocalDuringGen && ollamaApi === "ollama") void lookUpHosts(ollamaAddress(ollamaBaseUrl), comfyuiUrl);
+  };
+  lookUpComputers();
   const ollamaSharesGpu = (): boolean => ollamaApi === "ollama" && ollamaMaySlowRender(ollamaHandoff());
   const anyLocalOllama = (): boolean =>
     ollamaSharesGpu() &&
@@ -5902,6 +5909,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           if (saves !== undefined) patch.baseUrl = saves;
           if (taken.api !== ollamaApi || taken.baseUrl !== ollamaBaseUrl) changed = true;
           ({ api: ollamaApi, baseUrl: ollamaBaseUrl } = taken);
+          if (changed) lookUpComputers();
         }
         if ("label" in o) nameServer(ollamaAt(), o.label);
         const nc = parseOllamaContextSetting(o.num_ctx);
@@ -8003,6 +8011,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // below would rebuild/respawn agents against it (codex finding).
       comfyuiUrl = url;
       comfyuiPath = localPathForTarget(url);
+      lookUpComputers();
       try {
         QueueMonitor.stop();
       } catch {
