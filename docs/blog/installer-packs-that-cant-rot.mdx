@@ -106,7 +106,7 @@ actually runs — and it shows up.
 When a pack or its installer tooling changes, `.github/workflows/packs.yml`
 runs these checks on Linux.
 
-1. **Schema and generated files.** Validate the manifests and regenerate the
+1. **Schema and generated files.** Validate the manifests and rebuild the
    scripts to catch stale copies.
 2. **Offline dry run.** Each `install-runpod.sh` runs with stubbed Git, pip and
    curl. It must report every missing model, leave the model directory empty

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { ModelError } from "../utils/errors.js";
 import { createRequire } from "node:module";
+import { ModelError } from "../utils/errors.js";
 
 const bundled: unknown = createRequire(import.meta.url)("../../scripts/model-download-policy.json");
 
@@ -42,7 +42,7 @@ function rules(): Set<string> {
 }
 
 function hostname(u: URL): string {
-  return u.hostname.toLowerCase().replace(/\.$/, "");
+  return u.hostname.toLowerCase().replace(/\.+$/, "");
 }
 
 // Keep the original spelling of signed URLs. Only a Hugging Face file page
@@ -81,7 +81,7 @@ function checkSource(source: string, denied: Set<string>): void {
     } catch { /* Same as an unconfigured mirror. */ }
   }
   if (hf) {
-    const [, owner, repo] = path.replace(/^\/datasets\//, "/").split("/");
+    const [owner, repo] = path.replace(/^\/datasets\//, "/").replace(/^\/+/, "").split("/");
     if (owner && repo) keys.push("hf:" + owner + "/" + repo);
     // The upstream page, resolved file and configured mirror identify the
     // same file. A file-specific restriction must apply to all three.

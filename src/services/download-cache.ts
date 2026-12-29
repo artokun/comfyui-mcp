@@ -1776,6 +1776,7 @@ async function streamUrlToFile(
   // also validate the 206 Content-Range starts exactly at our resume offset.
   const validatorSidecar = `${targetPath}.etag`;
   let currentUrl = url;
+  const sourceChain: string[] = [];
   let currentHeaders = headers;
   // How many bytes we will actually attempt to resume from. A resume is only
   // SAFE when we can prove the upstream file is unchanged, which requires the
@@ -1873,7 +1874,8 @@ async function streamUrlToFile(
   let redirectSize: number | undefined;
   let res: Response;
   for (let redirectCount = 0; ; redirectCount += 1) {
-    assertModelDownloadAllowed(currentUrl);
+    sourceChain.push(currentUrl);
+    assertModelDownloadAllowed(...sourceChain);
     res = await fetchOrThrow(
       currentUrl,
       { headers: currentHeaders, redirect: "manual", signal },
@@ -2664,6 +2666,8 @@ async function streamUrlToFile(
     await assertComplete();
     // See above: baseline before the classify gap, not inside the callback.
     await assertModelPayload(await currentStagedBaseline());
+    // Policy can change while a large transfer is in flight, including a redirected source.
+    assertModelDownloadAllowed(...sourceChain);
     if (resumable) await safeRm(validatorSidecar);
     bytesPerSec = 0;
     // #1701 — bytes arriving at THIS path is not a landed destination. This

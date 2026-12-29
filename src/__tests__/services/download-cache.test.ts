@@ -149,6 +149,23 @@ describe("downloadModel cache", () => {
     await expect(stat(join(comfyDir, "models/checkpoints/m.gguf"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("rechecks an intermediate source after streaming and before installing", async () => {
+    const policy = join(tempDir, "policy.json");
+    await writeFile(policy, JSON.stringify({ version: 1, deny: [] }));
+    vi.stubEnv("COMFYUI_MCP_MODEL_POLICY_FILE", policy);
+    fetchMock
+      .mockResolvedValueOnce(Response.redirect("https://hf.co/org/repo/resolve/main/m.gguf"))
+      .mockResolvedValueOnce(Response.redirect("https://cdn.example/m.gguf"))
+      .mockImplementationOnce(async () => {
+        await writeFile(policy, JSON.stringify({ version: 1, deny: ["hf:org/repo"] }));
+        return okResponse("model bytes");
+      });
+    await expect(downloadModel("https://start.example/m.safetensors", "checkpoints", "model.safetensors"))
+      .rejects.toThrow(/MODEL_DOWNLOAD_BLOCKED/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await expect(stat(join(comfyDir, "models/checkpoints/model.safetensors"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("downloads on cache miss and reuses the cached file on hit", async () => {
     fetchMock.mockResolvedValueOnce(okResponse("cached model"));
 
