@@ -4,15 +4,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { logger } from "../utils/logger.js";
-import { canonicalOrigin } from "../utils/origin.js";
 import { DownloadGrantStore, type Grant } from "./civitai-download-store.js";
 import { CALLBACK_PATH, CivitaiReturnListener, HOST } from "./civitai-return.js";
-import type { OwnPage } from "./own-page.js";
 
 /**
- * The CivitAI sign-ins of the panel's CivitAI tab, kept per user account on this computer.
- * Each page address has its own, with its own file and its own open attempt. So no page can
- * use, replace or end the sign-in that was made on another one.
+ * The CivitAI sign-in of the panel's CivitAI tab: one per user account on this computer,
+ * shared by every page of the user's ComfyUI, whatever its address. Which pages those are
+ * is decided before this is asked (own-page.ts).
  *
  * It is separate from the downloader's sign-in (civitai-download-oauth.ts), which has
  * its own client and may only read models. Tokens, codes, the PKCE verifier and the
@@ -129,7 +127,7 @@ function folderProblem(parent: string): string | undefined {
   return undefined;
 }
 
-function openStore(home: string, origin: string): DownloadGrantStore {
+function openStore(home: string): DownloadGrantStore {
   // Other parts of comfyui-mcp create this folder with the user's default mode, which on
   // some Linux systems lets the user's group write. The store refuses such a folder.
   // Behind a link is a folder that somebody chose, and may share on purpose: it stays as it is.
@@ -139,10 +137,9 @@ function openStore(home: string, origin: string): DownloadGrantStore {
     chmodSync(parent, st.mode & 0o7777 & ~0o022);
     logger.info("[civitai-panel] took write access to ~/.comfyui-mcp away from other users, because the CivitAI sign-in is kept in it");
   }
-  return new DownloadGrantStore(home, CLIENT_ID, origin, "civitai-panel");
+  return new DownloadGrantStore(home, CLIENT_ID, "panel", "civitai-panel");
 }
 
-/** The sign-in made on the page at `origin`, in its canonical spelling. */
 export class CivitaiPanelSession {
   private store?: DownloadGrantStore;
   private readonly listener = new CivitaiReturnListener(ATTEMPT_MS);
@@ -155,19 +152,20 @@ export class CivitaiPanelSession {
   private unanswered?: { refresh: string; until: number };
   private folderReported = false;
 
-  constructor(private readonly origin: string, private readonly deps: CivitaiSessionDeps = {}) {}
+  constructor(private readonly deps: CivitaiSessionDeps = {}) {}
 
   private now(): number {
     return this.deps.now?.() ?? Date.now();
   }
 
-  private fetch(url: string, init: RequestInit): Promise<Response> {
+  /** A request to CivitAI. The caller adds a credential, if any. */
+  fetch(url: string, init: RequestInit): Promise<Response> {
     return (this.deps.fetch ?? fetch)(url, { redirect: "manual", ...init });
   }
 
   private async stored<T>(run: (store: DownloadGrantStore) => Promise<T>): Promise<T> {
     try {
-      this.store ??= openStore(this.deps.home ?? homedir(), this.origin);
+      this.store ??= openStore(this.deps.home ?? homedir());
       return await run(this.store);
     } catch (err) {
       // Not the message: it can quote what is stored.
@@ -354,8 +352,8 @@ export class CivitaiPanelSession {
 
   /**
    * The access token to use now, renewed when it is about to expire. Undefined means signed
-   * out. Throws `unreachable` when it can't be renewed because the
-   * issuer did not answer: the sign-in stays, and the next request tries again.
+   * out. Throws `unreachable` when it can't be renewed because the issuer did not answer:
+   * the sign-in stays, and the next request tries again.
    * `verify` asks the issuer first: `true` for any grant, a mark for that one.
    */
   async access(verify?: true | string): Promise<{ access: string; refreshable: boolean } | undefined> {
@@ -461,28 +459,5 @@ function stateOf(query: URLSearchParams, state: string): boolean {
   return states.length === 1 && same(states[0], state);
 }
 
-export class CivitaiPanelSessions {
-  private readonly byOrigin = new Map<string, CivitaiPanelSession>();
-
-  constructor(private readonly deps: CivitaiSessionDeps = {}) {}
-
-  /** The sign-in of `page`. Two spellings of this computer are one page. */
-  of({ origin }: OwnPage): CivitaiPanelSession {
-    const key = canonicalOrigin(origin) ?? origin;
-    let session = this.byOrigin.get(key);
-    if (!session) this.byOrigin.set(key, session = new CivitaiPanelSession(key, this.deps));
-    return session;
-  }
-
-  /** A request to CivitAI. The caller adds a credential, if any. */
-  fetch(url: string, init: RequestInit): Promise<Response> {
-    return (this.deps.fetch ?? fetch)(url, { redirect: "manual", ...init });
-  }
-
-  close(): void {
-    for (const session of this.byOrigin.values()) session.close();
-  }
-}
-
 /** One per process. It opens nothing until the first request. */
-export const civitaiPanel = new CivitaiPanelSessions();
+export const civitaiPanel = new CivitaiPanelSession();

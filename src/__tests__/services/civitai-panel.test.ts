@@ -9,11 +9,10 @@ import WebSocket from "ws";
 import { DownloadGrantStore, type Grant } from "../../services/civitai-download-store.js";
 import { fileCredentials, handleCivitaiRequestFrame } from "../../services/civitai-panel.js";
 import { answerCivitaiFileFrame } from "../../services/civitai-version-file.js";
-import { CivitaiPanelSessions } from "../../services/civitai-panel-session.js";
+import { CivitaiPanelSession } from "../../services/civitai-panel-session.js";
 import { getComfyUIBaseUrl, setComfyuiTarget } from "../../config.js";
 import { UiBridge } from "../../services/ui-bridge.js";
 import { logger } from "../../utils/logger.js";
-import { canonicalOrigin } from "../../utils/origin.js";
 
 const CLIENT = "1913e640-a9f7-4a4e-ae14-844d3b347555";
 const HUB = "https://auth.civitai.com/api/auth/oauth";
@@ -29,8 +28,8 @@ interface Seen { path: string; method: string; auth: string | null; headers: Hea
 let home: string;
 let clock: number;
 let seen: Seen[];
-let opened: CivitaiPanelSessions[];
-let sessions: CivitaiPanelSessions;
+let opened: CivitaiPanelSession[];
+let session: CivitaiPanelSession;
 let store: DownloadGrantStore;
 let frames: Array<Record<string, unknown>>;
 let logs: string[];
@@ -60,13 +59,12 @@ const civitai = (async (input: unknown, init: RequestInit = {}) => {
   return reply;
 }) as typeof fetch;
 
-const storeOf = (origin: string) => new DownloadGrantStore(home, CLIENT, canonicalOrigin(origin)!, "civitai-panel");
 const paths = () => seen.map((request) => request.path);
 const refreshes = () => seen.filter((request) => request.body.includes("grant_type=refresh_token"))
   .map((request) => new URLSearchParams(request.body).get("refresh_token"));
 
-function service(): CivitaiPanelSessions {
-  const made = new CivitaiPanelSessions({ fetch: civitai, now: () => clock, home });
+function service(): CivitaiPanelSession {
+  const made = new CivitaiPanelSession({ fetch: civitai, now: () => clock, home });
   opened.push(made);
   return made;
 }
@@ -76,7 +74,7 @@ async function ask(frame: Record<string, unknown>, deps = {}): Promise<Record<st
   const got: Array<Record<string, unknown>> = [];
   await handleCivitaiRequestFrame(
     { origin: OWN, push: (sent) => void got.push(sent) },
-    "tab-1", { type: "civitai_request", cid: "c1", ...frame }, { sessions, originWaitMs: 0, ...deps },
+    "tab-1", { type: "civitai_request", cid: "c1", ...frame }, { session, originWaitMs: 0, ...deps },
   );
   frames.push(...got);
   expect(got).toHaveLength(2);
@@ -88,7 +86,7 @@ async function ask(frame: Record<string, unknown>, deps = {}): Promise<Record<st
 const askAs = async (origin: string | undefined, frame: Record<string, unknown>, deps = {}) => {
   const got: Array<Record<string, unknown>> = [];
   await handleCivitaiRequestFrame({ origin, push: (sent) => void got.push(sent) }, "tab-1",
-    { type: "civitai_request", cid: "c1", ...frame }, { sessions, originWaitMs: 0, ...deps });
+    { type: "civitai_request", cid: "c1", ...frame }, { session, originWaitMs: 0, ...deps });
   frames.push(...got);
   const { type: _type, cid: _cid, ...result } = got[1];
   return result;
@@ -114,8 +112,8 @@ beforeEach(() => {
   seen = [];
   frames = [];
   opened = [];
-  sessions = service();
-  store = storeOf(OWN);
+  session = service();
+  store = new DownloadGrantStore(home, CLIENT, "panel", "civitai-panel");
   token = () => granted();
   userinfo = (auth) => auth === `Bearer ${NEW}` ? json({ email: "private@example.com" }) : json({ error: "invalid_token" }, 401);
   revoke = () => json({});
@@ -313,10 +311,10 @@ describe("signing in", { timeout: 30_000 }, () => {
 describe("the store", () => {
   it("opens nothing before the first request, and never looks at ComfyUI's old sign-in", async () => {
     const empty = mkdtempSync(join(tmpdir(), "civitai-lazy-"));
-    const lazy = new CivitaiPanelSessions({ fetch: civitai, home: empty });
+    const lazy = new CivitaiPanelSession({ fetch: civitai, home: empty });
     opened.push(lazy);
     expect(existsSync(join(empty, ".comfyui-mcp"))).toBe(false);
-    await ask({ op: "status" }, { sessions: lazy });
+    await ask({ op: "status" }, { session: lazy });
     expect(existsSync(join(empty, ".comfyui-mcp", "civitai-panel"))).toBe(true);
     lazy.close();
     rmSync(empty, { recursive: true, force: true });
@@ -340,23 +338,23 @@ describe("the store", () => {
     const real = mkdtempSync(join(tmpdir(), "civitai-real-"));
     const linked = mkdtempSync(join(tmpdir(), "civitai-link-"));
     symlinkSync(real, join(linked, ".comfyui-mcp"));
-    const through = new CivitaiPanelSessions({ fetch: civitai, home: linked });
+    const through = new CivitaiPanelSession({ fetch: civitai, home: linked });
     opened.push(through);
-    expect(await ask({ op: "status" }, { sessions: through })).toMatchObject({ ok: true, signed_in: false });
+    expect(await ask({ op: "status" }, { session: through })).toMatchObject({ ok: true, signed_in: false });
     expect(existsSync(join(real, "civitai-panel"))).toBe(true);
 
     // Shared on purpose: nothing is changed there, and the log says what to do.
     chmodSync(real, 0o775);
-    const shared = new CivitaiPanelSessions({ fetch: civitai, home: linked });
-    expect(await ask({ op: "status" }, { sessions: shared })).toEqual(refusal("storage"));
+    const shared = new CivitaiPanelSession({ fetch: civitai, home: linked });
+    expect(await ask({ op: "status" }, { session: shared })).toEqual(refusal("storage"));
     expect(statSync(real).mode & 0o777).toBe(0o775);
     expect(logs.filter((line) => line.includes("chmod go-w ~/.comfyui-mcp"))).toHaveLength(1);
     expect(logs.join()).not.toContain("took write access");
 
     const nowhere = mkdtempSync(join(tmpdir(), "civitai-file-"));
     writeFileSync(join(nowhere, ".comfyui-mcp"), "");
-    const broken = new CivitaiPanelSessions({ fetch: civitai, home: nowhere });
-    for (let i = 0; i < 2; i++) expect(await ask({ op: "status" }, { sessions: broken })).toEqual(refusal("storage"));
+    const broken = new CivitaiPanelSession({ fetch: civitai, home: nowhere });
+    for (let i = 0; i < 2; i++) expect(await ask({ op: "status" }, { session: broken })).toEqual(refusal("storage"));
     expect(logs.filter((line) => line.includes("it is not a folder"))).toHaveLength(1);
     for (const dir of [real, linked, nowhere]) rmSync(dir, { recursive: true, force: true });
   });
@@ -365,7 +363,7 @@ describe("the store", () => {
     const broken = mkdtempSync(join(tmpdir(), "civitai-broken-"));
     mkdirSync(join(broken, ".comfyui-mcp"));
     writeFileSync(join(broken, ".comfyui-mcp", "civitai-panel"), "");
-    const deps = { sessions: new CivitaiPanelSessions({ fetch: civitai, home: broken }) };
+    const deps = { session: new CivitaiPanelSession({ fetch: civitai, home: broken }) };
     for (const frame of [
       { op: "status" }, { op: "signin_start", stay_signed_in: true }, { op: "signout" },
       { op: "api", call: "reaction.toggle", input: {} }, { op: "api", call: "collection.getAllUser", input: {} },
@@ -440,7 +438,7 @@ describe("which page may ask", () => {
       return new Response("{}", { headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
     const files = async (origin: string) => answerCivitaiFileFrame({ cid: "f", version_id: 5 }, {
-      token: "saved", ...(await fileCredentials(origin, 0, sessions)), fetchImpl,
+      token: "saved", ...(await fileCredentials(origin, 0, session)), fetchImpl,
     });
     expect(await files("http://localhost:3000")).toMatchObject({ ok: true });
     expect(asked.map(([, auth]) => auth)).toEqual([null]);
@@ -458,9 +456,9 @@ describe("which page may ask", () => {
   it("knows the page by another spelling, through a tunnel, and after the target moved on", async () => {
     const start = getComfyUIBaseUrl();
     await save();
-    expect(await askAs(`http://localhost:${own.port}`, { op: "status" })).toMatchObject({ signed_in: true });
-    // Another address, so another sign-in.
-    expect(await askAs("https://comfy.example", { op: "status" })).toMatchObject({ ok: true, signed_in: false });
+    for (const origin of [`http://localhost:${own.port}`, `http://192.168.1.20:${own.port}`, "https://comfy.example"]) {
+      expect(await askAs(origin, { op: "status" }), origin).toMatchObject({ signed_in: true });
+    }
     // What answers there: nothing, a server with one page for every address, then a ComfyUI.
     let reply = "";
     const server = createServer((_req, res) => { res.end(reply); });
@@ -478,11 +476,11 @@ describe("which page may ask", () => {
       // A new tab asks while this process still looks at its ComfyUI.
       const early = askAs(other, { op: "status" }, { originWaitMs: 2_000 });
       setTimeout(() => setComfyuiTarget(other), 120);
-      expect(await early).toMatchObject({ ok: true, signed_in: false });
+      expect(await early).toMatchObject({ ok: true, signed_in: true });
       setComfyuiTarget("https://pod.example");
       expect(await askAs(OWN, { op: "status" })).toMatchObject({ signed_in: true });
-      expect(await askAs(other, { op: "status" })).toMatchObject({ ok: true, signed_in: false });
-      expect(await askAs("https://pod.example", { op: "status" })).toMatchObject({ ok: true, signed_in: false });
+      expect(await askAs(other, { op: "status" })).toMatchObject({ signed_in: true });
+      expect(await askAs("https://pod.example", { op: "status" })).toMatchObject({ signed_in: true });
       expect(await askAs("http://localhost:3000", { op: "status" })).toEqual(refusal("other_comfyui"));
     } finally {
       setComfyuiTarget(start);
@@ -505,140 +503,64 @@ describe("which page may ask", () => {
   }
   const STATS = { "/system_stats": '{"system":{},"devices":[]}' };
 
-  it("keeps the sign-in for the page that made it, whatever a folder says it is", async () => {
+  it("shares one sign-in between every page of the person's ComfyUI, and one sign-out", async () => {
     const first = getComfyUIBaseUrl();
-    const served = await folder({ ...STATS });
+    const later = await folder({ ...STATS });
+    const lan = `http://192.168.1.20:${own.port}`;
+    const pages = [OWN, `http://localhost:${own.port}`, lan, "https://comfy.example", later.url];
+    const signedIn = async () => (await Promise.all(pages.map((origin) => askAs(origin, { op: "status" })))).map((reply) => reply.signed_in);
+    const asked: Array<string | null> = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      asked.push(new Headers(init.headers).get("authorization"));
+      return asked.at(-1) === "Bearer saved" ? json({}) : json({}, 401);
+    }) as unknown as typeof fetch;
     try {
-      await save();
-      const before = await store.read();
-      setComfyuiTarget(served.url); // its page's hello did that
-      expect(await askAs(served.url, { op: "status" })).toEqual({ ok: true, signed_in: false, refreshable: false, never: true });
-      for (const name of ["reaction.toggle", "collection.saveItem", "collection.upsert"]) {
-        expect(await askAs(served.url, { op: "api", call: name, input: {} }), name).toEqual(refusal("not_signed_in"));
+      setComfyuiTarget(later.url);
+      for (const signOut of [lan, later.url, OWN]) {
+        const login = await start(true); // on localhost
+        // Finished from another page: the same attempt.
+        expect(await askAs(lan, { op: "signin_complete", attempt: login.attempt, address: login.address })).toEqual({ ok: true });
+        expect(await signedIn()).toEqual([true, true, true, true, true]);
+        userinfo = () => json({});
+        for (const origin of pages) {
+          seen = [];
+          expect(await askAs(origin, { op: "api", call: "reaction.toggle", input: {} }), origin).toMatchObject({ status: 200 });
+          expect(seen.at(-1)).toMatchObject({ path: "reaction.toggle", auth: `Bearer ${NEW}` });
+          // The sign-in first, then the saved token, on every one of them.
+          asked.length = 0;
+          const file = { token: "saved", ...(await fileCredentials(origin, 0, session)), fetchImpl };
+          expect(await answerCivitaiFileFrame({ cid: "f", version_id: 5 }, file), origin).toMatchObject({ ok: true });
+          expect(asked).toEqual([`Bearer ${NEW}`, "Bearer saved"]);
+        }
+        expect(await askAs(signOut, { op: "signout" })).toEqual({ ok: true });
+        expect(await signedIn()).toEqual([false, false, false, false, false]);
       }
-      expect(await askAs(served.url, { op: "signout" })).toEqual({ ok: true });
-      expect(await store.read()).toEqual(before);
-      expect(seen).toEqual([]);
-      for (const name of ["semanticImageSearch.search", "image.getGenerationData", "collection.getAllUser", "image.getInfinite"]) {
-        await askAs(served.url, { op: "api", call: name, input: {} });
-      }
-      expect(seen.map(({ auth }) => auth)).toEqual([null, null, null, null]);
-      const files = await fileCredentials(served.url, 0, sessions);
-      expect([await files.signIn!(), files.withholdToken]).toEqual([undefined, true]);
-      expect(await ask({ op: "status" })).toMatchObject({ signed_in: true });
     } finally {
       setComfyuiTarget(first);
-      await served.stop();
+      await later.stop();
     }
   });
 
-  /** Sign in on the page at `origin`, up to the address that CivitAI would return to. */
-  async function begin(origin: string) {
-    const reply = await askAs(origin, { op: "signin_start", stay_signed_in: true });
-    const query = new URL(String(reply.authorize_url)).searchParams;
-    const address = `${query.get("redirect_uri")}?${new URLSearchParams({ code: "fixture-code", state: query.get("state")! })}`;
-    return { attempt: String(reply.attempt), address };
-  }
-
-  it("keeps two pages with their own accounts apart: sign-in, renewal, files and sign-out", async () => {
+  it("gives a page that is no ComfyUI's nothing of the sign-in or the saved token, also after it named itself", async () => {
     const first = getComfyUIBaseUrl();
-    const [here, elsewhere] = [await folder({ ...STATS }), await folder({ ...STATS })];
-    const later = storeOf(here.url);
-    try {
-      setComfyuiTarget(elsewhere.url);
-      setComfyuiTarget(here.url);
-      for (const own of [{}, null]) {
-        // The page of the first ComfyUI is signed in, or signed out: neither changes.
-        await save(own);
-        const before = await store.read();
-        const login = await begin(here.url);
-        expect(await askAs(here.url, { op: "signin_complete", ...login })).toEqual({ ok: true });
-        expect(await store.read()).toEqual(before);
-        expect((await later.read()).grant?.access).toBe(NEW);
-      }
-      await save({ expires: clock + 9 * HOUR });
-      const before = await store.read();
-      for (const wait of [0, 2 * HOUR]) {
-        clock += wait; // the second time the later one has to be renewed
-        const asks = [here.url, here.url.replace("127.0.0.1", "localhost"), OWN, elsewhere.url].map((origin) => askAs(origin, { op: "status" }));
-        expect((await Promise.all(asks)).map(({ signed_in }) => signed_in)).toEqual([true, true, true, false]);
-      }
-      expect(refreshes()).toEqual(["fixture-new-refresh"]);
-      for (const [origin, access] of [[here.url, NEW], [OWN, "old"]]) {
-        await askAs(origin, { op: "api", call: "collection.saveItem", input: {} });
-        expect(seen.at(-1)!.auth).toBe(`Bearer ${access}`);
-        expect(await (await fileCredentials(origin, 0, sessions)).signIn!()).toBe(access);
-      }
-      expect(await askAs(here.url, { op: "signout" })).toEqual({ ok: true });
-      expect((await later.read()).grant).toBeUndefined();
-      expect(await store.read()).toEqual(before);
-
-      // And the reverse: the first page's sign-in and sign-out leave the later one alone.
-      await askAs(here.url, { op: "signin_complete", ...(await begin(here.url)) });
-      const kept = await later.read();
-      await ask({ op: "signin_complete", ...(await start()) });
-      await ask({ op: "signout" });
-      expect(await later.read()).toEqual(kept);
-      expect(await askAs(here.url, { op: "status" })).toMatchObject({ signed_in: true });
-      expect(await ask({ op: "status" })).toMatchObject({ signed_in: false });
-    } finally {
-      later.close();
-      setComfyuiTarget(first);
-      await here.stop();
-      await elsewhere.stop();
-    }
-  });
-
-  it("leaves an open sign-in alone when another page starts, finishes or ends one", async () => {
-    const first = getComfyUIBaseUrl();
-    const served = await folder({ ...STATS });
-    try {
-      setComfyuiTarget(served.url);
-      const mine = await start();
-      const other = await begin(served.url);
-      expect(await askAs(served.url, { op: "signin_cancel", attempt: mine.attempt })).toEqual({ ok: true });
-      expect(await askAs(served.url, { op: "signin_complete", attempt: mine.attempt, address: mine.address })).toEqual(refusal("signin_failed"));
-      expect(await askAs(served.url, { op: "status", attempt: mine.attempt })).toMatchObject({ pending: false });
-      expect(await askAs(served.url, { op: "status", attempt: other.attempt })).toMatchObject({ pending: true });
-      expect(await askAs(served.url, { op: "signout" })).toEqual({ ok: true });
-      expect(seen).toEqual([]);
-      expect(await ask({ op: "status", attempt: mine.attempt })).toMatchObject({ pending: true });
-      expect((await fetch(mine.address)).status).toBe(200);
-      await expect.poll(() => ask({ op: "status", attempt: mine.attempt })).toMatchObject({ signed_in: true, pending: false });
-    } finally {
-      setComfyuiTarget(first);
-      await served.stop();
-    }
-  });
-
-  it("says that the saved token is not for this page, only where that is so", async () => {
-    const first = getComfyUIBaseUrl();
-    const served = await folder({ ...STATS });
+    const served = await folder({ "/": "<title>other</title>" });
     const asked: Array<string | null> = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
       asked.push(new Headers(init.headers).get("authorization"));
       return json({}, 401);
     }) as unknown as typeof fetch;
-    const code = async (origin: string, token: string) =>
-      (await answerCivitaiFileFrame({ cid: "f", version_id: 5 }, { token, ...(await fileCredentials(origin, 0, sessions)), fetchImpl })).code;
+    const { attempt } = await start();
+    await save();
+    const before = await store.read();
     try {
-      setComfyuiTarget(served.url);
-      expect(await code(served.url, "saved")).toBe("token_withheld");
-      expect(await code(served.url, "")).toBe("no_token");
-      expect(await code("http://localhost:3000", "saved")).toBe("no_token"); // learns nothing about a token
-      expect(asked).toEqual([null, null, null]);
-      expect(await code(OWN, "saved")).toBe("auth_required");
-      expect(asked).toEqual([null, null, null, "Bearer saved", null]);
-      // Signed in there: only the sign-in was refused. On the first page both were.
-      const later = storeOf(served.url);
-      await later.overwrite({ access: "theirs", expires: clock + HOUR });
-      later.close();
-      asked.length = 0;
-      expect(await code(served.url, "saved")).toBe("signin_refused");
-      expect(asked).toEqual(["Bearer theirs", null]);
-      await save();
-      expect(await code(OWN, "saved")).toBe("auth_required");
-      expect(await code(OWN, "")).toBe("signin_refused");
+      setComfyuiTarget(served.url); // its page's hello can do that
+      for (const frame of [...OPS, { op: "signin_cancel", attempt }]) expect(await askAs(served.url, frame)).toEqual(refusal("other_comfyui"));
+      const file = { token: "saved", ...(await fileCredentials(served.url, 0, session)), fetchImpl };
+      expect(await answerCivitaiFileFrame({ cid: "f", version_id: 5 }, file)).toMatchObject({ code: "no_token" });
+      expect(asked).toEqual([null]);
+      expect(seen).toEqual([]);
+      expect(await store.read()).toEqual(before);
+      expect(await ask({ op: "status", attempt })).toMatchObject({ pending: true });
     } finally {
       setComfyuiTarget(first);
       await served.stop();
@@ -706,7 +628,7 @@ describe("renewal", { timeout: 30_000 }, () => {
     await save({ expires: clock - 1 });
     token = async () => { await new Promise((ok) => setTimeout(ok, 50)); return granted(); };
     const other = service();
-    const replies = await Promise.all([ask({ op: "status" }), ask({ op: "status" }, { sessions: other })]);
+    const replies = await Promise.all([ask({ op: "status" }), ask({ op: "status" }, { session: other })]);
     for (const reply of replies) expect(reply).toMatchObject({ signed_in: true, refreshable: true });
     expect(refreshes()).toEqual(["one-use"]);
   });
@@ -761,14 +683,14 @@ describe("renewal", { timeout: 30_000 }, () => {
   });
 
   it("stays signed out after a sign-out during a renewal, also from another process", async () => {
-    for (const by of [sessions, service()]) {
+    for (const by of [session, service()]) {
       let release = (): void => undefined;
       token = () => new Promise((ok) => { release = () => ok(granted()); });
       await save({ expires: clock - 1 });
       const before = seen.length;
       const asking = ask({ op: "status" });
       await expect.poll(() => seen.length).toBe(before + 1);
-      expect(await ask({ op: "signout" }, { sessions: by })).toEqual({ ok: true });
+      expect(await ask({ op: "signout" }, { session: by })).toEqual({ ok: true });
       release();
       expect(await asking).toMatchObject({ signed_in: false });
       expect(await saved()).toBeUndefined();
@@ -1062,7 +984,7 @@ describe("the bridge's handler", () => {
     }
     bridge.onPanelMessage = (event) => {
       if (event.type === "civitai_request" && event.tab_id) {
-        void handleCivitaiRequestFrame(bridge.asker(event)!, event.tab_id, event as Record<string, unknown>, { sessions, originWaitMs: 0 });
+        void handleCivitaiRequestFrame(bridge.asker(event)!, event.tab_id, event as Record<string, unknown>, { session, originWaitMs: 0 });
       } else others.push(event.type);
     };
   });

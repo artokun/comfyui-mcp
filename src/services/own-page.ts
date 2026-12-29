@@ -57,22 +57,14 @@ export async function isPageOf(origin: string | undefined, target: string): Prom
  *  first looks whether that ComfyUI answers, and only then works with it. */
 const ORIGIN_WAIT_MS = 3_000;
 
-/** A page of a ComfyUI that this process works or worked with. */
-export interface OwnPage {
-  origin: string;
-  /** Of the first target. Any later one can have come from a page's own hello. */
-  first: boolean;
-}
-
-/** What the page at `origin` is here, or undefined when it belongs to no target. */
-export async function ownPage(origin: string | undefined, waitMs = ORIGIN_WAIT_MS): Promise<OwnPage | undefined> {
+/** Whether the page at `origin` belongs to a ComfyUI that this process works or worked with. */
+export async function isOwnPage(origin: string | undefined, waitMs = ORIGIN_WAIT_MS): Promise<boolean> {
   const until = Date.now() + waitMs;
   while (origin) {
-    const targets = comfyuiTargetsSoFar();
-    const target = targets.find((each) => mayBeSameComfyUI(origin, each));
-    if (target && (await isPageOf(origin, target))) return { origin, first: target === targets[0] };
-    if (Date.now() >= until) return undefined;
+    const target = comfyuiTargetsSoFar().find((each) => mayBeSameComfyUI(origin, each));
+    if (target && (await isPageOf(origin, target))) return true;
+    if (Date.now() >= until) return false;
     await delay(target ? 500 : 50);
   }
-  return undefined;
+  return false;
 }
