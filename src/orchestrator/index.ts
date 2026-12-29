@@ -6899,8 +6899,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // "Send again", after a start failed on a missing key or on the choice of a model.
     if (event.type === "send_held" && event.tab_id) {
       const tabId = event.tab_id;
-      // The model that was picked with the same click comes first.
-      void trackWork(() => optionsApplied.then(() => {
+      // The model that was picked with the same click comes first. If that failed, the message
+      // still goes, and the agent says what is wrong.
+      void trackWork(() => Promise.allSettled([optionsApplied]).then(() => {
         // False when this process holds nothing, as after a restart: the panel then sends it itself.
         const sent = manager.sendHeld(agentKeyFor(tabId));
         bridge.push({ type: "held_sent", sent, ...(typeof event.cid === "string" ? { cid: event.cid } : {}) }, tabId);
