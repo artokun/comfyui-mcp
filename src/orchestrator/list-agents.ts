@@ -1,7 +1,7 @@
 // The agent providers on this computer and what each still needs, for the desktop
 // app. It runs before a bridge exists, so it is a command and not an endpoint.
 import { BACKEND_LABELS } from "../services/env-capabilities.js";
-import { chosenOllamaBaseUrl } from "../services/ollama-address.js";
+import { savedOllamaEndpoint } from "../services/ollama-endpoint.js";
 import { getAgentSettings } from "../services/panel-settings.js";
 import { CREDENTIAL_SLOTS, hydrateAgentSecretsIntoEnv } from "../services/panel-secrets.js";
 import {
@@ -53,14 +53,14 @@ export async function listAgents(): Promise<AgentListing[]> {
   // The same addresses the bridge will use, or a server on another port or computer
   // is listed as not set up.
   const settings = getAgentSettings();
-  const saved = settings.ollama;
+  const ollama = savedOllamaEndpoint(settings.ollama);
   const found = await discoverBackendAvailability(backends, {
-    ollamaBaseUrl: chosenOllamaBaseUrl(saved?.baseUrl),
-    ollamaApi: (process.env.COMFYUI_MCP_OLLAMA_API || saved?.api) === "openai" ? "openai" : "ollama",
+    ollamaBaseUrl: ollama.baseUrl,
+    ollamaApi: ollama.api,
     lmstudioBaseUrl: process.env.COMFYUI_MCP_LMSTUDIO_HOST,
     llamacppBaseUrl: process.env.COMFYUI_MCP_LLAMACPP_HOST,
     chosenModels: {
-      ollama: process.env.COMFYUI_MCP_OLLAMA_MODEL || saved?.model,
+      ollama: process.env.COMFYUI_MCP_OLLAMA_MODEL || ollama.model,
       lmstudio: process.env.COMFYUI_MCP_LMSTUDIO_MODEL || settings.lmstudio?.model,
     },
     preferredModels: settings.preferredModels,

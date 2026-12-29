@@ -83,7 +83,12 @@ describe("the Ollama chat", () => {
 
   it("keeps the address it was given", () => {
     vi.stubEnv("OLLAMA_HOST", "other:1");
-    expect(host({ host: "https://openrouter.ai/api/v1/" })).toBe("https://openrouter.ai/api/v1");
+    expect(host({ api: "openai", host: "https://openrouter.ai/api/v1/" })).toBe("https://openrouter.ai/api/v1");
+  });
+
+  it.each(["", "/"])("asks Ollama's own API at the root when the address ends in /v1%s", async (end) => {
+    const backend = new OllamaBackend({ api: "ollama", host: `http://127.0.0.1:${await localServer()}/v1${end}` });
+    expect((await backend.listModels()).map((m) => m.id)).toContain("m");
   });
 
   it("frees both models for a render after a switch from one to the other", async () => {

@@ -347,7 +347,8 @@ import {
   buildQueueStatusFrame,
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
-import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
+import { normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
+import { askedOllamaEndpoint, savedOllamaEndpoint } from "../services/ollama-endpoint.js";
 import { MODEL_SERVER_FRAMES } from "../services/model-server-gate.js";
 import { modelServerFrames } from "./model-server-frames.js";
 import { modelServerId, noteModelServerKey, onModelServerKeyChanged } from "../services/model-server-keys.js";
@@ -1873,7 +1874,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const persistedAgent = getAgentSettings();
   // The person's own choice is never replaced. Without one, settleLocalModel() moves the
   // model to one that is installed.
-  let ollamaModelChoice = process.env.COMFYUI_MCP_OLLAMA_MODEL || persistedAgent.ollama?.model || undefined;
+  const savedOllama = savedOllamaEndpoint(persistedAgent.ollama);
+  let ollamaModelChoice = process.env.COMFYUI_MCP_OLLAMA_MODEL || savedOllama.model || undefined;
   let ollamaModel = ollamaModelChoice ?? DEFAULT_OLLAMA_MODEL;
   // First rank: the Codex catalog's top-ranked model unless one is pinned in env.
   // Seed the first turn before a panel connects. Discovery can update this
@@ -1897,13 +1899,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // COMFYUI_MCP_OLLAMA_BASE_URL (incl. /v1) + COMFYUI_MCP_OLLAMA_API_KEY.
   // services/provider-keys.ts decides which key goes to which address, for this
   // provider, OpenRouter and Custom. The chip stays "Ollama (local)".
-  let ollamaApi: "openai" | "ollama" =
-    (process.env.COMFYUI_MCP_OLLAMA_API
-      ? process.env.COMFYUI_MCP_OLLAMA_API === "openai"
-      : persistedAgent.ollama?.api === "openai")
-      ? "openai"
-      : "ollama";
-  let ollamaBaseUrl = chosenOllamaBaseUrl(persistedAgent.ollama?.baseUrl);
+  let ollamaApi = savedOllama.api;
+  let ollamaBaseUrl = savedOllama.baseUrl;
   // Panel Settings › Ollama › Context window. Unlike the fields above, an
   // explicit panel choice beats COMFYUI_MCP_OLLAMA_NUM_CTX: the env var is the
   // fallback for "auto", so a stale .env line can't lock the panel control.
@@ -4664,6 +4661,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const loginGoesTo = (address: string): boolean =>
     configuredComfyuiLogin().length > 0 && configuredComfyuiLogin().every((name) => mayCarry(name, address));
   const earlyRedirects: Array<[from: string, to: string, signIn: boolean]> = [];
+  /** The model of a pick that the environment ruled out ("" is Auto). The panel sends it
+   *  again as an option for the running agent. */
+  let refusedPick: string | undefined;
   /** The last change of the model or the effort. */
   let optionsApplied: Promise<unknown> = Promise.resolve();
   const modelServerFrame = modelServerFrames({
@@ -5836,7 +5836,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           confirmAddress([KEY_NAME[provider]], o.base_url, provider === "ollama" ? normalizeOllamaAddress(o.base_url) : undefined)
         );
       });
-      const addressBefore = { ollama: ollamaBaseUrl, custom: customBaseUrl };
+      const addressBefore = { ollama: ollamaBaseUrl, ollamaApi, custom: customBaseUrl };
       let ollamaChanged = false;
       let ollamaAuto = false;
       if (Array.isArray(cfg.preferred_models)) {
@@ -5864,25 +5864,44 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // differs from the current one — so a repeated identical heartbeat config is
         // a no-op (no re-push, no loop). An env override wins and never "changes".
         let changed = false;
-        if (typeof o.model === "string" && o.model.trim()) {
+        const baseUrl = typeof o.base_url === "string" ? o.base_url.trim() : undefined;
+        const pick = typeof o.model === "string" && baseUrl !== undefined;
+        const endpoint = askedOllamaEndpoint(
+          { api: ollamaApi, baseUrl: ollamaBaseUrl },
+          { api: o.api === "openai" || o.api === "ollama" ? o.api : undefined, baseUrl, pick },
+        );
+        // The server, its API and the model picked there are taken together or not at all.
+        const taken = "pinnedBy" in endpoint ? undefined : endpoint;
+        if ("pinnedBy" in endpoint && pick) {
+          refusedPick = String(o.model).trim();
+          const locale = bridge.tabLocale(event.tab_id);
+          bridge.push({ type: "say", text: `⚠️ ${trFor(
+            locale,
+            "say.ollama_pick_pinned",
+            "The agent stays on {server}, because {setting} is set where ComfyUI-MCP starts.",
+            { server: remoteServerName(ollamaAt()) ?? modelServerId(ollamaAt()) ?? ollamaAt(), setting: `\`${endpoint.pinnedBy}\`` },
+          )}` }, event.tab_id);
+          pushReadiness(event.tab_id);
+          ollamaChanged = true;
+        }
+        // Where the environment sets the address, what the panel says is kept beside it.
+        const saves = process.env.COMFYUI_MCP_OLLAMA_BASE_URL?.trim() ? baseUrl : (taken?.baseUrl ?? "");
+        if (taken && typeof o.model === "string" && o.model.trim()) {
           patch.model = o.model.trim();
-          patch.modelAt = typeof o.base_url === "string" ? o.base_url.trim() : undefined;
+          patch.modelAt = baseUrl === undefined ? undefined : saves;
           if (!process.env.COMFYUI_MCP_OLLAMA_MODEL && patch.model !== ollamaModelChoice) { changed = true; ollamaModelChoice = ollamaModel = patch.model; }
         }
         // Auto on this server, picked together with it.
-        if (typeof o.model === "string" && !o.model.trim() && typeof o.base_url === "string") {
+        if (taken && pick && !String(o.model).trim()) {
           dropOllamaPick();
           ollamaChanged = ollamaAuto = true;
         }
-        if (o.api === "openai" || o.api === "ollama") {
-          patch.api = o.api;
-          if (!process.env.COMFYUI_MCP_OLLAMA_API && o.api !== ollamaApi) { changed = true; ollamaApi = o.api; }
-        }
-        if (typeof o.base_url === "string") {
-          patch.baseUrl = o.base_url.trim();
-          const nb = patch.baseUrl || undefined;
-          if (!nb && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.ollama);
-          if (!process.env.COMFYUI_MCP_OLLAMA_BASE_URL && nb !== ollamaBaseUrl) { changed = true; ollamaBaseUrl = nb; }
+        if (baseUrl === "" && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.ollama);
+        if (taken && (o.api !== undefined || baseUrl !== undefined)) {
+          patch.api = taken.api;
+          if (saves !== undefined) patch.baseUrl = saves;
+          if (taken.api !== ollamaApi || taken.baseUrl !== ollamaBaseUrl) changed = true;
+          ({ api: ollamaApi, baseUrl: ollamaBaseUrl } = taken);
         }
         if ("label" in o) nameServer(ollamaAt(), o.label);
         const nc = parseOllamaContextSetting(o.num_ctx);
@@ -5980,8 +5999,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         else manager.clearModelOverride(sharedKeyFor("ollama"));
         ollamaModel = ollamaModelChoice ?? DEFAULT_OLLAMA_MODEL;
       }
-      // A running agent keeps the address and the key it started with, so it starts again.
-      if (confirmed.includes("ollama") || ollamaBaseUrl !== addressBefore.ollama) restartProvider("ollama");
+      // A running agent keeps the address, the API and the key it started with, so it starts again.
+      const ollamaMoved = ollamaBaseUrl !== addressBefore.ollama || ollamaApi !== addressBefore.ollamaApi;
+      if (confirmed.includes("ollama") || ollamaMoved) restartProvider("ollama");
       if (confirmed.includes("custom") || customBaseUrl !== addressBefore.custom) restartProvider("custom");
       if (ollamaChanged) {
         modelsByBackend.delete("ollama");
@@ -5989,7 +6009,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       }
       if (ollamaAuto) void trackWork(() => settleOllamaAuto(event.tab_id!));
       // Another server may be the first one that answers, and the picker shows which is in use.
-      if (ollamaBaseUrl !== addressBefore.ollama) {
+      if (ollamaMoved) {
         readyBanners.chosen(bridge.tabSocketKey(event.tab_id));
         pushReadiness(event.tab_id);
       }
@@ -6411,7 +6431,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (event.type === "set_options" && event.tab_id) {
       const tabId = event.tab_id;
       const meta = optionsRequestMeta(event as { cid?: unknown; model?: unknown });
-      const reqModel = meta.requestedModel;
+      const refused = backendForTab(tabId) === "ollama" ? refusedPick : undefined;
+      refusedPick = undefined;
+      const reqModel = meta.requestedModel === refused ? undefined : meta.requestedModel;
       const nextEffort: Effort | null | undefined =
         event.effort === null
           ? null
@@ -6420,7 +6442,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             : undefined;
       optionsApplied = trackWork(async () => {
         const picked = manager.modelOverrideFor(sharedKeyFor("ollama")) ?? ollamaModelChoice;
-        if (event.auto === true && picked && backendForTab(tabId) === "ollama") {
+        if (event.auto === true && refused !== "" && picked && backendForTab(tabId) === "ollama") {
           dropOllamaPick();
           await settleOllamaAuto(tabId);
         }
