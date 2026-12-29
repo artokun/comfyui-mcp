@@ -21,6 +21,10 @@ just `mkdir -p` the data dirs and launches ComfyUI (~**30-60s** ComfyUI init).
 
 ## TL;DR
 
+This recipe builds without a checkpoint. Bring your own models on a volume or
+use the panel to download the ones you choose. Rebuilding does not remove
+files already on a volume. The published `1.17` image still includes SDXL.
+
 1. **Build & push** the image (a machine with Docker; no GPU needed).
    See [Build & push](#build--push).
 2. **Deploy** on RunPod: GPU pod (e.g. RTX 5090), **expose HTTP 3000**, attach a
@@ -711,14 +715,26 @@ volume, verifies the digest before loading it and deletes the volume with the
 pod. Using `--keep` retains the test volume until cleanup. Plans, page-only
 checks and small-disk tests run without these secrets.
 
+Use an unused image tag. The example below uses `1.18` for the new build.
+Set `TEMPLATE_ID` and `TEMPLATE_NAME` for the target template and use the
+same CUDA list for both paid GPU tests and deployment. The idle test needs
+[Playwright](../../scripts/runpod-template/commands.md). Each test deletes
+its pod afterwards.
+
 ```bash
-node scripts/runpod-release.mjs build 1.17       # local image :build-1.17
-node scripts/runpod-release.mjs push 1.17        # test_image.sh, then push :1.17 only
-node scripts/runpod-release.mjs pod-test 1.17    # one PAID GPU pod, deleted afterwards
-node scripts/runpod-release.mjs latest 1.17      # move :latest to the tested digest
-node scripts/runpod-release.mjs template 1.17 --name "..."   # switch the RunPod template
-node scripts/runpod-release.mjs rollback <file>  # put the template back
+set -e
+TAG=1.18
+CUDA=13.0,13.1,13.2,13.3,13.4,13.5,13.6,13.7,13.8,13.9
+node scripts/runpod-release.mjs build "$TAG"
+node scripts/runpod-release.mjs push "$TAG"
+node scripts/runpod-release.mjs pod-test "$TAG" --test full --cuda-versions "$CUDA"
+node scripts/runpod-release.mjs pod-test "$TAG" --test idle --cuda-versions "$CUDA"
+node scripts/runpod-release.mjs latest "$TAG"
+node scripts/runpod-release.mjs template "$TAG" --template-id "${TEMPLATE_ID:?}" --name "${TEMPLATE_NAME:?}" --cuda-versions "$CUDA"
 ```
+
+To restore the previous template, run `node scripts/runpod-release.mjs rollback <file>`
+with the rollback file printed during deployment.
 
 To push an image built by hand under another tag, use `push <X.Y> --image <ref>`.
 `push` calls `deploy-dockerhub.sh`, which refuses a tag that already exists, runs
@@ -727,7 +743,7 @@ test reads the versions it expects from `COMFYUI_REF`, `TORCH_SPEC` and
 `TORCH_INDEX_URL` in the Dockerfile, so keep those pinned. The script's header
 documents every stage and option.
 
-> **Pin the RunPod template to the VERSION tag** (`:1.17`), not `:latest`.
+> **Pin the RunPod template to the tested version tag.**
 > RunPod hosts cache images per-tag — a template on `:latest` can silently
 > serve a stale build from a host's cache; a fresh version tag can't. The
 > `template` stage does this for you.
