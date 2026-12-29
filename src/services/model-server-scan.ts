@@ -301,8 +301,10 @@ export async function scanModelServer(typed: string, options: ScanOptions = {}):
     if (stop.signal.aborted) done("ended");
     stop.signal.addEventListener("abort", () => done("ended"), { once: true });
   });
-  const refused = await Promise.race([ended, isRefusedHost(new URL(candidates[0]).hostname, options.resolve)]);
-  if (refused) return finish(silent(refused === "ended" ? "no_answer" : "link_local"));
+  // A name that doesn't exist takes Windows almost 3 seconds and a Mac 5 for ".local". A
+  // request would only look it up again.
+  const refused = await Promise.race([ended, isRefusedHost(new URL(candidates[0]).hostname, options.resolve).catch(() => "no_host" as const)]);
+  if (refused) return finish(silent(refused === "ended" ? "no_answer" : refused === true ? "link_local" : refused));
   const scans: ModelServerScan[] = [];
   // Another port of the same computer can stay silent for seconds. A server that has
   // answered doesn't wait for that, only a moment for a likelier address.

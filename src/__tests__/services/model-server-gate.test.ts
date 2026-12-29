@@ -213,7 +213,8 @@ it("a key can be saved over the panel's own connection, and only there", async (
     new Headers(init?.headers).get("authorization") === "Bearer made-up-right" ? Response.json({ data: [{ id: "chat" }] }) : new Response("{}", { status: 401 }));
   try {
     const at = await start();
-    const address = "http://gpu-box:11434/v1";
+    // Not a name: looking one up that doesn't exist takes seconds on Windows.
+    const address = "http://192.168.1.20:11434/v1";
     const answers = () => [...other.got, ...panel.got].filter((f) => f.type === "model_server_key_entry");
     const other = await at.connect("page", { origin: "http://localhost:3000" });
     const panel = await at.connect("panel", { origin: "http://127.0.0.1:8188" });
@@ -221,7 +222,7 @@ it("a key can be saved over the panel's own connection, and only there", async (
     await other.ask("x");
     expect([modelServerKey(address), answers()]).toEqual([undefined, []]);
     const steps: Array<[object, object]> = [
-      [{ type: "want_model_server_key" }, { entry: { id: "ollama:http://gpu-box:11434", label: "Ollama · gpu-box", set: false, masked: null, state: "missing" } }],
+      [{ type: "want_model_server_key" }, { entry: { id: "ollama:http://192.168.1.20:11434", label: "Ollama · 192.168.1.20", set: false, masked: null, state: "missing" } }],
       [{ value: "not a key" }, { ok: false }],
       [{ value: "made-up-wrong" }, { ok: true, state: "refused" }],
       [{ value: "made-up-right" }, { ok: true, state: "accepted" }],

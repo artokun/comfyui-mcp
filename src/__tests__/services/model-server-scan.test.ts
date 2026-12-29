@@ -178,6 +178,9 @@ describe("scanModelServer", () => {
     expect(scan.models[0]).toEqual({ id: "chat:8b", size: 5e9, params: "8.0B", tools: true, loaded: true });
   });
 
+  // A real lookup of a name that doesn't exist takes seconds on Windows.
+  const found = async () => ["192.168.1.20"];
+
   it("doesn't wait for another port that stays silent", async () => {
     const fetchImpl = (async (url: string, init?: RequestInit) => {
       if (url.includes(":11434/api/tags")) return Response.json(TAGS);
@@ -185,7 +188,7 @@ describe("scanModelServer", () => {
       return new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new Error("stopped"))));
     }) as unknown as typeof fetch;
     const started = Date.now();
-    expect(await scanModelServer("gpu-box", { fetchImpl, settleMs: 20 })).toMatchObject({ status: "found", address: "http://gpu-box:11434" });
+    expect(await scanModelServer("gpu-box", { fetchImpl, resolve: found, settleMs: 20 })).toMatchObject({ status: "found", address: "http://gpu-box:11434" });
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
@@ -198,7 +201,15 @@ describe("scanModelServer", () => {
       [{ code: "DEPTH_ZERO_SELF_SIGNED_CERT" }, "certificate"],
       [{ code: "EHOSTUNREACH" }, "no_answer"],
       [undefined, "no_answer"],
-    ] as const) expect(await scanModelServer("gpu-box", { fetchImpl: failing(cause) })).toMatchObject({ status: "unreachable", reason, address: "http://gpu-box:11434" });
+    ] as const) expect(await scanModelServer("gpu-box", { fetchImpl: failing(cause), resolve: found })).toMatchObject({ status: "unreachable", reason, address: "http://gpu-box:11434" });
+  });
+
+  it("a name that doesn't exist ends the scan, and nothing is asked", async () => {
+    const fetchImpl = vi.fn();
+    const resolve = vi.fn(async () => Promise.reject(Object.assign(new Error("not found"), { code: "ENOTFOUND" })));
+    expect(await scanModelServer("gpu-bxo", { fetchImpl: fetchImpl as unknown as typeof fetch, resolve })).toMatchObject({ status: "unreachable", reason: "no_host", address: "http://gpu-bxo:11434" });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("follows no redirect to another server", async () => {

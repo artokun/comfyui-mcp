@@ -224,25 +224,26 @@ describe("the entries under API Keys", () => {
   });
 
   it("a scan says how the server took the key", async () => {
-    saveModelServerKey(B, "wrong-made-up");
+    // Addresses, because a name that can't be looked up ends the scan.
+    saveModelServerKey("https://192.0.2.10", "wrong-made-up");
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
       new Headers(init?.headers).get("authorization") === "Bearer right-made-up"
         ? Response.json(url.endsWith("/v1/models") ? { data: [{ id: "chat" }] } : {})
         : new Response("{}", { status: 401 }));
     try {
-      expect(await scanOllamaServer("https://models.example")).toMatchObject({ status: "needs_key", keySent: true });
-      expect(entries()).toEqual([["Ollama · models.example", true, "refused"]]);
-      saveModelServerKey(B, "right-made-up");
-      expect(await scanOllamaServer("https://models.example")).toMatchObject({ status: "found", keySent: true });
-      expect(entries()).toEqual([["Ollama · models.example", true, "accepted"]]);
+      expect(await scanOllamaServer("https://192.0.2.10")).toMatchObject({ status: "needs_key", keySent: true });
+      expect(entries()).toEqual([["Ollama · 192.0.2.10", true, "refused"]]);
+      saveModelServerKey("https://192.0.2.10", "right-made-up");
+      expect(await scanOllamaServer("https://192.0.2.10")).toMatchObject({ status: "found", keySent: true });
+      expect(entries()).toEqual([["Ollama · 192.0.2.10", true, "accepted"]]);
       // Looking at a server adds nothing here. The person's "Add key" does.
-      await scanOllamaServer("https://other.example");
+      await scanOllamaServer("https://192.0.2.20");
       expect(entries()).toHaveLength(1);
-      noteModelServerKey("https://other.example", "missing");
+      noteModelServerKey("https://192.0.2.20", "missing");
       vi.stubEnv("COMFYUI_MCP_OLLAMA_API_KEY", "wrong-made-up");
-      vi.stubEnv("COMFYUI_MCP_OLLAMA_BASE_URL", "https://other.example/v1");
-      await scanOllamaServer("https://other.example");
-      expect(entries()).toContainEqual(["Ollama · other.example", false, "refused"]);
+      vi.stubEnv("COMFYUI_MCP_OLLAMA_BASE_URL", "https://192.0.2.20/v1");
+      await scanOllamaServer("https://192.0.2.20");
+      expect(entries()).toContainEqual(["Ollama · 192.0.2.20", false, "refused"]);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -39,14 +39,13 @@ const isNever = (ip: string): boolean => {
 };
 
 /** Is this host one that the bridge doesn't ask? A name counts by what it stands for: a home
- *  computer's ".local" name also has a link-local address, and then its other one decides. */
+ *  computer's ".local" name also has a link-local address, and then its other one decides.
+ *  Rejects when the name can't be looked up. */
 export async function isRefusedHost(hostname: string, resolve: (name: string) => Promise<string[]> = addressesOf): Promise<boolean> {
   const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isIP(host)) return isNever(host);
   if (NEVER_NAMES.test(host)) return true;
-  // unknown-ok: a name that can't be looked up isn't called safe here. The request that
-  // follows looks it up again, fails the same way, and reports that the host isn't found.
-  const ips = await resolve(host).catch(() => []);
+  const ips = await resolve(host);
   return ips.some((ip) => isNever(ip) && !/^fe[89ab]/i.test(ip)) || (ips.length > 0 && ips.every(isNever));
 }
 const addressesOf = async (name: string): Promise<string[]> => (await lookup(name, { all: true })).map((a) => a.address);
