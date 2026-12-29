@@ -113,27 +113,49 @@ describe("the agent's tools can't open the file", () => {
     await expect(loadManifestFile(join(home, "other.json"))).resolves.toBeDefined();
   });
 
-  it("Claude's own are stopped before they read or search it", async () => {
-    saveModelServerKey(A, "made-up-a");
-    symlinkSync(modelServerKeysPath(), join(home, "notes.txt"));
-    mkdirSync(join(home, "work"));
-    const denied = async (tool_name: string, tool_input: object, cwd = join(home, "work")) =>
-      "hookSpecificOutput" in (await keyFileHook({ hook_event_name: "PreToolUse", tool_name, tool_input, cwd }));
-    for (const [tool, input] of [
-      ["Read", { file_path: modelServerKeysPath() }],
-      ["Read", { file_path: join(home, "notes.txt") }],
-      ["Bash", { command: "cat ~/.comfyui-mcp/model-server-keys.json" }],
-      ["Grep", { pattern: "key", path: home }],
-      ["Grep", { pattern: "key", path: "/" }],
-      ["Grep", { pattern: "key", path: ".." }],
-    ] as const) expect(await denied(tool, input), `${tool} ${JSON.stringify(input)}`).toBe(true);
-    expect(await denied("Grep", { pattern: "key" }, home)).toBe(true);
-    for (const [tool, input] of [
-      ["Read", { file_path: join(home, "work", "a.txt") }],
-      ["Grep", { pattern: "key" }],
-      ["Bash", { command: "ls" }],
-      ["mcp__comfyui__upload_image", { path: "x.png" }],
-    ] as const) expect(await denied(tool, input), `${tool} ${JSON.stringify(input)}`).toBe(false);
+  describe("Claude's own", () => {
+    let folder: string;
+    beforeEach(() => {
+      folder = join(home, "in the home", ".comfyui-mcp");
+      vi.stubEnv("COMFYUI_MCP_ENV_FILE", join(folder, ".env"));
+      saveModelServerKey(A, "made-up-a");
+      symlinkSync(modelServerKeysPath(), join(home, "notes.txt"));
+      mkdirSync(join(home, "work", "src"), { recursive: true });
+      for (const name of ["model-server-keys.ts", "model-server-keys.json"]) writeFileSync(join(home, "work", "src", name), "a made-up example");
+    });
+    const call = async (tool_name: string, tool_input: object, cwd = join(home, "work")) =>
+      ((await keyFileHook({ hook_event_name: "PreToolUse", tool_name, tool_input, cwd })) as { hookSpecificOutput?: { permissionDecision: string; updatedInput?: { glob: string; path?: string } } }).hookSpecificOutput;
+
+    it("are stopped where they would open the file", async () => {
+      for (const [tool, input] of [
+        ["Read", { file_path: modelServerKeysPath() }],
+        ["Read", { file_path: join(home, "notes.txt") }],
+        ["Write", { file_path: modelServerKeysPath(), content: "" }],
+        ["Grep", { pattern: "key", path: modelServerKeysPath() }],
+        ["Bash", { command: `cat "${modelServerKeysPath()}"` }],
+        ["Bash", { command: "cat ../notes.txt|head" }],
+      ] as const) expect((await call(tool, input))?.permissionDecision, `${tool} ${JSON.stringify(input)}`).toBe("deny");
+      expect((await call("Bash", { command: "cat .comfyui-mcp/model-server-keys.json" }, join(home, "in the home")))?.permissionDecision).toBe("deny");
+      expect((await call("Bash", { command: "cd .comfyui-mcp && cat model-server-keys.json" }, join(home, "in the home")))?.permissionDecision).toBe("deny");
+    });
+
+    it("are left alone where they only mention it, or open another file of that name", async () => {
+      for (const [tool, input] of [
+        ["Read", { file_path: join(home, "work", "a.txt") }],
+        ["Read", { file_path: join(home, "work", "src", "model-server-keys.json") }],
+        ["Edit", { file_path: "src/model-server-keys.ts", old_string: "a", new_string: "~/.comfyui-mcp/model-server-keys.json" }],
+        ["Bash", { command: "git add src/model-server-keys.ts src/model-server-keys.json" }],
+        ["Bash", { command: `echo ${"x".repeat(9000)}` }],
+        ["Grep", { pattern: "model-server-keys" }],
+        ["mcp__comfyui__upload_image", { path: "x.png" }],
+      ] as const) expect(await call(tool, input), `${tool} ${JSON.stringify(input).slice(0, 90)}`).toBeUndefined();
+    });
+
+    it("search a folder around it, without it", async () => {
+      expect(await call("Grep", { pattern: "key" }, home)).toEqual({ hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { pattern: "key", glob: "!model-server-keys.json*" } });
+      expect((await call("Grep", { pattern: "key", path: folder }))?.updatedInput).toEqual({ pattern: "key", path: folder, glob: "!model-server-keys.json*" });
+      for (const path of ["/", ".."]) expect((await call("Grep", { pattern: "key", path, glob: "*.json" }))?.updatedInput?.glob, path).toBe("*.json !model-server-keys.json*");
+    });
   });
 });
 

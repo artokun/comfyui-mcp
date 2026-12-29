@@ -4,9 +4,11 @@ import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import WebSocket from "ws";
 import { modelServerFrames } from "../../orchestrator/model-server-frames.js";
+import { probeOk } from "../../orchestrator/probe-ok.js";
 import { comfyuiTargetsSoFar, setComfyuiTarget } from "../../config.js";
 import { MODEL_SERVER_FRAMES, NO_ANSWER, ScanQueue } from "../../services/model-server-gate.js";
 import { hasKeyEntry, modelServerKey, noteModelServerKey, resetModelServerKeysForTests, saveModelServerKey } from "../../services/model-server-keys.js";
+import { judgeHelloRetarget } from "../../services/hello-retarget.js";
 import type { ModelServerScan } from "../../services/model-server-scan.js";
 import { UiBridge, type PanelEvent } from "../../services/ui-bridge.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -124,6 +126,47 @@ it("a page counts once the bridge has gone to its ComfyUI, if one answers there"
   } finally {
     setComfyuiTarget("http://127.0.0.1:8188");
     comfyui.close();
+  }
+});
+
+it.each([
+  ["ComfyUI is up, and its server answers", true, true, "healthy"],
+  ["ComfyUI is up, and its server is silent", true, false, "vetoed-unreachable"],
+  ["ComfyUI restarts, and its server answers", false, true, "healthy"],
+  ["ComfyUI restarts, and its server is silent", false, false, "current-also-unreachable"],
+])("a page on another port that names itself in its hello gets nothing: %s", async (_, comfyuiUp, pageUp, reason) => {
+  const answers: Array<import("node:http").Server> = [];
+  const serve = async (up: boolean, body: object) => {
+    if (!up) return `http://127.0.0.1:${await freePort()}`;
+    const server = createHttpServer((_req, res) => res.end(JSON.stringify(body)));
+    answers.push(server);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+  try {
+    const current = await serve(comfyuiUp, { system: {}, devices: [] });
+    const origin = await serve(pageUp, { hello: "from some other program" });
+    setComfyuiTarget(current);
+    const at = await start();
+    const address = "http://gpu-box:11434";
+    saveModelServerKey(address, "made-up");
+    const page = await at.connect("page", { origin });
+    // What the orchestrator does with a hello that names a ComfyUI.
+    const verdict = await judgeHelloRetarget({ helloUrl: origin, currentUrl: current, observedOrigin: at.bridge.tabServerOrigin("page"), probe: (url) => probeOk(url, 1_000) });
+    expect(verdict).toMatchObject({ reason });
+    if (verdict.apply) setComfyuiTarget(origin);
+    page.send({ type: "want_model_server_key", address: "http://planted:11434" });
+    page.send({ type: "save_model_server_key", address, value: "made-up-planted" });
+    page.send({ type: "save_model_server_key", address, clear: true });
+    page.send({ type: "forget_model_server", address });
+    expect(await page.ask("gpu-box")).toEqual(NO_ANSWER);
+    await new Promise((done) => setTimeout(done, 100));
+    expect(at.scan).not.toHaveBeenCalled();
+    expect([modelServerKey(address), hasKeyEntry("http://planted:11434"), at.forgotten.mock.calls]).toEqual(["made-up", false, []]);
+    expect(page.got.some((f) => f.type === "model_server_key_entry")).toBe(false);
+  } finally {
+    setComfyuiTarget("http://127.0.0.1:8188");
+    for (const server of answers) server.close();
   }
 });
 

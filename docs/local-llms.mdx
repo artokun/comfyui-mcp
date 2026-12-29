@@ -331,7 +331,8 @@ pipeline are open: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun
 loaded there, else the one you last used there, else one you pinned, else our own
 model, else the smallest. It never loads a model above 20 GB that you haven't picked
 yourself. If the server has only such models, the chat says so and has a button to use
-one.
+one. If a chat on Auto uses a large model because it was already loaded, and the
+server unloads it later, the next message loads it again.
 
 The picker lists each server's models under its name, with a model that is already
 loaded first. Click the name to change it. The two buttons beside it scan the server
