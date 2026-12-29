@@ -67,6 +67,27 @@ describe("the model Ollama answers with", () => {
     expect(await ollamaModelState({ address, preferred: ["not-here:1b", "llama3.2:3b"] })).toMatchObject({ model: "llama3.2:3b" });
   });
 
+  it("is the one that is loaded already, before one that must be loaded first", async () => {
+    const address = await serve((path) => {
+      if (path === "/api/tags") return { models: [{ name: "artokun/gemma4-comfyui-mcp:12b" }, { name: "qwen3:4b" }] };
+      if (path === "/api/ps") return { models: [{ name: "qwen3:4b" }] };
+      return undefined;
+    });
+    const withTools = (async (url: string, init?: RequestInit) =>
+      url.endsWith("/api/show") && !String(init?.body).includes(DEFAULT_OLLAMA_MODEL) ? Response.json({ capabilities: ["completion", "tools"] }) : fetch(url, init)) as typeof fetch;
+    expect(await ollamaModelState({ address, fetchImpl: withTools })).toMatchObject({ kind: "ready", model: "qwen3:4b" });
+  });
+
+  it("is no giant on another computer, whose memory we don't know", async () => {
+    const models = [{ name: "giant:200b", size: 120e9 }, { name: "small:8b", size: 5e9 }];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/tags")) return Response.json({ models });
+      if (url.endsWith("/api/show") && !String(init?.body).includes(DEFAULT_OLLAMA_MODEL)) return Response.json({ capabilities: ["completion", "tools"] });
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+    expect(await ollamaModelState({ address: "http://gpu-box:11434", fetchImpl })).toMatchObject({ model: "small:8b" });
+  });
+
   it("is one that fits in this computer's memory, if there is one", async () => {
     const big = { ...TOOLS, size: 40e9 };
     const small = { ...TOOLS, size: 3e9 };

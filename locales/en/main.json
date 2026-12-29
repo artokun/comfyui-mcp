@@ -272,11 +272,16 @@
       "runs": "{count} finished render result(s) could not be delivered ({runs}). Their outcome is UNDETERMINED from the agent's point of view — ask it to check `get_history (action:\"list\")` for those runs once it reconnects rather than assuming it saw them.",
       "withheld": "{count} further answer(s) on this tab belong to an earlier conversation that has since been replaced; they were never delivered either, but they are not shown here because they were not given to the conversation you are in now."
     },
+    "server_key": {
+      "missing": "{server} asks for a key. Add it under API Keys, then send your message again.",
+      "refused": "{server} doesn't accept the key it has here. Enter the right one under API Keys, then send your message again."
+    },
     "start_failure": {
       "hint": {
         "custom": "Check the base URL and API key in Settings → Custom endpoint, then Disconnect → Connect to retry.",
         "generic": "Check the provider's credentials/login, then Disconnect → Connect to retry.",
         "key_provider": "Check your {provider} API key in the API Keys card ({env}), then Disconnect → Connect to retry.",
+        "ollama": "Then send a message to try again.",
         "openrouter": "Check your OpenRouter API key in the API Keys card (OPENROUTER_API_KEY), then Disconnect → Connect to retry."
       },
       "notice": "The {backend} agent could not start: {message} — {hint}"

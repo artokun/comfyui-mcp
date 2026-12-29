@@ -25,7 +25,10 @@ import {
   slotShellProvidedKeys,
   unconfirmedSlotKeys,
   CREDENTIAL_SLOTS,
+  maskSecret,
 } from "../services/panel-secrets.js";
+import { clearModelServerKey, keyEntries, modelServerKey, saveModelServerKey, serverOfKeyEntry } from "../services/model-server-keys.js";
+import { scanOllamaServer } from "../services/provider-keys.js";
 import {
   clearPromptOverride,
   isKnownPrompt,
@@ -841,7 +844,7 @@ export function startPanelConsoleHttpServer(opts: {
     const path = (req.url ?? "/").split("?")[0];
     if (path === "/api/secrets") {
       if (!tokenOk(req, opts.token)) { sendJson(res, 401, { ok: false, error: "unauthorized" }); return; }
-      if (req.method === "GET") { sendJson(res, 200, { ok: true, slots: listPanelSecretsMasked() }); return; }
+      if (req.method === "GET") { sendJson(res, 200, { ok: true, slots: [...listPanelSecretsMasked(), ...keyEntries(maskSecret)] }); return; }
       if (req.method === "POST") {
         let body: any;
         try { body = await readJsonBody(req); } catch { sendJson(res, 400, { ok: false, error: "bad json" }); return; }
@@ -850,6 +853,24 @@ export function startPanelConsoleHttpServer(opts: {
         const clear = body?.clear === true;
         if (!slot || (!value && !clear)) {
           sendJson(res, 400, { ok: false, error: "slot and value required (or clear: true to revoke)" });
+          return;
+        }
+        const server = serverOfKeyEntry(slot);
+        if (server) {
+          // Not in .env: one key per server (services/model-server-keys.ts).
+          if (!clear && !/^[\x21-\x7e]+$/.test(value.trim())) {
+            sendJson(res, 400, { ok: false, error: "That isn't a key: it has a space, a line break or a special character in it. Nothing was saved." });
+            return;
+          }
+          const done = clear ? clearModelServerKey(server) || !modelServerKey(server) : saveModelServerKey(server, value);
+          if (!clear) await scanOllamaServer(server); // is it the right one?
+          const entry = keyEntries(maskSecret).find((e) => e.id === slot);
+          sendJson(res, done ? 200 : 500, {
+            ok: done,
+            slot,
+            ...(clear ? { cleared: done } : { masked: entry?.masked ?? null, state: entry?.state }),
+            ...(done ? {} : { error: "The file with the keys can't be changed, so this applies only until comfyui-mcp restarts." }),
+          });
           return;
         }
         try {
@@ -1191,7 +1212,7 @@ export function startPanelConsoleHttpServer(opts: {
       sendFramedHtml(
         res,
         200,
-        credentialsHtml(CREDENTIAL_SLOTS, `http://${host}:${boundPort}`, opts.token ?? "", locale),
+        credentialsHtml([...CREDENTIAL_SLOTS, ...keyEntries(maskSecret)], `http://${host}:${boundPort}`, opts.token ?? "", locale),
       );
       return;
     }

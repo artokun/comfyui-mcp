@@ -158,6 +158,22 @@ describe("per-tab start failure (issue #250)", () => {
     await manager.stopAll();
   });
 
+  it("sendHeld starts the agent again with the message that the missing key held up", async () => {
+    const good = new HealthyBackend();
+    let locked = true;
+    const { manager, rec } = makeManager(() => (locked ? new Rejecting401Backend() : good));
+    const tab = "tab::ollama";
+    expect(manager.sendHeld(tab)).toBe(false);
+    manager.send(tab, "hello");
+    await waitFor(() => rec.startFailures.length === 1);
+    locked = false;
+    expect(manager.sendHeld(tab)).toBe(true);
+    await waitFor(() => good.turnTexts.length === 1);
+    expect(good.turnTexts).toEqual(["hello"]);
+    expect(manager.sendHeld(tab)).toBe(false);
+    await manager.stopAll();
+  });
+
   it("without onStartFailure wired, falls back to a per-tab onSay", async () => {
     const bad = new Rejecting401Backend();
     const { manager, rec } = makeManager(() => bad, { wireStartFailure: false });

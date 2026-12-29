@@ -252,7 +252,8 @@
         "custom": "Confira a URL base e a chave de API em Configurações → Endpoint personalizado; depois Desconectar → Conectar para tentar de novo.",
         "generic": "Confira as credenciais / o login do provedor; depois Desconectar → Conectar para tentar de novo.",
         "key_provider": "Confira a sua chave de API do {provider} no cartão Chaves de API ({env}); depois Desconectar → Conectar para tentar de novo.",
-        "openrouter": "Confira a sua chave de API do OpenRouter no cartão Chaves de API (OPENROUTER_API_KEY); depois Desconectar → Conectar para tentar de novo."
+        "openrouter": "Confira a sua chave de API do OpenRouter no cartão Chaves de API (OPENROUTER_API_KEY); depois Desconectar → Conectar para tentar de novo.",
+        "ollama": "Depois, envie uma mensagem para tentar de novo."
       },
       "notice": "O agente {backend} não conseguiu iniciar: {message} — {hint}"
     },
@@ -289,6 +290,10 @@
       "runpod_open": "O RunPod ainda não respondeu se o pod em {to} é seu. Até lá, o agente não envia nenhum login para ele nem abre uma conexão segura para o painel. Ele continua perguntando e prossegue sozinho.",
       "saved": "{key} foi salva para {to}. Se não é esse o endereço que você queria, corrija o endereço e digite a chave novamente.",
       "saved_none": "{key} foi salva, mas ainda não há um endereço definido para ela. Defina o endereço e depois digite a chave novamente."
+    },
+    "server_key": {
+      "missing": "{server} pede uma chave. Adicione-a em Chaves de API e envie sua mensagem de novo.",
+      "refused": "{server} não aceita a chave salva aqui. Digite a correta em Chaves de API e envie sua mensagem de novo."
     }
   }
 }

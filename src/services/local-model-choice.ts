@@ -75,6 +75,17 @@ async function showOllamaModel(model: string, q: LocalModelQuery): Promise<{ mis
   };
 }
 
+/** The models in the server's memory. An older Ollama doesn't say. */
+async function loadedNow(q: LocalModelQuery): Promise<Set<string>> {
+  try {
+    const { json } = await getJson(`${root(q.address)}/api/ps`, { ...q, timeoutMs: 1000 });
+    const models = (json as { models?: Array<{ name?: string }> } | null)?.models;
+    return new Set((Array.isArray(models) ? models : []).flatMap((m) => m?.name ?? []));
+  } catch {
+    return new Set(); // only the order of preference gets lost
+  }
+}
+
 export async function ollamaModelState(q: LocalModelQuery): Promise<LocalModelState> {
   try {
     const listed = (await getJson(`${root(q.address)}/api/tags`, q)).json as {
@@ -92,13 +103,15 @@ export async function ollamaModelState(q: LocalModelQuery): Promise<LocalModelSt
     if (!all.length) return { kind: "none" };
 
     const local = all.filter((m) => !m.remote_host).map((m) => m.name);
-    const memory = onThisComputer(q.address) ? (q.memory ?? totalmem()) : Infinity;
+    // Another computer doesn't say how much memory it has. More than this fits on few cards.
+    const memory = onThisComputer(q.address) ? (q.memory ?? totalmem()) : 24e9;
+    const inMemory = await loadedNow(q);
     const tooBig = new Set(all.filter((m) => (m.size ?? 0) > memory).map((m) => m.name));
     const rank = (name: string) => {
       const pinned = q.preferred?.indexOf(name) ?? -1;
-      return pinned >= 0 ? pinned - 1000 : tooBig.has(name) ? 1 : name.startsWith(OUR_MODELS) ? -1 : 0;
+      return pinned >= 0 ? pinned - 1000 : inMemory.has(name) ? -2 : tooBig.has(name) ? 1 : name.startsWith(OUR_MODELS) ? -1 : 0;
     };
-    // Otherwise Ollama's own order. A model that can't fit in memory comes last.
+    // One that is loaded answers at once. Otherwise Ollama's own order. A model that can't fit in memory comes last.
     const candidates = [...local].sort((a, b) => rank(a) - rank(b));
     const chat: string[] = [];
     let unsure: string | undefined;

@@ -54,7 +54,7 @@ import {
   openAiAudioFormat,
   tooManyAudioText,
 } from "./audio-attachment.js";
-import { OLLAMA_CAPABILITIES, stampTurn } from "./agent-backend.js";
+import { OLLAMA_CAPABILITIES, stampTurn, type NeededKey } from "./agent-backend.js";
 import type { GeminiMcpServerSpec } from "./gemini-backend.js";
 import { resolvePrompt } from "../services/prompt-overrides.js";
 import { asRateLimitError, sanitizeDetail, sendWithRateLimitRetry } from "./rate-limit.js";
@@ -83,6 +83,14 @@ export interface McpToolClient {
 
 /** Its message is a finished sentence, so it is shown once and as it is. */
 class ChatForwardedError extends Error {}
+
+/** The server asks for a key, or doesn't accept the one it got. `missingKeySay` is what the
+ *  person reads; this text is for the log and for clients that show no more than text. */
+export class ServerKeyError extends Error {
+  constructor(readonly needsKey: NeededKey) {
+    super(`${needsKey.address} ${needsKey.refused ? "doesn't accept its key" : "asks for a key"}.`);
+  }
+}
 export const NO_ADDRESS = "No address is set for this endpoint.";
 
 /** A chat holds what the person wrote, so it goes to the address they set and to no other.
@@ -115,6 +123,8 @@ export interface OllamaBackendDeps {
   /** Bearer key for the openai dialect (hosted endpoints). Never logged. A function
    *  is asked for every request, because the address may lose the key meanwhile. */
   apiKey?: string | (() => string | undefined);
+  /** Each server has its own key under API Keys (services/model-server-keys.ts). */
+  keyPerServer?: boolean;
   comfyuiUrl?: string;
   /** Re-read before every attempt, including a retry that waited on a rate limit. */
   isBlind?: () => boolean;
@@ -1036,6 +1046,12 @@ export class OllamaBackend implements AgentBackend {
     this.apiKey = apiKey;
   }
 
+  /** 401 and 403 are about the key, where each server has its own under API Keys. */
+  private checkKey(status: number): void {
+    if (!this.deps.keyPerServer || (status !== 401 && status !== 403)) return;
+    throw new ServerKeyError({ address: this.host, refused: !!this.authHeaders().authorization });
+  }
+
   protected authHeaders(): Record<string, string> {
     const key = typeof this.apiKey === "function" ? this.apiKey() : this.apiKey;
     return key ? { authorization: `Bearer ${key}` } : {};
@@ -1211,14 +1227,17 @@ export class OllamaBackend implements AgentBackend {
           headers: this.authHeaders(),
           signal: AbortSignal.timeout(5000),
         });
+        this.checkKey(res.status);
         if (!res.ok) throw new Error(`http ${res.status}`);
         version = "openai-compatible";
       } else {
         const res = await fetch(`${this.host}/api/version`, { signal: AbortSignal.timeout(3000) });
+        this.checkKey(res.status);
         if (!res.ok) throw new Error(`http ${res.status}`);
         version = ((await res.json()) as { version?: string }).version ?? "?";
       }
     } catch (err) {
+      if (err instanceof ServerKeyError) throw err;
       throw new Error(
         this.api === "openai"
           ? `The OpenAI-compatible endpoint at ${this.host} is not reachable or rejected the key (${msgOf(err)}).`
@@ -1695,6 +1714,7 @@ export class OllamaBackend implements AgentBackend {
     } finally {
       if (keepalive) clearInterval(keepalive);
     }
+    this.checkKey(res.status);
     if (!res.ok || !res.body) {
       // Never a 429: sendWithRateLimitRetry either waited that out or threw a
       // RateLimitError with a finished sentence (see runTurn's catch).
@@ -2921,6 +2941,8 @@ export class OllamaBackend implements AgentBackend {
           // with "ollama backend:" would attribute the provider's limit to this
           // adapter, and the second bubble below would repeat it verbatim.
           yield { type: "error", message: rateLimited.message, rateLimit: true };
+        } else if (err instanceof ServerKeyError) {
+          yield { type: "error", message: err.message, finished: true, needsKey: err.needsKey };
         } else if (err instanceof ChatForwardedError) {
           yield { type: "error", message: err.message, finished: true };
         } else {

@@ -252,7 +252,8 @@
         "custom": "Vérifiez l'URL de base et la clé API dans Paramètres → Point de terminaison personnalisé, puis Déconnecter → Connecter pour réessayer.",
         "generic": "Vérifiez les identifiants ou la connexion du fournisseur, puis Déconnecter → Connecter pour réessayer.",
         "key_provider": "Vérifiez votre clé API {provider} dans la carte Clés API ({env}), puis Déconnecter → Connecter pour réessayer.",
-        "openrouter": "Vérifiez votre clé API OpenRouter dans la carte Clés API (OPENROUTER_API_KEY), puis Déconnecter → Connecter pour réessayer."
+        "openrouter": "Vérifiez votre clé API OpenRouter dans la carte Clés API (OPENROUTER_API_KEY), puis Déconnecter → Connecter pour réessayer.",
+        "ollama": "Envoyez ensuite un message pour réessayer."
       },
       "notice": "L'agent {backend} n'a pas pu démarrer : {message} — {hint}"
     },
@@ -289,6 +290,10 @@
       "runpod_open": "RunPod n'a pas encore répondu si le pod à {to} est le vôtre. D'ici là, l'agent n'y envoie aucun identifiant et n'ouvre pas de connexion sécurisée pour son panneau. Il continue de demander et reprend de lui-même.",
       "saved": "{key} a été enregistré pour {to}. Si ce n'est pas l'adresse voulue, corrigez l'adresse et saisissez de nouveau la clé.",
       "saved_none": "{key} a été enregistré, mais aucune adresse n'est encore définie. Définissez l'adresse, puis saisissez de nouveau la clé."
+    },
+    "server_key": {
+      "missing": "{server} demande une clé. Ajoutez-la dans Clés API, puis renvoyez votre message.",
+      "refused": "{server} n'accepte pas la clé enregistrée ici. Saisissez la bonne dans Clés API, puis renvoyez votre message."
     }
   }
 }

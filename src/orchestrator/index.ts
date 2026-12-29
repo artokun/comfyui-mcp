@@ -301,16 +301,16 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, messageDroppedSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, missingKeySay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
-import { readyBannerText, ReadyBanners } from "./ready-banner.js";
+import { readyBannerText, ReadyBanners, whileInUse } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
 import { startPanelMcpHttpServer, type PanelMcpHttpServer } from "./panel-mcp-http.js";
 import { codexRequiredTools, resolveHttpLaneComfyToolMode } from "./http-backend-tools.js";
 import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
-import type { AgentBackend, BackendId } from "./agent-backend.js";
+import type { AgentBackend, BackendId, NeededKey } from "./agent-backend.js";
 import { DshBackend } from "./dsh-backend.js";
 import { turnErrorMessage as dshErrorMessage } from "./dsh-errors.js";
 import { readComfyuiCrashLog, formatCrashNote, formatNoCrashSignatureNote } from "../services/crash-log.js";
@@ -348,11 +348,12 @@ import {
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
 import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
-import { forgetModelServerKey, modelServerId, scanWithKey } from "../services/model-server-keys.js";
+import { forgetModelServer, modelServerId, noteModelServerKey, onModelServerKeyChanged, restoreModelServer } from "../services/model-server-keys.js";
 import {
   OPENROUTER_BASE_URL,
   endpointAddress,
   endpointKey,
+  scanOllamaServer,
   heldAtRedirectSay,
   heldKeySay,
   heldLoginSay,
@@ -1924,6 +1925,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       api,
       contextSetting: () => ollamaNumCtx,
       host: at,
+      keyPerServer: true,
       ...(api === "openai" ? { apiKey: keyAtEachRequest("ollama", at) } : {}),
     };
   };
@@ -2253,13 +2255,18 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
    * rendered in English: the tab that will eventually receive it has not told us its language
    * yet, and English is the honest default rather than a guess.
    */
-  const pushSayToConversation = (key: string, build: (locale: string) => string): void => {
+  const pushSayToConversation = (key: string, build: (locale: string) => string, extra?: Record<string, unknown>): void => {
     const tabs = conversationDeliveryTabs(key, "say");
     if (!tabs.length) {
-      pushToConversation(key, { type: "say", text: build("en") });
+      pushToConversation(key, { type: "say", text: build("en"), ...extra });
       return;
     }
-    for (const t of tabs) bridge.push({ type: "say", text: build(bridge.tabLocale(t)) }, t);
+    for (const t of tabs) bridge.push({ type: "say", text: build(bridge.tabLocale(t)), ...extra }, t);
+  };
+  /** `held`: the message waits here, and `send_held` sends it. */
+  const sayMissingKey = (key: string, needed: NeededKey, held: boolean): void => {
+    noteModelServerKey(needed.address, needed.refused ? "refused" : "missing");
+    pushSayToConversation(key, (locale) => missingKeySay(needed, locale), { needs_key: { ...needed, held } });
   };
   // The REAL tab ids participating in the conversation that `originTab` belongs
   // to — used when a conversation BOUNDARY (New chat / resume switch / rewind)
@@ -3120,6 +3127,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // connected tab participating in that backend's conversation (#884) — the
     // same conversation is visible from every tab.
     onSay: (key, text, meta) => {
+      if (meta?.needsKey) return sayMissingKey(key, meta.needsKey, false);
       // `id` lets the panel reconcile this committed message with its live
       // streaming preview (same id) instead of rendering a duplicate bubble.
       pushToConversation(key, { type: "say", text, id: meta?.id, streamed: meta?.streamed });
@@ -3149,7 +3157,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       for (const panelTab of conversationDeliveryTabs(key, "say")) {
         const socket = bridge.tabSocketKey(panelTab);
         if (!socket) continue;
-        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, serverAddressOf(backendForTab(panelTab)));
+        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, serverAddressOf(backendForTab(panelTab)), bridge.toldLocale(panelTab));
         if (corrected) {
           bridge.push({ type: "say", text: corrected }, panelTab);
         }
@@ -3205,7 +3213,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // dropped the dead agent, so fixing the key and Disconnect → Connect (or
     // just re-sending) retries cleanly. This must NOT self-exit — a bad
     // moonshot key was killing healthy sessions on every other provider.
-    onStartFailure: (key, message, updateIncomplete, unread) => {
+    onStartFailure: (key, message, updateIncomplete, unread, needsKey) => {
       // Frame construction (hint selection via the key-provider registry,
       // composite-key split, say + degraded ack + turn:done) lives in
       // start-failure-notice.ts so it is unit-testable (issue #255). #884: the
@@ -3225,7 +3233,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             if (!unread && noAddressSaid.has(key)) continue;
             noAddressSaid.add(key);
           }
-          if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
+          if (needsKey) sayMissingKey(key, needsKey, unread);
+          else if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
           else pushSayToConversation(key, (locale) => startFailureSay(backend, message, locale));
         } else {
           pushToConversation(key, frame);
@@ -4139,6 +4148,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // the next probe uses the new key, and re-push readiness + models to every
   // live tab so the OpenRouter provider flips to "ready" and lists its models
   // without a reconnect.
+  onModelServerKeyChanged((address) => {
+    // A running agent keeps the key it started with.
+    if (modelServerId(ollamaAt()) === address) restartProvider("ollama");
+    for (const { tab_id } of bridge.tabs()) bridge.push({ type: "model_server_key", address }, tab_id);
+  });
   const KEYED_PROVIDERS = ["openrouter", "custom", ...OPENAI_KEY_PROVIDER_IDS];
   const unsubscribeAgentSecrets = onAgentSecretsChanged(() => {
     hydrateAgentSecretsIntoEnv();
@@ -5306,8 +5320,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         logger.warn(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (custom) but no base URL — degraded ack`);
         return;
       }
-      const look = async (): Promise<{ models: ModelRow[]; local?: LocalModelState } | undefined> => {
-        const at = isOl ? ollamaAt() : "";
+      // The panel's settings follow its hello too. If they move Ollama meanwhile, the first
+      // answer is that of a server that is no longer in use.
+      const look = () => whileInUse(() => (isOl ? ollamaAt() : ""), async (): Promise<{ models: ModelRow[]; local?: LocalModelState } | undefined> => {
         const models = await ensureModels(backend);
         if (!currentProbe()) return;
         let local = settlesLocalModel(backend) ? localModels.get(backend) : undefined;
@@ -5319,10 +5334,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           if (picked) local = await localModelState(backend, picked);
           if (!currentProbe()) return;
         }
-        // The panel's settings follow its hello too. If they moved Ollama, this was the
-        // answer of a server that is no longer in use.
-        return isOl && at !== ollamaAt() ? look() : { models, local };
-      };
+        return { models, local };
+      });
       void (isLs && isLocalLmstudio(LMSTUDIO_BASE_URL)
         ? startLmstudioServer(LMSTUDIO_BASE_URL).then(look)
         : look()
@@ -5429,7 +5442,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             const bannerLabel = !resumeHint && probe.greeting(agentLabel);
             if (bannerLabel) {
               bridge.push(
-                { type: "say", text: readyBannerText(backend, bannerLabel, serverAddressOf(backend)) },
+                { type: "say", text: readyBannerText(backend, bannerLabel, serverAddressOf(backend), bridge.toldLocale(panelTab)) },
                 panelTab,
               );
               if (insteadOf) {
@@ -6737,27 +6750,28 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
 
     // The model picker asks what a server has. set_config switches to it, once the person has
-    // picked a model. A key they entered is saved when the server accepts it.
+    // picked a model.
     if (event.type === "scan_model_server" && event.tab_id) {
       const tabId = event.tab_id;
-      const { cid, address, key: entered } = event as { cid?: unknown; address?: unknown; key?: unknown };
-      const key = typeof entered === "string" ? entered.trim().slice(0, 8192) : "";
+      const { cid, address } = event as { cid?: unknown; address?: unknown };
       void trackWork(async () => {
-        const scan = await scanWithKey(typeof address === "string" ? address.slice(0, 2048) : "", key, {
-          keyFor: (at) => endpointKey("ollama", at),
-        });
-        // A running agent keeps the key it started with.
-        if (scan.keySaved !== undefined && modelServerId(scan.address) === modelServerId(ollamaAt())) restartProvider("ollama");
+        const scan = await scanOllamaServer(typeof address === "string" ? address.slice(0, 2048) : "");
         bridge.push({ type: "model_server_scan", ...(typeof cid === "string" ? { cid } : {}), ...scan }, tabId);
         logger.info(`[panel-orchestrator] model server scan → ${scan.status} (${scan.api}, ${scan.models.length} model(s))`);
       });
       return;
     }
 
-    // The person removed a server from the picker: its key goes too.
-    if (event.type === "forget_model_server") {
+    // The person removed a server from the picker, so its key goes too, or took that back.
+    if (event.type === "forget_model_server" || event.type === "restore_model_server") {
       const { address } = event as { address?: unknown };
-      if (typeof address === "string") forgetModelServerKey(address);
+      if (typeof address === "string") (event.type === "forget_model_server" ? forgetModelServer : restoreModelServer)(address);
+      return;
+    }
+
+    // "Send again", after a start failed on a missing key.
+    if (event.type === "send_held" && event.tab_id) {
+      manager.sendHeld(agentKeyFor(event.tab_id));
       return;
     }
 

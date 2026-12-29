@@ -15,7 +15,8 @@ import {
   type AddressedCredential,
 } from "./credential-addresses.js";
 import { podAnswerIsMissing } from "./own-pods.js";
-import { modelServerKey } from "./model-server-keys.js";
+import { modelServerKey, noteModelServerKey } from "./model-server-keys.js";
+import { scanModelServer, type ModelServerScan } from "./model-server-scan.js";
 import { ollamaAddress } from "./ollama-address.js";
 import { getAgentSettings } from "./panel-settings.js";
 
@@ -49,6 +50,14 @@ export function endpointKey(provider: KeyedEndpoint, address: string): string | 
     if (key && mayCarry(name, address)) return key;
   }
   return undefined;
+}
+
+/** What the server at this address has. Notes how it took its key, for its entry under API Keys. */
+export async function scanOllamaServer(typed: string): Promise<ModelServerScan> {
+  const scan = await scanModelServer(typed, { keyFor: (address) => endpointKey("ollama", address) });
+  if (scan.status === "needs_key") noteModelServerKey(scan.address, scan.keySent ? "refused" : "missing");
+  else if (scan.keySent) noteModelServerKey(scan.address, "accepted");
+  return scan;
 }
 
 /** The key for OpenRouter itself. Ollama's key counts while Ollama's address is OpenRouter. */

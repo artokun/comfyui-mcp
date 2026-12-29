@@ -30,6 +30,7 @@
  * and stay untranslated.
  */
 import { trFor } from "../i18n/index.js";
+import { remoteServerName } from "../services/credential-addresses.js";
 import { openAiKeyProvider } from "../services/openai-provider-registry.js";
 
 export const AGENT_KEY_SEP = "::";
@@ -73,11 +74,23 @@ export function startFailureHint(backend: string, locale = "en"): string {
       "Check the base URL and API key in Settings → Custom endpoint, then Disconnect → Connect to retry.",
     );
   }
+  // Its own message says what to do about the server.
+  if (backend === "ollama") return trFor(locale, "say.start_failure.hint.ollama", "Then send a message to try again.");
   return trFor(
     locale,
     "say.start_failure.hint.generic",
     "Check the provider's credentials/login, then Disconnect → Connect to retry.",
   );
+}
+
+/** A server for local models wants a key. The panel puts a button for it below this. */
+export function missingKeySay({ address, refused }: { address: string; refused: boolean }, locale = "en"): string {
+  const server = remoteServerName(address) ?? new URL(address).host;
+  return `⚠️ ${
+    refused
+      ? trFor(locale, "say.server_key.refused", "{server} doesn't accept the key it has here. Enter the right one under API Keys, then send your message again.", { server })
+      : trFor(locale, "say.server_key.missing", "{server} asks for a key. Add it under API Keys, then send your message again.", { server })
+  }`;
 }
 
 /** An agent waits because npm is replacing our files. */

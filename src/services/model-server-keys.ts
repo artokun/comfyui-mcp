@@ -2,15 +2,17 @@
 // address it was entered for and goes nowhere else: another port, scheme or path is another
 // server. provider-keys.ts asks here before it looks at the key from the environment.
 //
-// The file lies beside the other credentials, readable by its owner only. A key never goes
-// into a log, the panel's settings or process.env, which child processes inherit.
+// The person enters them under API Keys, as an entry beside the others (`keyEntries`). They
+// can't lie in .env with those: that holds one value per fixed name, and process.env, which
+// child processes inherit, holds all of it. This file lies beside it, readable by its owner
+// only. A key never goes into a log or the panel's settings.
 
 import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { comfyuiEnvFilePath } from "../env-file.js";
 import { logger } from "../utils/logger.js";
-import { scanModelServer, type ModelServerScan, type ScanOptions } from "./model-server-scan.js";
 import { assertNotWritingRealHomeInTests } from "./test-isolation-guard.js";
 
 export function modelServerKeysPath(): string {
@@ -27,6 +29,13 @@ export function modelServerId(address: string): string | undefined {
     return undefined;
   }
 }
+
+/** How a server that asks for a key took the last one: "missing", none was sent. */
+export type KeyState = "missing" | "refused" | "accepted";
+const states = new Map<string, KeyState>();
+/** Removed with their server, for the "Undo" in the panel. */
+const removed = new Map<string, string>();
+const changes = new EventEmitter();
 
 /** Used when the file can't be written: the keys apply until the bridge ends. */
 let unsaved: Map<string, string> | undefined;
@@ -98,30 +107,106 @@ export function modelServerKey(address: string): string | undefined {
   }
 }
 
+/** What a server said about its key. Then it has an entry under API Keys. */
+export function noteModelServerKey(address: string, state: KeyState): void {
+  const id = modelServerId(address);
+  if (id) states.set(id, state);
+}
+
+/** `cb` gets the address of a server whose key was entered or cleared. */
+export function onModelServerKeyChanged(cb: (address: string) => void): () => void {
+  changes.on("change", cb);
+  return () => void changes.off("change", cb);
+}
+
 /** False when it is only kept until the bridge ends. */
 export function saveModelServerKey(address: string, key: string): boolean {
   const id = modelServerId(address);
   if (!id || !key.trim()) return false;
-  logger.info(`[model-server-keys] a key was saved for ${id}`);
-  return change((keys) => void keys.set(id, key.trim()));
+  states.delete(id);
+  const saved = change((keys) => void keys.set(id, key.trim()));
+  logger.info(`[model-server-keys] a key was entered for ${id}`);
+  changes.emit("change", id);
+  return saved;
 }
 
-export function forgetModelServerKey(address: string): void {
+/** The server stays, so its entry does too. False when there was no key. */
+export function clearModelServerKey(address: string): boolean {
   const id = modelServerId(address);
-  if (id && modelServerKey(address)) {
-    change((keys) => void keys.delete(id));
-    logger.info(`[model-server-keys] the key for ${id} was removed`);
-  }
+  if (!id || !modelServerKey(id)) return false;
+  states.set(id, "missing");
+  const cleared = change((keys) => void keys.delete(id));
+  logger.info(`[model-server-keys] the key for ${id} was cleared`);
+  changes.emit("change", id);
+  return cleared;
 }
 
-/** Scans, and saves the key that the person entered once the server accepts it. `keySaved` is
- *  there only then; false means it is kept until the bridge ends. */
-export async function scanWithKey(typed: string, key: string, options: Omit<ScanOptions, "key"> = {}): Promise<ModelServerScan & { keySaved?: boolean }> {
-  const scan = await scanModelServer(typed, { ...options, ...(key ? { key } : {}) });
-  const accepted = !!key && scan.keySent === true && (scan.status === "found" || scan.status === "empty");
-  return accepted ? { ...scan, keySaved: saveModelServerKey(scan.address, key) } : scan;
+/** The person removed the server from the picker: its key and its entry go too. */
+export function forgetModelServer(address: string): void {
+  const id = modelServerId(address);
+  if (!id) return;
+  states.delete(id);
+  const key = modelServerKey(id);
+  if (!key) return;
+  removed.set(id, key);
+  change((keys) => void keys.delete(id));
+  logger.info(`[model-server-keys] the key for ${id} was removed`);
+}
+
+/** The person took that back. */
+export function restoreModelServer(address: string): void {
+  const id = modelServerId(address);
+  const key = id && removed.get(id);
+  if (!key) return;
+  removed.delete(id);
+  change((keys) => void keys.set(id, key));
+}
+
+// ── The entries under API Keys ──────────────────────────────────────────────
+
+const ENTRY = "ollama:";
+
+export interface KeyEntry {
+  id: string;
+  label: string;
+  set: boolean;
+  masked: string | null;
+  state?: KeyState;
+}
+
+/** The server an entry belongs to, or undefined for an entry of another kind. */
+export function serverOfKeyEntry(entryId: string): string | undefined {
+  return entryId.startsWith(ENTRY) ? modelServerId(entryId.slice(ENTRY.length)) : undefined;
+}
+
+/** One for each server that has a key or asked for one. */
+export function keyEntries(mask: (key: string) => string): KeyEntry[] {
+  let keys = new Map<string, string>();
+  try {
+    keys = read();
+  } catch {
+    /* shown as not set; a key entered now applies until the bridge ends */
+  }
+  return [...new Set([...keys.keys(), ...states.keys()])]
+    .filter((id) => keys.has(id) || states.get(id) !== "accepted") // that one was from the environment
+    .sort()
+    .map((id) => {
+      const { host, hostname, port, pathname } = new URL(id);
+      const key = keys.get(id);
+      const state = states.get(id);
+      return {
+        id: ENTRY + id,
+        label: `Ollama · ${port === "11434" ? hostname : host}${pathname === "/" ? "" : pathname}`,
+        set: !!key,
+        masked: key ? mask(key) : null,
+        ...(state ? { state } : {}),
+      };
+    });
 }
 
 export function resetModelServerKeysForTests(): void {
   unsaved = undefined;
+  states.clear();
+  removed.clear();
+  changes.removeAllListeners();
 }

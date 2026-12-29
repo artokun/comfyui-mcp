@@ -252,7 +252,8 @@
         "custom": "Ayarlar → Özel uç nokta bölümünde temel URL'yi ve API anahtarını kontrol edin, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
         "generic": "Sağlayıcının kimlik bilgilerini / oturumunu kontrol edin, sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
         "key_provider": "API Anahtarları kartında {provider} API anahtarınızı kontrol edin ({env}), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
-        "openrouter": "API Anahtarları kartında OpenRouter API anahtarınızı kontrol edin (OPENROUTER_API_KEY), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin."
+        "openrouter": "API Anahtarları kartında OpenRouter API anahtarınızı kontrol edin (OPENROUTER_API_KEY), sonra Bağlantıyı kes → Bağlan ile yeniden deneyin.",
+        "ollama": "Ardından yeniden denemek için bir mesaj gönderin."
       },
       "notice": "{backend} aracısı başlatılamadı: {message} — {hint}"
     },
@@ -289,6 +290,10 @@
       "runpod_open": "RunPod, {to} adresindeki pod'un size ait olup olmadığını henüz yanıtlamadı. O zamana kadar ajan oraya giriş bilgisi göndermez ve paneli için güvenli bağlantı açmaz. Sormaya devam eder ve kendiliğinden sürdürür.",
       "saved": "{key}, {to} için kaydedildi. İstediğiniz adres bu değilse adresi düzeltin ve anahtarı yeniden girin.",
       "saved_none": "{key} kaydedildi, ancak onun için henüz bir adres ayarlanmadı. Adresi ayarlayın, sonra anahtarı yeniden girin."
+    },
+    "server_key": {
+      "missing": "{server} bir anahtar istiyor. API Anahtarları bölümüne ekleyin, sonra mesajınızı yeniden gönderin.",
+      "refused": "{server} burada kayıtlı anahtarı kabul etmiyor. Doğrusunu API Anahtarları bölümüne girin, sonra mesajınızı yeniden gönderin."
     }
   }
 }

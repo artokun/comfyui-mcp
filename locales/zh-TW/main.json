@@ -252,7 +252,8 @@
         "custom": "請在設定 → 自訂端點中檢查基礎網址與 API 金鑰，然後依序「中斷連線」→「連線」重試。",
         "generic": "請檢查該供應商的憑證 / 登入狀態，然後依序「中斷連線」→「連線」重試。",
         "key_provider": "請在 API 金鑰卡片中檢查你的 {provider} API 金鑰（{env}），然後依序「中斷連線」→「連線」重試。",
-        "openrouter": "請在 API 金鑰卡片中檢查你的 OpenRouter API 金鑰（OPENROUTER_API_KEY），然後依序「中斷連線」→「連線」重試。"
+        "openrouter": "請在 API 金鑰卡片中檢查你的 OpenRouter API 金鑰（OPENROUTER_API_KEY），然後依序「中斷連線」→「連線」重試。",
+        "ollama": "然後傳送一則訊息重試。"
       },
       "notice": "{backend} 代理程式無法啟動：{message} —— {hint}"
     },
@@ -289,6 +290,10 @@
       "runpod_open": "RunPod 尚未答覆 {to} 上的 pod 是否屬於你。在此之前，代理不會向它傳送登入資訊，也不會為它的面板開啟安全連線。代理會繼續詢問，並在得到答覆後自動繼續。",
       "saved": "{key} 已為 {to} 儲存。如果這不是你要的網址，請更正網址，然後重新輸入金鑰。",
       "saved_none": "{key} 已儲存，但還沒有為它設定網址。請設定網址，然後重新輸入金鑰。"
+    },
+    "server_key": {
+      "missing": "{server} 需要金鑰。請在「API 金鑰」中新增，然後重新傳送訊息。",
+      "refused": "{server} 不接受此處儲存的金鑰。請在「API 金鑰」中輸入正確的金鑰，然後重新傳送訊息。"
     }
   }
 }

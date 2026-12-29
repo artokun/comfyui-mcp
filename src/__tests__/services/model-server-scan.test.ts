@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addressCandidates, scanModelServer } from "../../services/model-server-scan.js";
+import { addressCandidates, pastedAddress, scanModelServer } from "../../services/model-server-scan.js";
 
 let servers: Server[] = [];
 let asked: Array<{ path: string; authorization?: string }> = [];
@@ -45,18 +45,52 @@ const TAGS = {
   ],
 };
 
+describe("what people paste", () => {
+  it.each([
+    [" 'gpu-box' ", "gpu-box"],
+    ["`192.168.1.20:11434`,", "192.168.1.20:11434"],
+    ["http://gpu-box:11434/", "http://gpu-box:11434"],
+    ["http://gpu-box:11434/api", "http://gpu-box:11434"],
+    ["http://gpu-box:11434/api/tags?x=1", "http://gpu-box:11434"],
+    ["http://gpu-box:8000/v1/chat/completions", "http://gpu-box:8000/v1"],
+    ["https://openrouter.example/api/v1", "https://openrouter.example/api/v1"],
+    ["https://host.example/ollama/", "https://host.example/ollama"],
+    ["OLLAMA_HOST=gpu-box:11500", "gpu-box:11500"],
+    ["export OLLAMA_HOST='http://gpu-box:11434'", "http://gpu-box:11434"],
+    ['Environment="OLLAMA_HOST=10.0.0.5"', "10.0.0.5"],
+    ['$env:OLLAMA_HOST = "10.0.0.5:11434"', "10.0.0.5:11434"],
+    ["curl http://10.0.0.5:11434/api/tags -s", "http://10.0.0.5:11434"],
+    ["gpu-box : 11434", "gpu-box:11434"],
+    ["10.0.0.5 11434", "10.0.0.5:11434"],
+    ["[fd00::5]:11434", "[fd00::5]:11434"],
+    ["fd00::5", "fd00::5"],
+  ])("%s", (pasted, address) => {
+    expect(pastedAddress(pasted)).toBe(address);
+  });
+});
+
 describe("addressCandidates", () => {
   it.each([
-    ["gpu-box", ["http://gpu-box:11434"]],
-    ["gpu-box:11500", ["http://gpu-box:11500"]],
-    ["192.168.1.5/v1", ["http://192.168.1.5:11434/v1"]],
+    ["gpu-box", ["http://gpu-box:11434", "http://gpu-box"]],
+    ["gpu-box.local", ["http://gpu-box.local:11434", "http://gpu-box.local"]],
+    ["gpu-box.tail1234.ts.net", ["http://gpu-box.tail1234.ts.net:11434", "https://gpu-box.tail1234.ts.net", "http://gpu-box.tail1234.ts.net"]],
+    ["100.101.102.103", ["http://100.101.102.103:11434", "http://100.101.102.103"]],
+    ["fd00::5", ["http://[fd00::5]:11434", "http://[fd00::5]"]],
+    ["gpu-box:11500", ["http://gpu-box:11500", "https://gpu-box:11500"]],
+    ["gpu-box:443", ["https://gpu-box"]],
+    ["192.168.1.5/v1", ["http://192.168.1.5:11434/v1", "http://192.168.1.5/v1"]],
     ["http://gpu-box", ["http://gpu-box", "http://gpu-box:11434"]],
     ["http://gpu-box:80", ["http://gpu-box"]],
-    ["https://models.example.com/v1", ["https://models.example.com/v1"]],
-    ["models.example.com", ["http://models.example.com:11434", "https://models.example.com"]],
+    ["https://models.example.com/v1", ["https://models.example.com/v1", "https://models.example.com:11434/v1"]],
+    ["models.example.com", ["https://models.example.com", "https://models.example.com:11434", "http://models.example.com:11434"]],
+    ["models.example.com:8443", ["https://models.example.com:8443", "http://models.example.com:8443"]],
+    ["ollama.com", ["https://ollama.com", "https://ollama.com:11434", "http://ollama.com:11434"]],
     ["", ["http://127.0.0.1:11434"]],
     ["ftp://gpu-box", []],
     ["not a host", []],
+    ["''", []],
+    // Only the server itself can mean "every address of this computer".
+    ["OLLAMA_HOST=0.0.0.0:11434", []],
   ])("reads %s", (typed, candidates) => {
     expect(addressCandidates(typed)).toEqual(candidates);
   });
@@ -70,6 +104,7 @@ describe("scanModelServer", () => {
         status: "found",
         address: `http://${at}`,
         api: "ollama",
+        ollama: true,
         models: [
           { id: "chat:8b", size: 5e9, params: "8.0B", tools: true },
           { id: "plain:1b", size: 1e9, params: "1.0B", tools: false },
@@ -78,7 +113,7 @@ describe("scanModelServer", () => {
         ],
       });
     }
-    expect(new Set(asked.map((a) => a.path))).toEqual(new Set(["GET /api/tags"]));
+    expect(new Set(asked.map((a) => a.path))).toEqual(new Set(["GET /api/tags", "GET /api/ps"]));
   });
 
   it("uses the OpenAI-compatible API where Ollama's own isn't there", async () => {
@@ -107,6 +142,45 @@ describe("scanModelServer", () => {
     expect(keyFor).toHaveBeenCalledWith(`http://${at}/v1`);
   });
 
+  it("says which model is loaded, and doesn't mind a server that can't say", async () => {
+    const at = await serve({ "/api/tags": json(TAGS), "/api/ps": json({ models: [{ name: "older:7b" }, null] }) });
+    expect((await scanModelServer(at)).models.filter((m) => m.loaded).map((m) => m.id)).toEqual(["older:7b"]);
+    const broken = await serve({ "/api/tags": json(TAGS), "/api/ps": (_, res) => res.end("<html>") });
+    expect((await scanModelServer(broken)).models.some((m) => m.loaded)).toBe(false);
+  });
+
+  it("knows the size of a model on an Ollama behind a key, and still chats over /v1", async () => {
+    const withKey = (value: unknown) => (req: IncomingMessage, res: ServerResponse) =>
+      (req.headers.authorization === "Bearer right" ? json(value) : json({}, 401))(req, res);
+    const at = await serve({ "/api/tags": withKey(TAGS), "/api/ps": withKey({ models: [{ name: "chat:8b" }] }), "/v1/models": withKey({ data: [{ id: "chat:8b" }] }) });
+    const scan = await scanModelServer(at, { keyFor: () => "right" });
+    expect(scan).toMatchObject({ status: "found", api: "openai", ollama: true, keySent: true, address: `http://${at}/v1` });
+    expect(scan.models[0]).toEqual({ id: "chat:8b", size: 5e9, params: "8.0B", tools: true, loaded: true });
+  });
+
+  it("doesn't wait for another port that stays silent", async () => {
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      if (url.includes(":11434/api/tags")) return Response.json(TAGS);
+      if (url.includes(":11434/")) return new Response("", { status: 404 });
+      return new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new Error("stopped"))));
+    }) as unknown as typeof fetch;
+    const started = Date.now();
+    expect(await scanModelServer("gpu-box", { fetchImpl, settleMs: 20 })).toMatchObject({ status: "found", address: "http://gpu-box:11434" });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("says why nothing answers", async () => {
+    const failing = (cause: unknown) => (async () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause }))) as unknown as typeof fetch;
+    for (const [cause, reason] of [
+      [{ code: "ECONNREFUSED" }, "refused"],
+      [{ errors: [{ code: "ECONNREFUSED" }, { code: "ECONNREFUSED" }] }, "refused"],
+      [{ code: "ENOTFOUND" }, "no_host"],
+      [{ code: "DEPTH_ZERO_SELF_SIGNED_CERT" }, "certificate"],
+      [{ code: "EHOSTUNREACH" }, "no_answer"],
+      [undefined, "no_answer"],
+    ] as const) expect(await scanModelServer("gpu-box", { fetchImpl: failing(cause) })).toMatchObject({ status: "unreachable", reason, address: "http://gpu-box:11434" });
+  });
+
   it("follows no redirect to another server", async () => {
     const other = await serve({ "/api/tags": json(TAGS) });
     const at = await serve({ "/api/tags": (_, res) => res.writeHead(302, { location: `http://${other}/api/tags` }).end() });
@@ -118,38 +192,7 @@ describe("scanModelServer", () => {
     expect((await scanModelServer(await serve({ "/api/tags": (_, res) => res.end("<html>") }))).status).toBe("not_a_server");
     const gone = await serve({});
     await new Promise((done) => servers.pop()!.close(done));
-    expect(await scanModelServer(gone)).toMatchObject({ status: "unreachable", address: `http://${gone}` });
+    expect(await scanModelServer(gone)).toMatchObject({ status: "unreachable", reason: "refused", address: `http://${gone}` });
     expect((await scanModelServer("not a host")).status).toBe("bad_address");
-  });
-});
-
-describe("a key the person has just entered", () => {
-  const locked = (key: string) => (req: IncomingMessage, res: ServerResponse) =>
-    req.headers.authorization === `Bearer ${key}` ? json({ data: [{ id: "chat" }] })(req, res) : json({}, 401)(req, res);
-
-  it("opens the server, and the answer says that it was used", async () => {
-    const at = await serve({ "/api/tags": json({}, 401), "/v1/models": locked("made-up") });
-    expect(await scanModelServer(`http://${at}`)).toMatchObject({ status: "needs_key", keySent: false });
-    expect(await scanModelServer(`http://${at}`, { key: "wrong" })).toMatchObject({ status: "needs_key", keySent: true });
-    expect(await scanModelServer(`http://${at}/v1`, { key: "made-up", keyFor: () => "older" })).toMatchObject({ status: "found", keySent: true, address: `http://${at}/v1`, api: "openai" });
-    expect(asked.filter((a) => a.path.includes("/api/tags")).every((a) => a.authorization === undefined)).toBe(true);
-  });
-
-  it("isn't sent when the server doesn't ask for one", async () => {
-    const at = await serve({ "/api/tags": json(TAGS) });
-    const scan = await scanModelServer(`http://${at}`, { key: "made-up" });
-    expect(scan.status).toBe("found");
-    expect(scan.keySent).toBeUndefined();
-    expect(asked.some((a) => a.authorization)).toBe(false);
-  });
-
-  it("goes to the address as it is written, to no other port or scheme", async () => {
-    const urls: string[] = [];
-    const fetchImpl = (async (url: string) => {
-      urls.push(url);
-      return new Response("{}", { status: 401 });
-    }) as unknown as typeof fetch;
-    for (const typed of ["http://gpu-box/v1", "models.example.com"]) await scanModelServer(typed, { key: "made-up", fetchImpl });
-    expect([...new Set(urls.map((u) => new URL(u).origin))]).toEqual(["http://gpu-box", "http://models.example.com:11434"]);
   });
 });

@@ -153,3 +153,26 @@ describe("the Ollama chat", () => {
     expect(sent).toEqual({ "/api/chat": expected, "/api/generate": expected });
   });
 });
+
+describe("a server that asks for a key", () => {
+  const backend = (host: string, api: "ollama" | "openai", apiKey?: string) => new OllamaBackend({ host, api, apiKey, keyPerServer: true, historyDir: home, connectToolClients: async () => ({}) });
+  it("is told apart from one that can't be reached, with or without a key", async () => {
+    vi.stubGlobal("fetch", (async () => new Response("{}", { status: 401 })) as typeof fetch);
+    await expect(backend("http://gpu-box:8000/v1", "openai").prepare()).rejects.toMatchObject({ needsKey: { address: "http://gpu-box:8000/v1", refused: false } });
+    await expect(backend("http://gpu-box:8000/v1", "openai", "made-up").prepare()).rejects.toMatchObject({ needsKey: { refused: true } });
+    await expect(backend("http://gpu-box:8000", "ollama").prepare()).rejects.toMatchObject({ needsKey: { refused: false } });
+    const other = new OllamaBackend({ host: "http://gpu-box:8000/v1", api: "openai", historyDir: home, connectToolClients: async () => ({}) });
+    await expect(other.prepare()).rejects.toThrow("not reachable or rejected the key");
+  });
+
+  it("ends a turn with the same, when the key stops working in the middle of a chat", async () => {
+    let asked = 0;
+    vi.stubGlobal("fetch", (async () => (asked++ ? new Response("{}", { status: 403 }) : Response.json({ data: [] }))) as typeof fetch);
+    async function* channel(): AsyncGenerator<NeutralTurn> {
+      yield { text: "hello" } as NeutralTurn;
+    }
+    const events = [];
+    for await (const ev of backend("http://gpu-box:8000/v1", "openai", "made-up").run({ channel: channel() } as BackendStartOptions)) events.push(ev);
+    expect(events.find((ev) => ev.type === "error")).toMatchObject({ needsKey: { address: "http://gpu-box:8000/v1", refused: true } });
+  });
+});

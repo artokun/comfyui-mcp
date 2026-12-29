@@ -252,7 +252,8 @@
         "custom": "Revisa la URL base y la clave API en Ajustes → Endpoint personalizado; después Desconectar → Conectar para reintentar.",
         "generic": "Revisa las credenciales o el inicio de sesión del proveedor; después Desconectar → Conectar para reintentar.",
         "key_provider": "Revisa tu clave API de {provider} en la tarjeta Claves API ({env}); después Desconectar → Conectar para reintentar.",
-        "openrouter": "Revisa tu clave API de OpenRouter en la tarjeta Claves API (OPENROUTER_API_KEY); después Desconectar → Conectar para reintentar."
+        "openrouter": "Revisa tu clave API de OpenRouter en la tarjeta Claves API (OPENROUTER_API_KEY); después Desconectar → Conectar para reintentar.",
+        "ollama": "Después envía un mensaje para volver a intentarlo."
       },
       "notice": "El agente {backend} no pudo iniciarse: {message} — {hint}"
     },
@@ -289,6 +290,10 @@
       "runpod_open": "RunPod aún no ha respondido si el pod en {to} es tuyo. Hasta entonces, el agente no envía allí ningún acceso ni abre una conexión segura para su panel. Sigue preguntando y continúa por sí solo.",
       "saved": "{key} se ha guardado para {to}. Si no es la dirección que querías, corrige la dirección e introduce la clave de nuevo.",
       "saved_none": "{key} se ha guardado, pero aún no tiene ninguna dirección. Indica la dirección y después introduce la clave de nuevo."
+    },
+    "server_key": {
+      "missing": "{server} pide una clave. Añádela en Claves de API y vuelve a enviar tu mensaje.",
+      "refused": "{server} no acepta la clave que tiene aquí. Introduce la correcta en Claves de API y vuelve a enviar tu mensaje."
     }
   }
 }

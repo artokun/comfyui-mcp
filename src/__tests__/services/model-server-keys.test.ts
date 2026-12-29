@@ -2,8 +2,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetModelServerKey, modelServerId, modelServerKey, modelServerKeysPath, resetModelServerKeysForTests, saveModelServerKey, scanWithKey } from "../../services/model-server-keys.js";
-import { endpointKey } from "../../services/provider-keys.js";
+import { clearModelServerKey, forgetModelServer, keyEntries, modelServerId, modelServerKey, modelServerKeysPath, noteModelServerKey, onModelServerKeyChanged, resetModelServerKeysForTests, restoreModelServer, saveModelServerKey, serverOfKeyEntry } from "../../services/model-server-keys.js";
+import { maskSecret } from "../../services/panel-secrets.js";
+import { endpointKey, scanOllamaServer } from "../../services/provider-keys.js";
 import { logger } from "../../utils/logger.js";
 
 let home: string;
@@ -51,7 +52,7 @@ describe("one key per server", () => {
   it("removing one leaves the others", () => {
     saveModelServerKey(A, "made-up-a");
     saveModelServerKey(B, "made-up-b");
-    forgetModelServerKey("http://gpu-box:11434");
+    forgetModelServer("http://gpu-box:11434");
     expect([modelServerKey(A), modelServerKey(B)]).toEqual([undefined, "made-up-b"]);
     expect(readFileSync(modelServerKeysPath(), "utf-8")).not.toContain("made-up-a");
   });
@@ -82,20 +83,58 @@ it("the keys never reach process.env, which child processes inherit", () => {
   expect(Object.values(process.env)).not.toContain("made-up-a");
 });
 
-it("an entered key is saved only when the server accepts it, for that server", async () => {
-  const server = (key: string | null, models: unknown[] = [{ id: "chat" }]) =>
-    (async (url: string, init?: RequestInit) => {
-      if (!url.endsWith("/v1/models")) return new Response("{}", { status: 404 });
-      const sent = new Headers(init?.headers).get("authorization");
-      return key === null || sent === `Bearer ${key}` ? Response.json({ data: models }) : new Response("{}", { status: 401 });
-    }) as unknown as typeof fetch;
-  const scan = (key: string, fetchImpl: typeof fetch) => scanWithKey("https://models.example", key, { fetchImpl });
-  expect(await scan("wrong", server("made-up"))).toMatchObject({ status: "needs_key", keySent: true });
-  expect(existsSync(modelServerKeysPath())).toBe(false);
-  expect((await scan("", server("made-up"))).keySaved).toBeUndefined();
-  expect(await scan("made-up", server("made-up"))).toMatchObject({ status: "found", keySaved: true, address: B });
-  expect([modelServerKey(B), modelServerKey(A)]).toEqual(["made-up", undefined]);
-  // A later wrong one doesn't replace it.
-  await scan("wrong", server("made-up"));
-  expect(modelServerKey(B)).toBe("made-up");
+describe("the entries under API Keys", () => {
+  const entries = () => keyEntries(maskSecret).map(({ label, set, state }) => [label, set, state]);
+
+  it("one for each server that has a key or asks for one", () => {
+    expect(entries()).toEqual([]);
+    noteModelServerKey(A, "missing");
+    saveModelServerKey(B, "made-up-key-b");
+    noteModelServerKey(B, "refused");
+    noteModelServerKey("http://127.0.0.1:8000/v1", "accepted"); // took the key from the environment
+    expect(entries()).toEqual([["Ollama · gpu-box", false, "missing"], ["Ollama · models.example", true, "refused"]]);
+    const [a, b] = keyEntries(maskSecret);
+    expect([serverOfKeyEntry(a.id), serverOfKeyEntry(b.id)]).toEqual(["http://gpu-box:11434", "https://models.example"]);
+    expect(b.masked).toBe("made…y-b");
+    expect(serverOfKeyEntry("openrouter")).toBeUndefined();
+    expect(serverOfKeyEntry("ollama:nonsense")).toBeUndefined();
+  });
+
+  it("a cleared key leaves the entry, a removed server takes it along, and undo brings both back", () => {
+    const changed = vi.fn();
+    onModelServerKeyChanged(changed);
+    saveModelServerKey(A, "made-up-a");
+    expect(clearModelServerKey(A)).toBe(true);
+    expect(clearModelServerKey(A)).toBe(false);
+    expect(entries()).toEqual([["Ollama · gpu-box", false, "missing"]]);
+    expect(changed.mock.calls).toEqual([["http://gpu-box:11434"], ["http://gpu-box:11434"]]);
+
+    saveModelServerKey(A, "made-up-a2");
+    forgetModelServer(A);
+    expect([entries(), modelServerKey(A)]).toEqual([[], undefined]);
+    restoreModelServer(A);
+    expect(modelServerKey(A)).toBe("made-up-a2");
+    clearModelServerKey(A);
+    restoreModelServer(A); // only once
+    expect(modelServerKey(A)).toBeUndefined();
+  });
+
+  it("a scan says how the server took the key", async () => {
+    saveModelServerKey(B, "wrong-made-up");
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      new Headers(init?.headers).get("authorization") === "Bearer right-made-up"
+        ? Response.json(url.endsWith("/v1/models") ? { data: [{ id: "chat" }] } : {})
+        : new Response("{}", { status: 401 }));
+    try {
+      expect(await scanOllamaServer("https://models.example")).toMatchObject({ status: "needs_key", keySent: true });
+      expect(entries()).toEqual([["Ollama · models.example", true, "refused"]]);
+      saveModelServerKey(B, "right-made-up");
+      expect(await scanOllamaServer("https://models.example")).toMatchObject({ status: "found", keySent: true });
+      expect(entries()).toEqual([["Ollama · models.example", true, "accepted"]]);
+      await scanOllamaServer("https://other.example");
+      expect(entries()).toContainEqual(["Ollama · other.example", false, "missing"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

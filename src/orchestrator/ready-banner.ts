@@ -22,12 +22,10 @@ import { remoteServerName } from "../services/credential-addresses.js";
  *
  * LOCALE. This text is pushed as a `say` frame, so it lands in a chat bubble inside a
  * specific panel tab and belongs in THAT reader's language — hence `trFor`, not `tr`.
- * The panel's hello frame carries no language field yet, so `locale` is an explicit
- * parameter the caller supplies: when it is omitted we fall back to the process locale
- * (`--lang` / `COMFYUI_MCP_LANG` / `LANG`), which on a loopback install is the same
- * person's own setting and is a far better guess than hard-coding English. Once the
- * panel reports its language, threading it here is a one-argument change and every
- * greeting below follows automatically.
+ * `locale` is what the panel said in its hello. An older panel says nothing, and then we
+ * fall back to the process locale (`--lang` / `COMFYUI_MCP_LANG` / `LANG`), which on a
+ * loopback install is the same person's own setting and is a far better guess than
+ * hard-coding English.
  *
  * The 🟢/⚠️ markers are NOT translated. They are the status signal a reader scans for
  * before reading a word, they mean the same thing in every language, and a catalog
@@ -169,12 +167,12 @@ export class ReadyBanners {
     };
   }
 
-  resolve(socket: object, backend: string, model: string | undefined, customBaseUrl: string) {
+  resolve(socket: object, backend: string, model: string | undefined, customBaseUrl: string, locale?: string) {
     const state = this.states.get(socket);
     if (!state || state.backend !== backend || !model?.trim()) return null;
     state.resolved = { backend, model };
     if (state.chosen) return null;
-    const corrected = bannerCorrection({ backend, advertisedLabel: state.advertised, resolvedModel: model, customBaseUrl });
+    const corrected = bannerCorrection({ backend, advertisedLabel: state.advertised, resolvedModel: model, customBaseUrl, locale });
     if (corrected) state.advertised = model;
     return corrected;
   }
@@ -188,5 +186,15 @@ export class ReadyBanners {
 
   forget(socket: object | undefined): void {
     if (socket) this.states.delete(socket);
+  }
+}
+
+/** The answer of the server that is in use when it comes: asks again when `address` has
+ *  changed meanwhile. */
+export async function whileInUse<T>(address: () => string, ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    const asked = address();
+    const answer = await ask();
+    if (address() === asked) return answer;
   }
 }

@@ -3,7 +3,7 @@
 // SDK-init handler uses to re-send a corrected banner.
 
 import { describe, expect, it } from "vitest";
-import { ReadyBanners, readyBannerText, bannerCorrection, greetingLabel } from "../../orchestrator/ready-banner.js";
+import { ReadyBanners, readyBannerText, bannerCorrection, greetingLabel, whileInUse } from "../../orchestrator/ready-banner.js";
 
 describe("connection readiness across workflow changes", () => {
   it("acknowledges a save on the same connection without re-greeting, then acknowledges a fast reconnect", () => {
@@ -163,5 +163,20 @@ describe("greetingLabel — a resolved model never crosses a backend switch", ()
 
   it("falls back to the pre-init label when nothing was resolved", () => {
     expect(greetingLabel(undefined, "ollama", "artokun/gemma4-comfyui-mcp:e4b")).toBe("artokun/gemma4-comfyui-mcp:e4b");
+  });
+});
+
+describe("the server in use while the panel's settings arrive", () => {
+  it("is asked again when the settings move Ollama meanwhile", async () => {
+    let address = "http://127.0.0.1:11434";
+    const asked: string[] = [];
+    const answer = await whileInUse(() => address, async () => {
+      const at = address;
+      asked.push(at);
+      if (asked.length === 1) address = "http://gpu-box:11434";
+      return `models of ${at}`;
+    });
+    expect(answer).toBe("models of http://gpu-box:11434");
+    expect(asked).toHaveLength(2);
   });
 });
