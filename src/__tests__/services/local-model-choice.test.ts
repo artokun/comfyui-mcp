@@ -24,11 +24,12 @@ async function serve(answer: (path: string, body: string) => unknown): Promise<s
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-type Installed = Record<string, { caps?: string[]; cloud?: boolean; size?: number }>;
+/** 4 GB unless it says otherwise. `size: null` is a server that doesn't show it. */
+type Installed = Record<string, { caps?: string[]; cloud?: boolean; size?: number | null }>;
 const ollama = (installed: Installed) =>
   serve((path, body) => {
     if (path === "/api/tags") {
-      return { models: Object.entries(installed).map(([name, m]) => ({ name, size: m.size, ...(m.cloud ? { remote_host: "https://ollama.com:443" } : {}) })) };
+      return { models: Object.entries(installed).map(([name, m]) => ({ name, ...(m.size === null ? {} : { size: m.size ?? 4e9 }), ...(m.cloud ? { remote_host: "https://ollama.com:443" } : {}) })) };
     }
     const found = path === "/api/show" ? installed[(JSON.parse(body) as { model: string }).model] : undefined;
     return found && (found.caps ? { capabilities: found.caps } : {});
@@ -129,20 +130,37 @@ describe("the model Ollama answers with", () => {
     expect(await ollamaModelState({ address: await ollama({ "llama3.3:70b": { ...TOOLS, size: 40e9 } }), memory: 128e9 })).toMatchObject({ kind: "too-big" });
   });
 
+  it("is of unknown size only when it is loaded or the one last used there", async () => {
+    const hidden = { "a:1b": { ...TOOLS, size: null }, "b:1b": { ...TOOLS, size: null } };
+    const at = { address: "http://gpu-box:11434" };
+    const behindProxy = await ollama(hidden);
+    const fetchImpl = ((url: string, init?: RequestInit) => fetch(url.replace(at.address, behindProxy), init)) as typeof fetch;
+    expect(await ollamaModelState({ ...at, fetchImpl })).toEqual({ kind: "too-big", installed: ["a:1b", "b:1b"] });
+    expect(await ollamaModelState({ ...at, fetchImpl, inUse: "b:1b" })).toMatchObject({ kind: "too-big" });
+    expect(await ollamaModelState({ ...at, fetchImpl, lastUsed: "b:1b" })).toMatchObject({ kind: "ready", model: "b:1b" });
+    const loaded = ((url: string, init?: RequestInit) => (url.endsWith("/api/ps") ? Promise.resolve(Response.json({ models: [{ name: "a:1b" }] })) : fetchImpl(url, init))) as typeof fetch;
+    // `big`: used because it is loaded, so it isn't remembered as the person's.
+    expect(await ollamaModelState({ ...at, fetchImpl: loaded })).toEqual({ kind: "ready", model: "a:1b", big: true });
+    expect(await ollamaModelState({ ...at, fetchImpl: ((url: string, init?: RequestInit) => (url.endsWith("/api/tags") ? Promise.resolve(Response.json({ models: [{ name: "a:1b" }, { name: "c:3b", size: 2e9 }] })) : fetchImpl(url, url.endsWith("/api/show") ? { ...init, body: String(init?.body).replace("c:3b", "a:1b") } : init))) as typeof fetch })).toEqual({ kind: "ready", model: "c:3b" });
+  });
+
   it("on this computer stays our default, whatever another program has loaded", async () => {
     expect(await ollamaModelState({ ...box(all, ["small:3b"]), address: "http://127.0.0.1:11434" })).toMatchObject({ model: DEFAULT_OLLAMA_MODEL });
   });
 
-  it("on a /v1 server follows the same order, and is never one of several whose size isn't known", () => {
+  it("on a /v1 server follows the same order, and is none whose size isn't known", () => {
     const ids = (...names: string[]) => names.map((id) => ({ id }));
     expect(openaiModelState(ids("a", "b"), {})).toEqual({ kind: "too-big", installed: ["a", "b"] });
-    expect(openaiModelState(ids("a"), {})).toEqual({ kind: "ready", model: "a" });
-    expect(openaiModelState(ids("a", "b"), { lastUsed: "b" })).toEqual({ kind: "ready", model: "b" });
-    expect(openaiModelState(ids("a", "b"), { inUse: "b" })).toEqual({ kind: "ready", model: "b" });
-    expect(openaiModelState(ids("a", DEFAULT_OLLAMA_MODEL), {})).toEqual({ kind: "ready", model: DEFAULT_OLLAMA_MODEL });
-    expect(openaiModelState([{ id: "a" }, { id: "b", loaded: true }], { lastUsed: "a" })).toEqual({ kind: "ready", model: "b" });
+    expect(openaiModelState(ids("a"), {})).toEqual({ kind: "too-big", installed: ["a"] });
+    expect(openaiModelState(ids("a", DEFAULT_OLLAMA_MODEL), {})).toMatchObject({ kind: "too-big" });
+    expect(openaiModelState(ids("a", "b"), { inUse: "b" })).toMatchObject({ kind: "too-big" });
+    expect(openaiModelState(ids("a", "b"), { lastUsed: "b" })).toMatchObject({ kind: "ready", model: "b" });
+    expect(openaiModelState([{ id: "a" }, { id: "b", loaded: true }], {})).toEqual({ kind: "ready", model: "b", big: true });
+    expect(openaiModelState([{ id: "a" }, { id: "b", loaded: true }], { lastUsed: "a" })).toMatchObject({ kind: "ready", model: "b" });
     expect(openaiModelState([{ id: "a", size: 9e9 }, { id: "b", size: 2e9 }, { id: "c", size: 1e9, tools: false }], {})).toEqual({ kind: "ready", model: "b" });
+    expect(openaiModelState([{ id: "a", size: 9e9 }, { id: "b", size: 2e9 }], { inUse: "a" })).toEqual({ kind: "ready", model: "a" });
     expect(openaiModelState([{ id: "a", size: 90e9 }], {})).toMatchObject({ kind: "too-big" });
+    expect(openaiModelState([{ id: "a", size: 90e9, loaded: true }], {})).toEqual({ kind: "ready", model: "a", big: true });
     expect(openaiModelState(ids("a", "b"), { chosen: "x" })).toEqual({ kind: "ready", model: "x" });
     expect(openaiModelState([], {})).toEqual({ kind: "unknown" });
   });

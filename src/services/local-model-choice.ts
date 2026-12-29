@@ -14,6 +14,8 @@ const OUR_MODELS = "artokun/gemma4-comfyui-mcp:";
 /** Auto loads nothing bigger than this. It fits on few cards, and loading it pushes out the
  *  model that others on that server use. */
 const AUTO_MAX_BYTES = 20e9;
+/** One that doesn't show its size counts as large. */
+const isLarge = (m: { size?: number }) => !((m.size ?? Infinity) <= AUTO_MAX_BYTES);
 
 export type LocalModelState =
   /** Ready with `model`. `insteadOf` is our default when that one isn't installed on this
@@ -56,7 +58,7 @@ interface Candidate {
 
 /** Auto's order: a model that is loaded, the one last used on this server, one the person
  *  pinned, our own, then the smallest. Without those that may not be loaded unasked: a large
- *  one, unless it is loaded already or the person has named it. */
+ *  one, or one of unknown size, unless it is loaded already or the person has named it. */
 export function autoOrder<T extends Candidate>(models: T[], q: { lastUsed?: string; preferred?: string[]; memory?: number } = {}): T[] {
   const named = [q.lastUsed, ...(q.preferred ?? [])];
   const rank = (m: T) =>
@@ -67,7 +69,7 @@ export function autoOrder<T extends Candidate>(models: T[], q: { lastUsed?: stri
     : m.name.startsWith(OUR_MODELS) ? 1e6 - 0.5
     : 1e6;
   return models
-    .filter((m) => m.loaded || named.includes(m.name) || (m.size ?? 0) <= AUTO_MAX_BYTES)
+    .filter((m) => m.loaded || named.includes(m.name) || !isLarge(m))
     .sort((a, b) => rank(a) - rank(b) || (a.size ?? Infinity) - (b.size ?? Infinity) || 0);
 }
 
@@ -139,7 +141,7 @@ export async function ollamaModelState(q: LocalModelQuery): Promise<LocalModelSt
       kind: "ready",
       model,
       ...(hasWanted || !here ? {} : { insteadOf: wanted }),
-      ...((all.find((m) => m.name === model)?.size ?? 0) > AUTO_MAX_BYTES ? { big: true as const } : {}),
+      ...(isLarge(all.find((m) => m.name === model) ?? {}) ? { big: true as const } : {}),
     });
     if (!q.chosen && q.inUse && auto.some((m) => m.name === q.inUse)) return ready(q.inUse);
     // On this computer our own model is the default, whatever another program has loaded.
@@ -167,6 +169,7 @@ export async function ollamaModelState(q: LocalModelQuery): Promise<LocalModelSt
     for (const { name: model } of large) {
       const { capabilities } = await showOllamaModel(model, q);
       if (!capabilities || (capabilities.includes("completion") && capabilities.includes("tools"))) tooBig.push(model);
+      else if (capabilities.includes("completion")) chat.push(model);
     }
     if (tooBig.length) return { kind: "too-big", installed: tooBig };
     if (cloud.length) return { kind: "cloud-only", installed: cloud };
@@ -177,19 +180,17 @@ export async function ollamaModelState(q: LocalModelQuery): Promise<LocalModelSt
 }
 
 /** A server with only the OpenAI-compatible API, from what a scan found there. Most of them
- *  don't say how large a model is. The only one is the one it serves; among several, one of
- *  unknown size is not picked for the person. */
+ *  don't say how large a model is or which one is loaded. There the person picks once, and
+ *  Auto goes back to that one. */
 export function openaiModelState(models: ScannedModel[], q: Pick<LocalModelQuery, "chosen" | "inUse" | "lastUsed" | "preferred">): LocalModelState {
   if (q.chosen) return { kind: "ready", model: q.chosen };
   const usable = models.filter((m) => m.tools !== false && !m.cloud).map((m) => ({ ...m, name: m.id }));
   if (!usable.length) return { kind: "unknown" };
-  const ready = (m: Candidate): LocalModelState => ({ kind: "ready", model: m.name, ...((m.size ?? 0) > AUTO_MAX_BYTES ? { big: true as const } : {}) });
   const auto = autoOrder(usable, q);
-  const used = auto.find((m) => m.name === q.inUse);
-  if (used) return ready(used);
-  const first = auto[0];
-  const known = first && (first.loaded || first.size !== undefined || first.name === q.lastUsed || q.preferred?.includes(first.name) || first.name.startsWith(OUR_MODELS));
-  return known || (first && usable.length === 1) ? ready(first) : { kind: "too-big", installed: usable.map((m) => m.name) };
+  const used = auto.find((m) => m.name === q.inUse) ?? auto[0];
+  return used
+    ? { kind: "ready", model: used.name, ...(isLarge(used) ? { big: true as const } : {}) }
+    : { kind: "too-big", installed: usable.map((m) => m.name) };
 }
 
 /** LM Studio gives every chat model at least basic tool use, so any will do. The ones
