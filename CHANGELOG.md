@@ -34,7 +34,7 @@ All notable changes to this project are documented here. This project adheres to
 
 #### Docs
 - The setup page says that the git copy of the panel is newer than an installed 1.3.0. (#3200)
-- ComfyUI-MCP and the panel share the version number 1.3.2. (#RELEASE_PR)
+- ComfyUI-MCP and the panel share the version number 1.3.2. (#3213)
 
 ## [1.3.1] - 2026-12-26
 
