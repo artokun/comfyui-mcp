@@ -219,6 +219,7 @@
     "message_queued_opt_out": "Se preferir conversar durante as renderizações, defina COMFYUI_MCP_PAUSE_LOCAL_ON_GEN=0 em ~/.comfyui-mcp/.env e reinicie — o modelo local e o ComfyUI passarão a dividir a GPU, o que pode deixar a renderização mais lenta ou esgotar a VRAM.",
     "new_chat_durable_clear_failed": "Nova conversa iniciada, mas não foi possível remover do disco a sessão salva da conversa anterior (a gravação falhou — sistema de arquivos cheio ou travado?). Se o orquestrador reiniciar antes de a primeira troca desta conversa terminar, a conversa ANTIGA pode ser retomada; nesse caso, inicie outra conversa nova.",
     "oauth_signin_failed": "Falha no login do {provider}: {message}",
+    "ollama_pick_pinned": "O agente continua em {server}, porque {setting} está definida onde o ComfyUI-MCP é iniciado.",
     "openrouter_no_key": "O OpenRouter está sem chave de API — a conexão falharia já na sua primeira mensagem. Defina em Configurações → OpenRouter → “Definir chave de API…” (mascarada, guardada pelo orquestrador — vale imediatamente, sem reconectar), ou defina a variável de ambiente OPENROUTER_API_KEY e reinicie o orquestrador. Chaves: https://openrouter.ai/keys",
     "options_change_failed": "Não foi possível alterar modelo/esforço: {message}",
     "panel_heal": {

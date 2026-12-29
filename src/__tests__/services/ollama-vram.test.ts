@@ -1,5 +1,6 @@
 import { networkInterfaces } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { __setLookupForTest } from "../../services/host-addresses.js";
 import { noteOllamaChat, ollamaMaySlowRender, unloadOllamaForRender, warmOllama } from "../../services/ollama-vram.js";
 
 vi.mock("node:os", async (original) => ({
@@ -17,6 +18,7 @@ const handoff = (address: string, comfyuiUrl: string, more = {}) => ({
 
 beforeEach(() => {
   vi.mocked(networkInterfaces).mockReturnValue({ en0: [{ address: "192.168.1.20" }] } as never);
+  __setLookupForTest(async () => []); // host-names.test.ts has the names that are found
   sent = [];
   loaded = ["theirs:70b", "ours:e4b"];
   vi.stubGlobal("fetch", (async (url: unknown, init?: RequestInit) => {
