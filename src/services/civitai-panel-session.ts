@@ -4,15 +4,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { logger } from "../utils/logger.js";
-import { sameOrigin } from "../utils/origin.js";
+import { canonicalOrigin } from "../utils/origin.js";
 import { DownloadGrantStore, type Grant } from "./civitai-download-store.js";
 import { CALLBACK_PATH, CivitaiReturnListener, HOST } from "./civitai-return.js";
 import type { OwnPage } from "./own-page.js";
 
 /**
- * The CivitAI sign-in of the panel's CivitAI tab: one per user account on this computer.
- * It is for the page that signed in and for the page of this process's first target. To any
- * other page it looks as if nobody were signed in, and that page can sign in itself.
+ * The CivitAI sign-ins of the panel's CivitAI tab, kept per user account on this computer.
+ * Each page address has its own, with its own file and its own open attempt. So no page can
+ * use, replace or end the sign-in that was made on another one.
  *
  * It is separate from the downloader's sign-in (civitai-download-oauth.ts), which has
  * its own client and may only read models. Tokens, codes, the PKCE verifier and the
@@ -72,15 +72,11 @@ interface Attempt {
   state: string;
   verifier: string;
   stay: boolean;
-  origin: string;
   redirect: string;
   expires: number;
   timer: NodeJS.Timeout;
   redeeming?: Promise<void>;
 }
-
-/** Whether `page` may use a sign-in that was made on the page at `origin`. */
-const mayUse = (page: OwnPage, { origin }: { origin?: string }): boolean => page.first || sameOrigin(page.origin, origin);
 
 /** Tells grants apart without keeping their credentials. */
 const mark = (secret: string): string => createHash("sha256").update(secret).digest("hex");
@@ -133,7 +129,7 @@ function folderProblem(parent: string): string | undefined {
   return undefined;
 }
 
-function openStore(home: string): DownloadGrantStore {
+function openStore(home: string, origin: string): DownloadGrantStore {
   // Other parts of comfyui-mcp create this folder with the user's default mode, which on
   // some Linux systems lets the user's group write. The store refuses such a folder.
   // Behind a link is a folder that somebody chose, and may share on purpose: it stays as it is.
@@ -143,9 +139,10 @@ function openStore(home: string): DownloadGrantStore {
     chmodSync(parent, st.mode & 0o7777 & ~0o022);
     logger.info("[civitai-panel] took write access to ~/.comfyui-mcp away from other users, because the CivitAI sign-in is kept in it");
   }
-  return new DownloadGrantStore(home, CLIENT_ID, "panel", "civitai-panel");
+  return new DownloadGrantStore(home, CLIENT_ID, origin, "civitai-panel");
 }
 
+/** The sign-in made on the page at `origin`, in its canonical spelling. */
 export class CivitaiPanelSession {
   private store?: DownloadGrantStore;
   private readonly listener = new CivitaiReturnListener(ATTEMPT_MS);
@@ -158,19 +155,19 @@ export class CivitaiPanelSession {
   private unanswered?: { refresh: string; until: number };
   private folderReported = false;
 
-  constructor(private readonly deps: CivitaiSessionDeps = {}) {}
+  constructor(private readonly origin: string, private readonly deps: CivitaiSessionDeps = {}) {}
 
-  now(): number {
+  private now(): number {
     return this.deps.now?.() ?? Date.now();
   }
 
-  fetch(url: string, init: RequestInit): Promise<Response> {
+  private fetch(url: string, init: RequestInit): Promise<Response> {
     return (this.deps.fetch ?? fetch)(url, { redirect: "manual", ...init });
   }
 
   private async stored<T>(run: (store: DownloadGrantStore) => Promise<T>): Promise<T> {
     try {
-      this.store ??= openStore(this.deps.home ?? homedir());
+      this.store ??= openStore(this.deps.home ?? homedir(), this.origin);
       return await run(this.store);
     } catch (err) {
       // Not the message: it can quote what is stored.
@@ -218,8 +215,8 @@ export class CivitaiPanelSession {
     return this.attempt !== undefined && this.attempt.id === id && this.active(this.attempt);
   }
 
-  /** Begin a sign-in on `page`. It ends one that was still open. */
-  async start(page: OwnPage, stay: boolean): Promise<{ attempt: string; authorize_url: string }> {
+  /** Begin a sign-in. It ends one that was still open. */
+  async start(stay: boolean): Promise<{ attempt: string; authorize_url: string }> {
     this.cancel();
     const id = randomBytes(16).toString("base64url");
     const attempt: Attempt = {
@@ -227,7 +224,6 @@ export class CivitaiPanelSession {
       state: randomBytes(32).toString("base64url"),
       verifier: randomBytes(48).toString("base64url"),
       stay,
-      origin: page.origin,
       redirect: "",
       expires: this.now() + ATTEMPT_MS,
       timer: setTimeout(() => this.cancel(id), ATTEMPT_MS),
@@ -295,7 +291,6 @@ export class CivitaiPanelSession {
     });
     if (!grant) throw new CivitaiRefusal("signin_failed");
     if (!attempt.stay) delete grant.refresh;
-    grant.origin = attempt.origin;
     // Cancelled, replaced or signed out during the exchange: save nothing.
     if (!(await this.stored((store) => store.overwrite(grant, () => this.active(attempt))))) {
       throw new CivitaiRefusal("signin_failed");
@@ -312,11 +307,10 @@ export class CivitaiPanelSession {
     this.listener.close(attempt.id);
   }
 
-  async signOut(page: OwnPage, online = true): Promise<void> {
-    if (this.attempt && mayUse(page, this.attempt)) this.cancel();
+  async signOut(online = true): Promise<void> {
+    this.cancel();
     // unknown-ok: a grant that can't be read can't be revoked, and must not block a sign-out.
     const grant = await this.stored(async (store) => (await store.read().catch(() => undefined))?.grant);
-    if (grant && !mayUse(page, grant)) return;
     this.suspect = this.rotated = this.unanswered = undefined;
     await this.stored((store) => store.overwrite());
     if (grant && online) await this.revoke(grant);
@@ -344,9 +338,9 @@ export class CivitaiPanelSession {
   // ---- using the sign-in ---------------------------------------------------
 
   /** `never` says that this store has not held a sign-in yet. */
-  async status(page: OwnPage): Promise<{ signed_in: boolean; refreshable: boolean; never?: true }> {
+  async status(): Promise<{ signed_in: boolean; refreshable: boolean; never?: true }> {
     const { suspect } = this;
-    const current = await this.access(page, suspect);
+    const current = await this.access(suspect);
     if (current && this.suspect === suspect) this.suspect = undefined;
     if (current) return { signed_in: true, refreshable: current.refreshable };
     const { revision } = await this.stored((store) => store.read());
@@ -359,17 +353,17 @@ export class CivitaiPanelSession {
   }
 
   /**
-   * The access token `page` may use now, renewed when it is about to expire. Undefined means
-   * signed out, for that page. Throws `unreachable` when it can't be renewed because the
+   * The access token to use now, renewed when it is about to expire. Undefined means signed
+   * out. Throws `unreachable` when it can't be renewed because the
    * issuer did not answer: the sign-in stays, and the next request tries again.
    * `verify` asks the issuer first: `true` for any grant, a mark for that one.
    */
-  async access(page: OwnPage, verify?: true | string): Promise<{ access: string; refreshable: boolean } | undefined> {
+  async access(verify?: true | string): Promise<{ access: string; refreshable: boolean } | undefined> {
     const started = Date.now();
     for (;;) {
       const { revision, pendingUntil, grant } = await this.stored((store) => store.read());
-      if (!grant || !mayUse(page, grant)) return undefined;
-      const { access, refresh, origin } = grant;
+      if (!grant) return undefined;
+      const { access, refresh } = grant;
       let { expires } = grant;
       const now = this.now();
       if (pendingUntil > now) {
@@ -400,10 +394,10 @@ export class CivitaiPanelSession {
       // processes: `pendingUntil` keeps the others waiting. It stays in the store until the
       // issuer has answered. If the answer is lost the next try may find it used up, and the
       // issuer then says so. A network failure alone never signs anybody out.
-      const kept: Grant = { access, refresh, expires, origin };
+      const kept: Grant = { access, refresh, expires };
       if (!(await this.stored((store) => store.replace(revision, kept, now + PENDING_MS)))) continue;
       const { declined, grant: renewed } = await this.token({ grant_type: "refresh_token", refresh_token: refresh });
-      const next = renewed ? { ...renewed, origin } : (declined ? undefined : kept);
+      const next = renewed ?? (declined ? undefined : kept);
       if (renewed) this.rotated = { from: mark(access), to: mark(renewed.access) };
       if (next === kept) this.unanswered = { refresh: mark(refresh), until: this.now() + RENEW_AGAIN_MS };
       // Signed out or in again meanwhile: that wins, and this answer is dropped.
@@ -418,9 +412,9 @@ export class CivitaiPanelSession {
   }
 
   /** The renewed token of the same sign-in after CivitAI refused `denied`, if there is one. */
-  async successor(page: OwnPage, denied: string): Promise<string | undefined> {
+  async successor(denied: string): Promise<string | undefined> {
     const from = mark(denied);
-    const next = await this.access(page, from);
+    const next = await this.access(from);
     // Another account may have signed in since. Its token must not finish this request.
     return next && this.rotated?.from === from && this.rotated.to === mark(next.access) ? next.access : undefined;
   }
@@ -467,5 +461,28 @@ function stateOf(query: URLSearchParams, state: string): boolean {
   return states.length === 1 && same(states[0], state);
 }
 
+export class CivitaiPanelSessions {
+  private readonly byOrigin = new Map<string, CivitaiPanelSession>();
+
+  constructor(private readonly deps: CivitaiSessionDeps = {}) {}
+
+  /** The sign-in of `page`. Two spellings of this computer are one page. */
+  of({ origin }: OwnPage): CivitaiPanelSession {
+    const key = canonicalOrigin(origin) ?? origin;
+    let session = this.byOrigin.get(key);
+    if (!session) this.byOrigin.set(key, session = new CivitaiPanelSession(key, this.deps));
+    return session;
+  }
+
+  /** A request to CivitAI. The caller adds a credential, if any. */
+  fetch(url: string, init: RequestInit): Promise<Response> {
+    return (this.deps.fetch ?? fetch)(url, { redirect: "manual", ...init });
+  }
+
+  close(): void {
+    for (const session of this.byOrigin.values()) session.close();
+  }
+}
+
 /** One per process. It opens nothing until the first request. */
-export const civitaiPanel = new CivitaiPanelSession();
+export const civitaiPanel = new CivitaiPanelSessions();

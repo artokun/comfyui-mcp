@@ -7,11 +7,12 @@ import {
   discard,
   readBounded,
   type CivitaiPanelSession,
+  type CivitaiPanelSessions,
   type CivitaiRequestCode,
 } from "./civitai-panel-session.js";
 import type { CivitaiVersionFileDeps } from "./civitai-version-file.js";
 import { civitaiDisabled } from "./model-resolver.js";
-import { ownPage, type OwnPage } from "./own-page.js";
+import { ownPage } from "./own-page.js";
 import type { PanelAsker } from "./ui-bridge.js";
 
 /**
@@ -21,8 +22,8 @@ import type { PanelAsker } from "./ui-bridge.js";
  * panel owns the sentences.
  *
  * Only the page of a ComfyUI that this process works with is answered. Other pages can open
- * a connection too, and get CivitAI's public leaderboard and nothing else. Which of the
- * answered pages may use the sign-in is up to the session.
+ * a connection too, and get CivitAI's public leaderboard and nothing else. Each answered
+ * page has its own sign-in.
  */
 
 const API = "https://civitai.red/api/trpc/";
@@ -52,7 +53,7 @@ const RETRYABLE = new Set<CivitaiRequestCode>(["unreachable", "wrong_address", "
 export type CivitaiRequestFrame = Record<string, unknown>;
 
 export interface CivitaiRequestDeps {
-  session?: CivitaiPanelSession;
+  sessions?: CivitaiPanelSessions;
   deadlineMs?: number;
   maxBodyBytes?: number;
   originWaitMs?: number;
@@ -72,8 +73,8 @@ function scopeDenied(text: string): boolean {
 }
 
 async function callApi(
-  session: CivitaiPanelSession,
-  page: OwnPage | undefined,
+  sessions: CivitaiPanelSessions,
+  session: CivitaiPanelSession | undefined,
   call: string,
   input: unknown,
   deps: CivitaiRequestDeps,
@@ -82,9 +83,9 @@ async function callApi(
   const write = kind === "write";
   const signal = AbortSignal.timeout(deps.deadlineMs ?? API_DEADLINE_MS);
   let access: string | undefined;
-  if (page && kind !== "public") {
+  if (session && kind !== "public") {
     try {
-      access = (await session.access(page, call === REACTION ? true : undefined))?.access;
+      access = (await session.access(call === REACTION ? true : undefined))?.access;
     } catch (err) {
       // Both also work signed out. `status` tells the panel about the sign-in.
       if (call !== SEARCH && call !== INFINITE) throw err;
@@ -102,7 +103,7 @@ async function callApi(
     let status: number;
     let body: Buffer | undefined;
     try {
-      const res = await session.fetch(url, {
+      const res = await sessions.fetch(url, {
         method: write ? "POST" : "GET",
         headers: {
           ...CIVITAI_HEADERS,
@@ -134,9 +135,9 @@ async function callApi(
     if (!body) throw new CivitaiRefusal("too_large");
     const text = body.toString("utf8");
 
-    if (status === 401 && access && write) session.refusedWrite(access);
-    if (status === 401 && page && access && call === GENERATION && !last) {
-      const renewed = await session.successor(page, access);
+    if (status === 401 && access && write) session?.refusedWrite(access);
+    if (status === 401 && session && access && call === GENERATION && !last) {
+      const renewed = await session.successor(access);
       if (renewed) {
         access = renewed;
         last = true;
@@ -152,17 +153,17 @@ async function callApi(
   }
 }
 
-/** What a workflow file may be asked for with. Without a sign-in that the page may use, a
- *  page of a later target gets what anybody can download, and so does every other page. */
+/** What a workflow file may be asked for with: the page's own sign-in, and the saved token
+ *  only on a page of the first target. Any other page gets what anybody can download. */
 export async function fileCredentials(
   origin: string | undefined,
   waitMs?: number,
-  session = civitaiPanel,
+  sessions = civitaiPanel,
 ): Promise<CivitaiVersionFileDeps> {
   const page = await ownPage(origin, waitMs);
   return {
-    signIn: async () => page && (await session.access(page))?.access,
-    ...(page?.first ? {} : { token: "" }),
+    signIn: async () => page && (await sessions.of(page).access())?.access,
+    ...(page ? { withholdToken: !page.first } : { token: "" }),
   };
 }
 
@@ -171,16 +172,17 @@ async function answer(
   origin: string | undefined,
   deps: CivitaiRequestDeps,
 ): Promise<Record<string, unknown>> {
-  const session = deps.session ?? civitaiPanel;
+  const sessions = deps.sessions ?? civitaiPanel;
   const { op, attempt } = frame;
   const refuse = (): never => { throw new CivitaiRefusal("bad_request"); };
   if (!OPS.has(op)) refuse();
   const open = op === "api" && CALLS.get(frame.call) === "public";
   const page = open ? undefined : await ownPage(origin, deps.originWaitMs);
+  const session = page && sessions.of(page);
 
-  if (page) {
+  if (session) {
     if (op === "signout") {
-      await session.signOut(page, !civitaiDisabled());
+      await session.signOut(!civitaiDisabled());
       return {};
     }
     if (op === "signin_cancel") {
@@ -191,18 +193,18 @@ async function answer(
   } else if (!open) throw new CivitaiRefusal("other_comfyui");
   if (civitaiDisabled()) throw new CivitaiRefusal("disabled");
 
-  if (page && op === "status") {
-    if (attempt === undefined) return session.status(page);
+  if (session && op === "status") {
+    if (attempt === undefined) return session.status();
     if (typeof attempt !== "string") return refuse();
     // Asked first: a sign-in that finishes in between then shows as signed in.
     const pending = session.isPending(attempt);
-    return { ...(await session.status(page)), pending };
+    return { ...(await session.status()), pending };
   }
-  if (page && op === "signin_start") {
+  if (session && op === "signin_start") {
     if (typeof frame.stay_signed_in !== "boolean") return refuse();
-    return session.start(page, frame.stay_signed_in);
+    return session.start(frame.stay_signed_in);
   }
-  if (op === "signin_complete") {
+  if (session && op === "signin_complete") {
     if (typeof attempt !== "string" || typeof frame.address !== "string") return refuse();
     await session.complete(attempt, frame.address);
     return {};
@@ -211,7 +213,7 @@ async function answer(
   if (typeof call !== "string" || !CALLS.has(call) || !input || typeof input !== "object" || Array.isArray(input)) {
     return refuse();
   }
-  return callApi(session, page, call, input, deps);
+  return callApi(sessions, session, call, input, deps);
 }
 
 /** The bridge's side of one request: receipt at once, then exactly one result, both only to
