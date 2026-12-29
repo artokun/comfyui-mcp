@@ -70,7 +70,9 @@ export async function isRefusedHost(hostname: string, resolve: (name: string) =>
   const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isIP(host)) return isNever(host);
   if (NEVER_NAMES.test(host)) return true;
-  const ips = await resolve(host).catch(() => []); // a name nobody knows: the request says so
+  // unknown-ok: a name that can't be looked up isn't called safe here. The request that
+  // follows looks it up again, fails the same way, and reports that the host isn't found.
+  const ips = await resolve(host).catch(() => []);
   return ips.some((ip) => isNever(ip) && !/^fe[89ab]/i.test(ip)) || (ips.length > 0 && ips.every(isNever));
 }
 const addressesOf = async (name: string): Promise<string[]> => (await lookup(name, { all: true })).map((a) => a.address);

@@ -18,7 +18,7 @@ let home: string;
 async function localServer(): Promise<number> {
   const server = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
-    const known: Record<string, string> = { "/api/tags": '{"models":[{"name":"m"}]}', "/v1/models": '{"data":[]}' };
+    const known: Record<string, string> = { "/api/tags": '{"models":[{"name":"m","size":2000000000}]}', "/v1/models": '{"data":[]}' };
     res.statusCode = known[req.url ?? ""] ? 200 : 404;
     res.end(known[req.url ?? ""] ?? "{}");
   });

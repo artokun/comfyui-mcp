@@ -6858,7 +6858,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
 
     // "Send again", after a start failed on a missing key.
     if (event.type === "send_held" && event.tab_id) {
-      manager.sendHeld(agentKeyFor(event.tab_id));
+      // False when this process holds nothing, as after a restart: the panel then sends it itself.
+      const sent = manager.sendHeld(agentKeyFor(event.tab_id));
+      bridge.push({ type: "held_sent", sent, ...(typeof event.cid === "string" ? { cid: event.cid } : {}) }, event.tab_id);
       return;
     }
 

@@ -93,7 +93,7 @@ let named: { origin: string; name: string } | undefined;
 /** What the person calls the server in use. Shown in the chat, so without markup. */
 export function nameServer(address: string, name: unknown): void {
   const origin = originOf(address);
-  const plain = typeof name === "string" ? name.replace(/\s+/g, " ").replace(/[\p{C}`*_[\]<>|\\]/gu, "").trim().slice(0, 60) : "";
+  const plain = typeof name === "string" ? name.replace(/\s+/g, " ").replace(/[\p{C}\x60*_[\]<>|\\]/gu, "").trim().slice(0, 60) : "";
   named = origin && plain ? { origin, name: plain } : undefined;
 }
 
