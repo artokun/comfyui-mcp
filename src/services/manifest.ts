@@ -1,3 +1,4 @@
+import { assertModelDownloadAllowed, resolveModelDownloadUrl } from "./model-download-policy.js";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -1432,9 +1433,11 @@ async function applyManifestSections(
         // fetch, returns at handoff). Cloud mode has no Manager, so report it as
         // unsupported before this branch.
         const { name, type, save_path, filename, category } = remoteModelTarget(model);
+        const url = resolveModelDownloadUrl(model.url);
+        assertModelDownloadAllowed(url);
         const res = await installModelViaManager({
           name,
-          url: model.url,
+          url,
           filename,
           type,
           save_path,
@@ -1465,7 +1468,7 @@ async function applyManifestSections(
         // Manager identity without touching a local root.
         const { targetSubfolder, filename } = manifestModelTarget(model);
         const { job, settled } = await startDownloadJob(
-          model.url,
+          resolveModelDownloadUrl(model.url),
           targetSubfolder,
           filename,
           undefined,
@@ -1618,7 +1621,7 @@ async function applyManifestSections(
         }
       }
       const { job, settled } = await startDownloadJob(
-        model.url,
+        resolveModelDownloadUrl(model.url),
         target.targetSubfolder,
         target.filename,
         undefined,

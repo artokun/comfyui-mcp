@@ -641,26 +641,29 @@ describe("renewal", { timeout: 30_000 }, () => {
     expect(during).toMatchObject({ pendingUntil: clock + 32_000, grant: { access: "old" } });
   });
 
-  it("keeps the sign-in when the renewal gets no answer or no clear one, and tries again", async () => {
-    for (const reply of [
-      () => new Error("reset"), () => json({}, 429), () => json({}, 500), () => new Response("<html>", { status: 502 }),
-      () => json({ error: "temporarily_unavailable" }, 400), () => json({}, 400),
-      () => new Response("<html>proxy</html>", { status: 401 }), () => new Response("<html>", { status: 200 }),
-    ]) {
-      seen = [];
-      token = reply;
-      await save({ expires: clock - 1 });
-      const stored = await saved();
-      for (let i = 0; i < 3; i++) expect(await ask({ op: "status" })).toEqual(refusal("unreachable", true));
-      expect(refreshes()).toHaveLength(1); // not again at once
-      expect(await call("reaction.toggle")).toEqual(refusal("unreachable", true));
-      expect(paths()).not.toContain("reaction.toggle");
-      expect(await saved()).toEqual(stored);
-      clock += 5_001;
-      token = () => granted();
-      expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: true, refreshable: true });
-      expect(refreshes()).toEqual(["one-use", "one-use"]);
-    }
+  // Each case uses a real grant store. Isolate its files, retry clock and timeout.
+  it.each([
+    { reason: "connection reset", reply: () => new Error("reset") },
+    { reason: "rate limit", reply: () => json({}, 429) },
+    { reason: "server error", reply: () => json({}, 500) },
+    { reason: "bad gateway", reply: () => new Response("<html>", { status: 502 }) },
+    { reason: "temporary outage", reply: () => json({ error: "temporarily_unavailable" }, 400) },
+    { reason: "unclassified 400", reply: () => json({}, 400) },
+    { reason: "proxy 401", reply: () => new Response("<html>proxy</html>", { status: 401 }) },
+    { reason: "HTML instead of a grant", reply: () => new Response("<html>", { status: 200 }) },
+  ])("keeps the sign-in and retries after $reason", async ({ reply }) => {
+    token = reply;
+    await save({ expires: clock - 1 });
+    const stored = await saved();
+    for (let i = 0; i < 3; i++) expect(await ask({ op: "status" })).toEqual(refusal("unreachable", true));
+    expect(refreshes()).toHaveLength(1); // not again at once
+    expect(await call("reaction.toggle")).toEqual(refusal("unreachable", true));
+    expect(paths()).not.toContain("reaction.toggle");
+    expect(await saved()).toEqual(stored);
+    clock += 5_001;
+    token = () => granted();
+    expect(await ask({ op: "status" })).toEqual({ ok: true, signed_in: true, refreshable: true });
+    expect(refreshes()).toEqual(["one-use", "one-use"]);
   });
 
   it("goes on with an access token that is still valid meanwhile", async () => {

@@ -228,6 +228,7 @@ subfolder AND surfaces live progress in the panel's download tray so the user ca
 it. Pass `target_subfolder` to land the file exactly where it belongs (e.g. `loras`,
 `checkpoints`, `vae`, `text_encoders`, or a nested path like `loras/<subdir>`).
 
+On `MODEL_DOWNLOAD_BLOCKED`, show the refusal and stop. Do not switch sources.
 Do NOT shell out to curl/wget/aria2 for model files — a raw shell download has no
 progress in the panel and can drop the file in the wrong place. Reserve the shell for
 things `download_model` cannot do.

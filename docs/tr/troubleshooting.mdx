@@ -68,15 +68,14 @@ ComfyUI `comfyui-mcp-panel`'i listeliyor ama kenar çubuğu sekmesi hiç yüklen
 `ls -la /workspace/custom_nodes/comfyui-mcp-panel` her dosyayı **0 bayt** gösteriyor.
 Kullanıcının kurduğu düğümler de aynı şekilde boş olabilir.
 
-**Nedeni:** ağ birimi bir noktada **doldu** (çoğu zaman küçük bir birimde ilk
-açılıştaki ~7 GB'lık spotcheck modeli kopyası ya da büyük bir model indirmesi
+**Nedeni:** ağ birimi bir noktada **doldu** (çoğu zaman büyük bir model indirmesi
 yüzünden). ENOSPC durumunda `cp`/`git` her dosyayı yine de *oluşturur* ama içine
 hiçbir şey yazmaz — ve birim kalıcı olduğu için bu boş kabuklar her yeniden
 dağıtımdan sağ çıkar.
 
 **Çözüm:** birimde yer açın ya da birimi büyütün, ardından podu yeniden başlatın.
-`1.6` imajından itibaren açılış betiği, birim azaldığında/dolduğunda uyarır,
-sığmayacaksa spotcheck modeli kopyasını atlar ve 0 baytlık bir paneli otomatik olarak
+`1.6` imajından itibaren açılış betiği, birim azaldığında/dolduğunda uyarır ve
+0 baytlık bir paneli otomatik olarak
 **kendi kendine onarır** (GitHub'dan yeniden klonlayarak ya da çevrimdışıysa imajdaki
 tohum kopyadan). Ayrıca bozuk başka düğümler varsa adlarını vererek
 `WARN: custom nodes with 0-byte __init__.py` günlüğünü yazar — onları Manager

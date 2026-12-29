@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dry-run validator for every pack's install-runpod.sh (git/curl stubbed — no
-# real clones or downloads) plus the LTX kornia fix. Asserts the first run
-# stages custom nodes + model files, and a second run is a no-op (idempotent).
+# real clones or downloads) plus the LTX kornia fix. The first run identifies
+# missing weights. Stage sparse fixtures and verify a rerun needs no work.
 # Used by CI (.github/workflows/packs.yml); also runnable locally on any bash
 # (Linux / WSL / Git Bash). Set PYTHON to override the interpreter.
 set -euo pipefail
@@ -26,15 +26,8 @@ exit 0
 EOF
 cat > "$BIN/curl" <<'EOF'
 #!/usr/bin/env bash
-out=""
-while [ $# -gt 0 ]; do case "$1" in -o) out="${2:-}"; shift 2;; *) shift;; esac; done
-if [ -n "$out" ]; then
-  mkdir -p "$(dirname "$out")"
-  # Sparse fixture meets every model size floor with just one byte written.
-  dd if=/dev/zero of="$out" bs=1 count=1 seek=104857600 2>/dev/null
-  echo "[curl] wrote $out"
-fi
-exit 0
+echo "[curl] unexpected transfer" >&2
+exit 1
 EOF
 # Never install a pack's extra pip dependencies into the caller's Python.
 cat > "$BIN/python" <<'EOF'
@@ -50,7 +43,9 @@ for dir in "$PACKS"/*/; do
   root="$WORK/$name"; mkdir -p "$root/custom_nodes" "$root/models"
 
   echo "== $name: first run =="
-  ( cd "$root" && PATH="$BIN:$PATH" PYTHON="$BIN/python" bash "$sh" ) > "$WORK/r1.log" 2>&1
+  if ( cd "$root" && PATH="$BIN:$PATH" PYTHON="$BIN/python" bash "$sh" ) > "$WORK/r1.log" 2>&1; then
+    echo "   [FAIL] reported success with missing weights"; fail=1
+  fi
   nodes=$(find "$root/custom_nodes" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
   models=$(find "$root/models" -type f | wc -l | tr -d ' ')
   # Expected node count is derived from the generated installer itself (one
@@ -58,10 +53,27 @@ for dir in "$PACKS"/*/; do
   # zero custom nodes (all nodes native to core ComfyUI) — assert the installer
   # staged exactly what it declares rather than a blanket >=1.
   want_nodes=$(grep -cE '^clone ' "$sh" || true)
-  echo "   nodes=$nodes/$want_nodes models=$models"
-  if [ "$nodes" -ne "$want_nodes" ] || [ "$models" -lt 1 ]; then
-    echo "   [FAIL] expected $want_nodes node(s) and >=1 model staged"; fail=1
+  want_models=$(grep -cE '^check_model ' "$sh" || true)
+  missing=$(grep -cF '[NEEDED]' "$WORK/r1.log" || true)
+  echo "   nodes=$nodes/$want_nodes missing=$missing/$want_models"
+  if [ "$nodes" -ne "$want_nodes" ] || [ "$models" -ne 0 ] || [ "$missing" -ne "$want_models" ] ||
+      grep -qF '[curl]' "$WORK/r1.log" || ! grep -qF "apply_manifest with {\"pack\":\"$name\"}" "$WORK/r1.log"; then
+    cat "$WORK/r1.log"
+    echo "   [FAIL] expected node setup + model discovery only"; fail=1
   fi
+
+  # Simulate the requested MCP install without network access or disk usage.
+  "$PYBIN" - "$root" "$WORK/r1.log" <<'PYTHON'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for line in pathlib.Path(sys.argv[2]).read_text().splitlines():
+    if line.startswith("[NEEDED] "):
+        path = root / line[len("[NEEDED] "):]
+        assert path.resolve().is_relative_to((root / "models").resolve())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as model:
+            model.truncate(104857600)
+PYTHON
 
   echo "== $name: second run (idempotency) =="
   ( cd "$root" && PATH="$BIN:$PATH" PYTHON="$BIN/python" bash "$sh" ) > "$WORK/r2.log" 2>&1

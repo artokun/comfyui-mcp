@@ -70,7 +70,7 @@ The pack ships the **fp8** build (`krea2_turbo_fp8.safetensors`) for RTX
 `krea2_turbo_mxfp8.safetensors` for native fp8. A **24 GB** card (e.g. RTX 4090)
 runs the fp8 build comfortably at 1080p.
 
-Three files are needed (the installer fetches them):
+Both single-pass packs use these three files. The combo also lists two LoRAs.
 
 - `diffusion_models/krea2_turbo_fp8.safetensors` — the 12B Turbo model (fp8)
 - `text_encoders/qwen3vl_4b_fp8_scaled.safetensors` — Qwen3-VL 4B encoder
@@ -104,10 +104,16 @@ workflow. Each is a single-pipeline graph with no group toggles and its one prom
 source active. **V2** wires in the `Krea2T-Enhancer` model detail-boost patch
 (active); `RBG_Smart_Seed_Variance` ships bypassed (optional).
 
-### Or one-click
+### Standalone setup
 
-Run the generated `install-windows.bat` (or `install-runpod.sh`) from your
-ComfyUI root, restart, and load `workflow.json`.
+Run the pack’s `install-windows.bat` or `install-runpod.sh` with your ComfyUI
+root as the working directory.
+The scripts install the nodes and dependencies, then check each model path.
+Missing or undersized files produce source-page links and an `[INCOMPLETE]` exit.
+To fetch weights, ask ComfyUI-MCP to call `apply_manifest` with `{"pack":"krea2-txt2img-manual"}`
+for the prose pack, or use the corresponding pack name above. You can also
+supply your own files. Rerun the script to check placement, then restart
+ComfyUI and load `workflow.json`.
 
 ## Structured JSON prompting
 

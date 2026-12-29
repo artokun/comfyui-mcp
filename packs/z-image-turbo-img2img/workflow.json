@@ -301,10 +301,10 @@
         "cnr_id": "comfy-core",
         "ver": "0.3.36",
         "Node name for S&R": "VAELoader",
-        "models": [
+        "model_sources": [
           {
             "name": "wan_2.1_vae.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors?download=true",
+            "page": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/vae/wan_2.1_vae.safetensors",
             "directory": "vae"
           }
         ],

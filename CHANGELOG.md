@@ -4,6 +4,19 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.4] - 2026-12-29
+
+### MCP
+
+#### Changed
+- Choose Hugging Face file pages in `download_model` or install a pack with `apply_manifest`. Standalone installers list missing weights and their destinations for review.
+- Operators can restrict model sources by Hugging Face repository, Civitai version or file URL with `COMFYUI_MCP_MODEL_POLICY_FILE`. Downloads, resumes and remote installs check the list before transfer. Use panel 1.3.3 or newer for the same checks on the ComfyUI host. (#3215)
+
+### RunPod image
+
+#### Changed
+- New builds omit the SDXL test checkpoint. The entrypoint leaves existing models alone. GPU smoke tests use a private test fixture.
+
 ## [1.3.3] - 2026-12-29
 
 ### MCP

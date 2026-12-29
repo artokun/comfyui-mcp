@@ -80,14 +80,12 @@ ComfyUI lists `comfyui-mcp-panel` but the sidebar tab never loads;
 `ls -la /workspace/custom_nodes/comfyui-mcp-panel` shows every file at **0
 bytes**. User-installed nodes may be empty the same way.
 
-**Cause:** the network volume ran **out of space** at some point (often the
-first-boot ~7 GB spotcheck-model copy on a small volume, or a big model
-download). On ENOSPC, `cp`/`git` still *create* each file but write nothing
+**Cause:** the network volume ran **out of space** at some point (often during
+a large model download). On ENOSPC, `cp`/`git` still *create* each file but write nothing
 into it — and since the volume persists, the husks survive every redeploy.
 
 **Fix:** free or grow the volume, then restart the pod. As of image `1.6` the
-boot script warns when the volume is low/full, skips the spotcheck-model copy
-when it wouldn't fit, and **self-heals** a 0-byte panel automatically (re-clone
+boot script warns when the volume is low/full and **self-heals** a 0-byte panel automatically (re-clone
 from GitHub, or the image seed when offline). It also logs
 `WARN: custom nodes with 0-byte __init__.py` naming any other broken nodes —
 reinstall those via Manager. On images `<= 1.5`, delete the panel folder and

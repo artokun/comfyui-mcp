@@ -44,15 +44,15 @@ git clone https://github.com/cubiq/ComfyUI_essentials
 
 ### Models
 
-Five files. Use the filenames below for the local graph and the URLs in the [pack manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/ideogram/manifest.yaml) for installation.
+Review these five file pages and match the local names to the graph. For a requested install, use `apply_manifest({ pack: "ideogram" })` with the [pack manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/ideogram/manifest.yaml).
 
-| File | Folder | Source URL |
+| File | Folder | File page |
 |------|--------|------------|
-| `ideogram4_fp8_scaled.safetensors` | `models/diffusion_models/` | `https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_fp8_scaled.safetensors` |
-| `ideogram4_unconditional_fp8_scaled.safetensors` | `models/diffusion_models/` | `https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors` |
-| `qwen3vl_8b_fp8_scaled.safetensors` | `models/text_encoders/` | `https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors` |
-| `gemma4_e4b_it_fp8_scaled.safetensors` | `models/text_encoders/` | `https://huggingface.co/Comfy-Org/gemma-4/resolve/63d0f7c476756b88910170c1df75e2384ea1af31/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors` |
-| `flux2-vae.safetensors` | `models/vae/` | `https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors` |
+| `ideogram4_fp8_scaled.safetensors` | `models/diffusion_models/` | `https://huggingface.co/Comfy-Org/Ideogram-4/blob/main/diffusion_models/ideogram4_fp8_scaled.safetensors` |
+| `ideogram4_unconditional_fp8_scaled.safetensors` | `models/diffusion_models/` | `https://huggingface.co/Comfy-Org/Ideogram-4/blob/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors` |
+| `qwen3vl_8b_fp8_scaled.safetensors` | `models/text_encoders/` | `https://huggingface.co/Comfy-Org/Qwen3-VL/blob/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors` |
+| `gemma4_e4b_it_fp8_scaled.safetensors` | `models/text_encoders/` | `https://huggingface.co/Comfy-Org/gemma-4/blob/63d0f7c476756b88910170c1df75e2384ea1af31/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors` |
+| `flux2-vae.safetensors` | `models/vae/` | `https://huggingface.co/Comfy-Org/Flux-2-Dev/blob/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors` |
 
 Notes / things to verify:
 - The diffusion models come from `Comfy-Org/Ideogram-4`, the text encoders from `Comfy-Org/Qwen3-VL` and `Comfy-Org/gemma-4`, and the VAE from `Comfy-Org/Flux-2-Dev`.

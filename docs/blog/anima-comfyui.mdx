@@ -31,8 +31,7 @@ to running it — a one-command install with
 folders.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply the `anima` pack
-> (`apply_manifest --path packs/anima/manifest.yaml`, or run the generated
-> installer from your ComfyUI root), and drive the graph from your own Claude
+> using `apply_manifest` with `{"pack":"anima"}`, and drive the graph from your own Claude
 > session via the Panel. Jump to [Install](#install-anima-in-comfyui).
 
 ## What is ANIMA 1.0?
@@ -132,25 +131,25 @@ the ControlNet, LoRAs, and detailer models if you want the full kit:
 | `anima-turbo-lora-v0.1.safetensors` + aesthetic LoRAs | `models/loras/` |
 
 The official weights live on the [CircleStone Labs HF repo](https://huggingface.co/circlestone-labs/Anima);
-the pack pulls from a CI-validated mirror.
+the manifest links to the base model and text encoder in that repository.
 
 ### The fast way — comfyui-mcp + the Panel
 
-Wiring three loaders by hand and chasing a dozen files into five folders is
-exactly the busywork the [comfyui-mcp](https://github.com/artokun/comfyui-mcp)
-**`anima` pack** removes. One declarative manifest installs the custom nodes
-(including the `ComfyUI-Anima-LLLite` inpainting node) and pulls every model to
-the correct folder — and the same manifest drives both an MCP-native install and
-a generated double-click installer:
+The `anima` pack lists eight custom nodes, including `ComfyUI-Anima-LLLite`,
+and 20 files for generation, inpainting and detail work. In ComfyUI-MCP,
+call `apply_manifest` with `{"pack":"anima"}`. Review the source
+pages in [the manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/anima/manifest.yaml).
+MCP checks the configured download policy before fetching missing models.
+Wait for pending downloads to finish before restarting ComfyUI.
 
-```bash
-# MCP-native (from a Claude Code session, with COMFYUI_PATH set)
-apply_manifest --path packs/anima/manifest.yaml
-```
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. It installs the nodes and their
+dependencies, then checks the model folders.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
-Run the generated installer from your **ComfyUI root** (the folder containing
-`custom_nodes/` and `models/`), restart ComfyUI, and load
-`packs/anima/workflow.json`. Because the pack ships with the [plugin](../plugin),
+Restart ComfyUI and load `packs/anima/workflow.json`. Because the pack ships with the [plugin](../plugin),
 your **own Claude session can drive the live graph through the
 [Panel](../panel)** — add/wire nodes, set widgets, swap LoRAs, and iterate on
 prompts conversationally, with full undo and no API keys. Every model URL in the

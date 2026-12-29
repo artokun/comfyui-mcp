@@ -379,7 +379,6 @@ function build(tag) {
     "--build-arg", `PANEL_CACHEBUST=${sha}`,
     "--build-arg", `RUNPOD_SRC_IMAGE=${donor}`,
     "--build-arg", "INCLUDE_RUNPOD_EXTRAS=1",
-    "--build-arg", "BAKE_SPOTCHECK_MODEL=1",
     "-t", candidate, CTX,
   ]);
 }

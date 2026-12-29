@@ -74,14 +74,13 @@ fichier à **0 octet**. Les nœuds installés par l'utilisateur peuvent être vi
 même façon.
 
 **Cause :** le volume réseau s'est retrouvé **à court d'espace** à un moment donné
-(souvent la copie du modèle de spotcheck d'environ 7 Go au premier démarrage sur un
-petit volume, ou le téléchargement d'un gros modèle). En cas d'ENOSPC, `cp`/`git`
+(souvent lors du téléchargement d'un gros modèle). En cas d'ENOSPC, `cp`/`git`
 *créent* quand même chaque fichier mais n'y écrivent rien — et comme le volume
 persiste, ces coquilles vides survivent à chaque redéploiement.
 
 **Solution :** libérez ou agrandissez le volume, puis redémarrez le pod. Depuis
 l'image `1.6`, le script de démarrage avertit lorsque le volume est presque plein ou
-plein, saute la copie du modèle de spotcheck quand elle ne tiendrait pas, et **répare
+plein et **répare
 automatiquement** un panneau à 0 octet (re-clonage depuis GitHub, ou depuis la graine
 de l'image en cas de fonctionnement hors ligne). Il journalise également
 `WARN: custom nodes with 0-byte __init__.py` en nommant les autres nœuds cassés —
