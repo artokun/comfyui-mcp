@@ -19,38 +19,32 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-model_ready() { # regular file with at least the expected minimum size
-  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
-}
-grab() ( # relpath url minimum_bytes
-  if [ -e "$1" ]; then
-    if ! model_ready "$1" "$3"; then
-      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
-      exit 1
-    fi
+check_model() { # relpath source_page minimum_bytes
+  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then
     echo "  $(basename "$1") present - skip"
-    exit 0
+    return
   fi
-  mkdir -p "$(dirname "$1")"
-  echo "  downloading $(basename "$1")"
-  part=$(mktemp "$1.part.XXXXXXXX")
-  trap 'rm -f -- "$part"' EXIT
-  curl -fL --retry 2 -o "$part" "$2"
-  if ! model_ready "$part" "$3"; then
-    echo "[ERROR] Download for $1 is too small to be a model." >&2
-    exit 1
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
   fi
-  mv -n "$part" "$1"
-  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
-)
+  echo "[NEEDED] $1"
+  echo "  $2"
+  missing=1
+}
 
 echo "-------- custom nodes --------"
 clone "comfyui-krea2edit" "https://github.com/lbouaraba/comfyui-krea2edit"
 
 echo "-------- models --------"
-grab "models/diffusion_models/krea2_turbo_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/diffusion_models/krea2_turbo_fp8_scaled.safetensors" 104857600
-grab "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" 41943040
-grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
-grab "models/loras/Krea2/krea2_identity_edit_v1_2.safetensors" "https://huggingface.co/conradlocke/krea2-identity-edit/resolve/main/krea2_identity_edit_v1_2.safetensors" 524288
+missing=0
+check_model "models/diffusion_models/krea2_turbo_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Krea-2/blob/main/diffusion_models/krea2_turbo_fp8_scaled.safetensors" 104857600
+check_model "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/Qwen3-VL/blob/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" 41943040
+check_model "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
+check_model "models/loras/Krea2/krea2_identity_edit_v1_2.safetensors" "https://huggingface.co/conradlocke/krea2-identity-edit/blob/main/krea2_identity_edit_v1_2.safetensors" 524288
+if [ "$missing" -ne 0 ]; then
+  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2
+  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"krea2-identity-edit"}, then rerun this script.' >&2
+  exit 1
+fi
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

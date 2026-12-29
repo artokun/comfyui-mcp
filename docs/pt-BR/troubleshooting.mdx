@@ -72,14 +72,13 @@ O ComfyUI lista o `comfyui-mcp-panel`, mas a aba da barra lateral nunca carrega;
 **0 bytes**. Nós instalados por você podem estar vazios da mesma forma.
 
 **Causa:** o volume de rede ficou **sem espaço** em algum momento (muitas vezes
-a cópia de ~7 GB do modelo de spotcheck no primeiro boot, em um volume pequeno,
-ou o download de um modelo grande). Em ENOSPC, `cp`/`git` ainda *criam* cada
+durante o download de um modelo grande). Em ENOSPC, `cp`/`git` ainda *criam* cada
 arquivo, mas não escrevem nada dentro dele — e, como o volume persiste, essas
 cascas vazias sobrevivem a cada redeploy.
 
 **Solução:** libere ou aumente o volume e reinicie o pod. A partir da imagem
-`1.6`, o script de boot avisa quando o volume está com pouco espaço ou cheio,
-pula a cópia do modelo de spotcheck quando ela não caberia e **se recupera
+`1.6`, o script de boot avisa quando o volume está com pouco espaço ou cheio e
+**se recupera
 sozinho** de um painel com 0 bytes (clonando de novo do GitHub ou, offline, a
 partir da seed da imagem). Ele também registra
 `WARN: custom nodes with 0-byte __init__.py` nomeando quaisquer outros nós

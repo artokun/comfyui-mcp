@@ -393,10 +393,10 @@
         "secondTabText": "Send Back",
         "secondTabOffset": 80,
         "secondTabWidth": 65,
-        "models": [
+        "model_sources": [
           {
             "name": "ideogram4_unconditional_fp8_scaled.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors",
+            "page": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors",
             "directory": "diffusion_models"
           }
         ]
@@ -599,10 +599,10 @@
         "secondTabText": "Send Back",
         "secondTabOffset": 80,
         "secondTabWidth": 65,
-        "models": [
+        "model_sources": [
           {
             "name": "ideogram4_fp8_scaled.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_fp8_scaled.safetensors",
+            "page": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/main/diffusion_models/ideogram4_fp8_scaled.safetensors",
             "directory": "diffusion_models"
           }
         ]
@@ -894,10 +894,10 @@
         "secondTabText": "Send Back",
         "secondTabOffset": 80,
         "secondTabWidth": 65,
-        "models": [
+        "model_sources": [
           {
             "name": "flux2-vae.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors",
+            "page": "https://huggingface.co/Comfy-Org/Flux-2-Dev/blob/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors",
             "directory": "vae"
           }
         ]
@@ -1028,10 +1028,10 @@
         "secondTabText": "Send Back",
         "secondTabOffset": 80,
         "secondTabWidth": 65,
-        "models": [
+        "model_sources": [
           {
             "name": "qwen3vl_8b_fp8_scaled.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+            "page": "https://huggingface.co/Comfy-Org/Qwen3-VL/blob/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
             "directory": "text_encoders"
           }
         ]
@@ -1771,10 +1771,10 @@
               "secondTabText": "Send Back",
               "secondTabOffset": 80,
               "secondTabWidth": 65,
-              "models": [
+              "model_sources": [
                 {
                   "name": "gemma4_e4b_it_fp8_scaled.safetensors",
-                  "url": "https://huggingface.co/Comfy-Org/gemma-4/resolve/main/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors",
+                  "page": "https://huggingface.co/Comfy-Org/gemma-4/blob/main/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors",
                   "directory": "text_encoders"
                 }
               ],

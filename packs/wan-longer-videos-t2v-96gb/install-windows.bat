@@ -6,7 +6,6 @@ rem Pack: WAN 2.2 Longer Videos — Text to Video (96GB fp16)
 rem Run from your ComfyUI root (the folder containing custom_nodes\ and models\).
 if not exist "custom_nodes" ( echo [ERROR] Run from your ComfyUI root ^(custom_nodes\ not found^). & pause & exit /b 1 )
 where git >nul 2>&1 || ( echo [ERROR] git not found in PATH. & pause & exit /b 1 )
-where curl >nul 2>&1 || ( echo [ERROR] curl not found in PATH. & pause & exit /b 1 )
 rem Resolve the ComfyUI python: venv first, then portable embed, then PATH python.
 set "PY=%CD%\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%CD%\venv\Scripts\python.exe"
@@ -23,24 +22,27 @@ call :clone "rgthree-comfy" "https://github.com/rgthree/rgthree-comfy"
 call :clone "ComfyUI-Easy-Use" "https://github.com/yolain/ComfyUI-Easy-Use"
 
 echo -------- models --------
-call :grab "models\text_encoders\umt5-xxl-encoder-Q5_K_S.gguf" "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf" 41943040 || goto :failed
-call :grab "models\vae\wan_2.1_vae.safetensors" "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors" 8388608 || goto :failed
-call :grab "models\diffusion_models\wan2.2_t2v_high_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp16.safetensors" 104857600 || goto :failed
-call :grab "models\diffusion_models\wan2.2_t2v_low_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp16.safetensors" 104857600 || goto :failed
-call :grab "models\diffusion_models\wan2.2_i2v_high_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp16.safetensors" 104857600 || goto :failed
-call :grab "models\diffusion_models\wan2.2_i2v_low_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp16.safetensors" 104857600 || goto :failed
-call :grab "models\loras\wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors" 524288 || goto :failed
-call :grab "models\loras\wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors" 524288 || goto :failed
-call :grab "models\loras\wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors" 524288 || goto :failed
-call :grab "models\loras\wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors" 524288 || goto :failed
-call :grab "models\loras\Wan2.1_T2V_14B_FusionX_LoRA.safetensors" "https://huggingface.co/vrgamedevgirl84/Wan14BT2VFusioniX/resolve/b9793a1f84727f2f69bdffecc2f50f0abfa746a6/FusionX_LoRa/Wan2.1_T2V_14B_FusionX_LoRA.safetensors" 524288 || goto :failed
+set "missing="
+call :checkmodel "models\text_encoders\umt5-xxl-encoder-Q5_K_S.gguf" "https://huggingface.co/city96/umt5-xxl-encoder-gguf/blob/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf" 41943040
+call :checkmodel "models\vae\wan_2.1_vae.safetensors" "https://huggingface.co/Comfy-Org/Wan-2.1/blob/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors" 8388608
+call :checkmodel "models\diffusion_models\wan2.2_t2v_high_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp16.safetensors" 104857600
+call :checkmodel "models\diffusion_models\wan2.2_t2v_low_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp16.safetensors" 104857600
+call :checkmodel "models\diffusion_models\wan2.2_i2v_high_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp16.safetensors" 104857600
+call :checkmodel "models\diffusion_models\wan2.2_i2v_low_noise_14B_fp16.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp16.safetensors" 104857600
+call :checkmodel "models\loras\wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors" 524288
+call :checkmodel "models\loras\wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors" 524288
+call :checkmodel "models\loras\wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors" 524288
+call :checkmodel "models\loras\wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors" "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors" 524288
+call :checkmodel "models\loras\Wan2.1_T2V_14B_FusionX_LoRA.safetensors" "https://huggingface.co/vrgamedevgirl84/Wan14BT2VFusioniX/blob/b9793a1f84727f2f69bdffecc2f50f0abfa746a6/FusionX_LoRa/Wan2.1_T2V_14B_FusionX_LoRA.safetensors" 524288
+if defined missing goto :missing
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause
 exit /b 0
 
-:failed
-echo [ERROR] Model installation failed. Check the message above and run the installer again.
+:missing
+echo [INCOMPLETE] Review the file pages above. This script does not download weights.
+echo In ComfyUI-MCP run apply_manifest with {"pack":"wan-longer-videos-t2v-96gb"}, then rerun this script.
 pause
 exit /b 1
 
@@ -52,27 +54,18 @@ if not exist "custom_nodes\%~1" (
 ) else ( echo   %~1 present - skip )
 goto :eof
 
-:grab
-if exist "%~1" (
-  call :checksize "%~1" "%~3" || exit /b 1
-  echo   %~nx1 present - skip
-  exit /b 0
-)
-if not exist "%~dp1" mkdir "%~dp1" || exit /b 1
-set "part=%~1.part-%RANDOM%-%RANDOM%"
-if exist "%part%" exit /b 1
-echo   downloading %~nx1
-curl -fL --retry 2 -o "%part%" "%~2" || goto :incomplete
-call :checksize "%part%" "%~3" || goto :incomplete
-if exist "%~1" goto :incomplete
-move /-Y "%part%" "%~1" <nul >nul || goto :incomplete
-if exist "%part%" goto :incomplete
+:checkmodel
+if not exist "%~1" goto :needed
+if exist "%~1\" goto :needed
+call :checksize "%~1" "%~3" || goto :needed
+echo   %~nx1 present - skip
 exit /b 0
 
-:incomplete
-if exist "%part%" del /q "%part%"
-echo [ERROR] Could not install "%~1".
-exit /b 1
+:needed
+set "missing=1"
+echo [NEEDED] "%~1"
+echo   %~2
+exit /b 0
 
 :checksize
 set "bytes=%~z1"

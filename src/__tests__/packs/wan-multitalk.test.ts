@@ -68,7 +68,7 @@ describe(`${PACK} pack (#2702)`, () => {
     );
 
     expect(textEncoder?.url).toBe(
-      "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp16.safetensors",
+      "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/text_encoders/umt5_xxl_fp16.safetensors",
     );
 
     const textEncoderNodes = loadWorkflow().nodes.filter((node) =>

@@ -19,30 +19,18 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-model_ready() { # regular file with at least the expected minimum size
-  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
-}
-grab() ( # relpath url minimum_bytes
-  if [ -e "$1" ]; then
-    if ! model_ready "$1" "$3"; then
-      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
-      exit 1
-    fi
+check_model() { # relpath source_page minimum_bytes
+  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then
     echo "  $(basename "$1") present - skip"
-    exit 0
+    return
   fi
-  mkdir -p "$(dirname "$1")"
-  echo "  downloading $(basename "$1")"
-  part=$(mktemp "$1.part.XXXXXXXX")
-  trap 'rm -f -- "$part"' EXIT
-  curl -fL --retry 2 -o "$part" "$2"
-  if ! model_ready "$part" "$3"; then
-    echo "[ERROR] Download for $1 is too small to be a model." >&2
-    exit 1
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
   fi
-  mv -n "$part" "$1"
-  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
-)
+  echo "[NEEDED] $1"
+  echo "  $2"
+  missing=1
+}
 
 echo "-------- custom nodes --------"
 
@@ -50,10 +38,16 @@ echo "-------- pip (manifest extras) --------"
 "$PY" -m pip install "imageio-ffmpeg"
 
 echo "-------- models --------"
-grab "models/checkpoints/ltx-2.3-22b-dev-fp8.safetensors" "https://huggingface.co/Lightricks/LTX-2.3-fp8/resolve/main/ltx-2.3-22b-dev-fp8.safetensors" 104857600
-grab "models/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/resolve/main/split_files/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors" 41943040
-grab "models/loras/ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors" "https://huggingface.co/Comfy-Org/ltx-2.3/resolve/main/split_files/loras/ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors" 524288
-grab "models/loras/gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/resolve/main/split_files/loras/gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors" 524288
-grab "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/main/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" 262144
+missing=0
+check_model "models/checkpoints/ltx-2.3-22b-dev-fp8.safetensors" "https://huggingface.co/Lightricks/LTX-2.3-fp8/blob/main/ltx-2.3-22b-dev-fp8.safetensors" 104857600
+check_model "models/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/blob/main/split_files/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors" 41943040
+check_model "models/loras/ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors" "https://huggingface.co/Comfy-Org/ltx-2.3/blob/main/split_files/loras/ltx_2.3_22b_distilled_1.1_lora_dynamic_fro09_avg_rank_111_bf16.safetensors" 524288
+check_model "models/loras/gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/blob/main/split_files/loras/gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors" 524288
+check_model "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/blob/main/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" 262144
+if [ "$missing" -ne 0 ]; then
+  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2
+  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"ltx-2.3-txt2vid"}, then rerun this script.' >&2
+  exit 1
+fi
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

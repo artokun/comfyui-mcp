@@ -75,14 +75,13 @@ lateral no llega a cargarse nunca;
 forma.
 
 **Causa:** el volumen de red se quedó **sin espacio** en algún momento (a menudo
-por la copia del modelo de comprobación de ~7 GB del primer arranque en un volumen
-pequeño, o por la descarga de un modelo grande). Con ENOSPC, `cp`/`git` siguen
+por la descarga de un modelo grande). Con ENOSPC, `cp`/`git` siguen
 *creando* cada archivo, pero no escriben nada dentro — y como el volumen persiste,
 esos cascarones sobreviven a cada redespliegue.
 
 **Solución:** libera o amplía el volumen y luego reinicia el pod. Desde la imagen
-`1.6`, el script de arranque avisa cuando el volumen está justo o lleno, omite la
-copia del modelo de comprobación cuando no cabría y **se repara solo** ante un
+`1.6`, el script de arranque avisa cuando el volumen está justo o lleno y
+**se repara solo** ante un
 panel de 0 bytes (volviendo a clonarlo desde GitHub, o desde la semilla de la
 imagen si no hay conexión). También registra
 `WARN: custom nodes with 0-byte __init__.py` nombrando cualquier otro nodo roto —

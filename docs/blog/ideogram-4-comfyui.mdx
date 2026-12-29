@@ -28,8 +28,7 @@ and the [sidebar Panel](../panel), instead of hand-downloading ~50 GB of weights
 hand-typing JSON coordinates.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply the `ideogram` pack
-> (`apply_manifest --path packs/ideogram/manifest.yaml`, or run the generated
-> `install-windows.bat` / `install-runpod.sh`), and drive the graph from your own
+> using `apply_manifest` with `{"pack":"ideogram"}`, and drive the graph from your own
 > Claude session via the Panel. Jump to [Install](#install-ideogram-4-in-comfyui).
 
 ## What is Ideogram 4?
@@ -129,20 +128,18 @@ folders, and load the text-to-image workflow.
 
 ### The fast way — comfyui-mcp + the Panel
 
-Downloading 50 GB to the right folders and wiring two UNETs by hand is exactly the
-busywork the [comfyui-mcp](https://github.com/artokun/comfyui-mcp) **`ideogram`
-pack** removes. One declarative manifest installs the custom nodes (incl. the KJ
-Prompt Builder) and pulls every model to the correct folder — and the same
-manifest drives both an MCP-native install and the generated double-click scripts:
+To install the two UNets, the two text encoders and the VAE, ask
+ComfyUI-MCP to run `apply_manifest` with `{"pack":"ideogram"}`. Review the source
+pages in [the manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/ideogram/manifest.yaml).
+MCP checks the configured download policy before fetching missing models.
+Wait for pending downloads to finish before restarting ComfyUI.
 
-```bash
-# MCP-native (from a Claude Code session, with COMFYUI_PATH set)
-apply_manifest --path packs/ideogram/manifest.yaml
-
-# or one-click
-packs/ideogram/install-windows.bat      # Windows
-packs/ideogram/install-runpod.sh        # RunPod / Linux
-```
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. The script installs three node
+packages and their dependencies, then checks all five files.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
 Then load `packs/ideogram/workflow.json`. Because the pack ships with the
 [plugin](../plugin), your **own Claude session can drive the live graph through the
@@ -225,7 +222,7 @@ negative text prompt** (it's zeroed out). The V2 workflow applies any LoRA to
 - **Text has a typo / is garbled.** Keep rendered strings short and bold; don't
   overlap text boxes; proofread before publishing — high OCR ≠ perfect every time.
 - **Gated download / 401.** Accept the license on the HuggingFace page and
-  authenticate, or let the pack pull from its mirror.
+  authenticate with the account that has access.
 - **Safety filter refusals.** Baked into the weights; it can't be disabled from
   ComfyUI.
 - **OOM at 2K.** Drop to a GGUF/NF4 build, generate at lower res first, or use a

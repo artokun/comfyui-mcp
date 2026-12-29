@@ -21,15 +21,15 @@ custom_nodes:
 
 models:
   # --- Diffusion model (krea2_turbo, fp8_scaled) ---
-  - url: https://huggingface.co/Comfy-Org/Krea-2/resolve/main/diffusion_models/krea2_turbo_fp8_scaled.safetensors
+  - url: https://huggingface.co/Comfy-Org/Krea-2/blob/main/diffusion_models/krea2_turbo_fp8_scaled.safetensors
     local_path: diffusion_models/krea2_turbo_fp8_scaled.safetensors
 
   # --- Text encoder (Qwen3-VL 4B, fp8_scaled) — CLIPLoader type=krea2 ---
-  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/blob/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors
     local_path: text_encoders/qwen3vl_4b_fp8_scaled.safetensors
 
   # --- VAE (Qwen image VAE) ---
-  - url: https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors
 
   # --- Identity Edit LoRA v1.2 ---
@@ -37,5 +37,5 @@ models:
   #     land in the Krea2/ subfolder — a flat loras/ install leaves the LoraLoaderModelOnly
   #     pointing at a file that is present but unfindable.
   #     r64 / r128 rank variants exist in the same repo if you want a smaller download.
-  - url: https://huggingface.co/conradlocke/krea2-identity-edit/resolve/main/krea2_identity_edit_v1_2.safetensors
+  - url: https://huggingface.co/conradlocke/krea2-identity-edit/blob/main/krea2_identity_edit_v1_2.safetensors
     local_path: loras/Krea2/krea2_identity_edit_v1_2.safetensors

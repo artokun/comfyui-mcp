@@ -49,7 +49,7 @@ import {
 } from "./lib/runpod-release.mjs";
 import { idleProof, realBrowser } from "./lib/runpod-idle-proof.mjs";
 
-const CHECKPOINT = "sd_xl_base_1.0.safetensors";
+const CHECKPOINT = "cmcp-private-test.safetensors";
 const PANEL_MAIN = "/extensions/comfyui-mcp-panel/js/comfyui-mcp-panel.js";
 const NAME_PREFIX = "comfyui-mcp-image-test-";
 const POLL_MS = 10_000;
@@ -68,6 +68,39 @@ const IDLE_TEST_MINUTES = 2;
 const CATALOGUE_MS = 5 * 60_000;
 const STOPPED_USD_PER_GB_HOUR = 0.2 / 730;
 const NODE_PACK = "comfyui-impact-pack";
+
+// Only the paid test driver can stage weights. RunPod exec receives a short-lived
+// URL. Keep it out of pod configuration, curl's argv, logs and release receipts.
+function testFixture(o) {
+  if (o.plan || o.pageOnly || o.kind === "small-disk") return null;
+  const { fixtureUrl: url, fixtureSha256: sha } = o;
+  let parsed;
+  try { parsed = new URL(url); } catch { /* never echo a signed URL */ }
+  if (parsed?.protocol !== "https:" || parsed.username || parsed.password || /[\s"\\]/.test(url)) {
+    throw new Error("set RUNPOD_TEST_CHECKPOINT_URL to a direct, short-lived HTTPS link for the private SDXL test fixture");
+  }
+  if (!/^[0-9a-f]{64}$/i.test(sha ?? "")) throw new Error("set RUNPOD_TEST_CHECKPOINT_SHA256 to the private fixture's SHA-256");
+  if (o.volumeGb < 12) throw new Error("volumeGb must be at least 12 for the private test checkpoint");
+  return { url, sha };
+}
+
+// Launch in the background as the transfer can outlast a RunPod exec request.
+// No redirects, shell interpolation of user input, or partially visible models.
+const STAGE_FIXTURE = `
+set -eu
+umask 077
+trap 'touch /tmp/cmcp-fixture-failed' EXIT
+cd /workspace/models/checkpoints
+test ! -e "$2"
+tmp=$(mktemp .fixture-XXXXXXXX)
+trap 'rm -f "$tmp"; touch /tmp/cmcp-fixture-failed' EXIT
+curl -q -fs --max-time 600 --proto '=https' --config - -o "$tmp"
+printf '%s  %s\\n' "$1" "$tmp" | sha256sum --check --status -
+mv -n "$tmp" "$2"
+test ! -e "$tmp"
+touch /tmp/cmcp-fixture-ready
+trap - EXIT
+`;
 
 export class CleanupError extends Error {}
 class DefiniteError extends Error {}
@@ -196,8 +229,6 @@ export async function runPodTest(options, deps) {
   for (const k of ["maxMinutes", "maxCost", "bootMinutes", "volumeGb", "minVramGb", "diskGb"]) {
     if (!(Number.isFinite(o[k]) && o[k] > 0)) throw new Error(`${k} must be a positive number`);
   }
-  // The checkpoint copy needs ~7 GB plus 2 GB free, or post_start.sh skips it.
-  if (o.volumeGb < 12) throw new Error("volumeGb must be at least 12, or the boot skips the baked checkpoint");
   if (!o.expectComfyui || !o.expectTorch) throw new Error("expected ComfyUI and torch versions are required");
   if (!o.cudaVersions?.length) throw new Error("cudaVersions is required");
   if (!["SECURE", "COMMUNITY", "ANY"].includes(o.cloud)) throw new Error("cloud must be SECURE, COMMUNITY or ANY");
@@ -211,6 +242,7 @@ export async function runPodTest(options, deps) {
   if (o.pageOnly && (o.kind !== "idle" || o.short || o.keep || o.visit)) throw new Error("--page-only is for the idle test, on its own");
   if (o.short && o.kind !== "idle") throw new Error("--short is for the idle test");
   if (o.kind === "idle" && !hasIdleStop(o.tag)) throw new Error(`image ${o.tag} has no idle stop to test`);
+  const fixture = testFixture(o);
   // Before anything is paid for: fails when there is no browser.
   const browser = o.kind === "idle" && !o.plan ? deps.browser ?? realBrowser() : null;
   await browser?.ready?.();
@@ -289,7 +321,8 @@ export async function runPodTest(options, deps) {
   for (const f of ["visit.txt", "visit-1-done", "visit-2-done"]) rmSync(join(stateDir(), f), { force: true });
   let pod = null;
   let ambiguous = false;
-  let hide = (text) => text;
+  const redactFixture = (text) => fixture ? text.split(fixture.url).join("<private fixture>") : text;
+  let hide = redactFixture;
   let failure = null;
   let result = null;
 
@@ -422,7 +455,33 @@ export async function runPodTest(options, deps) {
   const post = (path, body = {}) =>
     probe(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+  const execFixture = async (command) => {
+    check();
+    // The API response can reflect the full command. Never log it.
+    const res = await api.rest("POST", `/v2/pods/${pod.id}/exec`, { body: { command, timeoutSeconds: 20 }, timeoutMs: 40_000 }).catch(() => null);
+    if (res?.status !== 200 || res.body?.exitCode !== 0) throw new Error("private checkpoint transfer or SHA-256 verification failed");
+    return res.body.stdout.trim();
+  };
+  const startFixtureTransfer = (script) =>
+    execFixture(["sh", "-c", 'printf "%s\\n" "$1" | nohup setsid sh -c "$2" sh "$3" "$4" >/dev/null 2>&1 &',
+      "sh", `url = "${fixture.url}"`, script, fixture.sha, CHECKPOINT]);
+  const stageFixture = async () => {
+    await startFixtureTransfer(STAGE_FIXTURE);
+    const until = now() + 12 * 60_000;
+    for (;;) {
+      await wait(5_000);
+      const state = await execFixture(["sh", "-c", `test ! -e /tmp/cmcp-fixture-failed && if test -f /tmp/cmcp-fixture-ready; then echo ready; fi`]);
+      if (state === "ready") break;
+      if (now() >= until) throw new Error("timed out staging private test checkpoint");
+    }
+    const info = await probeJson("/object_info/CheckpointLoaderSimple");
+    const names = info.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
+    if (!Array.isArray(names) || !names.includes(CHECKPOINT)) throw new Error("ComfyUI does not list the private test checkpoint");
+    mark("private test checkpoint verified and visible");
+  };
+
   const queueImage = async (steps) => {
+    await stageFixture();
     const res = await post("/prompt", { prompt: sdxlPrompt(randomBytes(4).readUInt32BE(0), steps) });
     const text = await res.text();
     let id;
@@ -444,8 +503,8 @@ export async function runPodTest(options, deps) {
     const versions = await boot();
     const upAt = now();
     const limit = IDLE_TEST_MINUTES * 60_000;
-    const proof = idleProof({ api, pod, mark, wait, now, probeJson, podStatus, limitMs: limit, url: (port) => proxyUrl(pod.id, port), signal }, browser);
-    hide = proof.hide;
+    const proof = idleProof({ api, pod, startFixtureTransfer, mark, wait, now, probeJson, podStatus, limitMs: limit, url: (port) => proxyUrl(pod.id, port), signal }, browser);
+    hide = (text) => proof.hide(redactFixture(text));
     await proof.start();
     // Only the last step: an open page that nobody touches. Proves too little for a receipt.
     if (o.pageOnly) return { ...versions, ...(await untilStopped(proof, limit, { restart: false })) };
@@ -580,10 +639,6 @@ export async function runPodTest(options, deps) {
     mark(`panel served (${files.length} scripts)`);
     const pack = await installPack();
 
-    const info = await probeJson("/object_info/CheckpointLoaderSimple");
-    if (!JSON.stringify(info.CheckpointLoaderSimple?.input?.required?.ckpt_name ?? "").includes(CHECKPOINT)) {
-      throw new Error(`ComfyUI does not list the baked checkpoint ${CHECKPOINT}`);
-    }
     const id = await queueImage();
     mark("generation queued");
     let entry;
@@ -671,9 +726,9 @@ export async function runPodTest(options, deps) {
     await Promise.race([read().catch(() => {}), new Promise((done) => { timer = setTimeout(done, deps.logMs ?? 10_000); })]);
     clearTimeout(timer);
     if (hide(text) !== text) {
-      failure ??= new Error("the pod log shows one of the pod's passwords");
+      failure ??= new Error("the pod log shows one of the pod's passwords or a private fixture URL");
       text = hide(text);
-      log(`FAILED: the pod log shows one of the pod's passwords`);
+      log(`FAILED: the pod log shows one of the pod's passwords or a private fixture URL`);
     }
     if (only.test(text)) log(`pod logs saved: ${savePrivate(`${name}${label}.log`, text)}`);
   };
@@ -805,6 +860,7 @@ export async function main(argv) {
     const pins = expectedFromDockerfile(readFileSync(join(CTX, "Dockerfile"), "utf8"));
     const num = (key) => (v[key] === undefined ? undefined : Number(v[key]));
     const options = {
+      fixtureUrl: process.env.RUNPOD_TEST_CHECKPOINT_URL, fixtureSha256: process.env.RUNPOD_TEST_CHECKPOINT_SHA256,
       tag: args.positionals[0], plan: v.plan, keep: v.keep, short: v.short, pageOnly: v["page-only"], gpus: v.gpu, cloud: v.cloud, kind: v.test, diskGb: num("disk-gb"),
       maxMinutes: num("max-minutes"), maxCost: num("max-cost"), hold: num("hold"), visit: num("visit"), bootMinutes: num("boot-minutes"), volumeGb: num("volume-gb"),
       expectComfyui: v["expect-comfyui"] ?? pins.comfyui, expectTorch: v["expect-torch"] ?? pins.torch,

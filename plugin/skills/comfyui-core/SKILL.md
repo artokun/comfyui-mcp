@@ -156,16 +156,12 @@ SetLatentNoiseMask (samples, mask) → LATENT → KSampler.latent_image
 - `download_model` `action:"search"` finds models on HuggingFace
 - `download_model` downloads to ComfyUI's models directory
 
-Never ask the user to manually download models. If a required model is missing, search for it and download it yourself:
+For a missing model, separate discovery from transfer.
 
-1. Check `list_local_models` first
-2. If missing, search HuggingFace via `download_model` `action:"search"` or CivitAI via their REST API
-3. Use `download_model` to install it directly to the correct subfolder
-
-CivitAI API (when the `CIVITAI_API_TOKEN` env var is available):
-- Search: `GET https://civitai.com/api/v1/models?query={query}&types=Checkpoint&sort=Most+Downloaded&limit=5`
-- Details: `GET https://civitai.com/api/v1/models/{modelId}`
-- Download: `GET https://civitai.com/api/download/models/{modelVersionId}?token={token}`
+1. Check `list_local_models` first.
+2. Use `download_model` with `action:"search"` for Hugging Face or `action:"search_civitai"` for Civitai. Present the publisher, model, file, size and destination.
+3. For a requested install, pass the selected Hugging Face file page to `action:"download"` or the Civitai version ID to `action:"download_civitai"`. Keep credentials out of URLs.
+4. On `MODEL_DOWNLOAD_BLOCKED`, report the refusal and stop. Do not retry via a mirror or shell command.
 
 CivitAI is preferred for fine-tuned models, community-rated checkpoints, and specialized LoRAs.
 HuggingFace is preferred for official/base models (SDXL, Flux, SD 1.5).

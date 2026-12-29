@@ -1,3 +1,4 @@
+import { assertModelDownloadAllowed } from "./model-download-policy.js";
 import { createHash, randomBytes } from "node:crypto";
 import {
   CACHE_HASH_CHARS as HASH_CHARS,
@@ -864,6 +865,7 @@ async function sniffPayloadShape(
   let currentUrl = url;
   let authStripped = false; // once we leave the original origin, never re-send auth
   for (let hop = 0; hop <= MAX_HTTP_REDIRECTS; hop++) {
+    assertModelDownloadAllowed(currentUrl);
     const sendAuth = hasAuth && !authStripped;
     let res: Response;
     try {
@@ -1871,6 +1873,7 @@ async function streamUrlToFile(
   let redirectSize: number | undefined;
   let res: Response;
   for (let redirectCount = 0; ; redirectCount += 1) {
+    assertModelDownloadAllowed(currentUrl);
     res = await fetchOrThrow(
       currentUrl,
       { headers: currentHeaders, redirect: "manual", signal },
@@ -3211,6 +3214,7 @@ async function downloadIntoCache(
           callerAuth,
           fetchImpl,
         );
+        assertModelDownloadAllowed(url);
         if (destination) {
           // The writer has already validated the complete body against the
           // destination extension. Keep the staged lock through the commit.
@@ -3674,6 +3678,7 @@ export async function downloadUrlToFile(
 export async function downloadWithCache(
   options: DownloadCacheOptions,
 ): Promise<DownloadCacheResult> {
+  assertModelDownloadAllowed(options.url);
   const logUrl = options.logUrl ?? redactUrlForLogs(options.url);
   // The FINAL destination extension drives model-payload validation (#473). Derived
   // from the real targetPath here — NOT from the .partial / random temp we actually
@@ -3754,6 +3759,7 @@ export async function downloadWithCache(
         if (neutralized) await safeRm(cacheCtSidecar(cachePath));
       },
     });
+    assertModelDownloadAllowed(options.url);
     const materializedBy = await materializeCacheFile(
       cachePath,
       options.targetPath,
@@ -3822,6 +3828,7 @@ export async function downloadWithCache(
       // onLanded fires inside renameTempOverDestination at the successful rename (before
       // any backup-cleanup await) — commits "done" with no landed→return window; the
       // signal also aborts the Windows swap after the backup move (#515).
+      assertModelDownloadAllowed(options.url);
       await renameTempOverDestination(tmp, options.targetPath, options.onLanded, options.signal);
       await reportProgressDoneIfLanded(options.progress, options.targetPath);
     } catch (e) {

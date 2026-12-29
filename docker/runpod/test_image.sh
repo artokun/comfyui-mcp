@@ -49,6 +49,12 @@ say "static checks on ${IMAGE}…"
 if drun '
   set -e
   CH="${COMFY_HOME:-/opt/ComfyUI}"
+  [ ! -e /opt/ComfyUI-seed-models ] || { echo "legacy checkpoint layer present"; exit 1; }
+  for d in "$CH/models" /workspace/models; do
+    [ -d "$d" ] || continue
+    weight="$(find "$d" -type f \( -iname "*.safetensors" -o -iname "*.ckpt" -o -iname "*.gguf" -o -iname "*.pth" \) -print -quit)"
+    [ -z "$weight" ] || { echo "bundled model: $weight"; exit 1; }
+  done
   for f in "$CH/custom_nodes_seed/comfyui-mcp-panel/__init__.py" \
            "$CH/custom_nodes_seed/comfyui-mcp-panel/pyproject.toml" \
            "$CH/custom_nodes_seed/comfyui-mcp-panel/web/js/comfyui-mcp-panel.js" \

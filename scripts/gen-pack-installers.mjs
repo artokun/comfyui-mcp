@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generate one-click install-windows.bat + install-runpod.sh for each pack from
+// Generate install-windows.bat + install-runpod.sh for each pack from
 // its pack.yaml + manifest.yaml. The manifest is the single source of truth
 // (also consumed by apply_manifest); never hand-edit the generated scripts.
 //
@@ -36,6 +36,15 @@ function modelRel(m) {
   return `${m.model_type || "checkpoints"}/${fn}`;
 }
 
+// Only generate links to reviewable file pages. ComfyUI-MCP handles actual
+// transfers after the user requests a pack, including policy checks and auth.
+function modelPage(m) {
+  if (!/^https:\/\/huggingface\.co\/(?:datasets\/)?[\w.-]+\/[\w.-]+\/blob\/[\w.-]+\/[\w./-]+$/.test(m.url)) {
+    throw new Error("Use a Hugging Face file page (/blob/<revision>/<path>) in the pack manifest");
+  }
+  return m.url;
+}
+
 function genBat(pack, manifest) {
   const nodes = manifest.custom_nodes || [];
   const models = manifest.models || [];
@@ -50,7 +59,6 @@ function genBat(pack, manifest) {
   L.push("rem Run from your ComfyUI root (the folder containing custom_nodes\\ and models\\).");
   L.push('if not exist "custom_nodes" ( echo [ERROR] Run from your ComfyUI root ^(custom_nodes\\ not found^). & pause & exit /b 1 )');
   L.push('where git >nul 2>&1 || ( echo [ERROR] git not found in PATH. & pause & exit /b 1 )');
-  L.push('where curl >nul 2>&1 || ( echo [ERROR] curl not found in PATH. & pause & exit /b 1 )');
   L.push("rem Resolve the ComfyUI python: venv first, then portable embed, then PATH python.");
   L.push('set "PY=%CD%\\.venv\\Scripts\\python.exe"');
   L.push('if not exist "%PY%" set "PY=%CD%\\venv\\Scripts\\python.exe"');
@@ -67,14 +75,17 @@ function genBat(pack, manifest) {
   }
   L.push("");
   L.push("echo -------- models --------");
-  for (const m of models) L.push(`call :grab "models\\${modelRel(m).replace(/\//g, "\\")}" "${m.url}" ${minimumModelBytes(m)} || goto :failed`);
+  L.push('set "missing="');
+  for (const m of models) L.push(`call :checkmodel "models\\${modelRel(m).replace(/\//g, "\\")}" "${modelPage(m)}" ${minimumModelBytes(m)}`);
+  L.push("if defined missing goto :missing");
   L.push("");
   L.push(`echo DONE. Restart ComfyUI, then load ${workflow}.`);
   L.push("pause");
   L.push("exit /b 0");
   L.push("");
-  L.push(":failed");
-  L.push("echo [ERROR] Model installation failed. Check the message above and run the installer again.");
+  L.push(":missing");
+  L.push("echo [INCOMPLETE] Review the file pages above. This script does not download weights.");
+  L.push(`echo In ComfyUI-MCP run apply_manifest with {"pack":"${pack.name}"}, then rerun this script.`);
   L.push("pause");
   L.push("exit /b 1");
   L.push("");
@@ -86,27 +97,18 @@ function genBat(pack, manifest) {
   L.push(") else ( echo   %~1 present - skip )");
   L.push("goto :eof");
   L.push("");
-  L.push(":grab");
-  L.push('if exist "%~1" (');
-  L.push('  call :checksize "%~1" "%~3" || exit /b 1');
-  L.push("  echo   %~nx1 present - skip");
-  L.push("  exit /b 0");
-  L.push(")");
-  L.push('if not exist "%~dp1" mkdir "%~dp1" || exit /b 1');
-  L.push('set "part=%~1.part-%RANDOM%-%RANDOM%"');
-  L.push('if exist "%part%" exit /b 1');
-  L.push("echo   downloading %~nx1");
-  L.push('curl -fL --retry 2 -o "%part%" "%~2" || goto :incomplete');
-  L.push('call :checksize "%part%" "%~3" || goto :incomplete');
-  L.push('if exist "%~1" goto :incomplete');
-  L.push('move /-Y "%part%" "%~1" <nul >nul || goto :incomplete');
-  L.push('if exist "%part%" goto :incomplete');
+  L.push(":checkmodel");
+  L.push('if not exist "%~1" goto :needed');
+  L.push('if exist "%~1\\" goto :needed');
+  L.push('call :checksize "%~1" "%~3" || goto :needed');
+  L.push("echo   %~nx1 present - skip");
   L.push("exit /b 0");
   L.push("");
-  L.push(":incomplete");
-  L.push('if exist "%part%" del /q "%part%"');
-  L.push('echo [ERROR] Could not install "%~1".');
-  L.push("exit /b 1");
+  L.push(":needed");
+  L.push('set "missing=1"');
+  L.push('echo [NEEDED] "%~1"');
+  L.push("echo   %~2");
+  L.push("exit /b 0");
   L.push("");
   L.push(":checksize");
   L.push('set "bytes=%~z1"');
@@ -146,30 +148,18 @@ function genSh(pack, manifest) {
   L.push('    if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi');
   L.push('  else echo "  $1 present - skip"; fi');
   L.push("}");
-  L.push("model_ready() { # regular file with at least the expected minimum size");
-  L.push('  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]');
-  L.push("}");
-  L.push("grab() ( # relpath url minimum_bytes");
-  L.push('  if [ -e "$1" ]; then');
-  L.push('    if ! model_ready "$1" "$3"; then');
-  L.push('      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2');
-  L.push("      exit 1");
-  L.push("    fi");
+  L.push("check_model() { # relpath source_page minimum_bytes");
+  L.push('  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then');
   L.push('    echo "  $(basename "$1") present - skip"');
-  L.push("    exit 0");
+  L.push("    return");
   L.push("  fi");
-  L.push('  mkdir -p "$(dirname "$1")"');
-  L.push('  echo "  downloading $(basename "$1")"');
-  L.push('  part=$(mktemp "$1.part.XXXXXXXX")');
-  L.push("  trap 'rm -f -- \"$part\"' EXIT");
-  L.push('  curl -fL --retry 2 -o "$part" "$2"');
-  L.push('  if ! model_ready "$part" "$3"; then');
-  L.push('    echo "[ERROR] Download for $1 is too small to be a model." >&2');
-  L.push("    exit 1");
+  L.push('  if [ -e "$1" ] || [ -L "$1" ]; then');
+  L.push('    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2');
   L.push("  fi");
-  L.push('  mv -n "$part" "$1"');
-  L.push('  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }');
-  L.push(")");
+  L.push('  echo "[NEEDED] $1"');
+  L.push('  echo "  $2"');
+  L.push("  missing=1");
+  L.push("}");
   L.push("");
   L.push('echo "-------- custom nodes --------"');
   for (const url of nodes) L.push(`clone "${repoFolder(url)}" "${url}"`);
@@ -180,7 +170,13 @@ function genSh(pack, manifest) {
   }
   L.push("");
   L.push('echo "-------- models --------"');
-  for (const m of models) L.push(`grab "models/${modelRel(m)}" "${m.url}" ${minimumModelBytes(m)}`);
+  L.push("missing=0");
+  for (const m of models) L.push(`check_model "models/${modelRel(m)}" "${modelPage(m)}" ${minimumModelBytes(m)}`);
+  L.push('if [ "$missing" -ne 0 ]; then');
+  L.push('  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2');
+  L.push(`  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"${pack.name}"}, then rerun this script.' >&2`);
+  L.push("  exit 1");
+  L.push("fi");
   L.push("");
   L.push(`echo "DONE. Restart ComfyUI, then load ${workflow}."`);
   return L.join("\n") + "\n";

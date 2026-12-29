@@ -27,7 +27,7 @@ An independent, open source project. Not made by Comfy Org.
 [![ComfyUI-MCP MCP server](https://glama.ai/mcp/servers/artokun/comfyui-mcp/badges/card.svg)](https://glama.ai/mcp/servers/artokun/comfyui-mcp)
 [![ComfyUI-MCP MCP server](https://glama.ai/mcp/servers/artokun/comfyui-mcp/badges/score.svg)](https://glama.ai/mcp/servers/artokun/comfyui-mcp)
 
-[![Deploy on RunPod](https://img.shields.io/badge/Deploy_on-RunPod-673AB7?style=for-the-badge)](https://console.runpod.io/deploy?template=bnqtkvcer3&ref=dkx71w9b) [![Join the Discord](https://img.shields.io/badge/Discord-Join_%26_get_help-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/cW9arBhzCu) &nbsp;**One-click GPU pod.** A ready-to-run ComfyUI with this project + [Agent Panel](https://github.com/artokun/comfyui-mcp-panel) + ComfyUI-Manager v2 preinstalled, on your own GPU. No setup.
+[![Deploy on RunPod](https://img.shields.io/badge/Deploy_on-RunPod-673AB7?style=for-the-badge)](https://console.runpod.io/deploy?template=bnqtkvcer3&ref=dkx71w9b) [![Join the Discord](https://img.shields.io/badge/Discord-Join_%26_get_help-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/cW9arBhzCu) &nbsp;**One-click GPU pod.** A ready-to-run ComfyUI with this project + [Agent Panel](https://github.com/artokun/comfyui-mcp-panel) + ComfyUI-Manager v2 preinstalled, on your own GPU. Supply your own models.
 
 Works on macOS, Linux, and Windows. Auto-detects your ComfyUI installation and port.
 
@@ -668,6 +668,43 @@ npx -y comfyui-mcp@latest --comfyui-url http://localhost:8188 --force-remote
 | `COMFYUI_MCP_INTERRUPT_S` | `30` | Seconds `queue` (action:"cancel") waits for an interrupt to actually stop a job before escalating to `/free` and reporting it wedged |
 | `COMFYUI_MCP_BRIDGE_ALLOWED_ORIGINS` | | Comma-separated trusted panel origins for a local bridge, e.g. `http://192.168.1.50:8188`. Use exact HTTP(S) origins, without paths or wildcards. The browser can also connect from loopback or the startup `COMFYUI_URL` origin. Restart the bridge after changes. |
 | `LOG_LEVEL` | `info` | Logging verbosity: `debug`, `info`, `warn`, `error` |
+
+### Model sources and download restrictions
+
+ComfyUI-MCP is an independent client for a ComfyUI instance you select. Search
+returns upstream results. Choose a file with `download_model`, or request a
+pack with `apply_manifest` to fetch its dependencies. Hugging Face file pages
+(`/blob/`) work alongside direct URLs. The computer doing the download contacts
+the upstream service using the applicable credentials and access rules.
+Standalone pack scripts install dependencies and list any missing weights for
+review. They leave model downloads to ComfyUI-MCP or the user.
+
+The [bundled list](scripts/model-download-policy.json) records reviewed source
+restrictions. To add restrictions without rebuilding, set
+`COMFYUI_MCP_MODEL_POLICY_FILE` to an absolute JSON file path in the MCP process
+and in the ComfyUI host environment for the panel. For example, to block one
+repository, a Civitai **version** and a particular file, use
+
+```json
+{
+  "version": 1,
+  "deny": ["hf:example/repository", "civitai:12345", "url:models.example/files/one.gguf"]
+}
+```
+
+Rules are case insensitive. A file rule matches the host and decoded path,
+ignoring credentials, query and fragment. Use the canonical Hugging Face host
+to cover its file pages and configured mirror. A missing or invalid configured
+file blocks new transfers until corrected. Restrictions also apply to resumed
+jobs and cache reuse. Existing installed files are left alone. For a remote
+ComfyUI-Manager install, MCP checks the URL before handoff. Manager controls
+subsequent requests on that machine.
+
+Report a source for review in [Issues](https://github.com/artokun/comfyui-mcp/issues)
+with the public model page, version and supporting evidence. Omit credentials,
+signed links and private files. Maintainers should record confirmed restrictions
+in both repositories and test the blocked source and an unrelated allowed source.
+An unlisted source has no implied approval or guarantee about generated media.
 
 ### Read-only Civitai downloads
 

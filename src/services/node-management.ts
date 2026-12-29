@@ -1,3 +1,4 @@
+import { assertModelDownloadAllowed } from "./model-download-policy.js";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
@@ -7794,6 +7795,7 @@ export async function installModelViaManager(
       ? params.base.trim()
       : await managerModelListBase(params, save_path, base);
   if (modelBase !== undefined) taskParams.base = modelBase;
+  assertModelDownloadAllowed(params.url);
   const queued = await queueManagerTaskTracked("install-model", taskParams, base);
   const status = queued.status;
   let taskRecord: ManagerTaskHistoryEntry | null | undefined;

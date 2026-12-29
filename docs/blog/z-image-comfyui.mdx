@@ -114,27 +114,21 @@ That's a lot of click-and-place.
 
 ### The fast way — comfyui-mcp + the Panel
 
-The [comfyui-mcp](https://github.com/artokun/comfyui-mcp) packs remove all of it.
-One declarative manifest installs every custom node (ComfyUI-GGUF, rgthree, KJNodes,
-Detail Daemon, controlnet_aux, and more) and pulls each model to the correct folder —
-and the same manifest drives both an MCP-native install and the generated
-double-click scripts:
+For fast generation, call `apply_manifest` with `{"pack":"z-image-turbo"}` in
+ComfyUI-MCP. For the trainable base model use `{"pack":"z-image-base"}`.
+MCP installs the nodes and checks model sources against the configured
+download policy before fetching missing files.
 
-```bash
-# Z-Image Turbo (fast, under 8 GB) — MCP-native from a Claude Code session
-apply_manifest --path packs/z-image-turbo/manifest.yaml
-
-# Z-Image Base (trainable, more styles)
-apply_manifest --path packs/z-image-base/manifest.yaml
-
-# or one-click, run from your ComfyUI root
-packs/z-image-turbo/install-windows.bat      # Windows
-packs/z-image-turbo/install-runpod.sh        # RunPod / Linux
-```
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. The script installs the custom
+nodes and dependencies, then checks the GGUF, VAE and supporting files.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
 Want to compare trained LoRAs? Add the
-[`z-image-xy-plot`](https://github.com/artokun/comfyui-mcp/tree/main/packs/z-image-xy-plot) pack. Run the generated installer from
-your **ComfyUI root** (the folder containing `custom_nodes/` and `models/`), then
+[`z-image-xy-plot`](https://github.com/artokun/comfyui-mcp/tree/main/packs/z-image-xy-plot) pack.
+Once the requested files are in place,
 restart ComfyUI (or use ComfyUI-Manager → *Install missing custom nodes*) and load
 `workflow.json`.
 

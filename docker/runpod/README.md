@@ -102,7 +102,6 @@ volume persists, this used to survive every redeploy.
 The entrypoint now defends itself:
 
 * logs the volume's **free space** at boot and prints a loud warning under 500 MB;
-* **skips the ~7 GB spotcheck-model copy** when the volume can't hold it;
 * **verifies the Agent Panel** on the volume every boot and **self-heals** a
   broken copy (re-clone from GitHub, or restore from the image seed offline);
 * names any other custom node whose `__init__.py` is 0 bytes in the boot log
@@ -125,9 +124,6 @@ ARG RUNPOD_SRC_IMAGE = aitrepreneur/comfyui:2.3.5                  (donor only)
 │   INCLUDE_RUNPOD_EXTRAS=0 -> runpod-extras-0 (empty), and BuildKit   │
 │   never builds/pulls this stage at all)                             │
 └─────────────────────────────────────────────────────────────────────┘
-┌─ spotcheck-0 / spotcheck-1 (alpine) ─ ARG-gated SDXL model carrier ──┐
-│  spotcheck-1 = ADD sd_xl_base_1.0.safetensors ; spotcheck-0 = empty  │
-└─────────────────────────────────────────────────────────────────────┘
 ┌─ FINAL: FROM ${BASE_IMAGE} ─────────────────────────────────────────┐
 │  apt: git cron nodejs … ; install code-server                       │
 │  git clone ComfyUI (v0.49.3) -> /opt/ComfyUI (BAKED, run from here) │
@@ -138,7 +134,6 @@ ARG RUNPOD_SRC_IMAGE = aitrepreneur/comfyui:2.3.5                  (donor only)
 │  git clone comfyui-mcp-panel -> /opt/ComfyUI/custom_nodes/…         │
 │  COPY extra_model_paths.yaml -> /opt/ComfyUI/extra_model_paths.yaml │
 │  COPY config.ini -> /opt/ComfyUI/config.ini.seed  (Manager gate)   │
-│  COPY --from=spotcheck-src  -> /opt/ComfyUI-seed-models             │
 │  COPY --from=runpod-extras /extras/ /  (uploader, croc, app-manager)│
 │  COPY nginx.conf (:3000->:3001), starting.html, post_start.sh       │
 │  (no ENTRYPOINT/CMD override — keep the base's /start.sh chain)     │
@@ -665,10 +660,9 @@ verifying `hf_transfer` imports** (with the flag set and the package missing,
 import for the same reason). Both are plain pod env opt-outs (`=0`); flip
 `HF_HUB_ENABLE_HF_TRANSFER=0` first when debugging a failing HF download.
 
-> **First boot vs warm restart:** both are fast. First boot additionally creates
-> the volume data dirs and copies the spotcheck model (if baked); warm restart
-> skips even those. Watch the pod log / the "starting" page; ComfyUI init is
-> ~30-60s either way.
+> **Model storage**
+> A fresh volume starts with empty model folders. Boot preserves weights you
+> already have on the volume. The image ships without a checkpoint.
 
 ---
 
@@ -679,19 +673,16 @@ No GPU is needed at **build** time. On a machine with Docker + BuildKit:
 ```bash
 cd docker/runpod
 
-# Default: baked software + spotcheck model.
 docker build -t <your-registry>/comfyui-mcp-runpod:cu130 .
 docker push     <your-registry>/comfyui-mcp-runpod:cu130
-
-# Omit the baked spotcheck model (the 6.9 GB layer is never downloaded):
-docker build --build-arg BAKE_SPOTCHECK_MODEL=0 \
-  -t <your-registry>/comfyui-mcp-runpod:cu130-noseed .
 ```
 
 ### Test before you push (post-build gate)
 
 The build itself ends in an **integrity gate** (Dockerfile §9.5) that fails on
 missing/0-byte panel files, a broken venv, or a `post_start.sh` syntax error.
+The static checks also reject the former checkpoint layer directory and
+model weights under the image’s model roots.
 Before any registry push, run the deeper suite:
 
 ```bash
@@ -709,6 +700,16 @@ Before any registry push, run the deeper suite:
 Releases are staged: each stage runs on its own and refuses to start until the one
 before it has passed. `push` and `latest` need a Docker Hub login; `pod-test`,
 `template` and `rollback` need the RunPod key but no Docker.
+
+For full and idle GPU tests, set two secrets in the test runner environment.
+Use `RUNPOD_TEST_CHECKPOINT_URL` for a temporary, direct HTTPS link to a private
+SDXL-compatible safetensors checkpoint and `RUNPOD_TEST_CHECKPOINT_SHA256` for
+its expected SHA-256 digest. The URL must allow repeated requests during the
+test, including the throttled transfer in the idle test. RunPod receives it
+through the test pod's exec API. The test stages the file on that pod's own
+volume, verifies the digest before loading it and deletes the volume with the
+pod. Using `--keep` retains the test volume until cleanup. Plans, page-only
+checks and small-disk tests run without these secrets.
 
 ```bash
 node scripts/runpod-release.mjs build 1.17       # local image :build-1.17
@@ -757,8 +758,7 @@ docker build --build-arg INCLUDE_RUNPOD_EXTRAS=0 \
 
 BuildKit only builds a stage the final target's dependency graph actually
 reaches, so `INCLUDE_RUNPOD_EXTRAS=0` skips the donor pull **entirely** — not
-just its `COPY` (see `runpod-extras-0`/`runpod-extras-1` in the Dockerfile,
-which mirror the `BAKE_SPOTCHECK_MODEL` selector pattern below). The entrypoint
+just its `COPY` (see `runpod-extras-0`/`runpod-extras-1` in the Dockerfile). The entrypoint
 already treats `runpod-uploader`/`croc`/`app-manager` as best-effort and skips
 them cleanly when absent; `croc` can instead be installed from its official
 release if you want it back without the donor pull.
@@ -848,8 +848,8 @@ Draft pins/assumptions — confirm before building/publishing:
 
 | File | Purpose |
 |------|---------|
-| `Dockerfile` | Multi-stage: lean `runpod/base` final stage; `aitrepreneur` donor stage for service artifacts; ARG-gated SDXL spotcheck stage. **Bakes** ComfyUI + cu130 venv + Manager v2 + Agent Panel into `/opt/ComfyUI` (run from there; never synced to the volume). |
-| `post_start.sh` | Boot hook (installed as `/post_start.sh`): `mkdir` the `/workspace` data dirs, first-boot spotcheck-model copy, Manager-gate write, ancillary services, and ComfyUI launch from the baked venv with the per-dir flags. |
+| `Dockerfile` | Multi-stage: lean `runpod/base` final stage; `aitrepreneur` donor stage for service artifacts. **Bakes** ComfyUI + cu130 venv + Manager v2 + Agent Panel into `/opt/ComfyUI` (run from there; never synced to the volume). |
+| `post_start.sh` | Boot hook (installed as `/post_start.sh`): `mkdir` the `/workspace` data dirs, Manager-gate write, ancillary services, and ComfyUI launch from the baked venv with the per-dir flags. |
 | `idle_watch.py` | Idle shutdown: stops a pod nobody uses (`IDLE_STOP_MINUTES`), serves its status, and is the `idle-stop` command. |
 | `idle_page.js`, `idle_page_init.py` | The part of the idle shutdown in the ComfyUI page: reports input, shows the warning. |
 | `pod_passwords.sh` | The `pod-passwords` command: makes and shows this pod's passwords. |

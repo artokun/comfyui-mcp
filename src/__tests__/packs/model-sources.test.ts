@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { resolveModelDownloadUrl } from "../../services/model-download-policy.js";
 
 const root = join(import.meta.dirname, "../../../packs");
 
@@ -21,6 +22,50 @@ describe("bundled model sources", () => {
     expect(references).toEqual([]);
   });
 
+  it("keeps plugin discovery instructions free of direct weight URLs and token parameters", () => {
+    for (const section of ["skills", "commands", "agents"]) {
+      const dir = join(root, "..", "plugin", section);
+      for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+        if (!name.endsWith(".md")) continue;
+        const content = readFileSync(join(dir, name), "utf8");
+        expect(content, name).not.toMatch(/(?:huggingface\.co\/[^\s]+\/resolve\/|civitai\.com\/api\/download\/|[?&]token=)/i);
+      }
+    }
+  });
+
+  it("resolves every bundled file page, including dataset sources, without changing the revision or file", () => {
+    for (const pack of readdirSync(root)) {
+      const file = join(root, pack, "manifest.yaml");
+      if (!existsSync(file)) continue;
+      const manifest = parse(readFileSync(file, "utf8")) as { models: { url: string }[] };
+      for (const { url } of manifest.models) {
+        expect(url, pack).toContain("/blob/");
+        expect(resolveModelDownloadUrl(url), pack).toBe(url.replace("/blob/", "/resolve/"));
+      }
+    }
+  });
+
+  it("ships review pages and model paths without binary transfer links or shell downloaders", () => {
+    for (const pack of readdirSync(root)) {
+      const dir = join(root, pack);
+      if (!existsSync(join(dir, "manifest.yaml"))) continue;
+      const files = readdirSync(dir, { recursive: true, encoding: "utf8" });
+      for (const name of files.filter((file) => /\.(?:ya?ml|json|bat|sh)$/.test(file))) {
+        const content = readFileSync(join(dir, name), "utf8");
+        expect(content, `${pack}/${name}`).not.toMatch(/\/resolve\/|\/api\/download\/|[?&]download=true/i);
+        if (name.startsWith("install-")) {
+          expect(content, name).not.toMatch(/\b(?:curl|wget|Invoke-WebRequest)\b/i);
+          expect(content, name).toContain(`apply_manifest with {"pack":"${pack}"}`);
+        }
+        // A workflow's models[].url is a binary fetch target. Never leave a
+        // page there or ComfyUI can save an HTML response as a model.
+        if (name.endsWith(".json")) {
+          expect(content, name).not.toMatch(/"url"\s*:\s*"https:\/\/huggingface\.co\/[^"]*\/blob\//);
+        }
+      }
+    }
+  });
+
   it("resolves both T2V and I2V experts and helpers under the names the longer T2V graph loads", () => {
     const dir = join(root, "wan-longer-videos-t2v");
     const { models } = parse(readFileSync(join(dir, "manifest.yaml"), "utf8")) as {
@@ -30,7 +75,7 @@ describe("bundled model sources", () => {
     const check = (path: string, repo: string, file: string) => {
       const url = new URL(sources.get(path)!);
       expect(url.origin).toBe("https://huggingface.co");
-      expect(url.pathname.replace(/\/resolve\/[0-9a-f]{40}\//, "/")).toBe(`/${repo}/${file}`);
+      expect(url.pathname.replace(/\/blob\/[0-9a-f]{40}\//, "/")).toBe(`/${repo}/${file}`);
     };
     for (const task of ["T2V", "I2V"]) {
       for (const noise of ["HighNoise", "LowNoise"]) {
