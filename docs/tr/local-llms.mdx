@@ -313,6 +313,44 @@ adaptörleri ve eğitim hattı açıktır:
 (veri kümesi:
 [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
 
+### Başka bir bilgisayardaki Ollama
+
+1. Ollama'nın bulunduğu bilgisayarda `OLLAMA_HOST=0.0.0.0` ayarlayın ve Ollama'yı yeniden
+   başlatın. Bu olmadan Ollama yalnızca o bilgisayara yanıt verir. Bunu yalnızca
+   güvendiğiniz bir ağda yapın: Ollama'nın kendi parolası yoktur.
+2. Panelde model seçiciyi açın, **Ollama sunucusu ekle**'yi seçin ve adresi yapıştırın;
+   örneğin `gpu-box` veya `192.168.1.20`. Bağlantı noktası yazmazsanız önce 11434, sonra
+   olağan web bağlantı noktası denenir. vLLM ve LM Studio gibi OpenAI tarzı API'si olan
+   sunucular da çalışır. Adresi doğrudan seçicinin arama kutusuna da yapıştırabilirsiniz.
+3. Bir model seçin. Panel o sunucuya geçer ve onu hatırlar.
+
+Her sunucunun ilk satırı olan **Otomatik**, yanında adı yazan modeli kullanır: orada zaten
+yüklü olanı; yoksa orada en son kullandığınızı; yoksa sabitlediğinizi; yoksa bizim
+modelimizi; o da yoksa en küçüğünü. Kendiniz seçmediğiniz 20 GB'tan büyük bir modeli asla
+yüklemez. Sunucuda yalnızca böyle modeller varsa sohbet bunu söyler ve birini kullanmak
+için bir düğme gösterir. Otomatik'teki bir sohbet, zaten yüklü olduğu için büyük bir model
+kullanıyorsa ve sunucu onu sonradan bellekten çıkarırsa, bir sonraki mesaj onu yeniden
+yükler.
+
+Seçici, her sunucunun modellerini sunucunun adı altında listeler; zaten yüklü olan ilk
+sıradadır. Adı değiştirmek için ada tıklayın. Yanındaki iki düğme sunucuyu yeniden tarar
+veya listeden kaldırır; **Geri al**, kaldırılan sunucuyu geri getirir. Kapalı bir sunucu
+listede kalır ve açıldığında modelleri de geri gelir.
+
+Bir sunucu anahtar isterse **Anahtar ekle**, **API Anahtarları** altında "Ollama · " ve
+sunucu adıyla görünen girdiyi açar. Her sunucunun kendi anahtarı vardır. Ajan anahtarı,
+kendi `.env` dosyasının yanındaki `model-server-keys.json` dosyasında, yalnızca sizin
+okuyabileceğiniz şekilde saklar ve yalnızca o sunucuya gönderir. Anahtar hiçbir zaman
+ComfyUI ayarlarına veya tarayıcıya kaydedilmez. Sunucuyu kaldırmak anahtarını siler. Ajan,
+tarayıcınızdan farklı bir bilgisayarda çalışıyorsa API Anahtarları yalnızca bu girdiyi
+gösterir; diğer anahtarları ajanın bilgisayarında değiştirin.
+
+İçinde kullanıcı adı ve parola bulunan bir adres kabul edilmez. Bağlantı yerel adresleri
+(169.254.x.x ve fe80::) de taranmaz.
+
+comfyui-mcp'nin başladığı yerde `COMFYUI_MCP_OLLAMA_BASE_URL` ayarlıysa o adres kullanılır
+ve seçici onu değiştiremez.
+
 ## LM Studio
 
 Panel LM Studio'yu yerelde konuşur: arka uç seçicisinde **LM Studio** seçin ve

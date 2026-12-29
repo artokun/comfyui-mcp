@@ -340,6 +340,45 @@ llena ≥85 % de la ventana. Los pesos, los adaptadores LoRA y el pipeline
 de entrenamiento son abiertos: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 (dataset: [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
 
+### Ollama en otro equipo
+
+1. En el equipo que tiene Ollama, define `OLLAMA_HOST=0.0.0.0` y reinicia Ollama.
+   Sin eso, Ollama solo responde a ese mismo equipo. Hazlo únicamente en una red de
+   confianza: Ollama no tiene contraseña propia.
+2. En el panel, abre el selector de modelo, elige **Añadir un servidor de Ollama** y
+   pega la dirección, por ejemplo `gpu-box` o `192.168.1.20`. Si no indicas un puerto,
+   se prueba primero el 11434 y después el puerto web habitual. También sirven los
+   servidores con una API al estilo de OpenAI, como vLLM y LM Studio. Además, puedes
+   pegar la dirección directamente en el cuadro de búsqueda del selector.
+3. Elige un modelo. El panel cambia a ese servidor y lo recuerda.
+
+**Auto**, la primera fila de cada servidor, usa el modelo que aparece a su lado: el que
+ya está cargado allí; si no hay ninguno, el último que usaste allí; si no, el que hayas
+fijado; si no, nuestro propio modelo; y si no, el más pequeño. Nunca carga un modelo de
+más de 20 GB que no hayas elegido tú. Si el servidor solo tiene modelos así, el chat lo
+dice y muestra un botón para usar uno. Si un chat en Auto usa un modelo grande porque ya
+estaba cargado y el servidor lo descarga más tarde, el siguiente mensaje vuelve a cargarlo.
+
+El selector muestra los modelos de cada servidor bajo su nombre, con el que ya está
+cargado en primer lugar. Haz clic en el nombre para cambiarlo. Los dos botones que tiene
+al lado vuelven a explorar el servidor o lo quitan de la lista; **Deshacer** recupera uno
+que hayas quitado. Un servidor apagado sigue en la lista y sus modelos vuelven cuando él
+vuelve.
+
+Si un servidor pide una clave, **Añadir clave** abre su entrada en **Claves de API**, con
+el nombre "Ollama · " y el servidor. Cada servidor tiene su propia clave. El agente la
+guarda en `model-server-keys.json`, junto a su archivo `.env`, donde solo tú puedes
+leerla, y la envía únicamente a ese servidor. Nunca se guarda en los ajustes de ComfyUI
+ni en el navegador. Al quitar el servidor se borra su clave. Si el agente se ejecuta en un
+equipo distinto del de tu navegador, Claves de API muestra solo esta entrada; cambia las
+demás claves en el equipo del agente.
+
+No se acepta una dirección que contenga un nombre de usuario y una contraseña. Tampoco se
+exploran las direcciones de enlace local (169.254.x.x y fe80::).
+
+Si `COMFYUI_MCP_OLLAMA_BASE_URL` está definida donde arranca comfyui-mcp, se usa esa
+dirección y el selector no puede cambiarla.
+
 ## LM Studio
 
 El panel habla LM Studio de forma nativa: elige **LM Studio** en el

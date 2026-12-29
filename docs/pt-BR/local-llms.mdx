@@ -331,6 +331,44 @@ conversa, olhe o log do orquestrador: ele avisa quando um turno enche
 [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 (dataset: [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
 
+### Ollama em outro computador
+
+1. No computador que tem o Ollama, defina `OLLAMA_HOST=0.0.0.0` e reinicie o Ollama. Sem
+   isso, o Ollama só responde ao próprio computador. Faça isso apenas em uma rede de
+   confiança: o Ollama não tem senha própria.
+2. No painel, abra o seletor de modelo, escolha **Adicionar um servidor Ollama** e cole
+   o endereço, por exemplo `gpu-box` ou `192.168.1.20`. Sem uma porta, a 11434 é tentada
+   primeiro e depois a porta web comum. Servidores com uma API no estilo da OpenAI, como
+   vLLM e LM Studio, também funcionam. Você também pode colar o endereço direto na caixa
+   de busca do seletor.
+3. Escolha um modelo. O painel muda para esse servidor e se lembra dele.
+
+**Auto**, a primeira linha de cada servidor, usa o modelo que aparece ao lado: o que já
+está carregado lá; senão, o último que você usou lá; senão, um que você fixou; senão, o
+nosso próprio modelo; senão, o menor. Ele nunca carrega um modelo acima de 20 GB que você
+não tenha escolhido. Se o servidor só tiver modelos assim, o chat avisa e mostra um botão
+para usar um deles. Se um chat em Auto usar um modelo grande porque ele já estava
+carregado, e o servidor o descarregar depois, a próxima mensagem o carrega de novo.
+
+O seletor lista os modelos de cada servidor sob o nome dele, com o que já está carregado
+em primeiro lugar. Clique no nome para alterá-lo. Os dois botões ao lado verificam o
+servidor de novo ou o removem da lista; **Desfazer** traz de volta um servidor removido.
+Um servidor desligado continua na lista, e os modelos dele voltam quando ele volta.
+
+Se um servidor pedir uma chave, **Adicionar chave** abre a entrada dele em **Chaves de
+API**, com o nome "Ollama · " e o servidor. Cada servidor tem a própria chave. O agente a
+guarda em `model-server-keys.json`, ao lado do arquivo `.env` dele, onde só você pode ler,
+e a envia apenas a esse servidor. Ela nunca é salva nas configurações do ComfyUI nem no
+navegador. Remover o servidor apaga a chave dele. Se o agente roda em um computador
+diferente do seu navegador, Chaves de API mostra só essa entrada; altere as outras chaves
+no computador do agente.
+
+Um endereço com nome de usuário e senha não é aceito. Endereços de link local
+(169.254.x.x e fe80::) também não são verificados.
+
+Se `COMFYUI_MCP_OLLAMA_BASE_URL` estiver definida onde o comfyui-mcp inicia, esse endereço
+é usado e o seletor não pode alterá-lo.
+
 ## LM Studio
 
 O painel fala LM Studio nativamente: escolha **LM Studio** no seletor de
