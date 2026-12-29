@@ -139,6 +139,17 @@ export interface NeededKey {
   refused: boolean;
 }
 
+/** Auto loads none of the server's models by itself: each is large, or doesn't show its size. */
+export interface NeededModel {
+  address: string;
+  /** The one to suggest. None when there are several and none shows its size. */
+  model?: string;
+  /** Its size in bytes. */
+  size?: number;
+  /** The agent can use no other one there. */
+  only: boolean;
+}
+
 export type AgentEvent = (
   /** Session opened/continued; `model` is the SDK-reported active model, if any. */
   | { type: "session"; sessionId: string; model?: string }

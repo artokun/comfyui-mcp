@@ -29,8 +29,9 @@ export type LocalModelState =
   | { kind: "no-tools"; installed: string[] }
   /** Only models that run on Ollama's servers. Those are never picked for the person. */
   | { kind: "cloud-only"; installed: string[] }
-  /** Only models that Auto doesn't load, because they are too large or their size isn't known. */
-  | { kind: "too-big"; installed: string[] }
+  /** Only models that Auto doesn't load, because they are too large or their size isn't known.
+   *  `offer` is the one to suggest: the smallest, or the only one. */
+  | { kind: "too-big"; installed: string[]; offer?: { model: string; size?: number } }
   /** The server didn't answer, or not in a form we know. */
   | { kind: "unknown" };
 
@@ -71,6 +72,16 @@ export function autoOrder<T extends Candidate>(models: T[], q: { lastUsed?: stri
   return models
     .filter((m) => m.loaded || named.includes(m.name) || !isLarge(m))
     .sort((a, b) => rank(a) - rank(b) || (a.size ?? Infinity) - (b.size ?? Infinity) || 0);
+}
+
+function tooBigState(models: Candidate[]): LocalModelState {
+  const [smallest] = models.filter((m) => m.size !== undefined).sort((a, b) => a.size! - b.size!);
+  const offer = smallest ?? (models.length === 1 ? models[0] : undefined);
+  return {
+    kind: "too-big",
+    installed: models.map((m) => m.name),
+    ...(offer ? { offer: { model: offer.name, ...(offer.size === undefined ? {} : { size: offer.size }) } } : {}),
+  };
 }
 
 /** Only then does this computer's memory say anything about the server's. */
@@ -165,13 +176,14 @@ export async function ollamaModelState(q: LocalModelQuery): Promise<LocalModelSt
       return installed.length ? { kind: "missing", model: q.chosen, installed } : { kind: "none" };
     }
     if (unsure) return ready(unsure);
-    const tooBig: string[] = [];
-    for (const { name: model } of large) {
+    const tooBig: Candidate[] = [];
+    for (const m of large) {
+      const { name: model } = m;
       const { capabilities } = await showOllamaModel(model, q);
-      if (!capabilities || (capabilities.includes("completion") && capabilities.includes("tools"))) tooBig.push(model);
+      if (!capabilities || (capabilities.includes("completion") && capabilities.includes("tools"))) tooBig.push(m);
       else if (capabilities.includes("completion")) chat.push(model);
     }
-    if (tooBig.length) return { kind: "too-big", installed: tooBig };
+    if (tooBig.length) return tooBigState(tooBig);
     if (cloud.length) return { kind: "cloud-only", installed: cloud };
     return chat.length ? { kind: "no-tools", installed: chat } : { kind: "none" };
   } catch (err) {
@@ -190,7 +202,7 @@ export function openaiModelState(models: ScannedModel[], q: Pick<LocalModelQuery
   const used = auto.find((m) => m.name === q.inUse) ?? auto[0];
   return used
     ? { kind: "ready", model: used.name, ...(isLarge(used) ? { big: true as const } : {}) }
-    : { kind: "too-big", installed: usable.map((m) => m.name) };
+    : tooBigState(usable);
 }
 
 /** LM Studio gives every chat model at least basic tool use, so any will do. The ones

@@ -122,7 +122,7 @@ describe("the model Ollama answers with", () => {
 
   it("is above 20 GB only when it is loaded or the person has named it", async () => {
     const giants = { "giant:200b": 120, "large:32b": 20.1, "embed:1b": 0.5 };
-    expect(await ollamaModelState(box(giants))).toEqual({ kind: "too-big", installed: ["giant:200b", "large:32b"] });
+    expect(await ollamaModelState(box(giants))).toEqual({ kind: "too-big", installed: ["giant:200b", "large:32b"], offer: { model: "large:32b", size: 20.1e9 } });
     expect(await ollamaModelState({ ...box(giants), inUse: "giant:200b" })).toMatchObject({ kind: "too-big" });
     expect(await ollamaModelState(box(giants, ["giant:200b"]))).toMatchObject({ kind: "ready", model: "giant:200b", big: true });
     expect(await ollamaModelState({ ...box(giants), lastUsed: "large:32b" })).toMatchObject({ kind: "ready", model: "large:32b" });
@@ -151,7 +151,7 @@ describe("the model Ollama answers with", () => {
   it("on a /v1 server follows the same order, and is none whose size isn't known", () => {
     const ids = (...names: string[]) => names.map((id) => ({ id }));
     expect(openaiModelState(ids("a", "b"), {})).toEqual({ kind: "too-big", installed: ["a", "b"] });
-    expect(openaiModelState(ids("a"), {})).toEqual({ kind: "too-big", installed: ["a"] });
+    expect(openaiModelState(ids("a"), {})).toEqual({ kind: "too-big", installed: ["a"], offer: { model: "a" } });
     expect(openaiModelState(ids("a", DEFAULT_OLLAMA_MODEL), {})).toMatchObject({ kind: "too-big" });
     expect(openaiModelState(ids("a", "b"), { inUse: "b" })).toMatchObject({ kind: "too-big" });
     expect(openaiModelState(ids("a", "b"), { lastUsed: "b" })).toMatchObject({ kind: "ready", model: "b" });

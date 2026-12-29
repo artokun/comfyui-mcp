@@ -1,13 +1,14 @@
 // Who may have the bridge look at a model server, how often, and where it never looks.
 //
 // The bridge asks from this computer's place in the network, and a page of any site on this
-// computer can open a connection to it. So only the panel gets an answer that says anything.
+// computer can open a connection to it. So only the panel gets an answer that says anything:
+// a page of a ComfyUI that this process works with (own-page.ts).
 
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import type { ModelServerScan } from "./model-server-scan.js";
 
-/** The frames that only the panel may send. ui-bridge.ts stamps them with their sender. */
+/** The frames that only the panel may send. */
 export const MODEL_SERVER_FRAMES: ReadonlySet<string> = new Set([
   "scan_model_server",
   "cancel_model_server_scan",
@@ -19,33 +20,6 @@ export const MODEL_SERVER_FRAMES: ReadonlySet<string> = new Set([
 
 /** What everybody else is told, about every address. Nothing is asked for it. */
 export const NO_ANSWER: ModelServerScan = { status: "unreachable", address: "", api: "ollama", models: [] };
-
-/** `http://localhost:8188` and `http://127.0.0.1:8188` are the same ComfyUI. */
-function pageOf(address: string | undefined): string | undefined {
-  try {
-    const { protocol, hostname, port } = new URL(address ?? "");
-    if (!/^https?:$/.test(protocol)) return undefined;
-    const host = /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(hostname) ? "localhost" : hostname;
-    return `${protocol}//${host}:${port || (protocol === "https:" ? 443 : 80)}`;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The ComfyUIs this bridge has worked with. Their pages are the panel's. */
-export class PanelPages {
-  private readonly pages = new Set<string>();
-  add(comfyui: string | undefined): void {
-    const page = pageOf(comfyui);
-    if (page) this.pages.add(page);
-  }
-  /** `sender` as ui-bridge.ts stamped it. */
-  has(sender: unknown): boolean {
-    if (sender === "panel") return true;
-    const page = typeof sender === "string" ? pageOf(sender) : undefined;
-    return page !== undefined && this.pages.has(page);
-  }
-}
 
 // Addresses that work on one network cable only, and those where a cloud machine gets its
 // own credentials. BlockList also sees an IPv4 address that is written as an IPv6 one.

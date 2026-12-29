@@ -327,6 +327,12 @@ pipeline are open: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun
    picker's search box.
 3. Pick a model. The panel changes to that server and remembers it.
 
+**Auto**, the first row of each server, uses the model named beside it: the one that is
+loaded there, else the one you last used there, else one you pinned, else our own
+model, else the smallest. It never loads a model above 20 GB that you haven't picked
+yourself. If the server has only such models, the chat says so and has a button to use
+one.
+
 The picker lists each server's models under its name, with a model that is already
 loaded first. Click the name to change it. The two buttons beside it scan the server
 again or remove it from the list; **Undo** brings a removed one back. A server that

@@ -217,6 +217,12 @@
       "saved": "{key} was saved for {to}. If this isn't the address you meant, correct the address and enter the key again.",
       "saved_none": "{key} was saved, but no address is set for it yet. Set the address, then enter the key again."
     },
+    "large_model": {
+      "only": "{server} has only one model for the agent, {model} ({size}). Auto doesn't load one above 20 GB unless you pick it.",
+      "only_unknown": "{server} has only one model for the agent, {model}, and doesn't say how large it is. Auto doesn't load it unless you pick it.",
+      "smallest": "{server} has only models that Auto doesn't load, because they are above 20 GB or don't show their size. The smallest is {model} ({size}). Pick one to use it.",
+      "unknown_sizes": "{server} doesn't say how large its models are, so Auto doesn't load one. Pick one in the model menu."
+    },
     "llamacpp_no_jinja": "Your llama-server is running WITHOUT `--jinja`, so tool calling is disabled — every agent action would fail. Restart it with tool support: `llama-server -m <model>.gguf --jinja -c 16384` (current builds enable jinja by default; older ones need the flag), then Disconnect → Connect.",
     "llamacpp_small_context": "Your llama-server context is {tokens} tokens (launch flag -c). The agent's tool payload wants ≥16384 — below that, long turns silently truncate. Consider restarting with `-c 16384` or higher.",
     "local_agent_resumed": "Render finished — the local agent is back. Answering your queued message now.",
@@ -225,8 +231,7 @@
       "default_missing": "{model} isn't installed in Ollama, so I'm using {used}. You can pick another one in the model menu.",
       "lmstudio_none": "LM Studio is running, but it offers no chat model. Search for artokun/gemma4-comfyui-mcp in LM Studio, download and load it, then Disconnect → Connect.",
       "missing": "The model you chose, {model}, isn't available in {server}. Pick another one in the model menu: {models}. To keep {model}, install it in {server}, then Disconnect → Connect.",
-      "no_tools": "None of the models installed in Ollama can use tools, so the agent can't work with them: {models}. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal, then Disconnect → Connect.",
-      "too_big": "Auto doesn't load a model that is larger than 20 GB or doesn't show its size, and Ollama has no other one for the agent. Pick one in the model menu: {models}."
+      "no_tools": "None of the models installed in Ollama can use tools, so the agent can't work with them: {models}. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal, then Disconnect → Connect."
     },
     "message_dropped": "The {provider} agent stopped unexpectedly twice on the message below. It isn't sent again, not even together with your next one. You can go on writing here. If you still need an answer, send it again. If the agent stops again, write the message differently or leave out its attachments.",
     "message_dropped_fresh": "The agent now also starts a new conversation, because the old one made it stop. It no longer knows what was said here before.",

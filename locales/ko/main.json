@@ -207,7 +207,6 @@
     "local_agent_resumed": "렌더가 끝나 로컬 에이전트가 돌아왔습니다. 대기 중이던 메시지에 지금 답변합니다.",
     "local_model": {
       "cloud_only": "Ollama에 클라우드 모델만 있습니다: {models}. 채팅 내용이 Ollama 서버로 전송되므로 자동으로 선택하지 않습니다. 모델 메뉴에서 선택하거나, 로컬 모델을 쓰려면 터미널에서 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 를 실행한 다음 연결 해제 → 연결을 누르세요.",
-      "too_big": "자동은 20GB보다 크거나 크기를 알 수 없는 모델을 불러오지 않으며, Ollama에 에이전트가 쓸 수 있는 다른 모델이 없습니다. 모델 메뉴에서 선택하세요: {models}.",
       "default_missing": "{model}이(가) Ollama에 설치되어 있지 않아 {used}을(를) 사용합니다. 모델 메뉴에서 다른 모델을 선택할 수 있습니다.",
       "lmstudio_none": "LM Studio가 실행 중이지만 채팅 모델이 없습니다. LM Studio에서 artokun/gemma4-comfyui-mcp를 검색해 다운로드하고 로드한 다음 연결 해제 → 연결을 누르세요.",
       "missing": "선택한 모델 {model}을(를) {server}에서 사용할 수 없습니다. 모델 메뉴에서 다른 모델을 선택하세요: {models}. {model}을(를) 계속 쓰려면 {server}에 설치한 다음 연결 해제 → 연결을 누르세요.",
@@ -295,6 +294,12 @@
     "server_key": {
       "missing": "{server}에 키가 필요합니다. API 키에서 추가하세요.",
       "refused": "{server}에서 저장된 키를 받아들이지 않습니다. API 키에서 올바른 키를 입력하세요."
+    },
+    "large_model": {
+      "only": "{server}에서 에이전트가 쓸 수 있는 모델은 {model}({size})뿐입니다. 자동은 직접 선택하지 않은 20GB 초과 모델을 불러오지 않습니다.",
+      "only_unknown": "{server}에서 에이전트가 쓸 수 있는 모델은 {model}뿐인데 크기를 알 수 없습니다. 자동은 직접 선택하지 않으면 이 모델을 불러오지 않습니다.",
+      "smallest": "{server}에는 자동이 불러오지 않는 모델만 있습니다. 20GB보다 크거나 크기를 알 수 없기 때문입니다. 가장 작은 모델은 {model}({size})입니다. 사용할 모델을 선택하세요.",
+      "unknown_sizes": "{server}에서 모델 크기를 알려 주지 않아 자동이 아무것도 불러오지 않습니다. 모델 메뉴에서 선택하세요."
     }
   }
 }

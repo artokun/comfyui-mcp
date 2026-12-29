@@ -55,7 +55,7 @@ import {
   openAiAudioFormat,
   tooManyAudioText,
 } from "./audio-attachment.js";
-import { OLLAMA_CAPABILITIES, stampTurn, type NeededKey } from "./agent-backend.js";
+import { OLLAMA_CAPABILITIES, stampTurn, type NeededKey, type NeededModel } from "./agent-backend.js";
 import type { GeminiMcpServerSpec } from "./gemini-backend.js";
 import { resolvePrompt } from "../services/prompt-overrides.js";
 import { asRateLimitError, sanitizeDetail, sendWithRateLimitRetry } from "./rate-limit.js";
@@ -92,6 +92,12 @@ export class ServerKeyError extends Error {
     super(`${needsKey.address} ${needsKey.refused ? "doesn't accept its key" : "asks for a key"}.`);
   }
 }
+/** Auto may load none of the server's models. `needsModelSay` is what the person reads. */
+export class NeedsModelError extends Error {
+  constructor(readonly needsModel: NeededModel) {
+    super(`Auto loads none of the models at ${needsModel.address} by itself.`);
+  }
+}
 export const NO_ADDRESS = "No address is set for this endpoint.";
 
 /** A chat holds what the person wrote, so it goes to the address they set and to no other.
@@ -126,6 +132,9 @@ export interface OllamaBackendDeps {
   apiKey?: string | (() => string | undefined);
   /** Each server has its own key under API Keys (services/model-server-keys.ts). */
   keyPerServer?: boolean;
+  /** On Auto: asked at the start, because the server may have changed since `model` was
+   *  settled. The model to use, or what the person has to decide. */
+  autoModel?: () => Promise<string | NeededModel | undefined>;
   comfyuiUrl?: string;
   /** Re-read before every attempt, including a retry that waited on a rate limit. */
   isBlind?: () => boolean;
@@ -1247,6 +1256,9 @@ export class OllamaBackend implements AgentBackend {
           : `Ollama is not reachable at ${this.host} (${msgOf(err)}). Start it with \`ollama serve\` (install: https://ollama.com/download), then \`ollama pull ${this.model}\` — our gemma4 fine-tuned on the comfyui-mcp tool suite (free, runs locally; \`:e2b\` fits ~2 GB VRAM, \`:e4b\` ~3.5 GB, \`:12b\` ~8 GB).`,
       );
     }
+    const auto = await this.deps.autoModel?.();
+    if (typeof auto === "object") throw new NeedsModelError(auto);
+    if (auto) this.model = auto;
     await this.connectTools();
     this.prepared = true;
     this.announcePreparedToolSurface(version);

@@ -41,7 +41,7 @@ import {
   type PreviewLedger,
 } from "./preview-budget.js";
 import type { SessionStore } from "./session-store.js";
-import type { AgentBackend, AgentEvent, AssistantUsage, NeededKey, NeutralTurn } from "./agent-backend.js";
+import type { AgentBackend, AgentEvent, AssistantUsage, NeededKey, NeededModel, NeutralTurn } from "./agent-backend.js";
 import { type AudioRef, dedupeAudioRefs, noAudioPartText } from "./audio-attachment.js";
 import { runErrorNotice } from "./cli-remedy.js";
 import { stoppedMidActionSay } from "./start-failure-notice.js";
@@ -2743,7 +2743,7 @@ export interface PanelAgentManagerOptions {
    * down every other tab. When absent, the manager falls back to a generic
    * onSay notice (still per-tab, still no fatal escalation).
    */
-  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean, unread: boolean, needsKey?: NeededKey) => void;
+  onStartFailure?: (tabId: string, message: string, updateIncomplete: boolean, unread: boolean, needs?: { needsKey?: NeededKey; needsModel?: NeededModel }) => void;
   /** npm may be replacing our files. Undefined when they are fine; otherwise settles once they are, or rejects. */
   waitForFiles?: () => Promise<void> | undefined;
   /** An agent is waiting for that. */
@@ -3870,8 +3870,9 @@ export class PanelAgentManager {
         // orchestrator's composite-key → panel-tab split reaches the tab that
         // owns the agent NOW, even after a rebind (issue #255).
         if (this.opts.onStartFailure) {
-          const { needsKey } = err as { needsKey?: NeededKey };
-          this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError, pending.length > 0, ...(needsKey ? [needsKey] as const : []));
+          const { needsKey, needsModel } = err as { needsKey?: NeededKey; needsModel?: NeededModel };
+          const needs = needsKey || needsModel ? [{ needsKey, needsModel }] as const : [];
+          this.opts.onStartFailure(key, m, err instanceof PackageIncompleteError, pending.length > 0, ...needs);
         } else this.opts.onSay(key, `⚠️ The panel agent could not start: ${m}`);
         // Insurance, not correctness: every current backend self-cleans when
         // prepare() throws, but that's per-backend convention — stop() makes

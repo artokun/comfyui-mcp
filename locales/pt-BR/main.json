@@ -207,7 +207,6 @@
     "local_agent_resumed": "Renderização concluída — o agente local voltou. Vou responder agora à sua mensagem que estava na fila.",
     "local_model": {
       "cloud_only": "O Ollama só tem modelos na nuvem: {models}. Eles enviam seu chat para os servidores do Ollama, por isso nenhum é escolhido por você. Escolha um no menu de modelos ou execute `ollama pull artokun/gemma4-comfyui-mcp:e4b` em um terminal para ter um local; depois Desconectar → Conectar.",
-      "too_big": "O Auto não carrega um modelo com mais de 20 GB ou que não mostre o tamanho, e o Ollama não tem outro para o agente. Escolha um no menu de modelos: {models}.",
       "default_missing": "{model} não está instalado no Ollama, então estou usando {used}. Você pode escolher outro no menu de modelos.",
       "lmstudio_none": "O LM Studio está em execução, mas não oferece nenhum modelo de chat. Procure artokun/gemma4-comfyui-mcp no LM Studio, baixe e carregue o modelo; depois Desconectar → Conectar.",
       "missing": "O modelo que você escolheu, {model}, não está disponível no {server}. Escolha outro no menu de modelos: {models}. Para continuar com {model}, instale-o no {server}; depois Desconectar → Conectar.",
@@ -295,6 +294,12 @@
     "server_key": {
       "missing": "{server} pede uma chave. Adicione-a em Chaves de API.",
       "refused": "{server} não aceita a chave salva. Digite a correta em Chaves de API."
+    },
+    "large_model": {
+      "only": "{server} só tem um modelo para o agente: {model} ({size}). O Auto não carrega um com mais de 20 GB, a menos que você o escolha.",
+      "only_unknown": "{server} só tem um modelo para o agente, {model}, e não mostra o tamanho dele. O Auto não o carrega, a menos que você o escolha.",
+      "smallest": "{server} só tem modelos que o Auto não carrega, porque passam de 20 GB ou não mostram o tamanho. O menor é {model} ({size}). Escolha um para usá-lo.",
+      "unknown_sizes": "{server} não mostra o tamanho dos modelos, então o Auto não carrega nenhum. Escolha um no menu de modelos."
     }
   }
 }

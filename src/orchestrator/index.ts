@@ -301,7 +301,7 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, messageDroppedSay, missingKeySay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, missingKeySay, needsModelSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
 import { readyBannerText, ReadyBanners, whileInUse } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
@@ -310,7 +310,7 @@ import { codexRequiredTools, resolveHttpLaneComfyToolMode } from "./http-backend
 import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
-import type { AgentBackend, BackendId, NeededKey } from "./agent-backend.js";
+import type { AgentBackend, BackendId, NeededKey, NeededModel } from "./agent-backend.js";
 import { DshBackend } from "./dsh-backend.js";
 import { turnErrorMessage as dshErrorMessage } from "./dsh-errors.js";
 import { readComfyuiCrashLog, formatCrashNote, formatNoCrashSignatureNote } from "../services/crash-log.js";
@@ -348,7 +348,7 @@ import {
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
 import { chosenOllamaBaseUrl, normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
-import { MODEL_SERVER_FRAMES, PanelPages } from "../services/model-server-gate.js";
+import { MODEL_SERVER_FRAMES } from "../services/model-server-gate.js";
 import { modelServerFrames } from "./model-server-frames.js";
 import { modelServerId, noteModelServerKey, onModelServerKeyChanged } from "../services/model-server-keys.js";
 import {
@@ -2272,6 +2272,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     noteModelServerKey(needed.address, needed.refused ? "refused" : "missing");
     pushSayToConversation(key, (locale) => missingKeySay(needed, locale), { needs_key: { ...needed, held } });
   };
+  /** The same for a model that Auto doesn't load by itself. */
+  const sayNeedsModel = (key: string, needed: NeededModel, held: boolean): void =>
+    pushSayToConversation(key, (locale) => needsModelSay(needed, locale), { needs_model: { ...needed, held } });
   // The REAL tab ids participating in the conversation that `originTab` belongs
   // to — used when a conversation BOUNDARY (New chat / resume switch / rewind)
   // must close every participating tab's journaled tickets, not just the
@@ -2875,6 +2878,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         comfyuiUrl,
         isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
+        autoModel: () => autoModelAtStart(key),
         ...ollamaDeps(),
       });
     }
@@ -3218,7 +3222,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // dropped the dead agent, so fixing the key and Disconnect → Connect (or
     // just re-sending) retries cleanly. This must NOT self-exit — a bad
     // moonshot key was killing healthy sessions on every other provider.
-    onStartFailure: (key, message, updateIncomplete, unread, needsKey) => {
+    onStartFailure: (key, message, updateIncomplete, unread, { needsKey, needsModel } = {}) => {
       // Frame construction (hint selection via the key-provider registry,
       // composite-key split, say + degraded ack + turn:done) lives in
       // start-failure-notice.ts so it is unit-testable (issue #255). #884: the
@@ -3239,6 +3243,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             noAddressSaid.add(key);
           }
           if (needsKey) sayMissingKey(key, needsKey, unread);
+          else if (needsModel) sayNeedsModel(key, needsModel, unread);
           else if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
           else pushSayToConversation(key, (locale) => startFailureSay(backend, message, locale));
         } else {
@@ -4241,6 +4246,39 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     manager.restartForProviderKey(key);
   }
 
+  const neededModel = (state: LocalModelState): NeededModel | undefined =>
+    state.kind === "too-big"
+      ? { address: ollamaAt(), ...state.offer, only: state.installed.length === 1 }
+      : undefined;
+
+  /** An agent starts on Auto. Unless the model is settled, the server is asked once more: it
+   *  may have been off, or the large model that was loaded may be gone from its memory. */
+  async function autoModelAtStart(key: string): Promise<string | NeededModel | undefined> {
+    if (manager.modelOverrideFor(key) ?? ollamaModelChoice) return undefined;
+    const at = ollamaAt();
+    const before = localModels.get("ollama");
+    if (before?.kind === "ready" && !before.big && ollamaSettledAt === at) return undefined;
+    const state = await localModelState("ollama", undefined);
+    if (at !== ollamaAt() || state.kind === "unknown") return undefined;
+    localModels.set("ollama", state);
+    ollamaSettledAt = at;
+    if (state.kind === "ready") ollamaModel = state.model;
+    for (const { tab_id } of bridge.tabs()) if (backendForTab(tab_id) === "ollama") pushModels(tab_id);
+    return state.kind === "ready" ? state.model : neededModel(state);
+  }
+
+  /** What Auto would use on a server that was just looked at. Null when it would use none. */
+  async function autoModelOf({ address, api, models }: import("../services/model-server-scan.js").ModelServerScan, timeoutMs: number): Promise<string | null | undefined> {
+    const settings = getAgentSettings();
+    const q = {
+      chosen: process.env.COMFYUI_MCP_OLLAMA_MODEL || undefined,
+      lastUsed: settings.ollamaLastModels?.[modelServerId(address) ?? ""],
+      preferred: settings.preferredModels,
+    };
+    const state = api === "ollama" ? await ollamaModelState({ address, ...q, timeoutMs }) : openaiModelState(models, q);
+    return state.kind === "ready" ? state.model : state.kind === "unknown" ? undefined : null;
+  }
+
   /** For Auto, which goes back to it. A large one counts only if the person picked it by name:
    *  Auto may use one that is loaded, but never load it. */
   function rememberOllamaModel(key: string): void {
@@ -4293,6 +4331,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   /** Tell a tab why its local server can't answer yet. False when it can. */
   function sayLocalModelProblem(tabId: string, backend: string, state: LocalModelState | undefined): boolean {
     if (!state || state.kind === "ready" || state.kind === "unknown") return false;
+    const needed = neededModel(state);
+    if (needed) {
+      bridge.push({ type: "say", text: needsModelSay(needed, bridge.tabLocale(tabId)), needs_model: { ...needed, held: false } }, tabId);
+      return true;
+    }
     const locale = bridge.tabLocale(tabId);
     const server = backend === "ollama" ? "Ollama" : "LM Studio";
     // A long list belongs in the model menu, not in the chat.
@@ -4305,8 +4348,6 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       ? trFor(locale, "say.local_model.no_tools", "None of the models installed in Ollama can use tools, so the agent can't work with them: {models}. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal, then Disconnect → Connect.", { models })
       : state.kind === "cloud-only"
       ? trFor(locale, "say.local_model.cloud_only", "Ollama only has cloud models: {models}. They send your chat to Ollama's servers, so none is picked for you. Choose one in the model menu, or run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal for a local one, then Disconnect → Connect.", { models })
-      : state.kind === "too-big"
-      ? trFor(locale, "say.local_model.too_big", "Auto doesn't load a model that is larger than 20 GB or doesn't show its size, and Ollama has no other one for the agent. Pick one in the model menu: {models}.", { models })
       : backend === "ollama"
       ? trFor(locale, "say.degraded.ollama_no_model", "Ollama is running, but it has no model yet. Run `ollama pull artokun/gemma4-comfyui-mcp:e4b` in a terminal (`:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
       : trFor(locale, "say.local_model.lmstudio_none", "LM Studio is running, but it offers no chat model. Search for artokun/gemma4-comfyui-mcp in LM Studio, download and load it, then Disconnect → Connect.");
@@ -4623,16 +4664,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const loginGoesTo = (address: string): boolean =>
     configuredComfyuiLogin().length > 0 && configuredComfyuiLogin().every((name) => mayCarry(name, address));
   const earlyRedirects: Array<[from: string, to: string, signIn: boolean]> = [];
-  /** Whose pages may have model servers looked at, and forgotten. */
-  const panelPages = new PanelPages();
-  panelPages.add(getComfyUIBaseUrl());
-  onComfyuiTargetChanged((url) => panelPages.add(url));
-  /** The last hello may still be on its way to another ComfyUI. */
-  let retargeting: Promise<unknown> = Promise.resolve();
+  /** The last change of the model or the effort. */
+  let optionsApplied: Promise<unknown> = Promise.resolve();
   const modelServerFrame = modelServerFrames({
-    pages: panelPages,
-    settled: () => retargeting,
-    push: (frame, tabId) => void bridge.push(frame, tabId),
+    autoModelOf,
     forgotten: (address) => {
       const { [modelServerId(address) ?? ""]: gone, ...ollamaLastModels } = getAgentSettings().ollamaLastModels ?? {};
       if (gone) setAgentSettings({ ollamaLastModels });
@@ -5018,7 +5053,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       if ((event as { address_confirmed?: unknown }).address_confirmed === true && typeof helloUrl === "string") {
         confirmAddress([...COMFYUI_LOGIN, COMFYUI_PAIRING], helloUrl.trim());
       }
-      void trackWork(() => (retargeting = retargetFromHello(helloUrl, panelTab)));
+      void trackWork(() => retargetFromHello(helloUrl, panelTab));
       // Re-advertise the secure bridge on EVERY hello, not just when the URL
       // changes: advertiseBridge's own retries are short (~3s) and can race a
       // pod-side ComfyUI restart, permanently leaving the pod's stored bridge
@@ -6383,7 +6418,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           : isEffort(event.effort)
             ? event.effort
             : undefined;
-      void trackWork(async () => {
+      optionsApplied = trackWork(async () => {
         const picked = manager.modelOverrideFor(sharedKeyFor("ollama")) ?? ollamaModelChoice;
         if (event.auto === true && picked && backendForTab(tabId) === "ollama") {
           dropOllamaPick();
@@ -6854,13 +6889,22 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    if (MODEL_SERVER_FRAMES.has(event.type)) return void trackWork(async () => modelServerFrame(event));
+    // They reveal what runs in this network and change saved keys, so they need the own page.
+    if (MODEL_SERVER_FRAMES.has(event.type)) {
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => modelServerFrame(asker, event));
+      return;
+    }
 
-    // "Send again", after a start failed on a missing key.
+    // "Send again", after a start failed on a missing key or on the choice of a model.
     if (event.type === "send_held" && event.tab_id) {
-      // False when this process holds nothing, as after a restart: the panel then sends it itself.
-      const sent = manager.sendHeld(agentKeyFor(event.tab_id));
-      bridge.push({ type: "held_sent", sent, ...(typeof event.cid === "string" ? { cid: event.cid } : {}) }, event.tab_id);
+      const tabId = event.tab_id;
+      // The model that was picked with the same click comes first.
+      void trackWork(() => optionsApplied.then(() => {
+        // False when this process holds nothing, as after a restart: the panel then sends it itself.
+        const sent = manager.sendHeld(agentKeyFor(tabId));
+        bridge.push({ type: "held_sent", sent, ...(typeof event.cid === "string" ? { cid: event.cid } : {}) }, tabId);
+      }));
       return;
     }
 

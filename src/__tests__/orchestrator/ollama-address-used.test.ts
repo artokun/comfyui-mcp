@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listAgents } from "../../orchestrator/list-agents.js";
-import type { BackendStartOptions, NeutralTurn } from "../../orchestrator/agent-backend.js";
+import type { BackendStartOptions, NeededModel, NeutralTurn } from "../../orchestrator/agent-backend.js";
 import { OllamaBackend } from "../../orchestrator/ollama-backend.js";
 import { unloadOllamaForRender, warmOllama } from "../../services/ollama-vram.js";
 import { setAgentSettings } from "../../services/panel-settings.js";
@@ -174,5 +174,38 @@ describe("a server that asks for a key", () => {
     const events = [];
     for await (const ev of backend("http://gpu-box:8000/v1", "openai", "made-up").run({ channel: channel() } as BackendStartOptions)) events.push(ev);
     expect(events.find((ev) => ev.type === "error")).toMatchObject({ needsKey: { address: "http://gpu-box:8000/v1", refused: true } });
+  });
+});
+
+describe("on Auto", () => {
+  const backend = (autoModel: () => Promise<string | NeededModel | undefined>) =>
+    new OllamaBackend({ host: "http://gpu-box:11434", model: "before:1b", autoModel, historyDir: home, connectToolClients: async () => ({}) });
+  const asked: string[] = [];
+  beforeEach(() => {
+    asked.length = 0;
+    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
+      if (init?.body) asked.push(`${new URL(url).pathname} ${(JSON.parse(String(init.body)) as { model?: string }).model}`);
+      if (url.endsWith("/api/version")) return Response.json({ version: "0.40.25" });
+      return new Response(`${JSON.stringify({ message: { role: "assistant", content: "hello" }, done: true })}\n`);
+    }) as typeof fetch);
+  });
+  async function* channel(): AsyncGenerator<NeutralTurn> {
+    yield { text: "hello" } as NeutralTurn;
+  }
+
+  it("asks no model for an answer when Auto may load none, and says which one there is", async () => {
+    const needsModel = { address: "http://gpu-box:11434", model: "large:32b", size: 35e9, only: true };
+    await expect(backend(async () => needsModel).prepare()).rejects.toMatchObject({ needsModel });
+    expect(asked).toEqual([]);
+  });
+
+  it("starts with the model that the server has now", async () => {
+    // Claude's default comes along when the person picked nothing.
+    const run = backend(async () => "small:3b").run({ channel: channel(), model: "claude-opus-5-6" } as BackendStartOptions);
+    for await (const _event of run);
+    expect(asked.filter((a) => a.startsWith("/api/chat"))).toEqual(["/api/chat small:3b"]);
+    asked.length = 0;
+    for await (const _event of backend(async () => undefined).run({ channel: channel() } as BackendStartOptions));
+    expect(asked.filter((a) => a.startsWith("/api/chat"))).toEqual(["/api/chat before:1b"]);
   });
 });

@@ -207,7 +207,6 @@
     "local_agent_resumed": "Render terminado — el agente local ha vuelto. Respondo ahora a tu mensaje en cola.",
     "local_model": {
       "cloud_only": "Ollama solo tiene modelos en la nube: {models}. Envían tu chat a los servidores de Ollama, por eso no se elige ninguno por ti. Elige uno en el menú de modelos o ejecuta `ollama pull artokun/gemma4-comfyui-mcp:e4b` en una terminal para tener uno local; después Desconectar → Conectar.",
-      "too_big": "Auto no carga un modelo de más de 20 GB ni uno que no indique su tamaño, y Ollama no tiene otro para el agente. Elige uno en el menú de modelos: {models}.",
       "default_missing": "{model} no está instalado en Ollama, así que uso {used}. Puedes elegir otro en el menú de modelos.",
       "lmstudio_none": "LM Studio está en marcha, pero no ofrece ningún modelo de chat. Busca artokun/gemma4-comfyui-mcp en LM Studio, descárgalo y cárgalo; después Desconectar → Conectar.",
       "missing": "El modelo que elegiste, {model}, no está disponible en {server}. Elige otro en el menú de modelos: {models}. Para seguir con {model}, instálalo en {server} y luego Desconectar → Conectar.",
@@ -295,6 +294,12 @@
     "server_key": {
       "missing": "{server} pide una clave. Añádela en Claves de API.",
       "refused": "{server} no acepta la clave guardada. Introduce la correcta en Claves de API."
+    },
+    "large_model": {
+      "only": "{server} solo tiene un modelo para el agente: {model} ({size}). Auto no carga uno de más de 20 GB si no lo eliges tú.",
+      "only_unknown": "{server} solo tiene un modelo para el agente, {model}, y no indica su tamaño. Auto no lo carga si no lo eliges tú.",
+      "smallest": "{server} solo tiene modelos que Auto no carga, porque superan los 20 GB o no indican su tamaño. El más pequeño es {model} ({size}). Elige uno para usarlo.",
+      "unknown_sizes": "{server} no indica el tamaño de sus modelos, así que Auto no carga ninguno. Elige uno en el menú de modelos."
     }
   }
 }

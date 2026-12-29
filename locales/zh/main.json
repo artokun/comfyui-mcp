@@ -207,7 +207,6 @@
     "local_agent_resumed": "渲染完成，本地智能体回来了。现在回答你排队中的消息。",
     "local_model": {
       "cloud_only": "Ollama 中只有云端模型：{models}。它们会把你的聊天内容发送到 Ollama 的服务器，因此不会自动替你选择。请在模型菜单中选择一个，或在终端运行 `ollama pull artokun/gemma4-comfyui-mcp:e4b` 安装本地模型，然后依次“断开连接”→“连接”。",
-      "too_big": "“自动”不会加载大于 20 GB 或未显示大小的模型，而 Ollama 中没有其他可供智能体使用的模型。请在模型菜单中选择一个：{models}。",
       "default_missing": "Ollama 中没有安装 {model}，因此我使用 {used}。你可以在模型菜单中另选一个。",
       "lmstudio_none": "LM Studio 正在运行，但没有提供任何聊天模型。请在 LM Studio 中搜索 artokun/gemma4-comfyui-mcp，下载并加载，然后依次“断开连接”→“连接”。",
       "missing": "你选择的模型 {model} 在 {server} 中不可用。请在模型菜单中另选一个：{models}。若要继续使用 {model}，请在 {server} 中安装它，然后依次“断开连接”→“连接”。",
@@ -295,6 +294,12 @@
     "server_key": {
       "missing": "{server} 需要密钥。请在“API 密钥”中添加。",
       "refused": "{server} 不接受已保存的密钥。请在“API 密钥”中输入正确的密钥。"
+    },
+    "large_model": {
+      "only": "{server} 只有一个可供智能体使用的模型：{model}（{size}）。除非您亲自选择，否则“自动”不会加载大于 20 GB 的模型。",
+      "only_unknown": "{server} 只有一个可供智能体使用的模型 {model}，但未显示其大小。除非您亲自选择，否则“自动”不会加载它。",
+      "smallest": "{server} 只有“自动”不会加载的模型，因为它们大于 20 GB 或未显示大小。最小的是 {model}（{size}）。请选择一个来使用。",
+      "unknown_sizes": "{server} 未显示其模型的大小，因此“自动”不会加载任何模型。请在模型菜单中选择一个。"
     }
   }
 }
