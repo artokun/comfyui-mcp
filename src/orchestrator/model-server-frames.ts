@@ -7,7 +7,7 @@ import { clearModelServerKey, forgetModelServer, hasKeyEntry, keyEntries, modelS
 import type { ModelServerScan } from "../services/model-server-scan.js";
 import { maskSecret } from "../services/panel-secrets.js";
 import { scanOllamaServer } from "../services/provider-keys.js";
-import { ownPage } from "../services/own-page.js";
+import { isOwnPage } from "../services/own-page.js";
 import type { PanelAsker, PanelEvent } from "../services/ui-bridge.js";
 import { logger } from "../utils/logger.js";
 
@@ -63,7 +63,7 @@ export function modelServerFrames(deps: {
     if (event.type === "cancel_model_server_scan") return running.get(id)?.abort();
     const stop = new AbortController();
     if (event.type === "scan_model_server") running.set(id, stop);
-    const allowed = !!(await ownPage(asker.origin, deps.originWaitMs));
+    const allowed = await isOwnPage(asker.origin, deps.originWaitMs);
 
     if (event.type === "scan_model_server") {
       const found = allowed ? await queue.run(() => look(address, stop.signal), stop.signal) : undefined;

@@ -268,7 +268,7 @@ describe("the CivitAI sign-in", () => {
   it("is enough without a saved token", async () => {
     expect((await get([file(ZIP)])).bytes?.equals(ZIP)).toBe(true);
     const { err } = await get([refused(), refused()]);
-    expect(err.code).toBe("auth_required");
+    expect(err.code).toBe("signin_refused");
     expect(err.message).toContain("the CivitAI sign-in");
     expect(err.message).not.toContain("token");
   });

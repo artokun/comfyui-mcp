@@ -39,8 +39,8 @@ export type CivitaiVersionFileErrorCode =
   | "bad_request"
   | "disabled"
   | "no_token"
-  | "token_withheld"
   | "auth_required"
+  | "signin_refused"
   | "too_large"
   | "http_error"
   | "unreachable";
@@ -72,8 +72,6 @@ export interface CivitaiVersionFileDeps {
   signIn?: () => Promise<string | undefined>;
   /** The saved token; read from the credential store when omitted. */
   token?: string;
-  /** The page that asks may not use the saved token. */
-  withholdToken?: boolean;
   fetchImpl?: typeof fetch;
   /** DNS check for a redirect target; injectable so tests need no network. */
   resolvesPublic?: (host: string) => Promise<void>;
@@ -178,8 +176,7 @@ export async function fetchCivitaiVersionFile(
     unread = err; // the saved token may still do
   }
   // Captured ONCE: the getter re-reads the credential store on every access.
-  const saved = (deps.token ?? config.civitaiApiToken)?.trim();
-  const token = deps.withholdToken ? undefined : saved;
+  const token = (deps.token ?? config.civitaiApiToken)?.trim();
   const ways: Credential[] = [];
   if (access) {
     // The site the sign-in's other calls go to, asked the same way.
@@ -206,16 +203,11 @@ export async function fetchCivitaiVersionFile(
     });
   } catch (err) {
     if (!(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
+    // Its own code without a saved token, so nobody is sent to replace one.
+    if (refused && !token) throw new CivitaiVersionFileError("signin_refused", 401, refused.message);
     if (refused) throw refused;
     if (unread) {
       throw new CivitaiVersionFileError("http_error", 500, "the CivitAI sign-in could not be read or renewed");
-    }
-    if (saved && !token) {
-      throw new CivitaiVersionFileError(
-        "token_withheld",
-        401,
-        "there is no CivitAI sign-in for this page, and the saved token is used only with the ComfyUI that comfyui-mcp started with",
-      );
     }
     throw new CivitaiVersionFileError(
       "no_token",
