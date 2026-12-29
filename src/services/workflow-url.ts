@@ -1,5 +1,7 @@
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { unreachableHostMessage, ValidationError } from "../utils/errors.js";
+import { isSpecialUse, innerIpv4 } from "../utils/special-address.js";
 import { guardedDispatcher } from "./outbound-url-guard.js";
 import { logger } from "../utils/logger.js";
 
@@ -117,11 +119,18 @@ export function assertSafeUrl(rawUrl: string): URL {
   return u;
 }
 
-/**
- * True for hostnames/IPs that point at the local machine or a private network.
- * Exported for unit testing.
- */
+/** True for every host that a fetch from the internet must not go to: the local machine, a
+ *  private network, or an address for a special use. */
 export function isBlockedHost(host: string): boolean {
+  if (isLocalHost(host)) return true;
+  const ip = host.includes(":") ? canonicalIpv6Host(host.replace(/^\[|\]$/g, "")) : host;
+  const inside = innerIpv4(ip);
+  if (inside) return isBlockedHost(inside);
+  return (ip.includes(":") || isIP(ip) === 4) && isSpecialUse(ip);
+}
+
+/** True for hostnames/IPs that point at the local machine or a private network. */
+export function isLocalHost(host: string): boolean {
   if (!host) return true;
 
   // Hostname-based internal names.
@@ -144,18 +153,7 @@ export function isBlockedHost(host: string): boolean {
       const lo = Number.parseInt(mapped[2], 16);
       return isBlockedIpv4(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
     }
-    const groups = ipv6Groups(low);
-    if (!groups) return true; // malformed → reject
-    const [a, b, c, d, e, f, g, h16] = groups;
-    // NAT64 64:ff9b::/96 is how an IPv6-only network reaches every IPv4 site, so the
-    // address inside decides. The local-use prefix next to it is private.
-    if (a === 0x64 && b === 0xff9b) {
-      return c !== 0 || d !== 0 || e !== 0 || f !== 0 || isBlockedIpv4(`${g >> 8}.${g & 255}.${h16 >> 8}.${h16 & 255}`);
-    }
-    if (a === 0x2002) return true; // 6to4
-    if (a === 0x2001 && b === 0) return true; // Teredo
-    if (a >= 0xff00) return true; // multicast
-    return groups.slice(0, 6).every((n) => n === 0); // ::/96, the old IPv4-compatible form
+    return false;
   }
 
   // IPv4 literal.
@@ -175,18 +173,6 @@ function canonicalIpv6Host(host: string): string {
   }
 }
 
-/** The eight groups of a canonical IPv6 address, or undefined when it is none. */
-function ipv6Groups(low: string): number[] | undefined {
-  const [head, tail, more] = low.split("::");
-  if (more !== undefined) return undefined;
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  const gap = 8 - left.length - right.length;
-  if (tail === undefined ? gap !== 0 : gap < 1) return undefined;
-  const groups = [...left, ...Array<string>(gap).fill("0"), ...right];
-  return groups.every((g) => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map((g) => Number.parseInt(g, 16)) : undefined;
-}
-
 function isBlockedIpv4(ip: string): boolean {
   const parts = ip.split(".").map(Number);
   if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n > 255)) {
@@ -198,8 +184,6 @@ function isBlockedIpv4(ip: string): boolean {
   if (a === 192 && b === 168) return true; // private
   if (a === 172 && b >= 16 && b <= 31) return true; // private
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking 198.18.0.0/15
-  if (a >= 224) return true; // multicast 224/4, reserved 240/4, broadcast
   return false;
 }
 
@@ -233,6 +217,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 export async function assertHostResolvesSafe(
   host: string,
   timeoutMs: number = DEFAULT_DNS_TIMEOUT_MS,
+  blocked: (host: string) => boolean = isBlockedHost,
 ): Promise<void> {
   let results: Array<{ address: string }>;
   try {
@@ -253,7 +238,7 @@ export async function assertHostResolvesSafe(
   }
 
   for (const r of results) {
-    if (isBlockedHost(r.address)) {
+    if (blocked(r.address)) {
       throw new ValidationError(
         `Refusing to fetch "${host}" — it resolves to internal/private address ` +
           `${r.address} (SSRF guard / DNS-rebinding protection).`,
