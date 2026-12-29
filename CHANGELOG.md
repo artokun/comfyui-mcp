@@ -12,6 +12,9 @@ All notable changes to this project are documented here. This project adheres to
 - An Ollama address that ends in `/v1` no longer stops the agent after a model is picked in the panel's picker. The server's address, its API and the model now change together, and settings saved in that state correct themselves at start. When the address is fixed where ComfyUI-MCP starts, a pick on another server is declined with one sentence in the chat. (#3214)
 - An Ollama on another computer, given by host name, is recognised as such when ComfyUI runs on the same computer as ComfyUI-MCP, so chats no longer wait for a render there. When the name can't be looked up, chats wait as before.
 
+### Release
+- ComfyUI-MCP and the panel share the version number 1.3.3. (#3216)
+
 ## [1.3.2] - 2026-12-28
 
 ### MCP
