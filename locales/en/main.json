@@ -105,6 +105,7 @@
       "badge_set": "set · {masked}",
       "badge_unset": "not set",
       "close": "Close",
+      "get_key": "Get API key",
       "load_failed": "Could not load status — reconnect the panel.",
       "paste_key": "Paste key…",
       "privacy": "Stored locally, per instance. Values never leave this machine.",

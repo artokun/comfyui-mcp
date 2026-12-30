@@ -105,6 +105,7 @@
       "badge_set": "définie · {masked}",
       "badge_unset": "non définie",
       "close": "Fermer",
+      "get_key": "Obtenir une clé API",
       "load_failed": "Impossible de charger l'état — reconnectez le panneau.",
       "paste_key": "Collez la clé…",
       "privacy": "Stocké localement, par instance. Les valeurs ne quittent jamais cette machine.",

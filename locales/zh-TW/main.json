@@ -105,6 +105,7 @@
       "badge_set": "已設定 · {masked}",
       "badge_unset": "未設定",
       "close": "關閉",
+      "get_key": "取得 API 金鑰",
       "load_failed": "無法載入狀態 —— 請重新連線面板。",
       "paste_key": "貼上金鑰…",
       "privacy": "依執行個體儲存在本機。這些值絕不會離開這台機器。",

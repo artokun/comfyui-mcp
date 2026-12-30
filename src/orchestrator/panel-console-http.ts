@@ -440,7 +440,7 @@ const CREDENTIALS_PRIVACY_EN = "Stored locally, per instance. Values never leave
 const UNAUTHORIZED_EN = "Unauthorized — reconnect the panel.";
 
 function credentialsHtml(
-  slots: { id: string; label: string; help?: string }[],
+  slots: { id: string; label: string; help?: string; keyUrl?: string }[],
   consoleUrl: string,
   token: string,
   negotiatedLocale: Locale,
@@ -449,10 +449,16 @@ function credentialsHtml(
   // words a catalog might legitimately leave as-is. See renderedLocale.
   const locale = renderedLocale(negotiatedLocale, "console.credentials.privacy", CREDENTIALS_PRIVACY_EN);
   const t = pageT(locale);
+  const getKey = t("console.credentials.get_key", "Get API key");
   const rows = slots
     .map(
       (s) => `      <div class="row" data-slot="${escapeHtml(s.id)}">
-        <div class="meta"><span class="label">${escapeHtml(s.label)}</span>${s.help ? `<span class="help">${escapeHtml(s.help)}</span>` : ""}</div>
+        <div class="meta">
+          <span class="label">${escapeHtml(s.label)}${s.keyUrl
+            ? ` <a href="${escapeHtml(s.keyUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(s.label)} · ${getKey}">${getKey} ↗</a>`
+            : ""}</span>
+          ${s.help ? `<span class="help" dir="auto">${escapeHtml(s.help)}</span>` : ""}
+        </div>
         <div class="state"><span class="badge" data-badge>—</span></div>
         <div class="entry"><input type="password" placeholder="${t("console.credentials.paste_key", "Paste key…")}" data-input autocomplete="off" spellcheck="false" /><button data-save>${t("console.credentials.save", "Save")}</button></div>
       </div>`,
@@ -486,15 +492,17 @@ function credentialsHtml(
     header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
     h1 { font-size: 1.05rem; font-weight: 600; margin: 0; }
     .close { background: none; border: none; color: #9aa0a6; font-size: 1.1rem; cursor: pointer; }
-    .row { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid #23272f; }
-    .meta { display: flex; flex-direction: column; }
-    .label { font-size: 0.9rem; font-weight: 500; }
-    .help { font-size: 0.72rem; color: #9aa0a6; }
+    .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid #23272f; }
+    .meta { display: flex; flex-direction: column; gap: 0.18rem; overflow-wrap: anywhere; }
+    .label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; font-size: 0.9rem; font-weight: 500; }
+    .label a { color: #8ab4f8; font-size: 0.78rem; line-height: 1.65; text-underline-offset: 0.18em; }
+    .label a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .help { font-size: 0.72rem; line-height: 1.4; color: #9aa0a6; }
     .state { grid-column: 2; align-self: center; }
     .badge { font-size: 0.72rem; color: #9aa0a6; }
     .badge.set { color: #81c995; }
     .entry { grid-column: 1 / -1; display: flex; gap: 0.4rem; }
-    input { flex: 1; background: #0b0d11; border: 1px solid #2a2f3a; border-radius: 7px; color: #e8eaed; padding: 0.4rem 0.5rem; font-size: 0.82rem; }
+    input { flex: 1; min-width: 0; background: #0b0d11; border: 1px solid #2a2f3a; border-radius: 7px; color: #e8eaed; padding: 0.4rem 0.5rem; font-size: 0.82rem; }
     button { background: #2a3140; border: 1px solid #3a4150; color: #e8eaed; border-radius: 7px; padding: 0.4rem 0.7rem; font-size: 0.82rem; cursor: pointer; }
     button:hover { background: #333c4d; }
     button[data-save].ok { color: #81c995; border-color: #2f6b41; }

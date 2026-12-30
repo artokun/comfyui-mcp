@@ -661,7 +661,7 @@ export function resolveMiniMaxCredentials(): MoonshotCredentials {
   return resolveKeyedCredentials({
     envKeys: ["MINIMAX_API_KEY"],
     missingMessage:
-      "MiniMax requires MINIMAX_API_KEY from platform.minimax.io (https://platform.minimax.io/console/api-keys).",
+      "MiniMax requires MINIMAX_API_KEY from platform.minimax.io (https://platform.minimax.io/console/keys).",
     baseUrlEnv: "COMFYUI_MCP_MINIMAX_BASE_URL",
     defaultBaseUrl: MINIMAX_DEFAULT_BASE,
   });

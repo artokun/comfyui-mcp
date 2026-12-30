@@ -210,6 +210,26 @@ describe("panel-console-http", () => {
         token: "tok-123",
       });
 
+    it("links to published key pages without sending the local console URL", async () => {
+      const srv = await serve();
+      try {
+        const html = await (await fetch(`${srv.url}/credentials?token=tok-123`, {
+          headers: { "accept-language": "zh" },
+        })).text();
+        for (const url of [
+          "https://platform.kimi.ai/console/api-keys",
+          "https://platform.minimax.io/console/keys",
+          "https://www.atlascloud.ai/console/api-keys",
+          "https://platform.hopscotchlabs.ai/keys",
+        ]) {
+          expect(html).toContain(`href="${url}" target="_blank" rel="noopener noreferrer"`);
+        }
+        expect(html).toContain('aria-label="MiniMax · 获取 API 密钥"');
+      } finally {
+        await srv.stop();
+      }
+    });
+
     it("declares the language it rendered, and mirrors the page for RTL", async () => {
       const srv = await serve();
       try {
