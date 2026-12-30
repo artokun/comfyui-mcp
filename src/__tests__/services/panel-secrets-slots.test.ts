@@ -80,6 +80,14 @@ describe("panel-secrets credential slots (canonical .env)", () => {
     expect(process.env.HOPSCOTCH_API_KEY).toBe("hopscotch-abc123");
   });
 
+  it("stores an Xindu key in its own agent slot", async () => {
+    const m = await import("../../services/panel-secrets.js");
+    m.setPanelSecret("xindu", "xindu-panel-fixture");
+    expect(process.env.XINDU_API_KEY).toBe("xindu-panel-fixture");
+    expect(AGENT_SECRET_ENV_ALLOWLIST).toContain("XINDU_API_KEY");
+    expect(COMFYUI_SECRET_ENV_ALLOWLIST).not.toContain("XINDU_API_KEY");
+  });
+
   it("rejects an unknown slot", async () => {
     const m = await import("../../services/panel-secrets.js");
     expect(() => m.setPanelSecret("not-a-slot", "x")).toThrow(/unknown credential slot/i);
