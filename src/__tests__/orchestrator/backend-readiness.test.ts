@@ -286,16 +286,23 @@ describe("backendReadiness", () => {
     else process.env.HOPSCOTCH_API_KEY = real;
   });
 
-  it("aiapinetwork: ready when AI_API_KEY is set", () => {
-    const real = process.env.AI_API_KEY;
-    delete process.env.AI_API_KEY;
+  it("aiapinetwork: ready when AIAPI_NETWORK_API_KEY is set", () => {
+    const real = process.env.AIAPI_NETWORK_API_KEY;
+    delete process.env.AIAPI_NETWORK_API_KEY;
     expect(backendReadiness("aiapinetwork", { home: tmp }).ready).toBe(false);
-    process.env.AI_API_KEY = "aiapinetwork-test-key";
+    process.env.AIAPI_NETWORK_API_KEY = "aiapinetwork-test-key";
     const r = backendReadiness("aiapinetwork", { home: tmp });
     expect(r.auth).toBe(true);
     expect(r.ready).toBe(true);
-    if (real === undefined) delete process.env.AI_API_KEY;
-    else process.env.AI_API_KEY = real;
+    if (real === undefined) delete process.env.AIAPI_NETWORK_API_KEY;
+    else process.env.AIAPI_NETWORK_API_KEY = real;
+  });
+
+  it("aiapinetwork: a generic AI_API_KEY for another service does not make it ready", () => {
+    vi.stubEnv("AIAPI_NETWORK_API_KEY", "");
+    vi.stubEnv("AI_API_KEY", "another-services-key");
+    expect(backendReadiness("aiapinetwork", { home: tmp }).ready).toBe(false);
+    vi.unstubAllEnvs();
   });
 
   it("unknown backend is never ready", () => {

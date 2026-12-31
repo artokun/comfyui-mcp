@@ -690,12 +690,12 @@ export function resolveHopscotchCredentials(): MoonshotCredentials {
   });
 }
 
-/** AI API (aiapi.network) OpenAI-compatible LLM API. Env: AI_API_KEY. */
+/** AI API (aiapi.network) OpenAI-compatible LLM API. Env: AIAPI_NETWORK_API_KEY. */
 export function resolveAiapiNetworkCredentials(): MoonshotCredentials {
   return resolveKeyedCredentials({
-    envKeys: ["AI_API_KEY"],
+    envKeys: ["AIAPI_NETWORK_API_KEY"],
     missingMessage:
-      "AI API (aiapi.network) requires AI_API_KEY from https://aiapi.network/keys.",
+      "AI API (aiapi.network) requires AIAPI_NETWORK_API_KEY from https://aiapi.network/keys.",
     baseUrlEnv: "COMFYUI_MCP_AIAPINETWORK_BASE_URL",
     defaultBaseUrl: AIAPINETWORK_DEFAULT_BASE,
   });

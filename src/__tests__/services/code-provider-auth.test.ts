@@ -132,25 +132,25 @@ describe("resolveHopscotchCredentials", () => {
 
 describe("resolveAiapiNetworkCredentials", () => {
   afterEach(() => {
-    delete process.env.AI_API_KEY;
+    delete process.env.AIAPI_NETWORK_API_KEY;
     delete process.env.COMFYUI_MCP_AIAPINETWORK_BASE_URL;
   });
 
-  it("reads AI_API_KEY and default base URL", () => {
-    process.env.AI_API_KEY = "aiapinetwork-test-key";
+  it("reads AIAPI_NETWORK_API_KEY and default base URL", () => {
+    process.env.AIAPI_NETWORK_API_KEY = "aiapinetwork-test-key";
     const creds = resolveAiapiNetworkCredentials();
     expect(creds.apiKey).toBe("aiapinetwork-test-key");
     expect(creds.baseUrl).toBe(__testing.AIAPINETWORK_DEFAULT_BASE);
   });
 
   it("honors a base URL override (trailing slash stripped)", () => {
-    process.env.AI_API_KEY = "aiapinetwork-test-key";
+    process.env.AIAPI_NETWORK_API_KEY = "aiapinetwork-test-key";
     process.env.COMFYUI_MCP_AIAPINETWORK_BASE_URL = "https://aiapinetwork.example/v1/";
     expect(resolveAiapiNetworkCredentials().baseUrl).toBe("https://aiapinetwork.example/v1");
   });
 
-  it("throws when AI_API_KEY is not set", () => {
-    expect(() => resolveAiapiNetworkCredentials()).toThrow(/AI_API_KEY/);
+  it("throws when AIAPI_NETWORK_API_KEY is not set", () => {
+    expect(() => resolveAiapiNetworkCredentials()).toThrow(/AIAPI_NETWORK_API_KEY/);
   });
 });
 
