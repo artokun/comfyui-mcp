@@ -499,6 +499,109 @@ describe("startHttpServer idle-session expiry", () => {
     await sleep(2_600);
     expect(await listTools(port, sid)).toBe(200);
   }, 10_000);
+
+  it("replays missed standalone GET notifications on Last-Event-ID without leaking across sessions", async () => {
+    const servers: McpServer[] = [];
+    const port = await startIdleServer(0, () => {
+      const s = stubServerFactory();
+      servers.push(s);
+      return s;
+    });
+    const sessionA = await openSession(port);
+    const sessionB = await openSession(port);
+    const serverA = servers[0]!;
+
+    const ctrl1 = new AbortController();
+    let firstEventId: string | undefined;
+    try {
+      const stream1 = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "GET",
+        headers: {
+          Accept: "text/event-stream",
+          "mcp-session-id": sessionA,
+          "mcp-protocol-version": "2024-11-05",
+        },
+        signal: AbortSignal.any([ctrl1.signal, AbortSignal.timeout(5_000)]),
+      });
+      expect(stream1.status).toBe(200);
+      const reader1 = stream1.body!.getReader();
+      const decoder1 = new TextDecoder();
+      await serverA.server.sendToolListChanged();
+
+      let raw1 = "";
+      while (!raw1.includes("notifications/tools/list_changed")) {
+        const { value, done } = await reader1.read();
+        expect(done).toBe(false);
+        raw1 += decoder1.decode(value, { stream: true });
+      }
+      const idLine = raw1.split(/\r?\n/).find((l) => l.startsWith("id:"));
+      firstEventId = idLine?.slice(3).trim();
+      expect(firstEventId).toBeTruthy();
+      await reader1.cancel().catch(() => {});
+    } finally {
+      ctrl1.abort();
+    }
+
+    // Wait briefly for disconnect cleanup, then emit a second notification while offline
+    await sleep(100);
+    await serverA.server.sendToolListChanged();
+
+    // Reconnect sessionA with Last-Event-ID and verify the missed notification is replayed
+    const ctrl2 = new AbortController();
+    try {
+      const stream2 = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "GET",
+        headers: {
+          Accept: "text/event-stream",
+          "mcp-session-id": sessionA,
+          "mcp-protocol-version": "2024-11-05",
+          "last-event-id": firstEventId!,
+        },
+        signal: AbortSignal.any([ctrl2.signal, AbortSignal.timeout(5_000)]),
+      });
+      expect(stream2.status).toBe(200);
+      const reader2 = stream2.body!.getReader();
+      const decoder2 = new TextDecoder();
+      let raw2 = "";
+      while (!raw2.includes("notifications/tools/list_changed")) {
+        const { value, done } = await reader2.read();
+        expect(done).toBe(false);
+        raw2 += decoder2.decode(value, { stream: true });
+      }
+      expect(raw2).toContain("notifications/tools/list_changed");
+      await reader2.cancel().catch(() => {});
+    } finally {
+      ctrl2.abort();
+    }
+
+    // Session B must not receive Session A's events when given Session A's Last-Event-ID
+    const ctrlB = new AbortController();
+    try {
+      const streamB = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "GET",
+        headers: {
+          Accept: "text/event-stream",
+          "mcp-session-id": sessionB,
+          "mcp-protocol-version": "2024-11-05",
+          "last-event-id": firstEventId!,
+        },
+        signal: AbortSignal.any([ctrlB.signal, AbortSignal.timeout(5_000)]),
+      });
+      if (streamB.status === 200) {
+        const readerB = streamB.body!.getReader();
+        const race = await Promise.race([
+          readerB.read(),
+          sleep(200).then(() => "quiet" as const),
+        ]);
+        expect(race).toBe("quiet");
+        await readerB.cancel().catch(() => {});
+      } else {
+        expect(streamB.status).toBe(400);
+      }
+    } finally {
+      ctrlB.abort();
+    }
+  }, 10_000);
 });
 
 describe("parseSessionIdleMs", () => {

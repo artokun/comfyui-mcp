@@ -4,6 +4,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MemorySessionEventStore } from "mcp-session-map";
 import { logger } from "../utils/logger.js";
 
 export interface HttpServerOptions {
@@ -233,6 +234,7 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<http.Ser
               allowedOrigins: [],
             }),
             sessionIdGenerator: () => randomUUID(),
+            eventStore: new MemorySessionEventStore(),
             onsessioninitialized: (sid) => {
               sessions.set(sid, newSession);
               trackResponse(sid, newSession, res);

@@ -20,6 +20,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { MemorySessionEventStore } from "mcp-session-map";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { UiBridge } from "../services/ui-bridge.js";
 import type { WorkflowTargetStore } from "../services/workflow-target-store.js";
@@ -153,6 +154,7 @@ export function startPanelMcpHttpServer(
     }
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
+      eventStore: new MemorySessionEventStore(),
       // Defense in depth against DNS rebinding (a malicious page resolving its own
       // host to 127.0.0.1 to reach this loopback server). We also Host/Origin-guard
       // in the request handler since we hand-roll http.createServer.
