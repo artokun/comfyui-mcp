@@ -106,6 +106,13 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   `provider/model` ids (a bare id is rejected); list them with an authenticated
   `GET /v1/models`. Override the model with `COMFYUI_MCP_HOPSCOTCH_MODEL` or the
   base URL with `COMFYUI_MCP_HOPSCOTCH_BASE_URL`.
+- **AI API (aiapi.network)**: set `AI_API_KEY` from
+  [aiapi.network/keys](https://aiapi.network/keys). The default model is
+  `deepseek-v4.1-flash` over the OpenAI-compatible
+  `https://api.aiapi.network/v1` endpoint. List the model ids with an
+  authenticated `GET /v1/models`. Override the model with
+  `COMFYUI_MCP_AIAPINETWORK_MODEL` or the base URL with
+  `COMFYUI_MCP_AIAPINETWORK_BASE_URL`.
 - **Copilot (experimental)** — sign in from the panel's experimental provider
   row. Off by default; enable experimental backends in Settings first.
 - **Ollama (local)** — no sign-in. Install Ollama and pull a tool-calling
@@ -213,8 +220,8 @@ because a silently dropped attachment is worse than a refused one:
     Ollama tag is mutable: `ollama pull` can replace the weights under the same
     name, and a cached verdict could outlive the model it described.
 - **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch /
-  Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
-  capability-checked.** These all speak `/v1/chat/completions`,
+  AI API (aiapi.network) / Atlas Cloud / Copilot / custom OpenAI-compatible
+  endpoints — attempted, NOT capability-checked.** These all speak `/v1/chat/completions`,
   which has no capability endpoint to ask, so audio is sent as an `input_audio`
   content part and you are told, on that turn, that the delivery is
   **unconfirmed**: *"I cannot confirm the model actually receives them — if the

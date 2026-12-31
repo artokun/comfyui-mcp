@@ -286,6 +286,18 @@ describe("backendReadiness", () => {
     else process.env.HOPSCOTCH_API_KEY = real;
   });
 
+  it("aiapinetwork: ready when AI_API_KEY is set", () => {
+    const real = process.env.AI_API_KEY;
+    delete process.env.AI_API_KEY;
+    expect(backendReadiness("aiapinetwork", { home: tmp }).ready).toBe(false);
+    process.env.AI_API_KEY = "aiapinetwork-test-key";
+    const r = backendReadiness("aiapinetwork", { home: tmp });
+    expect(r.auth).toBe(true);
+    expect(r.ready).toBe(true);
+    if (real === undefined) delete process.env.AI_API_KEY;
+    else process.env.AI_API_KEY = real;
+  });
+
   it("unknown backend is never ready", () => {
     expect(backendReadiness("bogus").ready).toBe(false);
   });

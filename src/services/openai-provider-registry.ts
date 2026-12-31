@@ -30,7 +30,7 @@
 import { processLocale, trFor } from "../i18n/index.js";
 
 /** The simple OpenAI-compatible API-key providers, by id. */
-export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch";
+export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch" | "aiapinetwork";
 
 export interface OpenAiKeyProvider {
   /** Panel backend id (a member of orchestrator BackendId). */
@@ -206,6 +206,25 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
       ),
     degradedMessage:
       "⚠️ The background agent isn't responding. Hopscotch couldn't start. Set HOPSCOTCH_API_KEY from platform.hopscotchlabs.ai/keys, then Disconnect → Connect to retry.",
+    simpleKeyAuth: true,
+  },
+  {
+    id: "aiapinetwork",
+    slotLabel: "AI API (aiapi.network)",
+    slotHelp: "AI API (aiapi.network) OpenAI-compatible LLM API",
+    envKeys: ["AI_API_KEY"],
+    modelEnv: "COMFYUI_MCP_AIAPINETWORK_MODEL",
+    defaultModel: process.env.COMFYUI_MCP_AIAPINETWORK_MODEL?.trim() || "deepseek-v4.1-flash",
+    ackFallbackLabel: "AI API (aiapi.network)",
+    readyMessage: (agentLabel, locale) =>
+      trFor(
+        locale || processLocale(),
+        "banner.ready.aiapinetwork",
+        "🟢 comfyui-mcp agent ready: {label} via AI API (aiapi.network). Ask away.",
+        { label: agentLabel },
+      ),
+    degradedMessage:
+      "⚠️ The background agent isn't responding. AI API (aiapi.network) couldn't start. Set AI_API_KEY from aiapi.network/keys, then Disconnect → Connect to retry.",
     simpleKeyAuth: true,
   },
 ];
