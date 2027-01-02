@@ -214,7 +214,7 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     slotHelp: "MartLLM OpenAI-compatible model API (provider/model ids)",
     envKeys: ["MARTLLM_API_KEY"],
     modelEnv: "COMFYUI_MCP_MARTLLM_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_MARTLLM_MODEL?.trim() || "z-ai/glm-5.3",
+    defaultModel: "z-ai/glm-5.3",
     ackFallbackLabel: "MartLLM",
     readyMessage: (agentLabel, locale) =>
       trFor(
