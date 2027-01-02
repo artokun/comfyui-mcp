@@ -20,13 +20,8 @@ import { knownAddresses, lookUp } from "./host-addresses.js";
  *  for explicit HTTP(S) URLs with any port or path. */
 export function isLoopbackServerUrl(address: string): boolean {
   if (!/^https?:\/\//i.test(address)) return false;
-  try {
-    const host = bare(new URL(address).hostname);
-    // Keep wildcard bind addresses outside this loopback-only URL gate.
-    return host !== "0.0.0.0" && host !== "::" && isLoopback(host);
-  } catch {
-    return false;
-  }
+  const url = URL.parse(address);
+  return url !== null && isLoopbackRoute(url.hostname);
 }
 
 /** 172.16.0.0/12, where Docker and WSL number their virtual networks. A server there may
@@ -45,9 +40,10 @@ const bare = (host: string): string => host.replace(/^\[|\]$/g, "");
 
 /** Debian and Ubuntu give a computer's own name 127.0.1.1. IPv4-mapped IPv6
  *  addresses route to the same IPv4 host and need the same locality treatment. */
-const isLoopback = (host: string): boolean => {
+const isLoopbackRoute = (host: string): boolean => {
   const value = bare(host).toLowerCase();
-  if (isLoopbackHost(value) || (isIP(value) === 4 && value.startsWith("127."))) return true;
+  if (value === "localhost" || value === "::1") return true;
+  if (isIP(value) === 4) return value.startsWith("127.");
   if (isIP(value) !== 6 || !value.startsWith("::ffff:")) return false;
   const mapped = value.slice("::ffff:".length);
   if (isIP(mapped) === 4) return mapped.startsWith("127.");
@@ -56,6 +52,9 @@ const isLoopback = (host: string): boolean => {
   const first = Number.parseInt(halves[0], 16);
   return first >>> 8 === 127;
 };
+// The same-computer check also treats wildcard binds as local. A server
+// URL alone must never use a wildcard to confirm a restart or unload a model.
+const isLoopback = (host: string): boolean => isLoopbackRoute(host) || isLoopbackHost(host);
 const isHere = (host: string): boolean => isLoopback(host) || isOwnHostAddress(host);
 
 /** Looks up the names in these addresses, so that sameComputer() knows them. */

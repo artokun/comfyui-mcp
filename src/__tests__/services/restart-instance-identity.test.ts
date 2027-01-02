@@ -237,7 +237,8 @@ describe("#871 — the argv comparison is fenced by the instance, not the endpoi
     expect(res.message).toContain("--new-flag");
   });
 
-  it("#1642: a witness that died AFTER the dispatch on a LOOPBACK endpoint confirms the restart", async () => {
+  it.each(["127.0.0.1", "127.0.1.1", "[::ffff:127.0.0.1]"])("#1642: a witness that died AFTER the dispatch on loopback %s confirms the restart", async (host) => {
+    hoisted.base.value = `http://${host}:8188`;
     // The issue's report: the Manager reboot completed and the health probe
     // found ComfyUI healthy, yet the flow answered started:false /
     // startup:"unconfirmed". On loopback the witness close after the dispatch
