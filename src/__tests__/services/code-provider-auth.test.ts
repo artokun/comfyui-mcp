@@ -9,6 +9,7 @@ import {
   resolveMiniMaxCredentials,
   resolveAtlasCloudCredentials,
   resolveHopscotchCredentials,
+  resolveMartLlmCredentials,
   resolveOpenAICodexOAuth,
   __testing,
 } from "../../services/code-provider-auth.js";
@@ -126,6 +127,31 @@ describe("resolveHopscotchCredentials", () => {
 
   it("throws when HOPSCOTCH_API_KEY is not set", () => {
     expect(() => resolveHopscotchCredentials()).toThrow(/HOPSCOTCH_API_KEY/);
+  });
+});
+
+describe("resolveMartLlmCredentials", () => {
+  afterEach(() => {
+    delete process.env.MARTLLM_API_KEY;
+    delete process.env.COMFYUI_MCP_MARTLLM_BASE_URL;
+  });
+
+  it("reads MARTLLM_API_KEY and default base URL", () => {
+    process.env.MARTLLM_API_KEY = "martllm-test-key";
+    const creds = resolveMartLlmCredentials();
+    expect(creds.apiKey).toBe("martllm-test-key");
+    expect(creds.baseUrl).toBe(__testing.MARTLLM_DEFAULT_BASE);
+    expect(__testing.MARTLLM_DEFAULT_BASE).toBe("https://api.martllm.com/v1");
+  });
+
+  it("honors a base URL override (trailing slash stripped)", () => {
+    process.env.MARTLLM_API_KEY = "martllm-test-key";
+    process.env.COMFYUI_MCP_MARTLLM_BASE_URL = "https://martllm.example/v1/";
+    expect(resolveMartLlmCredentials().baseUrl).toBe("https://martllm.example/v1");
+  });
+
+  it("throws when MARTLLM_API_KEY is not set", () => {
+    expect(() => resolveMartLlmCredentials()).toThrow(/MARTLLM_API_KEY/);
   });
 });
 

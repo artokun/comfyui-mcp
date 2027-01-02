@@ -253,6 +253,7 @@ describe("resolveBackends (#358 — report the ACTUAL backend, never a wrong spe
     expect(resolveBackends("minimax").backend).toBe("MiniMax");
     expect(resolveBackends("atlascloud").backend).toBe("Atlas Cloud");
     expect(resolveBackends("hopscotch").backend).toBe("Hopscotch");
+    expect(resolveBackends("martllm").backend).toBe("MartLLM");
     expect(resolveBackends("claude").backend).toBe("Claude");
     // Case-insensitive.
     expect(resolveBackends("GROK").backend).toBe("Grok");

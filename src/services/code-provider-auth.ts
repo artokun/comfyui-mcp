@@ -43,6 +43,7 @@ export const MOONSHOT_DEFAULT_BASE = "https://api.moonshot.ai/v1";
 export const MINIMAX_DEFAULT_BASE = "https://api.minimax.io/v1";
 export const ATLASCLOUD_DEFAULT_BASE = "https://api.atlascloud.ai/v1";
 export const HOPSCOTCH_DEFAULT_BASE = "https://api.hopscotchlabs.ai/v1";
+export const MARTLLM_DEFAULT_BASE = "https://api.martllm.com/v1";
 
 const TOKEN_REFRESH_SKEW_MS = 120_000;
 
@@ -689,6 +690,17 @@ export function resolveHopscotchCredentials(): MoonshotCredentials {
   });
 }
 
+/** MartLLM OpenAI-compatible model API. Env: MARTLLM_API_KEY. */
+export function resolveMartLlmCredentials(): MoonshotCredentials {
+  return resolveKeyedCredentials({
+    envKeys: ["MARTLLM_API_KEY"],
+    missingMessage:
+      "MartLLM requires MARTLLM_API_KEY from https://martllm.com/dashboard/keys.",
+    baseUrlEnv: "COMFYUI_MCP_MARTLLM_BASE_URL",
+    defaultBaseUrl: MARTLLM_DEFAULT_BASE,
+  });
+}
+
 /**
  * Resolve credentials for a simple OpenAI-compatible api-key provider by its
  * registry id (see services/openai-provider-registry). This is the one place
@@ -702,6 +714,7 @@ export function resolveOpenAiKeyCredentials(id: string): { apiKey: string; baseU
   if (id === "minimax") return resolveMiniMaxCredentials();
   if (id === "atlascloud") return resolveAtlasCloudCredentials();
   if (id === "hopscotch") return resolveHopscotchCredentials();
+  if (id === "martllm") return resolveMartLlmCredentials();
   throw new ValidationError(`No OpenAI api-key credential resolver for provider "${id}".`);
 }
 
@@ -946,6 +959,7 @@ export const __testing = {
   MINIMAX_DEFAULT_BASE,
   ATLASCLOUD_DEFAULT_BASE,
   HOPSCOTCH_DEFAULT_BASE,
+  MARTLLM_DEFAULT_BASE,
   codexAuthPath,
   kimiCodeAuthPath,
   grokAuthPath,

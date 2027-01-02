@@ -4,10 +4,11 @@
 // `providerModelHint` generates that line FROM the registry so it can't drift
 // from the real default, and the credential slot appends it to its help text.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   OPENAI_KEY_PROVIDERS,
   openAiKeyProvider,
+  openAiKeyProviderModel,
   providerModelHint,
 } from "../../services/openai-provider-registry.js";
 
@@ -43,6 +44,18 @@ describe("providerModelHint", () => {
     expect(hint).toContain("glm-5.2");
     expect(hint).toContain(GLM.modelEnv);
     expect(hint).toContain(GLM.defaultModel);
+  });
+
+  it("keeps the MartLLM default independent of a startup pin", async () => {
+    process.env.COMFYUI_MCP_MARTLLM_MODEL = "team/pinned";
+    vi.resetModules();
+    const registry = await import("../../services/openai-provider-registry.js");
+    const preset = registry.openAiKeyProvider("martllm")!;
+    expect(preset.defaultModel).toBe("z-ai/glm-5.3");
+    expect(registry.openAiKeyProviderModel(preset)).toBe("team/pinned");
+    delete process.env.COMFYUI_MCP_MARTLLM_MODEL;
+    expect(registry.openAiKeyProviderModel(preset)).toBe("z-ai/glm-5.3");
+    expect(openAiKeyProviderModel(openAiKeyProvider("martllm")!)).toBe("z-ai/glm-5.3");
   });
 
   it("is generated for every registry provider (no hand-written drift)", () => {

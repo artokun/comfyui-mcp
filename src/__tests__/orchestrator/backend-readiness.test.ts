@@ -286,6 +286,18 @@ describe("backendReadiness", () => {
     else process.env.HOPSCOTCH_API_KEY = real;
   });
 
+  it("martllm: ready when MARTLLM_API_KEY is set", () => {
+    const real = process.env.MARTLLM_API_KEY;
+    delete process.env.MARTLLM_API_KEY;
+    expect(backendReadiness("martllm", { home: tmp }).ready).toBe(false);
+    process.env.MARTLLM_API_KEY = "martllm-test-key";
+    const r = backendReadiness("martllm", { home: tmp });
+    expect(r.auth).toBe(true);
+    expect(r.ready).toBe(true);
+    if (real === undefined) delete process.env.MARTLLM_API_KEY;
+    else process.env.MARTLLM_API_KEY = real;
+  });
+
   it("unknown backend is never ready", () => {
     expect(backendReadiness("bogus").ready).toBe(false);
   });
