@@ -140,6 +140,26 @@ async function start(): Promise<PanelMcpHttpServer> {
   return server;
 }
 
+it("keeps panel stream event IDs private to the originating session in a tab", async () => {
+  const s = await start();
+  const first = await openRawMcpSession(s, "first");
+  const second = await openRawMcpSession(s, "second");
+  const ping = await fetch(s.urlFor(TAB), {
+    method: "POST",
+    headers: { ...RAW_MCP_HEADERS, "mcp-session-id": first },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" }),
+  });
+  expect(ping.status).toBe(200);
+  const id = /^id: (.+)$/m.exec(await ping.text())?.[1];
+  expect(id).toBeTruthy();
+  const response = await fetch(s.urlFor(TAB), {
+    headers: { accept: "text/event-stream", "mcp-session-id": second, "Last-Event-ID": id! },
+    signal: AbortSignal.timeout(5_000),
+  });
+  expect(response.status).toBe(400);
+  await response.body?.cancel();
+});
+
 it("keeps compact discovery on the intended conversation across concurrent HTTP clients", async () => {
   const dsh = "orchestrator::dsh";
   server = await startPanelMcpHttpServer(

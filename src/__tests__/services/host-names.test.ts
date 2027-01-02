@@ -1,7 +1,7 @@
 import { networkInterfaces } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __setLookupForTest, lookUp } from "../../services/host-addresses.js";
-import { lookUpHosts, sameComputer } from "../../services/local-vram.js";
+import { isLoopbackServerUrl, lookUpHosts, sameComputer } from "../../services/local-vram.js";
 import { ollamaMaySlowRender, unloadOllamaForRender } from "../../services/ollama-vram.js";
 
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), networkInterfaces: vi.fn() }));
@@ -71,6 +71,41 @@ describe("a host name counts like the addresses it stands for", () => {
     expect(ollamaMaySlowRender(handoff)).toBe(false);
     expect(await unloadOllamaForRender(handoff)).toBe(false);
     expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe("loopback URL classification", () => {
+  it.each([
+    "http://127.0.0.1:11434",
+    "http://127.0.1.1:11434",
+    "https://localhost:8188/path",
+    "http://[::1]:8188",
+    "http://[::ffff:127.0.0.1]:11434",
+    "http://[::ffff:7f00:1]:11434",
+  ])("recognizes %s as a local loopback route", (address) => {
+    expect(isLoopbackServerUrl(address)).toBe(true);
+  });
+
+  it("treats an IPv4-mapped loopback as forwarded when force-remote is set", () => {
+    const ollama = "http://[::ffff:127.0.0.1]:11434";
+    const comfyui = "http://[::ffff:127.0.0.1]:8188";
+    expect(sameComputer(ollama, comfyui)).toBe("same");
+    expect(sameComputer(ollama, comfyui, true)).toBe("unclear");
+    expect(ollamaMaySlowRender({ address: ollama, comfyuiUrl: comfyui, model: "ours:e4b", forceRemote: true })).toBe(true);
+  });
+
+  it.each([
+    "http://[::ffff:192.0.2.9]:11434",
+    "https://gpu-box.example:11434",
+    "ftp://127.0.0.1:11434",
+    "not a URL",
+    "http:127.0.0.1:11434",
+    "http://0.0.0.0:11434",
+    "http://[::]:11434",
+    "http://localhost:11434@192.0.2.9",
+    "http://[::ffff:127.0.0.1",
+  ])("does not classify %s as loopback", (address) => {
+    expect(isLoopbackServerUrl(address)).toBe(false);
   });
 });
 

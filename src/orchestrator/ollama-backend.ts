@@ -1852,9 +1852,10 @@ export class OllamaBackend implements AgentBackend {
     const decoder = new TextDecoder();
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-      onActivity?.();
-      buffer += decoder.decode(value, { stream: true });
+      if (!done) onActivity?.();
+      // Some compatible gateways close after a complete data line without its newline.
+      // Flush the decoder and let the normal line parser handle that last record once.
+      buffer += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
       let nl: number;
       while ((nl = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, nl).trim();
@@ -1910,6 +1911,7 @@ export class OllamaBackend implements AgentBackend {
           };
         }
       }
+      if (done) break;
     }
     if (streamOpen) yield { type: "stream_end" };
     const toolCalls: OllamaToolCall[] = [...partial.entries()]

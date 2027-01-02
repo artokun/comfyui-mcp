@@ -105,6 +105,7 @@
       "badge_set": "ayarlı · {masked}",
       "badge_unset": "ayarlı değil",
       "close": "Kapat",
+      "get_key": "API anahtarı al",
       "load_failed": "Durum yüklenemedi — paneli yeniden bağlayın.",
       "paste_key": "Anahtarı yapıştırın…",
       "privacy": "Örnek başına yerelde saklanır. Değerler bu makineden asla çıkmaz.",

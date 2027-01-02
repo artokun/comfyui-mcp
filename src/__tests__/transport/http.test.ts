@@ -451,6 +451,56 @@ describe("startHttpServer idle-session expiry", () => {
     }
   }, 10_000);
 
+  it("replays missed GET notifications only on their original session and stream", async () => {
+    const server = stubServerFactory();
+    const factory = vi.fn(stubServerFactory).mockReturnValueOnce(server);
+    const port = await startIdleServer(0, factory);
+    const sid = await openSession(port);
+    const other = await openSession(port);
+    const subscribe = (session: string, cursor?: string) => fetch(`http://127.0.0.1:${port}/mcp`, {
+      headers: {
+        Accept: "text/event-stream",
+        "mcp-session-id": session,
+        "mcp-protocol-version": "2024-11-05",
+        ...(cursor ? { "Last-Event-ID": cursor } : {}),
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+    async function readNotification(res: Response) {
+      expect(res.status).toBe(200);
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      try {
+        let frame = "";
+        while (!frame.includes("\n\n")) {
+          const { value, done } = await reader.read();
+          expect(done).toBe(false);
+          frame += decoder.decode(value, { stream: true });
+        }
+        expect(frame.split("\n\n")[0]).toContain("notifications/tools/list_changed");
+        const id = /^id: (.+)$/m.exec(frame)?.[1];
+        expect(id).toBeTruthy();
+        return id!;
+      } finally {
+        await reader.cancel();
+      }
+    }
+    const closed = new Promise<void>((resolve) => {
+      httpServer!.once("request", (_req, res) => res.once("close", resolve));
+    });
+    const first = await subscribe(sid);
+    await server.server.sendToolListChanged();
+    const id = await readNotification(first);
+    await closed;
+    // A separate POST on this session must not appear in the GET replay.
+    expect(await listTools(port, sid)).toBe(200);
+    await server.server.sendToolListChanged();
+    expect(await readNotification(await subscribe(sid, id))).not.toBe(id);
+    const foreign = await subscribe(other, id);
+    expect(foreign.status).toBe(400);
+    await foreign.body?.cancel();
+  });
+
   it("retires an explicitly deleted session without disrupting other sessions", async () => {
     const port = await startIdleServer(0);
     const sid = await openSession(port);
