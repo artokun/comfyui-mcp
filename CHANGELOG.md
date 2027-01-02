@@ -16,6 +16,7 @@ All notable changes to this project are documented here. This project adheres to
 
 #### Changed
 - New builds omit the SDXL test checkpoint. The entrypoint leaves existing models alone. GPU smoke tests use a private test fixture.
+- Startup checks custom node packs before replacing them, keeps a backup and shows progress. Returning to the ComfyUI tab counts as activity for idle stop. (#3184)
 
 ## [1.3.3] - 2026-12-29
 
