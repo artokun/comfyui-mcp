@@ -80,6 +80,12 @@ describe("panel-secrets credential slots (canonical .env)", () => {
     expect(process.env.HOPSCOTCH_API_KEY).toBe("hopscotch-abc123");
   });
 
+  it("the aiapinetwork slot writes AIAPI_NETWORK_API_KEY", async () => {
+    const m = await import("../../services/panel-secrets.js");
+    m.setPanelSecret("aiapinetwork", "aiapinetwork-abc123");
+    expect(process.env.AIAPI_NETWORK_API_KEY).toBe("aiapinetwork-abc123");
+  });
+
   it("rejects an unknown slot", async () => {
     const m = await import("../../services/panel-secrets.js");
     expect(() => m.setPanelSecret("not-a-slot", "x")).toThrow(/unknown credential slot/i);
