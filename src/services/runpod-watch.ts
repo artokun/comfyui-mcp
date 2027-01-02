@@ -13,7 +13,8 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { getPod, stopPod, comfyuiPortExposed, runpodProxyUrl, beatDeadman, type RunpodPod } from "./runpod-client.js";
+import { getPod, stopPod, comfyuiPortExposed, comfyuiUrl, beatDeadman, type RunpodPod } from "./runpod-client.js";
+import type { PodIdleStop } from "./runpod-idle.js";
 import { logger } from "../utils/logger.js";
 
 /** Wire shape of one live pod-status broadcast (panel/mobile control panels). */
@@ -38,6 +39,9 @@ export interface RunpodStatusFrame extends Record<string, unknown> {
   autostop_minutes: number | null;
   /** Seconds until auto-stop fires (null when disabled / not idle / not running). */
   autostop_in_seconds: number | null;
+  /** True when the pod stops itself and the bridge only shows it. Then
+   *  autostop_minutes null means it stays on until someone stops it. */
+  autostop_by_pod?: boolean;
   /** True when a promised create-and-auto-connect did NOT happen (readiness
    *  timeout or superseded by a sibling winner). Decorates ONLY this pod's own
    *  status frames — failure ALERTS for other pods ride `runpod_alert` so they
@@ -99,6 +103,9 @@ export interface RunpodWatcherDeps {
    *  dead proxy (#269 dead-target cleanup). Guarded there (not every watched
    *  pod is the render target). */
   onPodUnavailable?: (podId: string) => void;
+  /** The pod's own idle stop (readPodIdleStop). When it has one, the bridge never
+   *  stops the pod for being idle. */
+  podIdleStop?: (pod: RunpodPod) => Promise<PodIdleStop | "none" | null>;
   /** Idle-stop timeout in minutes; <= 0 disables auto-stop. */
   idleStopMinutes: number;
   /** Optional: persist unresolved connect-failure records here (per-port path)
@@ -168,6 +175,9 @@ export function createRunpodWatcher(deps: RunpodWatcherDeps): RunpodWatcher {
   let idleSinceMs: number | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let autoStopping = false;
+  /** The watched pod's own idle stop. Kept when a later read fails: a short network
+   *  fault must not hand the stop back to the bridge. */
+  let ownStop: PodIdleStop | null = null;
 
   function pushIfChanged(frame: RunpodStatusFrame): void {
     if (JSON.stringify(frame) === JSON.stringify(last)) return;
@@ -188,9 +198,12 @@ export function createRunpodWatcher(deps: RunpodWatcherDeps): RunpodWatcher {
       uptime_seconds: pod.runtime?.uptimeInSeconds ?? null,
       gpu_util: g?.gpuUtilPercent ?? null,
       vram_util: g?.memoryUtilPercent ?? null,
-      comfyui_url: comfyuiPortExposed(pod) ? runpodProxyUrl(pod.id) : null,
+      comfyui_url: comfyuiPortExposed(pod) ? comfyuiUrl(pod) : null,
       idle_seconds: idleSeconds,
-      autostop_minutes: idleStopMs > 0 ? deps.idleStopMinutes : null,
+      // Nothing to announce while the pod stays on or can't say when it stops.
+      autostop_minutes: ownStop ? (ownStop.unsure ? null : ownStop.minutes || null) : idleStopMs > 0 ? deps.idleStopMinutes : null,
+      ...(ownStop ? { autostop_by_pod: true as const } : {}),
+      ...(ownStop?.failed ? { autostop_failed: true as const } : {}),
       autostop_in_seconds: autostopIn,
       // A failed auto-connect STICKS to this pod's frames until it exits or
       // vanishes (markConnectFailed) — the only warning must not evaporate on
@@ -395,7 +408,17 @@ export function createRunpodWatcher(deps: RunpodWatcherDeps): RunpodWatcher {
     const running = pod.desiredStatus === "RUNNING" && !!pod.runtime;
     let idleSeconds: number | null = null;
     let autostopIn: number | null = null;
-    if (running && deps.renderingOnPod(target) && deps.comfyuiIdle(target)) {
+    if (running && deps.podIdleStop) {
+      const read = await deps.podIdleStop(pod);
+      if (podId !== target) return; // target changed while awaiting → stale, drop
+      if (read) ownStop = read === "none" ? null : read;
+    }
+    if (running && ownStop) {
+      idleSinceMs = null;
+      // Without a time left it is in use, or stays on.
+      autostopIn = ownStop.secondsLeft;
+      if (autostopIn !== null) idleSeconds = ownStop.idleSeconds;
+    } else if (running && deps.renderingOnPod(target) && deps.comfyuiIdle(target)) {
       if (idleSinceMs == null) idleSinceMs = now();
       idleSeconds = Math.floor((now() - idleSinceMs) / 1000);
       if (idleStopMs > 0) {
@@ -454,6 +477,7 @@ export function createRunpodWatcher(deps: RunpodWatcherDeps): RunpodWatcher {
     const switching = podId !== id;
     podId = id;
     idleSinceMs = null;
+    if (switching) ownStop = null;
     managedPods.add(id); // we owe it heartbeats until it exits/vanishes (#269)
     // A SUCCESSFUL connect (we're now rendering on this pod) resolves its past
     // failure — but a watch-ONLY flow (boot monitor, runpod_watch) must not

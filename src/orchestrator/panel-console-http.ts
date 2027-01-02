@@ -801,6 +801,8 @@ export function startPanelConsoleHttpServer(opts: {
   /** The ComfyUI in use now: a panel that connects can move the bridge to another. Undefined
    *  while the person hasn't confirmed that one. */
   currentComfyuiUrl?: () => string | undefined;
+  /** Whether an Agent panel of that ComfyUI is connected. */
+  panelConnected?: () => boolean;
   token?: string;
   /** Which provider is in use, and how to pick another. */
   agent?: { current(): string; choose(backend: string): number | null };
@@ -1171,6 +1173,8 @@ export function startPanelConsoleHttpServer(opts: {
         // The page of the ComfyUI we started with may read this too (CORS above). It must
         // not learn where the bridge went next: a pod's address can be all it takes to use it.
         comfyui_url: named === undefined ? undefined : addressOnly(named),
+        // For the desktop app. A page has no need to know.
+        ...(origin || named === undefined || !opts.panelConnected ? {} : { panel_connected: opts.panelConnected() }),
         backends,
         any_ready,
       });

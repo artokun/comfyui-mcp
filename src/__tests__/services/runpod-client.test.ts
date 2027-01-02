@@ -35,6 +35,12 @@ function gqlResponse(body: unknown) {
   return { ok: true, status: 200, json: async () => body } as unknown as Response;
 }
 
+/** RunPod as a key sees it that only GraphQL accepts. */
+const graphqlOnly = (answer: () => Response) => async (url: unknown) =>
+  String(url).endsWith("/graphql")
+    ? answer()
+    : ({ ok: false, status: 403, json: async () => ({ title: "Forbidden", status: 403, detail: "no access" }) } as unknown as Response);
+
 type GqlBody = { query: string; variables: Record<string, unknown> };
 
 /** Mock fetch with a per-request handler keyed on the GraphQL body. The handler
@@ -75,11 +81,11 @@ describe("runpod-client helpers", () => {
 
 describe("runpodGql auth + timeout", () => {
   it("sends the API key as an Authorization: Bearer header, NEVER in the URL", async () => {
-    const fetchMock = vi.fn(async () => gqlResponse(emptyList));
+    const fetchMock = vi.fn(graphqlOnly(() => gqlResponse(emptyList)));
     global.fetch = fetchMock as unknown as typeof fetch;
     const { listPods } = await import("../../services/runpod-client.js");
     await listPods();
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
     expect(String(url)).not.toContain("api_key");
     expect(String(url)).not.toContain("rp-test-key");
     const headers = init.headers as Record<string, string>;
@@ -284,36 +290,36 @@ describe("response validation (#269 — no more blind casts)", () => {
   };
 
   it("accepts a well-formed pod (and ignores ADDITIVE new fields)", async () => {
-    global.fetch = vi.fn(async () =>
+    global.fetch = vi.fn(graphqlOnly(() =>
       gqlResponse({ data: { pod: { ...goodPod, brandNewField: { nested: [1, 2] } } } }),
-    ) as unknown as typeof fetch;
+    )) as unknown as typeof fetch;
     const pod = await getPod("pod1");
     expect(pod?.id).toBe("pod1");
   });
 
   it("throws LOUDLY when a field we read changes shape (was: silent wrong values)", async () => {
-    global.fetch = vi.fn(async () =>
+    global.fetch = vi.fn(graphqlOnly(() =>
       gqlResponse({ data: { pod: { ...goodPod, desiredStatus: { code: "RUNNING" } } } }),
-    ) as unknown as typeof fetch;
+    )) as unknown as typeof fetch;
     await expect(getPod("pod1")).rejects.toThrow(/unexpected shape.*getPod/);
   });
 
   it("throws when a required field vanishes (a null cast would have read as idle/exited)", async () => {
     const { desiredStatus: _omit, ...noStatus } = goodPod;
-    global.fetch = vi.fn(async () => gqlResponse({ data: { pod: noStatus } })) as unknown as typeof fetch;
+    global.fetch = vi.fn(graphqlOnly(() => gqlResponse({ data: { pod: noStatus } }))) as unknown as typeof fetch;
     await expect(getPod("pod1")).rejects.toThrow(/unexpected shape/);
   });
 
   it("throws when the pod PROPERTY is absent entirely (must never read as 'pod vanished')", async () => {
-    global.fetch = vi.fn(async () => gqlResponse({ data: {} })) as unknown as typeof fetch;
+    global.fetch = vi.fn(graphqlOnly(() => gqlResponse({ data: {} }))) as unknown as typeof fetch;
     await expect(getPod("pod1")).rejects.toThrow(/unexpected shape/);
     // …while an EXPLICIT null is the legitimate "no such pod" answer.
-    global.fetch = vi.fn(async () => gqlResponse({ data: { pod: null } })) as unknown as typeof fetch;
+    global.fetch = vi.fn(graphqlOnly(() => gqlResponse({ data: { pod: null } }))) as unknown as typeof fetch;
     await expect(getPod("pod1")).resolves.toBeNull();
   });
 
   it("accepts API-valid NULL telemetry (port fields, GPU readings are nullable in RunPod's schema)", async () => {
-    global.fetch = vi.fn(async () =>
+    global.fetch = vi.fn(graphqlOnly(() =>
       gqlResponse({
         data: {
           pod: {
@@ -326,7 +332,7 @@ describe("response validation (#269 — no more blind casts)", () => {
           },
         },
       }),
-    ) as unknown as typeof fetch;
+    )) as unknown as typeof fetch;
     const pod = await getPod("pod1");
     expect(pod?.runtime?.gpus?.[0]?.gpuUtilPercent).toBeNull();
   });

@@ -27,6 +27,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { keepAddressShort, shortenAddresses } from "../utils/short-address.js";
 
 /** The first panel that sends a proof. */
 export const PROOF_PANEL_VERSION = "1.2.2";
@@ -135,7 +136,8 @@ export function announcePairingOnce(comfyuiUrl: string, key: string): void {
   // The desktop app opens the link itself, and what this process prints goes into a
   // log that people share.
   if (process.env.COMFYUI_MCP_QUIET_PAIRING === "1") {
-    process.stderr.write(`[secure-bridge] open ${origin} from the ComfyUI MCP app to pair its panel\n`);
+    keepAddressShort(origin);
+    process.stderr.write(`[secure-bridge] open ${shortenAddresses(origin)} from the ComfyUI MCP app to pair its panel\n`);
     return;
   }
   process.stderr.write(

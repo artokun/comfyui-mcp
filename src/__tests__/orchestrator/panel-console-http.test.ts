@@ -67,12 +67,14 @@ describe("panel-console-http", () => {
 
   describe("who /api/status tells what", () => {
     let current: string | undefined = "";
+    let connected = false;
     const ask = async (headers: Record<string, string> = {}) => {
       const srv = await startPanelConsoleHttpServer({
         port: 0,
         bridgePort: DEFAULT_PANEL_BRIDGE_PORT,
         comfyuiUrl: "http://127.0.0.1:9500",
         currentComfyuiUrl: () => current,
+        panelConnected: () => connected,
         token: "console-token",
       });
       try {
@@ -89,7 +91,7 @@ describe("panel-console-http", () => {
         await srv.stop();
       }
     };
-    beforeEach(() => { current = "https://pod-3000.proxy.runpod.net"; });
+    beforeEach(() => { current = "https://pod-3000.proxy.runpod.net"; connected = false; });
 
     it("follows the bridge for a program on this computer", async () => {
       expect(JSON.parse((await ask()).text).comfyui_url).toBe("https://pod-3000.proxy.runpod.net");
@@ -101,9 +103,11 @@ describe("panel-console-http", () => {
 
     it("names no address while the one in use isn't confirmed", async () => {
       current = undefined;
+      connected = true;
       const body = JSON.parse((await ask()).text);
       expect(body.ok).toBe(true);
       expect(body).not.toHaveProperty("comfyui_url");
+      expect(body).not.toHaveProperty("panel_connected");
     });
 
     it("does not tell a web page where the bridge went", async () => {
@@ -116,6 +120,13 @@ describe("panel-console-http", () => {
         expect(res.cors).toBe(cors);
         expect(JSON.parse(res.text).comfyui_url).toBe("http://127.0.0.1:9500");
       }
+    });
+
+    it("tells the app, and no page, whether the panel is connected", async () => {
+      expect(JSON.parse((await ask()).text).panel_connected).toBe(false);
+      connected = true;
+      expect(JSON.parse((await ask()).text).panel_connected).toBe(true);
+      expect(JSON.parse((await ask({ Origin: "http://127.0.0.1:9500" })).text)).not.toHaveProperty("panel_connected");
     });
 
     it("refuses a website that points its own domain at this computer", async () => {

@@ -9,6 +9,7 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { shortenAddresses } from "./short-address.js";
 
 // Logs to stderr by default — critical for MCP stdio transport. The
 // orchestrator may additionally opt into a bounded file sink before it starts;
@@ -125,9 +126,8 @@ function appendPersistentLog(line: string): void {
 function log(level: LogLevel, message: string, data?: unknown): void {
   if (!shouldLog(level)) return;
   const ts = new Date().toISOString();
-  const line = data
-    ? `[${ts}] [${level.toUpperCase()}] ${message} ${JSON.stringify(data)}`
-    : `[${ts}] [${level.toUpperCase()}] ${message}`;
+  const text = shortenAddresses(data ? `${message} ${JSON.stringify(data)}` : message);
+  const line = `[${ts}] [${level.toUpperCase()}] ${text}`;
   appendPersistentLog(line);
   process.stderr.write(line + "\n");
 }

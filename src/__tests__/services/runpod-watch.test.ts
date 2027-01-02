@@ -10,7 +10,7 @@ vi.mock("../../services/runpod-client.js", () => ({
   beatDeadman: (...a: unknown[]) => beatMock(...a),
   comfyuiPortExposed: (pod: { runtime?: { ports?: Array<{ privatePort: number; type: string }> } }) =>
     (pod.runtime?.ports ?? []).some((p) => p.privatePort === 3000 && p.type === "http"),
-  runpodProxyUrl: (id: string) => `https://${id}-3000.proxy.runpod.net`,
+  comfyuiUrl: (pod: { id: string }) => `https://${pod.id}-3000.proxy.runpod.net`,
 }));
 
 import { createRunpodWatcher, type RunpodStatusFrame } from "../../services/runpod-watch.js";
@@ -383,4 +383,84 @@ it("fires onPodUnavailable when a watched pod is EXITED externally (retained pod
   await w.poll();
   expect(gone).toEqual(["podStop"]);
   expect(w.watchedPodId()).toBeNull();
+});
+
+describe("runpod-watch — pods that stop themselves", () => {
+  const watcher = (podIdleStop: () => Promise<unknown>, clk = clock()) => {
+    const frames: RunpodStatusFrame[] = [];
+    const w = createRunpodWatcher({
+      push: (f) => frames.push(f as RunpodStatusFrame),
+      comfyuiIdle: () => true,
+      renderingOnPod: () => true,
+      podIdleStop: podIdleStop as never,
+      idleStopMinutes: 15,
+      now: clk.now,
+    });
+    return { w, clk, frames };
+  };
+
+  it("leaves the stop to the pod and shows the pod's own countdown", async () => {
+    getPodMock.mockResolvedValue(runningPod());
+    const { w, clk, frames } = watcher(async () => ({ minutes: 10, idleSeconds: 60, secondsLeft: 540 }));
+    w.watch("pod1");
+    await w.poll();
+    clk.advance(60 * 60_000);
+    await w.poll();
+    expect(stopPodMock).not.toHaveBeenCalled();
+    expect(frames.at(-1)).toMatchObject({ autostop_by_pod: true, autostop_minutes: 10, autostop_in_seconds: 540, idle_seconds: 60 });
+  });
+
+  it.each(["never", "later"] as const)("names no stop time a pod can't keep, and doesn't stop it (%s)", async (unsure) => {
+    getPodMock.mockResolvedValue(runningPod());
+    const { w, clk, frames } = watcher(async () => ({ minutes: 10, idleSeconds: 0, secondsLeft: null, unsure }));
+    w.watch("pod1");
+    await w.poll();
+    clk.advance(60 * 60_000);
+    await w.poll();
+    expect(stopPodMock).not.toHaveBeenCalled();
+    expect(frames.at(-1)).toMatchObject({ autostop_by_pod: true, autostop_minutes: null });
+  });
+
+  it("says so when the pod couldn't stop itself", async () => {
+    getPodMock.mockResolvedValue(runningPod());
+    const { w, frames } = watcher(async () => ({ minutes: 10, idleSeconds: 1035, secondsLeft: 0, failed: true as const }));
+    w.watch("pod1");
+    await w.poll();
+    expect(frames.at(-1)).toMatchObject({ autostop_by_pod: true, autostop_failed: true, status: "RUNNING" });
+  });
+
+  it("never stops a pod that is set to stay on", async () => {
+    getPodMock.mockResolvedValue(runningPod());
+    const { w, clk, frames } = watcher(async () => ({ minutes: 0, idleSeconds: null, secondsLeft: null }));
+    w.watch("pod1");
+    await w.poll();
+    clk.advance(24 * 60 * 60_000);
+    await w.poll();
+    expect(stopPodMock).not.toHaveBeenCalled();
+    expect(frames.at(-1)).toMatchObject({ autostop_by_pod: true, autostop_minutes: null, autostop_in_seconds: null });
+  });
+
+  it("keeps leaving it to the pod when a later read gets no answer", async () => {
+    getPodMock.mockResolvedValue(runningPod());
+    const read = vi.fn().mockResolvedValueOnce({ minutes: 10, idleSeconds: 0, secondsLeft: null }).mockResolvedValue(null);
+    const { w, clk } = watcher(read);
+    w.watch("pod1");
+    await w.poll();
+    for (let i = 0; i < 4; i++) {
+      clk.advance(20 * 60_000);
+      await w.poll();
+    }
+    expect(stopPodMock).not.toHaveBeenCalled();
+  });
+
+  it.each([null, "none"])("stops an idle pod as before when the pod can't do it (%s)", async (answer) => {
+    getPodMock.mockResolvedValue(runningPod());
+    stopPodMock.mockResolvedValue({ id: "pod1", desiredStatus: "EXITED" });
+    const { w, clk } = watcher(async () => answer);
+    w.watch("pod1");
+    await w.poll();
+    clk.advance(16 * 60_000);
+    await w.poll();
+    expect(stopPodMock).toHaveBeenCalledWith("pod1");
+  });
 });

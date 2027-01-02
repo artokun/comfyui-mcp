@@ -36,6 +36,7 @@ vi.mock("../../services/runpod-client.js", () => ({
   RUNPOD_DEFAULT_GPU_TYPES: ["NVIDIA GeForce RTX 4090", "NVIDIA RTX A5000", "NVIDIA A40"],
   comfyuiPortExposed: (pod: { runtime?: { ports?: Array<{ privatePort: number; type: string }> } }) =>
     (pod.runtime?.ports ?? []).some((p) => p.privatePort === 3000 && p.type === "http"),
+  comfyuiUrl: (pod: { id: string }) => `https://${pod.id}-3000.proxy.runpod.net`,
   runpodProxyUrl: (id: string, port = 3000) => `https://${id}-${port}.proxy.runpod.net`,
   runpodDeployLink: () => "https://console.runpod.io/deploy?template=bnqtkvcer3&ref=dkx71w9b",
   // Sentinel, not the real text: this pins that the tool RENDERS whatever the
@@ -343,10 +344,10 @@ describe("runpod actions call the same services with the same arguments", () => 
     expect(t).toContain("RUNNING");
   });
 
-  it('action:"start" defaults gpu_count to 1', async () => {
+  it('action:"start" leaves the number of cards to the pod', async () => {
     resumePodMock.mockResolvedValue({ id: "pod123", desiredStatus: "RUNNING" });
     await runpod()({ action: "start", pod_id: "pod123" });
-    expect(resumePodMock).toHaveBeenCalledWith("pod123", 1);
+    expect(resumePodMock).toHaveBeenCalledWith("pod123", undefined);
   });
 
   it('action:"stop" stops a pod', async () => {
@@ -520,7 +521,7 @@ describe("runpod_watch actions call the same services with the same arguments", 
   it('action:"troubleshoot" flags an unexposed ComfyUI port', async () => {
     getPodMock.mockResolvedValue(runningPod({ runtime: { uptimeInSeconds: 60, ports: [{ privatePort: 22, type: "tcp" }], gpus: [] } }));
     const t = text(await runpodWatch()({ action: "troubleshoot", pod_id: "pod123" }));
-    expect(t).toContain("not exposed");
+    expect(t).toContain("is exposed as an HTTP port");
     // RunPod fronts ComfyUI with nginx on 3000 (ComfyUI itself on 3001 inside) —
     // NOT 8188. Pinned because "fixing" it to 8188 is the tempting wrong move.
     expect(t).toContain("3000");

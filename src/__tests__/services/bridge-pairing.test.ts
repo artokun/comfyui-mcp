@@ -94,13 +94,16 @@ describe("pairing banner", () => {
     }
   });
 
-  it("keeps the code out of the desktop app's log", async () => {
+  it("keeps the code and full remote addresses out of the desktop app's log", async () => {
     vi.stubEnv("COMFYUI_MCP_QUIET_PAIRING", "1");
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const { announcePairingOnce } = await import("../../services/bridge-pairing.js");
-    announcePairingOnce("https://quiet-3000.proxy.runpod.net", "SECRET_KEY");
+    announcePairingOnce("https://quietpod1234-3000.proxy.runpod.net", "SECRET_KEY");
+    announcePairingOnce("https://remote.example", "SECRET_KEY");
     const printed = stderr.mock.calls.map(([s]) => String(s)).join("");
-    expect(printed).toContain("https://quiet-3000.proxy.runpod.net");
+    expect(printed).toContain("https://quie…-3000.proxy.runpod.net");
+    expect(printed).toContain("https://remo…");
+    expect(printed).not.toMatch(/quietpod1234|remote\.example/);
     expect(printed).not.toContain("SECRET_KEY");
     expect(printed).not.toContain("cmcp-pair");
     vi.unstubAllEnvs();
