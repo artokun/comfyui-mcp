@@ -106,6 +106,13 @@ placeholder follows the active backend ("Ask Claude…" / "Ask Ollama…").
   `provider/model` ids (a bare id is rejected); list them with an authenticated
   `GET /v1/models`. Override the model with `COMFYUI_MCP_HOPSCOTCH_MODEL` or the
   base URL with `COMFYUI_MCP_HOPSCOTCH_BASE_URL`.
+- **Xindu** — [Get an API key](https://xindu.xyz), save it in the panel's
+  **API Keys** card or set `XINDU_API_KEY`, then select Xindu for the agent.
+  This backend uses Chat Completions at `https://xindu.xyz/v1`. The initial
+  model is `gpt-6.3-astra`. Set `COMFYUI_MCP_XINDU_MODEL` to a tool-capable
+  model available to your key, for example `claude-opus-5-6` or
+  `gemini-4-argon`. A custom `COMFYUI_MCP_XINDU_BASE_URL` receives your
+  credential and requests. Use an API root you trust.
 - **Copilot (experimental)** — sign in from the panel's experimental provider
   row. Off by default; enable experimental backends in Settings first.
 - **Ollama (local)** — no sign-in. Install Ollama and pull a tool-calling
@@ -212,7 +219,7 @@ because a silently dropped attachment is worse than a refused one:
   - The capability is re-checked on every turn that carries audio, because an
     Ollama tag is mutable: `ollama pull` can replace the weights under the same
     name, and a cached verdict could outlive the model it described.
-- **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch /
+- **LM Studio / llama.cpp / OpenRouter / GLM / Kimi / Moonshot / MiniMax / Hopscotch / Xindu /
   Atlas Cloud / Copilot / custom OpenAI-compatible endpoints — attempted, NOT
   capability-checked.** These all speak `/v1/chat/completions`,
   which has no capability endpoint to ask, so audio is sent as an `input_audio`

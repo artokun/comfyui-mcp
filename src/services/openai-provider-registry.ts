@@ -30,7 +30,7 @@
 import { processLocale, trFor } from "../i18n/index.js";
 
 /** The simple OpenAI-compatible API-key providers, by id. */
-export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch";
+export type OpenAiKeyProviderId = "glm" | "kimi" | "moonshot" | "minimax" | "atlascloud" | "hopscotch" | "xindu";
 
 export interface OpenAiKeyProvider {
   /** Panel backend id (a member of orchestrator BackendId). */
@@ -205,6 +205,26 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
       ),
     degradedMessage:
       "⚠️ The background agent isn't responding. Hopscotch couldn't start. Set HOPSCOTCH_API_KEY from platform.hopscotchlabs.ai/keys, then Disconnect → Connect to retry.",
+    simpleKeyAuth: true,
+  },
+  {
+    id: "xindu",
+    slotLabel: "Xindu",
+    slotHelp: "Xindu OpenAI-compatible API",
+    keyUrl: "https://xindu.xyz",
+    envKeys: ["XINDU_API_KEY"],
+    modelEnv: "COMFYUI_MCP_XINDU_MODEL",
+    defaultModel: "gpt-6.3-astra",
+    ackFallbackLabel: "Xindu",
+    readyMessage: (agentLabel, locale) =>
+      trFor(
+        locale || processLocale(),
+        "banner.ready.xindu",
+        "🟢 comfyui-mcp agent ready — {label} via Xindu. Ask away.",
+        { label: agentLabel },
+      ),
+    degradedMessage:
+      "⚠️ The background agent isn't responding. Xindu couldn't start. Set XINDU_API_KEY from https://xindu.xyz, then Disconnect → Connect to retry.",
     simpleKeyAuth: true,
   },
 ];

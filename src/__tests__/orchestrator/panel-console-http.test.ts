@@ -221,10 +221,11 @@ describe("panel-console-http", () => {
           "https://platform.minimax.io/console/keys",
           "https://www.atlascloud.ai/console/api-keys",
           "https://platform.hopscotchlabs.ai/keys",
+          "https://xindu.xyz",
         ]) {
           expect(html).toContain(`href="${url}" target="_blank" rel="noopener noreferrer"`);
         }
-        expect(html).toContain('aria-label="MiniMax · 获取 API 密钥"');
+        expect(html).toContain('aria-label="Xindu · 获取 API 密钥"');
       } finally {
         await srv.stop();
       }
