@@ -104,9 +104,15 @@ const GENERATE_ACTIONS = [
 ] as const;
 
 export function registerGenerateImageTool(server: McpServer): void {
+  // Keep the default schema and local dispatch unchanged, even with a base URL set.
+  const beatApi = !!process.env.BEATAPI_API_KEY?.trim();
+  const actions = beatApi ? [...GENERATE_ACTIONS, "beatapi"] as const : GENERATE_ACTIONS;
   server.tool(
     "generate_image",
-    "Generate media from a prompt or an existing image — the high-level entry points that build the graph for you. Every action enqueues on the connected ComfyUI and returns the prompt_id immediately; the resulting asset_id arrives in the completion notification. Driven by the `action` parameter:\n" +
+    (beatApi
+      ? 'Local actions enqueue on ComfyUI and return a prompt_id. The optional cloud action waits for a hosted URL.\n' +
+        '- action:"beatapi" — Paid image or video generation outside ComfyUI. Ask before sending the prompt and optional image URL or spending credits. Never retry or fall back automatically. Requires prompt, model and confirm_paid:true.\n'
+      : "Generate media from a prompt or an existing image — the high-level entry points that build the graph for you. Every action enqueues on the connected ComfyUI and returns the prompt_id immediately; the resulting asset_id arrives in the completion notification. Driven by the `action` parameter:\n") +
       '- action:"image" — Text-to-image. Builds a txt2img workflow, filling any unspecified parameter from your configured defaults (get_defaults (action:"set") / COMFYUI_DEFAULT_* / config file), auto-selecting a local checkpoint when none is given — checkpoints known to lack a text encoder (e.g. video models) are skipped. `prompt` is required. For full control over the node graph, use create_workflow + enqueue_workflow instead.\n' +
       '- action:"audio" — Text-to-audio, supporting the ACE Step 1.5 and Stable Audio 3 model families. Builds the appropriate workflow graph, filling unspecified parameters from your defaults and auto-selecting local models. `model_family`, `prompt` and `duration` are required. Requires a running ComfyUI with the corresponding model files installed.\n' +
       '- action:"video" — Text-to-video, or image-to-video when `image` is given (animate a start frame). Composes an LTX-2.3 distilled workflow on your LOCAL GPU using the render-verified Comfy-Org node stack (gemma text encoder + abliterated/distilled LoRAs). Needs the LTX-2.3 models (a ~47GB download): install with apply_manifest --path packs/ltx-2.3-txt2vid/manifest.yaml (or ltx-2.3-img2vid for i2v); returns an actionable error if the checkpoint is missing. `seconds` is converted to an 8n+1 frame count. For i2v, higher `strength` means MORE adherence to the start frame but LESS motion (1.0 can freeze the clip) — keep ~0.6. The clip is SILENT: this minimal path has no audio track and no stage-2 spatial upscale. The ltx-2.3-img2vid and ltx-2.3-txt2vid packs have both. `prompt` is required. The video is written under output/video/ — find it with get_image (action:"list_outputs") (VHS/SaveVideo outputs may not appear in /history).\n' +
@@ -118,10 +124,14 @@ export function registerGenerateImageTool(server: McpServer): void {
       `- action:"remove_background" — Remove an image's background, returning a transparent (RGBA) cutout. Builds a LoadImage → ${REMBG_NODE} → SaveImage workflow using the ComfyUI-RMBG (BiRefNet) matting node and enqueues it on your LOCAL GPU. Upload the source first with upload_image (action:"image") (or stage a prior output with upload_image (action:"stage")), then pass its filename as \`image\`. Requires the ComfyUI-RMBG custom node (pack: wan-transparent, or install_custom_node 'comfyui-rmbg'); the BiRefNet model auto-downloads on first run. If the node isn't installed, returns an actionable error telling you how to install it. \`image\` is required.`,
     {
       action: z
-        .enum(GENERATE_ACTIONS)
+        .enum(actions)
         .describe(
           'What to generate. action:"image"/action:"video" require `prompt`; action:"audio" requires `model_family`+`prompt`+`duration`; action:"3d" requires `mode` (+ `prompt` or `image`); action:"controlnet" requires `prompt`+`control_image`; action:"ip_adapter" requires `prompt`+`reference_image`; action:"regenerate" requires `asset_id`; action:"upscale" and action:"remove_background" require `image`.',
         ),
+
+      ...(beatApi && {
+        confirm_paid: z.boolean().optional().describe('action:"beatapi" — set true only after the user approves this paid request.'),
+      }),
 
       // ── shared txt2img-family parameters ──────────────────────────────────
       prompt: z
@@ -196,13 +206,15 @@ export function registerGenerateImageTool(server: McpServer): void {
         .string()
         .optional()
         .describe(
-          'Filename of an image in ComfyUI\'s input dir (upload it first with upload_image (action:"image"), or stage a prior output with upload_image (action:"stage")). REQUIRED for action:"upscale" and action:"remove_background"; the start frame for action:"video" image-to-video; the input image for action:"3d" in mode "image".',
+          'Filename of an image in ComfyUI\'s input dir (upload it first with upload_image (action:"image"), or stage a prior output with upload_image (action:"stage")). REQUIRED for action:"upscale" and action:"remove_background"; the start frame for action:"video" image-to-video; the input image for action:"3d" in mode "image".' +
+          (beatApi ? ' For action:"beatapi" only, pass a public HTTPS image URL instead (Muse reference, Seedance first frame or image edit).' : ""),
         ),
       model: z
         .string()
         .optional()
         .describe(
-          'Model file for the post-processing actions: action:"upscale" — an upscale model in models/upscale_models/ (auto-selected from local models if omitted); action:"remove_background" — the BiRefNet matting model (default \'BiRefNet_toonout\'; auto-downloaded by ComfyUI-RMBG).',
+          'Model file for the post-processing actions: action:"upscale" — an upscale model in models/upscale_models/ (auto-selected from local models if omitted); action:"remove_background" — the BiRefNet matting model (default \'BiRefNet_toonout\'; auto-downloaded by ComfyUI-RMBG).' +
+          (beatApi ? ' For action:"beatapi", use gpt-image-2, nano-banana-3, muse-video-2 or seedance-2.6.' : ""),
         ),
       scale: z
         .union([z.literal(2), z.literal(4)])
@@ -250,7 +262,8 @@ export function registerGenerateImageTool(server: McpServer): void {
         .number()
         .positive()
         .optional()
-        .describe('action:"video" — clip length in seconds (default 4; ~10s max).'),
+        .describe('action:"video" — clip length in seconds (default 4; ~10s max).' +
+          (beatApi ? ' BeatAPI video accepts 4–30 whole seconds.' : "")),
       resolution: z
         .string()
         .optional()
@@ -400,7 +413,7 @@ export function registerGenerateImageTool(server: McpServer): void {
           'action:"regenerate" and action:"3d" — if true, do not randomize seed fields. For action:"regenerate", combine with `overrides.seed` to reproduce the exact original image.',
         ),
     },
-    async (args) => {
+    async (args, extra) => {
       try {
         // Per-action PRESENCE, enforced here because a flat shape can only make
         // `action` schema-required. Each guard names the missing field, which is
@@ -439,6 +452,24 @@ export function registerGenerateImageTool(server: McpServer): void {
         };
 
         switch (args.action) {
+          case "beatapi": {
+            if (!beatApi) throw new ValidationError("BeatAPI is disabled.");
+            // A local-only option such as resolution or batch_size must not silently
+            // turn into a differently priced request using the provider's defaults.
+            const allowed = ["action", "prompt", "model", "image", "seconds", "confirm_paid"];
+            if (Object.keys(args).some((field) => !allowed.includes(field))) {
+              throw new ValidationError("BeatAPI accepts only prompt, model, image, seconds and confirm_paid.");
+            }
+            const { generateBeatApi } = await import("../services/beatapi.js");
+            const result = await generateBeatApi({
+              prompt: need(args.prompt, "beatapi", "prompt", "what to generate"),
+              model: need(args.model, "beatapi", "model", "the BeatAPI model ID"),
+              image: args.image,
+              seconds: args.seconds,
+              confirm_paid: args.confirm_paid,
+            }, extra?.signal);
+            return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+          }
           case "image": {
             const result = await generateImage(
               {
@@ -610,7 +641,7 @@ export function registerGenerateImageTool(server: McpServer): void {
             // silent undefined if the schema and switch ever drift apart.
             const exhaustive: never = args.action;
             throw new Error(
-              `Unknown generate_image action "${String(exhaustive)}". Expected one of: ${GENERATE_ACTIONS.join(", ")}.`,
+              `Unknown generate_image action "${String(exhaustive)}". Expected one of: ${actions.join(", ")}.`,
             );
           }
         }

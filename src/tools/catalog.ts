@@ -11,7 +11,7 @@ export interface CatalogedTool {
   schema: z.ZodRawShape | undefined;
   /** The exact object policy for registrations with custom validation. */
   inputSchema?: z.ZodObject;
-  handler: (args: Record<string, unknown>) => Promise<CallToolResult>;
+  handler: (args: Record<string, unknown>, extra?: { signal: AbortSignal }) => Promise<CallToolResult>;
 }
 
 /**

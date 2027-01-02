@@ -292,7 +292,7 @@ export function registerCompactTools(
       // unknown field so the inner tool saw an empty object (`action` missing).
       parameters: z.unknown().optional().describe("Alias for args."),
     },
-    async (params) => {
+    async (params, extra) => {
       const name = params.name ?? params.tool_name;
       if (!name) {
         return errorText('Missing tool name. Call as: call_tool {"name": "<tool>", "args": {...}}');
@@ -361,7 +361,7 @@ export function registerCompactTools(
       }
 
       try {
-        return await tool.handler(validated.data as Record<string, unknown>);
+        return await tool.handler(validated.data as Record<string, unknown>, extra);
       } catch (err) {
         return errorToToolResult(contextualizeBareParseError(err, name));
       }
