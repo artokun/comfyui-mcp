@@ -26,6 +26,7 @@ import type { WorkflowTargetStore } from "../services/workflow-target-store.js";
 import { OBSERVER_INSTRUCTIONS, PANEL_OBSERVER_PATH, registerObserverTools } from "./panel-observer.js";
 import { makePanelToolCtx, registerPanelTools } from "./panel-tools.js";
 import { PANEL_HANDSHAKE_INSTRUCTIONS } from "../handshake-instructions.js";
+import { SessionEventStore } from "../transport/session-event-store.js";
 import { logger } from "../utils/logger.js";
 
 /** A live MCP session: one McpServer + its streamable-HTTP transport, bound to a
@@ -153,6 +154,7 @@ export function startPanelMcpHttpServer(
     }
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
+      eventStore: new SessionEventStore(),
       // Defense in depth against DNS rebinding (a malicious page resolving its own
       // host to 127.0.0.1 to reach this loopback server). We also Host/Origin-guard
       // in the request handler since we hand-roll http.createServer.
