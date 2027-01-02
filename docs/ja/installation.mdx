@@ -11,13 +11,23 @@ icon: "download"
     macOS / Windows で管理型インストールを最も簡単に済ませる方法です。
   </Card>
   <Card title="ソースから" icon="github" href="https://github.com/comfyanonymous/ComfyUI">
-    自分でクローンして手動で実行する — または [`install_comfyui`](/docs/tools/install-environment) ツールを使います。
+    自分でクローンして手動で実行する — または [`install_comfyui`](/tools/install-environment) ツールを使います。
   </Card>
 </CardGroup>
 
+<Tip>
+  **ComfyUI の中でチャットしたいですか？** [アプリをダウンロード](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)して開いてください。ComfyUI-MCP のインストール、Agent Panel の追加、起動の維持まで行うので、このページの残りは読み飛ばせます。先に、このパソコンですぐに使える AI エージェント（サインイン済みの Claude Code など）が必要です。[各手順を画像で見る](/ja/blog/desktop-app)。
+
+  **Windows の場合:** アプリとインストーラーは署名済みですが、このバージョンが新しいうちは Windows の警告が出ることがあります。その場合は、**詳細情報**（More info）、**実行**（Run anyway）の順に選んでください。ウイルス対策ソフトによっては、アプリがブロックされることもあります。その場合や、警告を越えて進めたくない場合は、[代わりにターミナルを使ってください](/ja/blog/desktop-app#ターミナルを使いたい場合)。
+
+  **Linux:** Ubuntu または Debian では `.deb` ファイルを選びます。それ以外では AppImage を選び、ファイルのプロパティを開いてプログラムとしての実行を許可してから、ダブルクリックします。何も起きない場合は `fuse3` パッケージをインストールしてください。
+</Tip>
+
+{/* video: episode 2 */}
+
 ## 2. MCP サーバーを追加
 
-ComfyUI MCP は npm に `comfyui-mcp` として公開されており、`npx` で実行します — グローバルインストールは不要です。
+ComfyUI-MCP は npm に `comfyui-mcp` として公開されており、`npx` で実行します — グローバルインストールは不要です。
 
 <Tabs>
   <Tab title="ローカル ComfyUI">
@@ -29,6 +39,20 @@ ComfyUI MCP は npm に `comfyui-mcp` として公開されており、`npx` で
         "comfyui": {
           "command": "npx",
           "args": ["-y", "comfyui-mcp"]
+        }
+      }
+    }
+    ```
+
+    ComfyUI を Docker で動かしていて、そのフォルダーのパスがコンテナの外でも同じ場合は、comfyui-mcp に `COMFYUI_PATH` を設定してください。これは comfyui-mcp を起動するプログラムの環境変数で、値は ComfyUI のフォルダーです。
+
+    ```json
+    {
+      "mcpServers": {
+        "comfyui": {
+          "command": "npx",
+          "args": ["-y", "comfyui-mcp"],
+          "env": { "COMFYUI_PATH": "/path/to/ComfyUI" }
         }
       }
     }
@@ -55,7 +79,7 @@ ComfyUI MCP は npm に `comfyui-mcp` として公開されており、`npx` で
       ほとんどのツールはリモートの ComfyUI に対しても問題なく動作します — ComfyUI-Manager の
       HTTP API を介したカスタムノードのインストールも含まれます。本当にローカルのインストールパスが
       必要なのは、ComfyUI 自体のインストール、comfy-cli に依存する操作、ログの読み取り、モデル
-      ファイルの削除で、これらはリモートモードでは明確なエラーを返します。[しくみ](/docs/concepts)
+      ファイルの削除で、これらはリモートモードでは明確なエラーを返します。[しくみ](/concepts)
       を参照してください。
     </Note>
   </Tab>
@@ -84,11 +108,11 @@ ComfyUI MCP は npm に `comfyui-mcp` として公開されており、`npx` で
       ライブラリを使用します。ローカルのプロセスやファイルシステムにアクセスするツールは
       `CLOUD_UNSUPPORTED` を投げますが、それ以外のツールはエラーを投げる代わりに機能を縮退させます
       — `list_local_models` は空のリストを返し、`apply_manifest` は全体をエラーにせず項目ごとに
-      `skipped`/`failed` を報告します。機能対応表の全体は [設定](/docs/configuration#deployment-modes)
+      `skipped`/`failed` を報告します。機能対応表の全体は [設定](/configuration#deployment-modes)
       ページを参照してください。
     </Note>
     <Note>
-      **クラウドだけをお使いですか？** [Comfy-Org の Comfy Cloud MCP](https://docs.comfy.org/agent-tools)（パブリックベータ）が本来の選択肢です — [ローカル vs. Comfy Cloud](/docs/local-vs-comfy-cloud) を参照してください。ローカル / リモート / クラウドを 1 つの MCP でまとめたい場合や、今すぐクラウド対応が必要な場合は、`comfyui-mcp` のクラウドモードを使ってください。
+      Comfy Org は独自の[エージェントツール](https://docs.comfy.org/agent-tools)、Comfy MCP と Comfy Agent を提供しています。どちらも Comfy Cloud で使えるほか、多くのコンピューターの ComfyUI でも使えます。[ComfyUI-MCP との比較を見る](/ja/local-vs-comfy-cloud)。ローカル、リモート、クラウドを 1 つの MCP サーバーで使いたい場合は、`comfyui-mcp` のクラウドモードを使ってください。
     </Note>
   </Tab>
   <Tab title="組織管理 / 企業向けの Claude Code">
@@ -146,7 +170,7 @@ ComfyUI MCP は npm に `comfyui-mcp` として公開されており、`npx` で
       正確なラベルではなく、何を探せばよいかの手がかりとして扱ってください。HTTP エンドポイントは
       ループバックのままにしておくこと。ループバック以外のホストにバインドすると、`--token` で
       共有シークレットを設定しない限りサーバーは起動を拒否します。
-      [リモートコネクタ](/docs/remote-connector) を参照してください。
+      [リモートコネクタ](/remote-connector) を参照してください。
     </Note>
   </Tab>
 </Tabs>
@@ -159,8 +183,9 @@ ComfyUI MCP は npm に `comfyui-mcp` として公開されており、`npx` で
 操作しているなら、この手順は飛ばしてかまいません — そちらの経路では上で設定した MCP サーバーを
 使います。
 
-パネルは純粋なフロントエンドの ComfyUI 拡張機能です。お使いのマシンでプロセスを起動できないため、
-**オーケストレーターはご自身で起動し**、パネルがそこに接続します。
+パネルは純粋なフロントエンドの ComfyUI 拡張機能で、お使いのマシンでプロセスを起動できません。
+[アプリ](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) がオーケストレーターを起動し、動かし続けます。自分で起動する場合は次のコマンドを
+実行してください。パネルがそこに接続します:
 
 ```bash
 npx -y comfyui-mcp@latest connect
@@ -168,7 +193,7 @@ npx -y comfyui-mcp@latest connect
 
 これは `--panel-orchestrator` の短縮形です。ブラウザで開いている ComfyUI を自動的に対象にし、
 `ws://127.0.0.1:9199` でブリッジを提供し（`COMFYUI_MCP_BRIDGE_PORT` で変更可能）、パネルを使って
-いる間は実行したままにしておく必要があります。あとは **エージェント** タブを開き、プロバイダーを
+いる間は実行したままにしておく必要があります。あとは **ComfyUI-MCP** (バージョン 1.2.2 まで: **エージェント**) タブを開き、プロバイダーを
 選んで **接続** をクリックしてください。
 
 **リモート** の ComfyUI を操作する場合 — クラウドのポッドや LAN 上の別のマシンでしょうか？ リモート
@@ -179,16 +204,34 @@ npx -y comfyui-mcp@latest connect https://your-pod-url
 ```
 
 プロバイダーへのログインとエージェントはローカルに留まり、リモートホストには何もインストールされ
-ません。トンネルの詳細は [クラウドデプロイ](/docs/cloud-deployment) を参照してください。
+ません。トンネルの詳細は [クラウドデプロイ](/cloud-deployment) を参照してください。
 
 ## 4.（任意）トークン
 
-一部のツールは API トークンを使用します。サーバーの `env` ブロックで設定してください（[設定](/docs/configuration) を参照）:
+一部のツールは API トークンを使用します。サーバーの `env` ブロックで設定してください（[設定](/configuration) を参照）:
 
 - `CIVITAI_API_TOKEN` — 制限付きの CivitAI ダウンロード
 - `HUGGINGFACE_TOKEN` — HuggingFace のレート制限の緩和
 - `GITHUB_TOKEN` — スキル生成 / ノードのメタデータ取得
 - `COMFY_API_KEY` — ホスト型の comfy.org API ノード
+
+## パネルが 2 つある場合
+
+パネルが `custom_nodes` に 2 つ入っていることがあります。たとえば、ComfyUI-Manager から入れた `comfyui-agent-panel` と、git から入れた `comfyui-mcp-panel` です。この場合 ComfyUI は両方を読み込み、残すほうと名前を変えるほうを示すメッセージが表示されます。
+
+1. ComfyUI を終了します。
+2. `custom_nodes` で、メッセージが変更を求めている名前の末尾に `.disabled` を付けます。例: `comfyui-mcp-panel.disabled`。ComfyUI はこの末尾の名前を読み込まず、ファイルはそのまま残ります。
+3. ComfyUI をもう一度起動します。
+
+両方が同じフォルダーで、一方がもう一方へのリンクだとメッセージに書かれている場合は、リンクの名前だけを変えてください。リンク先のフォルダーの名前を変えると、リンクの行き先がなくなり、パネルが消えます。
+
+どちらがリンクかを確認するには、ターミナルで `custom_nodes` の一覧を表示します。Linux と macOS では `ls -l`、Windows のコマンド プロンプトでは `dir` を使います。リンクには `->`, `<JUNCTION>`、`<SYMLINKD>` のいずれかが付いています。
+
+<Warning>
+  ComfyUI-Manager でパネルをアンインストールすると、名前を変えたコピーが git のフォルダーの場合、その中にある自分のファイルごと削除されることがあります。アンインストールの前に、そのフォルダーを `custom_nodes` の外へ移動してください。
+
+  移動してよいのは実際のフォルダーだけです。リンクは決して移動したり削除したりしないでください。プログラムによっては、リンク先のフォルダーが移動されたり空にされたりします。
+</Warning>
 
 ## ローカル開発
 

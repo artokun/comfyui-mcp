@@ -19,30 +19,18 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-model_ready() { # regular file with at least the expected minimum size
-  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
-}
-grab() ( # relpath url minimum_bytes
-  if [ -e "$1" ]; then
-    if ! model_ready "$1" "$3"; then
-      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
-      exit 1
-    fi
+check_model() { # relpath source_page minimum_bytes
+  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then
     echo "  $(basename "$1") present - skip"
-    exit 0
+    return
   fi
-  mkdir -p "$(dirname "$1")"
-  echo "  downloading $(basename "$1")"
-  part=$(mktemp "$1.part.XXXXXXXX")
-  trap 'rm -f -- "$part"' EXIT
-  curl -fL --retry 2 -o "$part" "$2"
-  if ! model_ready "$part" "$3"; then
-    echo "[ERROR] Download for $1 is too small to be a model." >&2
-    exit 1
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
   fi
-  mv -n "$part" "$1"
-  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
-)
+  echo "[NEEDED] $1"
+  echo "  $2"
+  missing=1
+}
 
 echo "-------- custom nodes --------"
 clone "ComfyUI-WanVideoWrapper" "https://github.com/kijai/ComfyUI-WanVideoWrapper"
@@ -53,20 +41,26 @@ clone "ComfyUI-ReActor" "https://github.com/Gourieff/ComfyUI-ReActor"
 clone "comfyui-teskors-utils" "https://github.com/artokun/comfyui-teskors-utils"
 
 echo "-------- models --------"
-grab "models/diffusion_models/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/WanModel.safetensors" 104857600
-grab "models/vae/Wan2_1_VAE_bf16.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/vae.safetensors" 8388608
-grab "models/clip_vision/clip_vision_h.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/klip_vision.safetensors" 262144
-grab "models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/text_enc.safetensors" 41943040
-grab "models/controlnet/Wan21_Uni3C_controlnet_fp16.safetensors" "https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/Wan21_Uni3C_controlnet_fp16.safetensors" 524288
-grab "models/loras/light.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/light.safetensors" 524288
-grab "models/loras/wan.reworked.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/wan.reworked.safetensors" 524288
-grab "models/loras/WanPusa.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/WanPusa.safetensors" 524288
-grab "models/loras/WanFun.reworked.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/resolve/main/WanFun.reworked.safetensors" 524288
-grab "models/detection/vitpose_h_wholebody_model.onnx" "https://huggingface.co/Kijai/vitpose_comfy/resolve/main/onnx/vitpose_h_wholebody_model.onnx" 262144
-grab "models/detection/vitpose_h_wholebody_data.bin" "https://huggingface.co/Kijai/vitpose_comfy/resolve/main/onnx/vitpose_h_wholebody_data.bin" 262144
-grab "models/detection/yolov10m.onnx" "https://huggingface.co/onnx-community/yolov10m/resolve/main/onnx/model.onnx" 262144
-grab "models/insightface/inswapper_128.onnx" "https://huggingface.co/datasets/Gourieff/ReActor/resolve/main/models/inswapper_128.onnx" 262144
-grab "models/facerestore_models/GPEN-BFR-512.onnx" "https://huggingface.co/datasets/Gourieff/ReActor/resolve/main/models/facerestore_models/GPEN-BFR-512.onnx" 262144
-grab "models/checkpoints/sam3.1_multiplex_fp16.safetensors" "https://huggingface.co/Comfy-Org/sam3.1/resolve/main/checkpoints/sam3.1_multiplex_fp16.safetensors" 104857600
+missing=0
+check_model "models/diffusion_models/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/WanModel.safetensors" 104857600
+check_model "models/vae/Wan2_1_VAE_bf16.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/vae.safetensors" 8388608
+check_model "models/clip_vision/clip_vision_h.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/klip_vision.safetensors" 262144
+check_model "models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/text_enc.safetensors" 41943040
+check_model "models/controlnet/Wan21_Uni3C_controlnet_fp16.safetensors" "https://huggingface.co/Kijai/WanVideo_comfy/blob/main/Wan21_Uni3C_controlnet_fp16.safetensors" 524288
+check_model "models/loras/light.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/light.safetensors" 524288
+check_model "models/loras/wan.reworked.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/wan.reworked.safetensors" 524288
+check_model "models/loras/WanPusa.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/WanPusa.safetensors" 524288
+check_model "models/loras/WanFun.reworked.safetensors" "https://huggingface.co/wdsfdsdf/OFMHUB/blob/main/WanFun.reworked.safetensors" 524288
+check_model "models/detection/vitpose_h_wholebody_model.onnx" "https://huggingface.co/Kijai/vitpose_comfy/blob/main/onnx/vitpose_h_wholebody_model.onnx" 262144
+check_model "models/detection/vitpose_h_wholebody_data.bin" "https://huggingface.co/Kijai/vitpose_comfy/blob/main/onnx/vitpose_h_wholebody_data.bin" 262144
+check_model "models/detection/yolov10m.onnx" "https://huggingface.co/onnx-community/yolov10m/blob/main/onnx/model.onnx" 262144
+check_model "models/insightface/inswapper_128.onnx" "https://huggingface.co/datasets/Gourieff/ReActor/blob/main/models/inswapper_128.onnx" 262144
+check_model "models/facerestore_models/GPEN-BFR-512.onnx" "https://huggingface.co/datasets/Gourieff/ReActor/blob/main/models/facerestore_models/GPEN-BFR-512.onnx" 262144
+check_model "models/checkpoints/sam3.1_multiplex_fp16.safetensors" "https://huggingface.co/Comfy-Org/sam3.1/blob/main/checkpoints/sam3.1_multiplex_fp16.safetensors" 104857600
+if [ "$missing" -ne 0 ]; then
+  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2
+  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"artokun-flow"}, then rerun this script.' >&2
+  exit 1
+fi
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

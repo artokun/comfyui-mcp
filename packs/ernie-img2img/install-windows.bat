@@ -6,7 +6,6 @@ rem Pack: ERNIE-Image — Image to Image
 rem Run from your ComfyUI root (the folder containing custom_nodes\ and models\).
 if not exist "custom_nodes" ( echo [ERROR] Run from your ComfyUI root ^(custom_nodes\ not found^). & pause & exit /b 1 )
 where git >nul 2>&1 || ( echo [ERROR] git not found in PATH. & pause & exit /b 1 )
-where curl >nul 2>&1 || ( echo [ERROR] curl not found in PATH. & pause & exit /b 1 )
 rem Resolve the ComfyUI python: venv first, then portable embed, then PATH python.
 set "PY=%CD%\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%CD%\venv\Scripts\python.exe"
@@ -28,17 +27,20 @@ echo -------- pip (manifest extras) --------
 "%PY%" -m pip install "librosa"
 
 echo -------- models --------
-call :grab "models\unet\ernie-image-turbo-Q8_0.gguf" "https://huggingface.co/unsloth/ERNIE-Image-Turbo-GGUF/resolve/a38270280633a5d318a9f51c18ef95eefb07c423/ernie-image-turbo-Q8_0.gguf" 83886080 || goto :failed
-call :grab "models\text_encoders\ministral-3-3b.safetensors" "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ministral-3-3b.safetensors" 41943040 || goto :failed
-call :grab "models\text_encoders\ernie-image-prompt-enhancer.safetensors" "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ernie-image-prompt-enhancer.safetensors" 41943040 || goto :failed
-call :grab "models\vae\flux2-vae.safetensors" "https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors" 8388608 || goto :failed
+set "missing="
+call :checkmodel "models\unet\ernie-image-turbo-Q8_0.gguf" "https://huggingface.co/unsloth/ERNIE-Image-Turbo-GGUF/blob/a38270280633a5d318a9f51c18ef95eefb07c423/ernie-image-turbo-Q8_0.gguf" 83886080
+call :checkmodel "models\text_encoders\ministral-3-3b.safetensors" "https://huggingface.co/Comfy-Org/ERNIE-Image/blob/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ministral-3-3b.safetensors" 41943040
+call :checkmodel "models\text_encoders\ernie-image-prompt-enhancer.safetensors" "https://huggingface.co/Comfy-Org/ERNIE-Image/blob/50509a88bc4fb9e89583a98605f4c81dc221eb8c/text_encoders/ernie-image-prompt-enhancer.safetensors" 41943040
+call :checkmodel "models\vae\flux2-vae.safetensors" "https://huggingface.co/Comfy-Org/Flux-2-Dev/blob/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors" 8388608
+if defined missing goto :missing
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause
 exit /b 0
 
-:failed
-echo [ERROR] Model installation failed. Check the message above and run the installer again.
+:missing
+echo [INCOMPLETE] Review the file pages above. This script does not download weights.
+echo In ComfyUI-MCP run apply_manifest with {"pack":"ernie-img2img"}, then rerun this script.
 pause
 exit /b 1
 
@@ -50,27 +52,18 @@ if not exist "custom_nodes\%~1" (
 ) else ( echo   %~1 present - skip )
 goto :eof
 
-:grab
-if exist "%~1" (
-  call :checksize "%~1" "%~3" || exit /b 1
-  echo   %~nx1 present - skip
-  exit /b 0
-)
-if not exist "%~dp1" mkdir "%~dp1" || exit /b 1
-set "part=%~1.part-%RANDOM%-%RANDOM%"
-if exist "%part%" exit /b 1
-echo   downloading %~nx1
-curl -fL --retry 2 -o "%part%" "%~2" || goto :incomplete
-call :checksize "%part%" "%~3" || goto :incomplete
-if exist "%~1" goto :incomplete
-move /-Y "%part%" "%~1" <nul >nul || goto :incomplete
-if exist "%part%" goto :incomplete
+:checkmodel
+if not exist "%~1" goto :needed
+if exist "%~1\" goto :needed
+call :checksize "%~1" "%~3" || goto :needed
+echo   %~nx1 present - skip
 exit /b 0
 
-:incomplete
-if exist "%part%" del /q "%part%"
-echo [ERROR] Could not install "%~1".
-exit /b 1
+:needed
+set "missing=1"
+echo [NEEDED] "%~1"
+echo   %~2
+exit /b 0
 
 :checksize
 set "bytes=%~z1"

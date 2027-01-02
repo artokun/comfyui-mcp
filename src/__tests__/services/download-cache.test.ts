@@ -113,6 +113,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   delete process.env.COMFYUI_DOWNLOAD_CACHE_DIR;
   delete process.env.COMFYUI_LRU_CACHE_SIZE_GB;
@@ -120,6 +121,51 @@ afterEach(async () => {
 });
 
 describe("downloadModel cache", () => {
+  it("downloads a selected file page, then refuses reuse of its cache after withdrawal", async () => {
+    const page = "https://huggingface.co/Org/Files/blob/abc/one.safetensors";
+    fetchMock.mockResolvedValueOnce(okResponse("model bytes"));
+    const path = await downloadModel(page, "checkpoints", "first.safetensors");
+    expect(fetchMock.mock.calls[0][0]).toBe(page.replace("/blob/", "/resolve/"));
+    const policy = join(tempDir, "policy.json");
+    await writeFile(policy, JSON.stringify({ version: 1, deny: ["hf:org/files"] }));
+    vi.stubEnv("COMFYUI_MCP_MODEL_POLICY_FILE", policy);
+    await expect(downloadModel(page, "checkpoints", "second.safetensors")).rejects.toThrow(/MODEL_DOWNLOAD_BLOCKED/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await readFile(path, "utf8")).toBe("model bytes");
+    await expect(stat(join(dirname(path), "second.safetensors"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("refuses a blocked redirect without following it, retrying or touching the destination", async () => {
+    const policy = join(tempDir, "sources.json");
+    await writeFile(policy, JSON.stringify({ version: 1, deny: ["civitai:123"] }));
+    vi.stubEnv("COMFYUI_MCP_MODEL_POLICY_FILE", policy);
+    setDownloadRetryPolicyForTests({ maxAttempts: 3, stallTimeoutMs: 0 });
+    fetchMock.mockResolvedValueOnce(new Response(null, {
+      status: 302, headers: { location: "https://civitai.com/api/download/models/123?token=private" },
+    }));
+    await expect(downloadModel("https://example.com/m.gguf", "checkpoints", "m.gguf"))
+      .rejects.toThrow(/^MODEL_DOWNLOAD_BLOCKED: [^?]+review\.$/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(stat(join(comfyDir, "models/checkpoints/m.gguf"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rechecks an intermediate source after streaming and before installing", async () => {
+    const policy = join(tempDir, "policy.json");
+    await writeFile(policy, JSON.stringify({ version: 1, deny: [] }));
+    vi.stubEnv("COMFYUI_MCP_MODEL_POLICY_FILE", policy);
+    fetchMock
+      .mockResolvedValueOnce(Response.redirect("https://hf.co/org/repo/resolve/main/m.gguf"))
+      .mockResolvedValueOnce(Response.redirect("https://cdn.example/m.gguf"))
+      .mockImplementationOnce(async () => {
+        await writeFile(policy, JSON.stringify({ version: 1, deny: ["hf:org/repo"] }));
+        return okResponse("model bytes");
+      });
+    await expect(downloadModel("https://start.example/m.safetensors", "checkpoints", "model.safetensors"))
+      .rejects.toThrow(/MODEL_DOWNLOAD_BLOCKED/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await expect(stat(join(comfyDir, "models/checkpoints/model.safetensors"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("downloads on cache miss and reuses the cached file on hit", async () => {
     fetchMock.mockResolvedValueOnce(okResponse("cached model"));
 

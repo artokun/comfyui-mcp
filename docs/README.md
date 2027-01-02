@@ -1,4 +1,4 @@
-# ComfyUI MCP — documentation
+# ComfyUI-MCP — documentation
 
 [Mintlify](https://mintlify.com) docs for `comfyui-mcp`. Config lives in `docs.json`.
 

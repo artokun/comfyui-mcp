@@ -1,3 +1,4 @@
+import { assertCivitaiVersionAllowed } from "../services/model-download-policy.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { unlink, writeFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
@@ -296,6 +297,7 @@ export async function downloadCivitaiModelAction(args: {
           );
         }
 
+        if (args.model_version_id !== undefined) assertCivitaiVersionAllowed(args.model_version_id);
         // #3026. Only this action can use local download OAuth. Explicit auth,
         // the existing API token and every remote transfer keep their old routes.
         const oauth = !args.auth && process.env.COMFYUI_MCP_CIVITAI_CLIENT_ID?.trim()
@@ -306,6 +308,7 @@ export async function downloadCivitaiModelAction(args: {
           args.model_id !== undefined
             ? await resolveCivitaiModel(args.model_id, args.model_version_id, ...grant)
             : await resolveCivitaiModelVersion(args.model_version_id!, ...grant);
+        assertCivitaiVersionAllowed(resolved.versionId);
         if (access) oauth!.assertDownloadEndpoint(resolved.downloadUrl, resolved.versionId);
 
         const filename = args.filename ?? resolved.filename;

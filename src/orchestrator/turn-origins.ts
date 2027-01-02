@@ -349,6 +349,12 @@ export class TurnOriginTracker {
     this.appliedTurnMids.delete(mid);
   }
 
+  /** Was this message sent from `tab`, under its current id or an earlier one? */
+  isFrom(mid: string | undefined, tab: string): boolean {
+    const origin = mid ? (this.turnUuidByMid.get(mid) ?? this.appliedTurnMids.get(mid)) : undefined;
+    return !!origin && this.routedTabOf(origin.tab) === this.routedTabOf(tab);
+  }
+
   private noteAppliedTurnMid(mid: string, origin: MidOrigin | null): void {
     this.appliedTurnMids.set(mid, origin);
     while (this.appliedTurnMids.size > TurnOriginTracker.APPLIED_TURN_MIDS_CAP) {

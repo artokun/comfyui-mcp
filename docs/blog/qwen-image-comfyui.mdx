@@ -32,7 +32,7 @@ with [comfyui-mcp](https://github.com/artokun/comfyui-mcp) and the
 juggling two text encoders.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply the `qwen-image` pack
-> (`apply_manifest --path packs/qwen-image/manifest.yaml`) for the 20B T2I + WAN
+> using `apply_manifest` with `{"pack":"qwen-image"}` for the 20B T2I + WAN
 > combo, and/or the `qwen-image-edit` pack for instruction editing and
 > mask inpainting. Then drive the graph from your own Claude session via the
 > Panel. Jump to [Install](#install-qwen-image-in-comfyui).
@@ -121,23 +121,20 @@ low-noise UNet, the umt5-xxl encoder, the WAN VAE, and WAN LoRAs.
 
 ### The fast way — comfyui-mcp + the Panel
 
-That folder-juggling is exactly the busywork the
-[comfyui-mcp](https://github.com/artokun/comfyui-mcp) packs remove. One
-declarative manifest installs every custom node (ComfyUI-GGUF, rgthree, KJNodes,
-Easy-Use, and more) and pulls each model to the right path, validated:
+Call `apply_manifest` in ComfyUI-MCP with the pack name for your task.
 
-```bash
-# 20B T2I + WAN 2.2 refine combo
-apply_manifest --path packs/qwen-image/manifest.yaml
+- `{"pack":"qwen-image"}` uses the [combo manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/qwen-image/manifest.yaml) for Qwen T2I with a WAN 2.2 refinement pass.
+- `{"pack":"qwen-image-edit"}` uses the [edit manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/qwen-image-edit/manifest.yaml) for instruction editing and manual masks.
 
-# Instruction editing + manual-mask "super inpainting"
-apply_manifest --path packs/qwen-image-edit/manifest.yaml
-```
+MCP installs the nodes and checks each model source against the configured
+download policy. Wait for any pending transfers to finish before restarting.
 
-Both packs run from a [Claude Code](https://github.com/artokun/comfyui-mcp)
-session with `COMFYUI_PATH` set (run the generated installer from your ComfyUI
-root — the folder containing `custom_nodes/` and `models/`). After install,
-restart ComfyUI (or use ComfyUI-Manager → Install missing custom nodes).
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. It installs custom nodes and
+dependencies, then checks the expected file paths for the chosen pipeline.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
 Then load the workflow:
 

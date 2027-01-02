@@ -20,8 +20,9 @@ const SRC = readFileSync(
  */
 describe("blockedRepeatResult (#2430)", () => {
   it("the tool loop answers a blocked repeat through the shipped function", () => {
-    expect(SRC).toMatch(/blockedRepeatResult\(name, prior\?\.result\)/);
+    expect(SRC).toMatch(/blockedRepeatResult\(name, prior\?\.result, prior\?\.isError\)/);
     expect(SRC).toMatch(/result: prior\?\.result \?\? text/);
+    expect(SRC).toMatch(/isError: prior\?\.isError \?\? isError/);
     // The unfixed path inlined `{ text: \`REPEAT CALL BLOCKED…\`, isError: true }`
     // at the repeats >= 2 branch. The helper is the only answer now.
     expect(SRC).not.toMatch(/repeats >= 2\s*\?\s*\{/);
@@ -41,6 +42,14 @@ describe("blockedRepeatResult (#2430)", () => {
     // payload. That is the confabulation trap.
     expect(out.text.startsWith("REPEAT CALL BLOCKED")).toBe(false);
     expect(out.text).not.toMatch(/Use the earlier result/);
+  });
+
+  it("#3201 replays the first dispatch's error flag with its text", () => {
+    const failed = blockedRepeatResult("get_system_stats", "Stats unavailable", true);
+    expect(failed.isError).toBe(true);
+    expect(failed.text).toContain("Stats unavailable");
+    expect(failed.text.startsWith("REPEAT CALL BLOCKED")).toBe(false);
+    expect(blockedRepeatResult("get_system_stats", "ok", false).isError).toBe(false);
   });
 
   it("falls back to the breaker nudge only when there is no cached payload", () => {

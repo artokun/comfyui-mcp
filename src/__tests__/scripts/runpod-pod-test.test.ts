@@ -14,6 +14,7 @@ import {
 } from "../../../scripts/runpod-pod-test.mjs";
 import { createApi, spentUsd } from "../../../scripts/lib/runpod-release.mjs";
 
+const FIXTURE = { fixtureUrl: "https://test.invalid/fixture?private=signed", fixtureSha256: "c".repeat(64) };
 const KEY = "rpa_TESTKEY_never_print_me";
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const FRIEND = { id: "friend1", name: "friend pod", status: "EXITED" };
@@ -46,7 +47,7 @@ type Pod = { id: string; name: string; status: string; cost?: number; runtime?: 
 type Hook = (n: number, body: any) => Response | "drop" | "land-then-drop" | undefined;
 
 /** A mock account. `hooks` replace single answers; everything else behaves. */
-function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; proxy?: (path: string, url: string) => Response | undefined; exec?: (command: string[]) => string | undefined; stuckLogs?: boolean; logLine?: string } = {}) {
+function world(hooks: { fixtureFails?: boolean; create?: Hook; del?: Hook; list?: Hook; pod?: Hook; proxy?: (path: string, url: string) => Response | undefined; exec?: (command: string[]) => string | undefined; stuckLogs?: boolean; logLine?: string } = {}) {
   let time = 1_000_000;
   const pods: Pod[] = [{ ...FRIEND }];
   const calls: { method: string; path: string; body: any; url: string; headers: Record<string, string> }[] = [];
@@ -88,6 +89,13 @@ function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; prox
       return new Response(null, { status: 204 });
     }
     if (u.pathname.endsWith("/exec")) {
+      const script = body.command[2] ?? "";
+      if (script.includes("nohup setsid") && body.command[4]?.startsWith("url = ")) {
+        return json({ stdout: "", exitCode: 0 });
+      }
+      if (script.startsWith("test ! -e /tmp/cmcp-fixture-failed")) {
+        return json({ stdout: "ready", exitCode: hooks.fixtureFails ? 1 : 0, stderr: FIXTURE.fixtureUrl });
+      }
       const out = hooks.exec?.(body.command);
       return json({ stdout: out ?? "", stderr: "", exitCode: out === undefined ? 1 : 0, timedOut: false });
     }
@@ -114,7 +122,7 @@ function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; prox
     if (path === "/extensions") return json([PANEL, "/extensions/core/x.js"]);
     if (path === PANEL) return new Response("export {}", { headers: { "content-type": "text/javascript" } });
     if (path.startsWith("/object_info")) {
-      return json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [["sd_xl_base_1.0.safetensors"]] } } } });
+      return json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [["cmcp-private-test.safetensors"]] } } } });
     }
     if (path === "/v2/manager/queue/history") {
       const task = new URL(url).searchParams.get("ui_id");
@@ -135,7 +143,7 @@ function world(hooks: { create?: Hook; del?: Hook; list?: Hook; pod?: Hook; prox
     proxyFetch, digestOf: async () => DIGEST, verify: () => {}, log: (l: string) => lines.push(l),
     now: () => time, pause: async (ms: number) => { time += ms; }, signal: stop.signal,
   };
-  const options: any = { tag: "1.15", expectComfyui: "0.49.3", expectTorch: "2.14.1+cu130", cudaVersions: ["13.0", "13.2"] };
+  const options: any = { ...FIXTURE, tag: "1.15", expectComfyui: "0.49.3", expectTorch: "2.14.1+cu130", cudaVersions: ["13.0", "13.2"] };
   const deleted = () => calls.filter((c) => c.method === "DELETE").map((c) => c.path.split("/")[3]);
   const creates = () => calls.filter((c) => c.method === "POST" && c.path === "/v2/pods");
   const receipts = () => readdirSync(dir).filter((f) => f === "pod-test-1.15.json");
@@ -153,6 +161,43 @@ const own = (first: (url: string) => Response | undefined = () => undefined) => 
 };
 
 const starting = () => new Response("<html>starting</html>");
+
+describe("weight-free RunPod images", () => {
+  it("keeps model seeds and model URLs out of the Dockerfile, boot and release commands", () => {
+    for (const file of ["docker/runpod/Dockerfile", "docker/runpod/post_start.sh", "scripts/runpod-release.mjs", "scripts/lib/runpod-idle-proof.mjs"]) {
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/BAKE_SPOTCHECK_MODEL|SEED_MODELS|seed-models|spotcheck-src|https?:\/\/[^\s]+\.(?:safetensors|ckpt|gguf|pth)/i);
+    }
+  });
+
+  it("rejects invalid test sources and hashes before creating a paid pod", async () => {
+    const w = world();
+    for (const bad of [{ fixtureUrl: undefined }, { fixtureUrl: "http://test.invalid/fixture" }, { fixtureUrl: 'https://test.invalid/"' }, { fixtureSha256: "invalid" }]) {
+      await expect(runPodTest({ ...w.options, ...bad }, w.deps)).rejects.toThrow(/RUNPOD_TEST_CHECKPOINT/);
+    }
+    expect(w.creates()).toHaveLength(0);
+    await runPodTest({ ...w.options, plan: true, fixtureUrl: undefined, fixtureSha256: undefined }, w.deps);
+  });
+
+  it("passes private fixtures only to test exec, checks integrity before use and keeps credentials out of receipts", async () => {
+    const w = world();
+    await runPodTest(w.options, w.deps);
+    const transfer = w.calls.find((c) => c.path.endsWith("/exec") && c.body.command.includes(`url = "${FIXTURE.fixtureUrl}"`));
+    expect(transfer?.body.command).toContain(FIXTURE.fixtureSha256);
+    expect(transfer?.body.command[5]).toMatch(/sha256sum[\s\S]*mv -n[\s\S]*touch \/tmp\/cmcp-fixture-ready/);
+    expect(w.proxyCalls.find((c) => c.url.endsWith("/prompt"))?.init.body).toContain("cmcp-private-test.safetensors");
+    expect(JSON.stringify([w.creates(), w.proxyCalls, w.lines])).not.toContain(FIXTURE.fixtureUrl);
+    for (const f of readdirSync(dir)) expect(readFileSync(join(dir, f)).includes(FIXTURE.fixtureUrl)).toBe(false);
+  });
+
+  it("refuses generation and cleans up on a failed private fixture check", async () => {
+    const w = world({ fixtureFails: true });
+    await expect(runPodTest(w.options, w.deps)).rejects.toThrow(/SHA-256 verification failed/);
+    expect(w.proxyCalls.some((c) => c.url.endsWith("/prompt"))).toBe(false);
+    expect(w.lines.join("")).not.toContain(FIXTURE.fixtureUrl);
+    expect(w.deleted()).toEqual(["new1"]);
+    expect(w.receipts()).toHaveLength(0);
+  });
+});
 
 describe("a passing run", () => {
   it("creates one pod, checks it, deletes it and records the digest", async () => {
@@ -567,7 +612,7 @@ describe("a failing run still deletes the pod and leaves no receipt", () => {
     ["no CUDA device", stats(good, [{ type: "cpu", name: "cpu" }]), /no CUDA device/],
     ["panel not listed", (p) => (p === "/extensions" ? new Response("[]") : undefined), /panel's main script/],
     ["panel file is the starting page", (p) => (p === PANEL ? starting() : undefined), /not served correctly/],
-    ["checkpoint missing", (p) => (p.startsWith("/object_info") ? new Response("{}") : undefined), /baked checkpoint/],
+    ["checkpoint missing", (p) => (p.startsWith("/object_info") ? new Response("{}") : undefined), /private test checkpoint/],
     ["blank image", (p) => (p === "/view" ? new Response(png(3_000)) : undefined), /probably blank/],
     ["generation error", (p) => (p === "/history/p1"
       ? new Response(JSON.stringify({ p1: { status: { status_str: "error", completed: false, messages: [["execution_error", { exception_message: "CUDA oom" }]] } } }))
@@ -777,7 +822,7 @@ describe.skipIf(process.platform === "win32")("signals", () => {
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const child = spawn(process.execPath, ["scripts/runpod-pod-test.mjs", "1.15", "--expect-comfyui", "1.0.0", "--expect-torch", "2.0.0+cu130", "--cuda-versions", "13.2"], {
-      env: { ...process.env, RUNPOD_API_KEY: KEY, RUNPOD_TEST_API_BASE: `http://127.0.0.1:${(server.address() as AddressInfo).port}` },
+      env: { ...process.env, RUNPOD_TEST_CHECKPOINT_URL: FIXTURE.fixtureUrl, RUNPOD_TEST_CHECKPOINT_SHA256: FIXTURE.fixtureSha256, RUNPOD_API_KEY: KEY, RUNPOD_TEST_API_BASE: `http://127.0.0.1:${(server.address() as AddressInfo).port}` },
     });
     let out = "";
     child.stdout.on("data", (c) => { out += c; });

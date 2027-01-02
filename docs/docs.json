@@ -1,7 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "ComfyUI MCP",
+  "name": "ComfyUI-MCP",
   "description": "Autonomous AI agent + MCP server for ComfyUI — drive your live graph in natural language on ANY LLM: Claude/ChatGPT/Gemini on your subscription (no API key), free local models via Ollama, or any hosted model (DeepSeek, GLM, MiMo, OpenRouter). Generate images and video, author and run workflows, manage models and custom nodes. Includes an LLM Arena that benchmarks models on real ComfyUI tasks, and a Claude Code plugin with skills, slash commands, and installer packs.",
   "colors": {
     "primary": "#2563EB",
@@ -116,6 +116,9 @@
                 "group": "Blog",
                 "pages": [
                   "blog/index",
+                  "blog/desktop-app",
+                  "blog/calliope",
+                  "blog/panel-1-2",
                   "blog/comfyui-mcp-1-0",
                   "blog/comfy-kitchen",
                   "blog/from-report-to-release",
@@ -235,6 +238,19 @@
                 ]
               }
             ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "ko/blog/desktop-app",
+                  "ko/blog/calliope",
+                  "ko/blog/panel-1-2"
+                ]
+              }
+            ]
           }
         ]
       },
@@ -273,6 +289,19 @@
                   "ja/local-llms",
                   "ja/arena",
                   "ja/troubleshooting"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "ja/blog/desktop-app",
+                  "ja/blog/calliope",
+                  "ja/blog/panel-1-2"
                 ]
               }
             ]
@@ -317,6 +346,19 @@
                 ]
               }
             ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "zh/blog/desktop-app",
+                  "zh/blog/calliope",
+                  "zh/blog/panel-1-2"
+                ]
+              }
+            ]
           }
         ]
       },
@@ -355,6 +397,19 @@
                   "fr/local-llms",
                   "fr/arena",
                   "fr/troubleshooting"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "fr/blog/desktop-app",
+                  "fr/blog/calliope",
+                  "fr/blog/panel-1-2"
                 ]
               }
             ]
@@ -399,6 +454,19 @@
                 ]
               }
             ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "es/blog/desktop-app",
+                  "es/blog/calliope",
+                  "es/blog/panel-1-2"
+                ]
+              }
+            ]
           }
         ]
       },
@@ -437,6 +505,19 @@
                   "zh-TW/local-llms",
                   "zh-TW/arena",
                   "zh-TW/troubleshooting"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "zh-TW/blog/desktop-app",
+                  "zh-TW/blog/calliope",
+                  "zh-TW/blog/panel-1-2"
                 ]
               }
             ]
@@ -481,6 +562,19 @@
                 ]
               }
             ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "ru/blog/desktop-app",
+                  "ru/blog/calliope",
+                  "ru/blog/panel-1-2"
+                ]
+              }
+            ]
           }
         ]
       },
@@ -519,6 +613,19 @@
                   "ar/local-llms",
                   "ar/arena",
                   "ar/troubleshooting"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "ar/blog/desktop-app",
+                  "ar/blog/calliope",
+                  "ar/blog/panel-1-2"
                 ]
               }
             ]
@@ -563,6 +670,19 @@
                 ]
               }
             ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "pt-BR/blog/desktop-app",
+                  "pt-BR/blog/calliope",
+                  "pt-BR/blog/panel-1-2"
+                ]
+              }
+            ]
           }
         ]
       },
@@ -601,6 +721,19 @@
                   "tr/local-llms",
                   "tr/arena",
                   "tr/troubleshooting"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Blog",
+            "groups": [
+              {
+                "group": "Blog",
+                "pages": [
+                  "tr/blog/desktop-app",
+                  "tr/blog/calliope",
+                  "tr/blog/panel-1-2"
                 ]
               }
             ]

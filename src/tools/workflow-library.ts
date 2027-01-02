@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, parse as pathParse, posix as pathPosix, relative, resolve as pathResolve, win32 as pathWin32 } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { refuseKeyFile } from "../services/model-server-keys.js";
 import type { UiWorkflow, WorkflowJSON } from "../comfyui/types.js";
 import { getObjectInfo, backfillObjectInfo, comfyApiFetch } from "../comfyui/client.js";
 import { bodyPrefixOf, describeStatus } from "../comfyui/json-guard.js";
@@ -234,6 +235,7 @@ export function restoreDroppedWorkflowsSegment(absPath: string): string | undefi
 
 /** Read a workflow JSON from disk, restoring a dropped userdata `workflows` segment. */
 async function readWorkflowFile(absPath: string): Promise<string> {
+  refuseKeyFile(absPath);
   try {
     return await readFile(absPath, "utf8");
   } catch (err) {

@@ -18,9 +18,11 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshEnvValue } from "../env-file.js";
+import { fetchFollowing, isSignInPage } from "../utils/fetch-following.js";
 import { logger } from "../utils/logger.js";
 import { maxToolRoundsFor, maxToolRoundsNote } from "./tool-round-limit.js";
 import { errorText } from "./error-text.js";
+import { parseClaudeModel } from "./model-defaults.js";
 import type {
   AgentBackend,
   AgentEvent,
@@ -30,7 +32,9 @@ import type {
   NeutralTurn,
 } from "./agent-backend.js";
 import type { ImageRef } from "./panel-agent.js";
+import { remoteServerName } from "../services/credential-addresses.js";
 import { ollamaAddress } from "../services/ollama-address.js";
+import { nativeAddress } from "../services/ollama-endpoint.js";
 import { noteOllamaChat } from "../services/ollama-vram.js";
 import { DEFAULT_OLLAMA_MODEL } from "../services/local-model-choice.js";
 import { type ToolModeDecision, resolveToolModeForModel } from "../services/tool-mode-policy.js";
@@ -52,7 +56,7 @@ import {
   openAiAudioFormat,
   tooManyAudioText,
 } from "./audio-attachment.js";
-import { OLLAMA_CAPABILITIES, stampTurn } from "./agent-backend.js";
+import { OLLAMA_CAPABILITIES, stampTurn, type NeededKey, type NeededModel } from "./agent-backend.js";
 import type { GeminiMcpServerSpec } from "./gemini-backend.js";
 import { resolvePrompt } from "../services/prompt-overrides.js";
 import { asRateLimitError, sanitizeDetail, sendWithRateLimitRetry } from "./rate-limit.js";
@@ -79,6 +83,40 @@ export interface McpToolClient {
   close(): Promise<void>;
 }
 
+/** Its message is a finished sentence, so it is shown once and as it is. */
+class ChatForwardedError extends Error {}
+
+/** The server asks for a key, or doesn't accept the one it got. `missingKeySay` is what the
+ *  person reads; this text is for the log and for clients that show no more than text. */
+export class ServerKeyError extends Error {
+  constructor(readonly needsKey: NeededKey) {
+    super(`${needsKey.address} ${needsKey.refused ? "doesn't accept its key" : "asks for a key"}.`);
+  }
+}
+/** Auto may load none of the server's models. `needsModelSay` is what the person reads. */
+export class NeedsModelError extends Error {
+  constructor(readonly needsModel: NeededModel) {
+    super(`Auto loads none of the models at ${needsModel.address} by itself.`);
+  }
+}
+export const NO_ADDRESS = "No address is set for this endpoint.";
+
+/** A chat holds what the person wrote, so it goes to the address they set and to no other.
+ *  Without a key it also follows that server from http to https. */
+function postChat(url: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> {
+  return fetchFollowing(url, { ...init, headers: new Headers(init.headers) }, (from, to) => {
+    if (isSignInPage(to)) {
+      throw new ChatForwardedError(`${new URL(from).origin} asks for a sign-in, so the login or key wasn't accepted. The chat wasn't sent on.`);
+    }
+    const [a, b] = [new URL(from), new URL(to)];
+    if (a.protocol === "http:" && b.protocol === "https:" && a.hostname === b.hostname && !new Headers(init.headers).has("authorization")) return;
+    throw new ChatForwardedError(
+      `${new URL(from).origin} forwards the chat to another address, ${new URL(to).origin}. Nothing was sent there. ` +
+        "If that address is right, set it in the settings.",
+    );
+  });
+}
+
 /** Provider config for the Ollama backend. Mirrors GeminiBackendDeps. */
 export interface OllamaBackendDeps {
   cwd?: string;
@@ -90,8 +128,14 @@ export interface OllamaBackendDeps {
    *  (any OpenAI-compatible /v1/chat/completions SSE — OpenRouter, DeepSeek,
    *  vLLM, LM Studio, …). With "openai", `host` is the base URL incl. /v1. */
   api?: "ollama" | "openai";
-  /** Bearer key for the openai dialect (hosted endpoints). Never logged. */
-  apiKey?: string;
+  /** Bearer key for the openai dialect (hosted endpoints). Never logged. A function
+   *  is asked for every request, because the address may lose the key meanwhile. */
+  apiKey?: string | (() => string | undefined);
+  /** Each server has its own key under API Keys (services/model-server-keys.ts). */
+  keyPerServer?: boolean;
+  /** On Auto: asked at the start, because the server may have changed since `model` was
+   *  settled. The model to use, or what the person has to decide. */
+  autoModel?: () => Promise<string | NeededModel | undefined>;
   comfyuiUrl?: string;
   /** Re-read before every attempt, including a retry that waited on a rate limit. */
   isBlind?: () => boolean;
@@ -658,8 +702,8 @@ function stringField(args: unknown, key: "action" | "search"): string | undefine
   return typeof value === "string" ? value : undefined;
 }
 
-/** Per-turn exact-repeat record: count plus the first dispatch's payload. */
-export type RepeatCallRecord = { count: number; result?: string };
+/** Per-turn exact-repeat record: count plus the first dispatch's payload and its error flag. */
+export type RepeatCallRecord = { count: number; result?: string; isError?: boolean };
 
 /**
  * #2430 — answer a blocked identical tool call.
@@ -669,8 +713,10 @@ export type RepeatCallRecord = { count: number; result?: string };
  * Small models then invent plausible numbers (observed on
  * artokun/gemma4-comfyui-mcp:12b: 24.1 GB VRAM vs the real 31.84 GB).
  *
- * When the first dispatch's payload is on the record, replay it with
- * `isError: false` so the model sees data, not a failure to recover from.
+ * When the first dispatch's payload is on the record, replay it so the
+ * model sees data, not a failure to recover from. The replay carries the
+ * first dispatch's own `isError` (#3201): a call that failed once and was
+ * never run again is still a failure, and its end event must say so.
  * The tool is still not re-executed; `maxRepeats` still drives the loop
  * breaker. The no-payload fallback keeps the old nudge so a repeat before
  * anything was stored does not pretend there is data.
@@ -678,12 +724,13 @@ export type RepeatCallRecord = { count: number; result?: string };
 export function blockedRepeatResult(
   name: string,
   priorResult: string | undefined,
+  priorIsError = false,
 ): { text: string; isError: boolean } {
   if (priorResult !== undefined) {
     return {
       text:
         `(cached — identical call already made this turn, result unchanged)\n\n${priorResult}`,
-      isError: false,
+      isError: priorIsError,
     };
   }
   return {
@@ -890,7 +937,7 @@ function isHostedFrontierModel(id: string): boolean {
  */
 export function acceptsModelId(id: string, api: "ollama" | "openai"): boolean {
   if (!id.trim()) return false;
-  if (isHostedFrontierModel(id)) return false;
+  if (isHostedFrontierModel(id) || parseClaudeModel(id)) return false; // "opus" too
   // Native Ollama: a real tag always carries a ":" or an org "/" prefix, and the
   // heuristic is what keeps a stray bare word from being adopted as a model.
   if (api === "ollama") return id.includes(":") || id.includes("/");
@@ -984,7 +1031,7 @@ export class OllamaBackend implements AgentBackend {
 
   /** Wire dialect (see OllamaBackendDeps.api). */
   protected api: "ollama" | "openai";
-  protected apiKey: string | undefined;
+  protected apiKey: OllamaBackendDeps["apiKey"];
   /** The tool-mode decision the comfyui child was ACTUALLY spawned with (#788),
    *  kept so the active mode and its REASON are visible rather than inferred.
    *  Never updated speculatively: it must always describe the live surface, so a
@@ -1001,6 +1048,7 @@ export class OllamaBackend implements AgentBackend {
     this.api = deps.api ?? "ollama";
     this.apiKey = deps.apiKey;
     this.host = (deps.host ?? ollamaAddress()).replace(/\/$/, "");
+    if (this.api === "ollama") this.host = nativeAddress(this.host);
     this.model = deps.model ?? DEFAULT_MODEL;
   }
 
@@ -1010,8 +1058,15 @@ export class OllamaBackend implements AgentBackend {
     this.apiKey = apiKey;
   }
 
+  /** 401 and 403 are about the key, where each server has its own under API Keys. */
+  private checkKey(status: number): void {
+    if (!this.deps.keyPerServer || (status !== 401 && status !== 403)) return;
+    throw new ServerKeyError({ address: this.host, refused: !!this.authHeaders().authorization });
+  }
+
   protected authHeaders(): Record<string, string> {
-    return this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {};
+    const key = typeof this.apiKey === "function" ? this.apiKey() : this.apiKey;
+    return key ? { authorization: `Bearer ${key}` } : {};
   }
 
   /**
@@ -1177,26 +1232,35 @@ export class OllamaBackend implements AgentBackend {
     if (this.disposed) throw new Error("ollama backend is closed.");
     if (this.prepared) return;
     let version = "?";
+    if (!this.host) throw new Error(NO_ADDRESS);
     try {
       if (this.api === "openai") {
         const res = await fetch(`${this.host}/models`, {
           headers: this.authHeaders(),
           signal: AbortSignal.timeout(5000),
         });
+        this.checkKey(res.status);
         if (!res.ok) throw new Error(`http ${res.status}`);
         version = "openai-compatible";
       } else {
         const res = await fetch(`${this.host}/api/version`, { signal: AbortSignal.timeout(3000) });
+        this.checkKey(res.status);
         if (!res.ok) throw new Error(`http ${res.status}`);
         version = ((await res.json()) as { version?: string }).version ?? "?";
       }
     } catch (err) {
+      if (err instanceof ServerKeyError) throw err;
       throw new Error(
         this.api === "openai"
           ? `The OpenAI-compatible endpoint at ${this.host} is not reachable or rejected the key (${msgOf(err)}).`
+          : remoteServerName(this.host)
+          ? `Ollama is not reachable at ${this.host} (${msgOf(err)}). Check that it is running there and allows other computers, or pick another model.`
           : `Ollama is not reachable at ${this.host} (${msgOf(err)}). Start it with \`ollama serve\` (install: https://ollama.com/download), then \`ollama pull ${this.model}\` — our gemma4 fine-tuned on the comfyui-mcp tool suite (free, runs locally; \`:e2b\` fits ~2 GB VRAM, \`:e4b\` ~3.5 GB, \`:12b\` ~8 GB).`,
       );
     }
+    const auto = await this.deps.autoModel?.();
+    if (typeof auto === "object") throw new NeedsModelError(auto);
+    if (auto) this.model = auto;
     await this.connectTools();
     this.prepared = true;
     this.announcePreparedToolSurface(version);
@@ -1612,7 +1676,7 @@ export class OllamaBackend implements AgentBackend {
         () => {
           this.applyBlindGate(messages);
           return this.api === "openai"
-          ? fetch(`${this.host}/chat/completions`, {
+          ? postChat(`${this.host}/chat/completions`, {
               method: "POST",
               headers: { "content-type": "application/json", ...this.authHeaders() },
               body: JSON.stringify({
@@ -1641,7 +1705,7 @@ export class OllamaBackend implements AgentBackend {
               }),
               signal,
             })
-          : fetch(`${this.host}/api/chat`, {
+          : postChat(`${this.host}/api/chat`, {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
@@ -1665,6 +1729,7 @@ export class OllamaBackend implements AgentBackend {
     } finally {
       if (keepalive) clearInterval(keepalive);
     }
+    this.checkKey(res.status);
     if (!res.ok || !res.body) {
       // Never a 429: sendWithRateLimitRetry either waited that out or threw a
       // RateLimitError with a finished sentence (see runTurn's catch).
@@ -2791,7 +2856,7 @@ export class OllamaBackend implements AgentBackend {
           yield { type: "tool_call", name, phase: "start", detail: tc.function?.arguments };
           const reply: ToolReply =
             repeats >= 2
-              ? blockedRepeatResult(name, prior?.result)
+              ? blockedRepeatResult(name, prior?.result, prior?.isError)
               : discoveryHits >= 4
                 ? {
                     // Searched the catalog 4+ times with no hit — the capability
@@ -2808,7 +2873,8 @@ export class OllamaBackend implements AgentBackend {
                 : await this.dispatch(name, args);
           // Keep the first payload on the record so a later identical call
           // can replay it (#2430). Count always advances so maxRepeats still
-          // trips the loop breaker; the cached text is never overwritten.
+          // trips the loop breaker; the cached text and its error flag are
+          // never overwritten (#3201).
           const { text, isError } = reply;
           let omitted = reply.imageData?.length ?? 0;
           if (reply.imageData && canReceiveImages && !this.pixelsWithheld()) {
@@ -2816,7 +2882,11 @@ export class OllamaBackend implements AgentBackend {
               if (await toolImages.add(i + 1, data)) omitted--;
             }
           }
-          seenCalls.set(callKey, { count: repeats, result: prior?.result ?? text });
+          seenCalls.set(callKey, {
+            count: repeats,
+            result: prior?.result ?? text,
+            isError: prior?.isError ?? isError,
+          });
           opts.onActivity?.();
           yield { type: "tool_call", name, phase: "end", detail: { isError } };
           this.history.push({
@@ -2886,6 +2956,10 @@ export class OllamaBackend implements AgentBackend {
           // with "ollama backend:" would attribute the provider's limit to this
           // adapter, and the second bubble below would repeat it verbatim.
           yield { type: "error", message: rateLimited.message, rateLimit: true };
+        } else if (err instanceof ServerKeyError) {
+          yield { type: "error", message: err.message, finished: true, needsKey: err.needsKey };
+        } else if (err instanceof ChatForwardedError) {
+          yield { type: "error", message: err.message, finished: true };
         } else {
           yield { type: "error", message: `ollama backend: ${msgOf(err)}` };
           // #2221 — a 413 that got this far is one the strip could not rescue

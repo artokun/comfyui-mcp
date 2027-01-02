@@ -14,6 +14,7 @@
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { isLoopbackHost, isOwnHostAddress } from "../config.js";
+import { knownAddresses, lookUp } from "./host-addresses.js";
 
 /** Loopback-URL locality test (127.0.0.1 / localhost / [::1], any port, with
  *  or without a path suffix like /v1). ONE regex for every backend in the
@@ -26,12 +27,36 @@ export function isLoopbackServerUrl(host: string): boolean {
  *  well be on this computer although the address isn't one of ours. */
 const isVirtualNetwork = (host: string): boolean => /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 
+/** The name in an address that can be looked up. Not one of https, which can be a proxy or
+ *  tunnel in front of any computer, this one included. Nor a container's name for its host,
+ *  such as host.docker.internal: its address isn't one of ours although the computer is. */
+function nameToLookUp(url: URL): string | undefined {
+  const host = url.hostname;
+  if (url.protocol !== "http:" || isIP(bare(host)) || isOwnHostAddress(host) || /\.internal$/i.test(host)) return undefined;
+  return host;
+}
+const bare = (host: string): string => host.replace(/^\[|\]$/g, "");
+
+/** Debian and Ubuntu give a computer's own name 127.0.1.1. */
+const isLoopback = (host: string): boolean => isLoopbackHost(host) || (isIP(host) === 4 && host.startsWith("127."));
+const isHere = (host: string): boolean => isLoopback(host) || isOwnHostAddress(host);
+
+/** Looks up the names in these addresses, so that sameComputer() knows them. */
+export async function lookUpHosts(...addresses: string[]): Promise<void> {
+  await Promise.all(addresses.map((address) => {
+    const name = URL.canParse(address) ? nameToLookUp(new URL(address)) : undefined;
+    return name && lookUp(name);
+  }));
+}
+
 /**
  * Do two servers run on one computer? Only an answer the addresses prove counts:
  * - "same": both are this computer's own, or both name the same host over plain http.
  *   (An https name can be a proxy in front of several computers.)
  * - "other": one is this computer's own, the other an IP address that isn't.
- * - "unclear": the rest, such as a host name that may or may not be us.
+ * - "unclear": the rest.
+ * A host name counts like the IP addresses it stands for, once those are known. This never
+ * waits for a lookup: until then, and when it fails, the name is unclear.
  */
 export function sameComputer(a: string, b: string, loopbackIsForwarded = false): "same" | "other" | "unclear" {
   let urls: URL[];
@@ -40,14 +65,19 @@ export function sameComputer(a: string, b: string, loopbackIsForwarded = false):
   } catch {
     return "unclear";
   }
-  if (loopbackIsForwarded && urls.some((u) => isLoopbackHost(u.hostname))) return "unclear";
-  const foreign = urls.map((u) => u.hostname).filter((h) => !isOwnHostAddress(h));
+  const hosts = urls.map((url) => {
+    const name = nameToLookUp(url);
+    return (name && knownAddresses(name)) || [bare(url.hostname)];
+  });
+  if (loopbackIsForwarded && hosts.flat().some(isLoopback)) return "unclear";
+  const foreign = hosts.filter((h) => !h.every(isHere));
   if (foreign.length === 0) return "same";
   if (foreign.length === 1) {
-    const ip = isIP(foreign[0].replace(/^\[|\]$/g, "")) !== 0;
-    return ip && !isVirtualNetwork(foreign[0]) && canListOwnAddresses() ? "other" : "unclear";
+    const elsewhere = foreign[0].every((h) => isIP(h) !== 0 && !isHere(h) && !isVirtualNetwork(h));
+    return elsewhere && canListOwnAddresses() ? "other" : "unclear";
   }
-  return foreign[0] === foreign[1] && urls.every((u) => u.protocol === "http:") ? "same" : "unclear";
+  const oneHost = urls[0].hostname === urls[1].hostname || foreign[0].join() === foreign[1].join();
+  return oneHost && urls.every((u) => u.protocol === "http:") ? "same" : "unclear";
 }
 
 /** Without the list of our own addresses, "not one of ours" proves nothing. */

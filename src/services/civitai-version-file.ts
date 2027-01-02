@@ -1,28 +1,29 @@
 import { config } from "../config.js";
+import { CIVITAI_HEADERS } from "./civitai-panel-session.js";
 import { civitaiDisabled, CIVITAI_DISABLED_MESSAGE } from "./model-resolver.js";
 import { isCivitaiHost } from "./download-token-entry.js";
 import { assertHostResolvesSafe, isBlockedHost } from "./workflow-url.js";
 
 /**
- * Fetch one small CivitAI model-version file (a workflow .json or .zip) with the
- * saved CivitAI token, for the panel's CivitAI browser.
+ * Fetch one small CivitAI model-version file (a workflow .json or .zip) on the user's
+ * behalf, for the panel's CivitAI browser.
  *
- * WHY THIS EXISTS. The browser loads a workflow file through the panel pack's
- * proxy, which runs inside ComfyUI and authenticates with its own browser sign-in
- * (an OAuth session kept on the ComfyUI host). The token the user saved in the API
- * Keys card lives on THIS machine and was never consulted for that request, so on
- * a remote ComfyUI a gated workflow answered "sign in" however valid the saved
- * token was. Model files did not have the problem: they go through
- * `download_model`, which runs here and sends the token with the transfer.
+ * WHY THIS EXISTS. CivitAI's storage does not let a web page read a file, so the browser
+ * can't load even a public one. A gated one also needs a credential, and both the CivitAI
+ * tab's sign-in and the token saved in the API Keys card live on THIS machine. The sign-in
+ * is tried first, then the saved token: either account may be the one with early access or
+ * a purchase. Last comes a request without any, which is enough for a public file.
  *
- * The file is fetched HERE, so the token never goes to the ComfyUI host at all.
- * It rides only in an `Authorization` header, only to CivitAI's own site, and is
+ * The file is fetched HERE, so neither credential goes to the ComfyUI host or the page.
+ * Each rides only in an `Authorization` header, only to CivitAI's own site, and is
  * dropped the moment CivitAI redirects to its storage host (which carries its own
  * signature in the URL and rejects a second credential). It is never put in a URL,
  * a log line, or an error message.
  */
 
-const DOWNLOAD_BASE = "https://civitai.com/api/download/models/";
+const DOWNLOAD_PATH = "/api/download/models/";
+/** What a file's type is judged by. */
+const HEAD_BYTES = 512;
 const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 60_000;
 /**
@@ -39,13 +40,14 @@ export type CivitaiVersionFileErrorCode =
   | "disabled"
   | "no_token"
   | "auth_required"
+  | "signin_refused"
   | "too_large"
   | "http_error"
   | "unreachable";
 
 /**
  * A refusal or failure the panel can branch on. `status` is the HTTP status the
- * panel should treat this as (401 for both "no token saved" and "CivitAI did not
+ * panel should treat this as (401 for both "no credential" and "CivitAI did not
  * accept it", so its existing gated-file handling applies).
  */
 export class CivitaiVersionFileError extends Error {
@@ -66,6 +68,8 @@ export interface CivitaiVersionFileRequest {
 }
 
 export interface CivitaiVersionFileDeps {
+  /** The CivitAI tab's sign-in; undefined when signed out. */
+  signIn?: () => Promise<string | undefined>;
   /** The saved token; read from the credential store when omitted. */
   token?: string;
   fetchImpl?: typeof fetch;
@@ -74,12 +78,28 @@ export interface CivitaiVersionFileDeps {
   maxBytes?: number;
 }
 
-/** CivitAI answers a gated download with a redirect to its own sign-in page. */
-function isSignInRedirect(target: URL): boolean {
-  return isCivitaiHost(target.hostname) && /^\/login(\/|$)/i.test(target.pathname);
+/** One way to ask for the file. `name` completes "CivitAI did not accept …". */
+interface Credential {
+  secret?: string;
+  name: string;
+  origin: string;
+  headers: Readonly<Record<string, string>>;
 }
 
-function buildUrl(req: CivitaiVersionFileRequest): string {
+/** CivitAI answers a gated download with a redirect to its own sign-in page. */
+function isSignInRedirect(target: URL): boolean {
+  return isCivitaiHost(target.hostname) &&
+    (/^\/login(\/|$)/i.test(target.pathname) || target.searchParams.get("reason") === "download-auth");
+}
+
+/** Whether these first bytes begin a zip archive or a JSON document. */
+function isWorkflowFile(head: Buffer): boolean {
+  if (head.subarray(0, 4).equals(Buffer.from("PK\x03\x04", "latin1"))) return true;
+  return /^(\xef\xbb\xbf)?[ \t\r\n]*[{[]/.test(head.toString("latin1"));
+}
+
+/** The path and query to ask for, the same on both of CivitAI's sites. */
+function buildPath(req: CivitaiVersionFileRequest): string {
   if (!Number.isSafeInteger(req.versionId) || req.versionId <= 0) {
     throw new CivitaiVersionFileError(
       "bad_request",
@@ -87,16 +107,16 @@ function buildUrl(req: CivitaiVersionFileRequest): string {
       "a positive numeric CivitAI model-version id is required",
     );
   }
-  const url = new URL(`${DOWNLOAD_BASE}${req.versionId}`);
+  const query = new URLSearchParams();
   for (const key of ["type", "format"] as const) {
     const value = req[key];
     if (value === undefined || value === "") continue;
     if (typeof value !== "string" || !QUERY_VALUE_RE.test(value)) {
       throw new CivitaiVersionFileError("bad_request", 400, `"${key}" is not a CivitAI file ${key}`);
     }
-    url.searchParams.set(key, value);
+    query.set(key, value);
   }
-  return url.toString();
+  return `${DOWNLOAD_PATH}${req.versionId}${query.size ? `?${query}` : ""}`;
 }
 
 async function readCapped(res: Response, maxBytes: number): Promise<Buffer> {
@@ -112,26 +132,33 @@ async function readCapped(res: Response, maxBytes: number): Promise<Buffer> {
     await res.body?.cancel().catch(() => undefined);
     throw tooLarge();
   }
-  if (!res.body) return Buffer.alloc(0);
-  const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      throw tooLarge();
+  let checked = false;
+  const check = (): void => {
+    if (!isWorkflowFile(Buffer.concat(chunks).subarray(0, HEAD_BYTES))) {
+      throw new CivitaiVersionFileError(
+        "http_error",
+        502,
+        "CivitAI did not return a workflow file (.json or .zip)",
+      );
     }
+    checked = true;
+  };
+  // Leaving the loop with an error cancels the rest of the body.
+  for await (const value of res.body ?? []) {
+    total += value.byteLength;
+    if (total > maxBytes) throw tooLarge();
     chunks.push(value);
+    if (!checked && total >= HEAD_BYTES) check();
   }
+  if (!checked) check();
   return Buffer.concat(chunks);
 }
 
 /**
  * Fetch the file. Resolves its bytes, or throws CivitaiVersionFileError — whose
- * message never contains the token or a signed URL.
+ * message never contains a credential or a signed URL.
  */
 export async function fetchCivitaiVersionFile(
   req: CivitaiVersionFileRequest,
@@ -140,29 +167,69 @@ export async function fetchCivitaiVersionFile(
   if (civitaiDisabled()) {
     throw new CivitaiVersionFileError("disabled", 403, CIVITAI_DISABLED_MESSAGE);
   }
-  const start = buildUrl(req);
+  const path = buildPath(req);
+  let access: string | undefined;
+  let unread: unknown;
+  try {
+    access = await deps.signIn?.();
+  } catch (err) {
+    unread = err; // the saved token may still do
+  }
   // Captured ONCE: the getter re-reads the credential store on every access.
   const token = (deps.token ?? config.civitaiApiToken)?.trim();
-  if (!token) {
+  const ways: Credential[] = [];
+  if (access) {
+    // The site the sign-in's other calls go to, asked the same way.
+    ways.push({ secret: access, name: "the CivitAI sign-in", origin: "https://civitai.red", headers: CIVITAI_HEADERS });
+  }
+  if (token) {
+    const name = access ? "the CivitAI sign-in or the saved token" : "the saved token";
+    ways.push({ secret: token, name, origin: "https://civitai.com", headers: {} });
+  }
+  let refused: CivitaiVersionFileError | undefined;
+  for (const way of ways) {
+    try {
+      return await fetchWith(path, deps, way);
+    } catch (err) {
+      if (!(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
+      refused = err;
+    }
+  }
+  try {
+    return await fetchWith(path, deps, {
+      name: "a request without a sign-in",
+      origin: "https://civitai.red",
+      headers: CIVITAI_HEADERS,
+    });
+  } catch (err) {
+    if (!(err instanceof CivitaiVersionFileError) || err.code !== "auth_required") throw err;
+    // Its own code without a saved token, so nobody is sent to replace one.
+    if (refused && !token) throw new CivitaiVersionFileError("signin_refused", 401, refused.message);
+    if (refused) throw refused;
+    if (unread) {
+      throw new CivitaiVersionFileError("http_error", 500, "the CivitAI sign-in could not be read or renewed");
+    }
     throw new CivitaiVersionFileError(
       "no_token",
       401,
-      "no CivitAI token is saved, so this file cannot be requested on your behalf",
+      "there is no CivitAI sign-in and no saved token, so this file cannot be requested on your behalf",
     );
   }
+}
+
+async function fetchWith(path: string, deps: CivitaiVersionFileDeps, by: Credential): Promise<Buffer> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const resolvesPublic = deps.resolvesPublic ?? ((host: string) => assertHostResolvesSafe(host));
   const maxBytes = deps.maxBytes ?? CIVITAI_VERSION_FILE_MAX_BYTES;
-  const origin = new URL(start).origin;
 
-  let url = start;
+  let url = by.origin + path;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     // The credential belongs to the site that issued it and to nothing else.
-    const credentialed = new URL(url).origin === origin;
+    const credentialed = new URL(url).origin === by.origin;
     let res: Response;
     try {
       res = await fetchImpl(url, {
-        headers: credentialed ? { Authorization: `Bearer ${token}` } : {},
+        headers: { ...by.headers, ...(credentialed && by.secret ? { Authorization: `Bearer ${by.secret}` } : {}) },
         redirect: "manual",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -193,8 +260,8 @@ export async function fetchCivitaiVersionFile(
         throw new CivitaiVersionFileError(
           "auth_required",
           401,
-          "CivitAI did not accept the saved token for this file: it is invalid or expired, or " +
-            "this file needs early access or a purchase on the account the token belongs to",
+          `CivitAI did not accept ${by.name} for this file: it is invalid or expired, or ` +
+            "this file needs early access or a purchase on that account",
         );
       }
       if (target.protocol !== "https:" || isBlockedHost(target.hostname.toLowerCase())) {
@@ -222,7 +289,7 @@ export async function fetchCivitaiVersionFile(
       throw new CivitaiVersionFileError(
         "auth_required",
         res.status,
-        `CivitAI answered ${res.status} for this file with the saved token: the token is invalid ` +
+        `CivitAI answered ${res.status} for this file with ${by.name}: it is invalid ` +
           `or expired, or the file needs early access or a purchase on that account`,
       );
     }
@@ -240,7 +307,7 @@ export async function fetchCivitaiVersionFile(
       throw new CivitaiVersionFileError(
         "auth_required",
         401,
-        "CivitAI returned its sign-in page instead of the file: the saved token was not accepted",
+        `CivitAI returned its sign-in page instead of the file: it did not accept ${by.name}`,
       );
     }
     return await readCapped(res, maxBytes);

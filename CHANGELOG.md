@@ -4,12 +4,118 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/) and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## [1.3.4] - 2026-12-29
+
+### MCP
+
+#### Changed
+- Choose Hugging Face file pages in `download_model` or install a pack with `apply_manifest`. Standalone installers list missing weights and their destinations for review.
+- Operators can restrict model sources by Hugging Face repository, Civitai version or file URL with `COMFYUI_MCP_MODEL_POLICY_FILE`. Downloads, resumes and remote installs check the list before transfer. Use panel 1.3.3 or newer for the same checks on the ComfyUI host. (#3215)
+
+### RunPod image
+
+#### Changed
+- New builds omit the SDXL test checkpoint. The entrypoint leaves existing models alone. GPU smoke tests use a private test fixture.
+
+## [1.3.3] - 2026-12-29
+
+### MCP
+
+#### Fixed
+- An Ollama address that ends in `/v1` no longer stops the agent after a model is picked in the panel's picker. The server's address, its API and the model now change together, and settings saved in that state correct themselves at start. When the address is fixed where ComfyUI-MCP starts, a pick on another server is declined with one sentence in the chat. (#3214)
+- An Ollama on another computer, given by host name, is recognised as such when ComfyUI runs on the same computer as ComfyUI-MCP, so chats no longer wait for a render there. When the name can't be looked up, chats wait as before.
+
+### Release
+- ComfyUI-MCP and the panel share the version number 1.3.3. (#3216)
+
+## [1.3.2] - 2026-12-28
+
+### MCP
+
+#### Added
+- Ollama on another computer can be added in the panel's model picker: paste its address in any usual form, and ComfyUI-MCP looks for its models and works out the port and what kind of server it is. This needs panel 1.3.2. (#3211)
+- A server that asks for a key gets its own entry under **API Keys**. The key is stored on the agent's computer in `model-server-keys.json`, readable only by you, and is sent only to that server. `COMFYUI_MCP_OLLAMA_API_KEY` works as before; an entry goes before it.
+- When a message fails because an Ollama server wants a key or refuses the one it got, the chat says so and has a button for that entry.
+
+#### Changed
+- The CivitAI tab's sign-in and private calls now go through ComfyUI-MCP, on the computer that runs it: search in pictures, favorites, likes, collections and generation data. This needs panel 1.3.2. Sign in to CivitAI once more after the update. An older panel keeps working as before. (#3210)
+- You sign in to CivitAI once, at whatever address you open ComfyUI: `localhost`, a network address, a tunnel or a pod. Signing out signs you out on all of them, and also asks CivitAI to end the sign-in. (#3212)
+- Workflow files from CivitAI load through ComfyUI-MCP when CivitAI doesn't let the browser read them, up to 32 MB. It tries your sign-in first, then the token from the **API Keys** card, then a request without either.
+- When the agent looks at sample pictures from the CivitAI tab, ComfyUI-MCP gets them straight from CivitAI's picture server.
+- The save through ComfyUI-MCP answers only the page that asked.
+- A link to a workflow must lead to a public address. Addresses reserved for special uses no longer count as public. Proxy tools that answer names with addresses from 198.18.0.0/15 keep working.
+- The greeting names the computer that Ollama runs on, by the name you gave it in the panel. If Ollama on another computer can't be reached, the message no longer tells you to start it on this one.
+- On **Auto**, Ollama on another computer answers with the model that is loaded there. If none is, it takes the one you last used on that server, then one you pinned, then our own model, then the smallest. On this computer our own model still comes first.
+- **Auto** no longer loads an Ollama model that is larger than 20 GB, or whose size the server doesn't show, unless you picked or pinned it before. If there is no other, the chat names the one there is with its size and offers a button to use it.
+- Choosing **Auto** for Ollama now takes effect at once. Before, the model you had picked stayed in use.
+- ComfyUI-MCP's tools, and Claude's own file tools, refuse to open the file with the keys of your model servers.
+
+#### Fixed
+- An OpenAI-style server that needs a key counts as available for Ollama. The check used to ask it without the key.
+- An OpenAI-style server with no chosen model is no longer asked for the Claude model `opus`.
+- Ollama and Custom endpoint: when a model repeats a tool call that failed, the repeated answer is marked as failed too. (#3202)
+- LM Studio: the log names only the models that were really unloaded. (#3204)
+
+#### Docs
+- The setup page says that the git copy of the panel is newer than an installed 1.3.0. (#3200)
+- ComfyUI-MCP and the panel share the version number 1.3.2. (#3213)
+
+## [1.3.1] - 2026-12-26
+
+### MCP
+
+#### Changed
+- Claude agents in the panel run on ComfyUI-MCP's own instructions, which are much shorter than Claude Code's general coding instructions. They no longer load your personal Claude Code settings: your own skills, your global `CLAUDE.md` and your hooks stay out of panel chats. The `env` block of your Claude settings (proxy, gateway, Bedrock, Vertex) is still used, and your MCP servers are still available. Panel agents no longer keep Claude Code's file memory between sessions, and a Claude login that relies on an `apiKeyHelper` script doesn't work in the panel. (#3197)
+- Claude agents ask before they downgrade or remove an installed package, delete or overwrite your files, models or outputs, or stop a program they didn't start. Repairing a broken custom node on this computer, and looking things up on the web, need no question.
+
+#### Fixed
+- When the browser can't save an open workflow, ComfyUI-MCP saves it through ComfyUI's own save route. It replaces the file only if it still holds what the tab last saw, and never creates one. Panel 1.3.1 uses this for its second way to save, so that way now needs ComfyUI-MCP 1.3.1 or newer, connected. (#3198)
+
+#### Docs
+- The install steps and the panel's setup page describe panel 1.3.0 and recommend the git copy. (#3185, #3194, #3196)
+- New posts about the ComfyUI MCP app, Calliope and the Agent Panel. (#3193)
+- The text of the app's release page is kept in the release workflow. (#3189)
+- ComfyUI-MCP and the panel share the version number 1.3.1. (#3199)
+
+## [1.3.0] - 2026-12-25
+
+### MCP
+
+#### Changed
+- The keys for Ollama and the Custom endpoint, the login for ComfyUI (`COMFYUI_AUTH_TOKEN` and the Cloudflare Access pair) and `COMFY_API_KEY` are sent only to an address on this computer (`localhost` or one of its own IP addresses), one from the environment or the command line, one you entered the key for, or one you confirmed in the panel. An address means scheme, host and port. The keys for Ollama and Custom also go to well-known providers such as `https://api.openai.com`, and the login for ComfyUI to your own RunPod pods. (#3192)
+- For any other address, the chat says once what isn't sent and where, and how to go on. For the keys: update the panel and confirm the address, or enter the key again. For the login of ComfyUI: confirm the address in the panel, choose that ComfyUI in the desktop app, or start the agent with `comfyui-mcp connect <address>` or with `COMFYUI_URL`. This includes addresses you saved before 1.3.0. Without a panel, a tool result says it.
+- The secure connection to the panel of a ComfyUI elsewhere (`https://`), with its tunnel and pairing link, is opened for an address you started the agent with, chose in the desktop app or confirmed in the panel, and for your own RunPod pods. For any other address, the chat and the terminal say once how to go on, and the connection opens as soon as you confirm it. Browsers that are already paired stay paired.
+- When RunPod can't be reached, ComfyUI-MCP asks again every 15 seconds whether a pod is yours. The login and the connection then start without a restart.
+- If you set `COMFYUI_URL` in the shell and ComfyUI-MCP has just updated itself to 1.3.0, the panel of a remote ComfyUI may not connect and the login for ComfyUI may not be sent yet. Restart ComfyUI-MCP once.
+- A confirmed address must be complete, with `http://` or `https://`. It counts for the key that is set at that time: another key, also one you write into `.env` yourself, has to be confirmed again. An address you remove in the panel (1.3.0 or newer) is no longer confirmed.
+- A new address for Ollama or the Custom endpoint now also reaches chats that are already open.
+- When a model server forwards a chat to another address, the chat isn't sent there. If no key is set for the server, it may still forward from `http` to `https` on the same host. The error names that address, so you can set it yourself, and appears once.
+- `OPENROUTER_API_KEY` is sent only to `https://openrouter.ai`. If you use another hosted server for Ollama, set `COMFYUI_MCP_OLLAMA_API_KEY`. That key also serves OpenRouter only while Ollama's address is `https://openrouter.ai`.
+- After you enter one of these keys, the chat names the address it was saved for. If a ComfyUI was waiting for its login, the agent then connects to it.
+- When ComfyUI forwards a request to another address, its login isn't sent along, and the chat says so once. A job that holds `COMFY_API_KEY` isn't forwarded. If the other address is a sign-in page, the chat says that the login wasn't accepted.
+
+## [1.2.7] - 2026-12-24
 
 ### MCP
 
 #### Added
 - The ComfyUI MCP app for Mac, Windows and Linux installs, runs and updates the agent. Download it from the [desktop-latest release](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest). The Windows version is signed, but Windows may still warn about it while it is new. (#3171)
+
+#### Fixed
+- After a crash, the agent never runs a turn again by itself if that turn had already begun an action. The chat says that the action may have run and asks you to check first. (#3190)
+- When an agent restarts, stops or is switched to another provider, every message you wrote is answered, sent again or shown in the chat. Before, a message could disappear.
+- Codex, Gemini, Grok and Qwen start again with your next message after their program has ended, and continue the conversation.
+- When ComfyUI Manager has a panel update ready for the next start of ComfyUI, the chat says so once and asks you to restart. Before, it said "Updated" with the same version twice, again and again.
+- Where ComfyUI has a Manager, only Manager updates the panel's files. If it doesn't allow a panel update or doesn't install it, the files stay as they are. The chat says so once each time the bridge runs, and names the steps to update by hand. Only if an update that Manager accepted leaves no panel behind does the bridge install the panel again.
+- Before it updates the panel, the bridge checks that the version on offer is newer. Before, it could install an older one.
+- If a panel update can't go through, the chat names the first step: `git pull` for a git copy, and what to do if git refuses; renaming a second copy of the panel, so that ComfyUI no longer loads it; or updating ComfyUI when it is too old for its Manager.
+- A copy of the panel whose folder name ends in `.disabled` no longer stops updates. ComfyUI doesn't load such a folder. If the only copy is switched off like this, the bridge doesn't install another one by itself.
+- The panel's tab is called ComfyUI-MCP from panel 1.3.0 on. The bridge knows both names. Before, it asked for the "Agent" tab and could take the panel for missing.
+- For a panel update, the bridge restarts a remote ComfyUI once per panel version at most, also when the bridge itself restarts in between.
+- When an updated panel can't reload its page because a workflow has unsaved changes, the chat asks you to save it and reload the page.
+- Texts that send you to ComfyUI Manager for the panel now name the version to choose and where to click. The plain Install button can take an old version. (#3183)
+- Panels installed with `git` on a remote ComfyUI: the update also finishes when the folder wasn't on a branch, and the chat says where your own changes to the files went.
+- The npm package no longer contains 11 scripts that only we use to publish the RunPod image.
 
 ## [1.2.6] - 2026-12-23
 

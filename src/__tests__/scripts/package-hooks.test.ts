@@ -13,7 +13,7 @@
 // allowlist must not name files that are not there — an entry for a deleted
 // file is exactly how a dead artifact keeps getting shipped.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -55,8 +55,17 @@ describe("package lifecycle scripts (#1597)", () => {
 
 describe("published files allowlist (#1597)", () => {
   it("every entry in `files` exists on disk", () => {
-    const missing = (pkg.files ?? []).filter((entry) => !existsSync(join(ROOT, entry)));
+    const missing = (pkg.files ?? []).filter((entry) => !entry.startsWith("!") && !existsSync(join(ROOT, entry)));
     expect(missing).toEqual([]);
+  });
+
+  it("our own RunPod release scripts are left out, and nothing else of `scripts`", () => {
+    const excluded = (pkg.files ?? []).filter((entry) => entry.startsWith("!"));
+    expect(excluded).toEqual(["!scripts/runpod-*", "!scripts/lib/runpod-*"]);
+    // A pattern that matches nothing is a leftover, or the files have moved and ship again.
+    for (const dir of ["scripts", "scripts/lib"]) {
+      expect(readdirSync(join(ROOT, dir)).filter((name) => name.startsWith("runpod-")), dir).not.toEqual([]);
+    }
   });
 
   it("ships no model-settings preset files nothing reads", () => {

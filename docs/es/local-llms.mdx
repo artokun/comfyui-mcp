@@ -159,7 +159,7 @@ endpoint que simplemente no tiene API de capacidad; una guarda que no
 puede ejecutarse no es un veredicto — pero tampoco es una confirmación,
 y el texto lo dice.
 
-Consulta [Backends → Entrada de audio](/docs/es/backends#entrada-de-audio--qué-backends-con-honestidad)
+Consulta [Backends → Entrada de audio](/es/backends#entrada-de-audio--qué-backends-con-honestidad)
 para lo que hace cada uno de los demás proveedores.
 
 ## Configuración con un comando
@@ -289,7 +289,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**Medido, no prometido** — puntuaciones de la [Arena de LLM](/docs/es/arena)
+**Medido, no prometido** — puntuaciones de la [Arena de LLM](/es/arena)
 en la escala real de 10 escenarios (mejor de 3, cada resultado verificado
 contra un servidor ComfyUI en vivo, RTX 4090):
 
@@ -339,6 +339,45 @@ conversación, mira el registro del orquestador: avisa cuando un turno
 llena ≥85 % de la ventana. Los pesos, los adaptadores LoRA y el pipeline
 de entrenamiento son abiertos: [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 (dataset: [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
+
+### Ollama en otro equipo
+
+1. En el equipo que tiene Ollama, define `OLLAMA_HOST=0.0.0.0` y reinicia Ollama.
+   Sin eso, Ollama solo responde a ese mismo equipo. Hazlo únicamente en una red de
+   confianza: Ollama no tiene contraseña propia.
+2. En el panel, abre el selector de modelo, elige **Añadir un servidor de Ollama** y
+   pega la dirección, por ejemplo `gpu-box` o `192.168.1.20`. Si no indicas un puerto,
+   se prueba primero el 11434 y después el puerto web habitual. También sirven los
+   servidores con una API al estilo de OpenAI, como vLLM y LM Studio. Además, puedes
+   pegar la dirección directamente en el cuadro de búsqueda del selector.
+3. Elige un modelo. El panel cambia a ese servidor y lo recuerda.
+
+**Auto**, la primera fila de cada servidor, usa el modelo que aparece a su lado: el que
+ya está cargado allí; si no hay ninguno, el último que usaste allí; si no, el que hayas
+fijado; si no, nuestro propio modelo; y si no, el más pequeño. Nunca carga un modelo de
+más de 20 GB que no hayas elegido tú. Si el servidor solo tiene modelos así, el chat lo
+dice y muestra un botón para usar uno. Si un chat en Auto usa un modelo grande porque ya
+estaba cargado y el servidor lo descarga más tarde, el siguiente mensaje vuelve a cargarlo.
+
+El selector muestra los modelos de cada servidor bajo su nombre, con el que ya está
+cargado en primer lugar. Haz clic en el nombre para cambiarlo. Los dos botones que tiene
+al lado vuelven a explorar el servidor o lo quitan de la lista; **Deshacer** recupera uno
+que hayas quitado. Un servidor apagado sigue en la lista y sus modelos vuelven cuando él
+vuelve.
+
+Si un servidor pide una clave, **Añadir clave** abre su entrada en **Claves de API**, con
+el nombre "Ollama · " y el servidor. Cada servidor tiene su propia clave. El agente la
+guarda en `model-server-keys.json`, junto a su archivo `.env`, donde solo tú puedes
+leerla, y la envía únicamente a ese servidor. Nunca se guarda en los ajustes de ComfyUI
+ni en el navegador. Al quitar el servidor se borra su clave. Si el agente se ejecuta en un
+equipo distinto del de tu navegador, Claves de API muestra solo esta entrada; cambia las
+demás claves en el equipo del agente.
+
+No se acepta una dirección que contenga un nombre de usuario y una contraseña. Tampoco se
+exploran las direcciones de enlace local (169.254.x.x y fe80::).
+
+Si `COMFYUI_MCP_OLLAMA_BASE_URL` está definida donde arranca comfyui-mcp, se usa esa
+dirección y el selector no puede cambiarla.
 
 ## LM Studio
 
@@ -401,6 +440,7 @@ empresa — se enchufa como el proveedor **Endpoint personalizado**:
 1. Ajustes de ComfyUI → **Comfy MCP Agent → Endpoint personalizado** →
    define la **URL base del endpoint** (incluye el `/v1`, p. ej.
    `http://192.168.1.20:8000/v1`).
+   Salvo que la dirección sea `localhost`, `127.0.0.1` o `[::1]`, el panel [pregunta una vez en cada navegador](/es/panel#confirmar-una-dirección) antes de usarla.
 2. Si el servidor necesita una clave: **Configurar clave API…** — una
    entrada enmascarada; la clave la guarda el orquestador `0600` en
    `~/.comfyui-mcp`, nunca en los ajustes de ComfyUI ni en el chat.
@@ -427,7 +467,7 @@ modelo.
 
 Puntuaciones de tramo local en la escala completa de 10 escenarios (RTX
 4090, ComfyUI 0.27, temperatura 0 — consulta la
-[página de la Arena](/docs/es/arena) para la escala de tareas y la
+[página de la Arena](/es/arena) para la escala de tareas y la
 clasificación de todos los tramos incluidos frontier y alojados):
 
 | Modelo | Tamaño | Puntuación /20 |
@@ -457,10 +497,10 @@ pero no pueden criticar visualmente los resultados.
 
 ## El panel lateral con un modelo local
 
-El [agente del panel](/docs/es/panel) gana un **backend de Ollama** junto
+El [agente del panel](/es/panel) gana un **backend de Ollama** junto
 a Claude / ChatGPT / Gemini: elige **Ollama (local)** en el selector de
 backend y el orquestador controla tu grafo en vivo con un modelo local
-— sin cuenta, sin clave API, totalmente sin conexión. El modelo ve el
+— sin cuenta, sin clave API. El modelo ve el
 router de 6 herramientas (las 3 metaherramientas compactas de comfyui
 más `panel_list_tools` / `panel_describe_tool` / `panel_call_tool` para
 el lienzo en vivo), así que incluso un modelo de 4B no se ahoga en
@@ -502,4 +542,4 @@ puedan encontrarse el camino.
   la herramienta con call_tool»).
 - **ComfyUI no es alcanzable** — el modo compacto solo cambia el
   *registro* de herramientas; la configuración de conexión es idéntica
-  a cualquier otra (consulta [Configuración](/docs/es/configuration)).
+  a cualquier otra (consulta [Configuración](/es/configuration)).

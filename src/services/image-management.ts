@@ -1,5 +1,6 @@
 import { readFile, copyFile, open, readdir, realpath, stat } from "node:fs/promises";
 import { join, basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { refuseKeyFile } from "./model-server-keys.js";
 import {
   config,
   getComfyUIBaseUrl,
@@ -61,6 +62,7 @@ export async function uploadImage(
   sourcePath: string,
   filename?: string,
 ): Promise<{ filename: string; path: string }> {
+  refuseKeyFile(sourcePath);
   const inputDir = await getInputDir();
   const resolvedFilename = assertSafeInputFilename(filename ?? basename(sourcePath));
 
@@ -1742,6 +1744,7 @@ async function uploadMediaLocal(
   mimeMap: Record<string, string>,
   kind: "video" | "audio",
 ): Promise<{ filename: string; path: string }> {
+  refuseKeyFile(sourcePath);
   const inputDir = await getInputDir();
   const resolvedFilename = assertSafeInputFilename(filename ?? basename(sourcePath));
   resolveMediaMime(resolvedFilename, mimeMap, kind);

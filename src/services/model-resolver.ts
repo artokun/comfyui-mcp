@@ -1,3 +1,4 @@
+import { assertModelDownloadAllowed, resolveModelDownloadUrl } from "./model-download-policy.js";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, type Stats } from "node:fs";
 import { platform } from "node:os";
@@ -4629,7 +4630,9 @@ export async function downloadModel(
   // Resolve the effective local request/cache identity once. This is also the
   // source of truth for the staged partial path published to status; it includes
   // HF endpoint rewriting, query auth, representation headers, and cloud auth.
+  url = resolveModelDownloadUrl(url);
   const localIdentity = localDownloadCacheIdentity(url, auth);
+  assertModelDownloadAllowed(url, localIdentity.requestUrl);
   if (isCivitaiUrl(localIdentity.rewrittenUrl) && civitaiDisabled()) {
     throw new ModelError(CIVITAI_DISABLED_MESSAGE);
   }

@@ -50,6 +50,8 @@ import {
 } from "../services/frontend-virtual-types.js";
 import { bridgeProofOk } from "../services/bridge-pairing.js";
 import { createPanelHealer } from "../services/panel-remote-heal.js";
+import { createPanelNotice } from "../services/panel-refusals.js";
+import { gitCopyNote } from "../services/git-copy-note.js";
 import { setupSecureBridge, resolveComfyuiPathForTarget, type SecureBridge } from "../services/secure-bridge.js";
 import { createLocalAdvertiser } from "../services/local-advertise.js";
 import {
@@ -79,7 +81,7 @@ import { createPanelSyncAnnouncer } from "../services/panel-sync-announce.js";
 import { resolveBlindTabGate } from "./blind-tab-gate.js";
 import { clearPanelDiskObservation } from "../services/panel-workspace.js";
 import { panelRecoveryContext } from "../services/panel-recovery.js";
-import { isPanelAutoInstallDisabled } from "../services/panel-installer.js";
+import { isPanelAutoInstallDisabled, PanelUpdatePendingError, PanelUpdateRefusedError } from "../services/panel-installer.js";
 import { releaseOwnedPanelLock } from "../services/panel-pin-guard.js";
 import { StopAdmission, serveStopControl } from "./stop-control.js";
 import { observeWindowsChildren } from "./stop-windows.js";
@@ -115,7 +117,9 @@ import {
 import { listSessions, loadTranscript } from "./history.js";
 import { getQueueVerified, uploadImageHttp, resetClient } from "../comfyui/client.js";
 import { calliopeStatus, openCalliope } from "../services/calliope.js";
+import { fileCredentials, handleCivitaiRequestFrame, type CivitaiRequestFrame } from "../services/civitai-panel.js";
 import { answerCivitaiFileFrame, civitaiFileAck } from "../services/civitai-version-file.js";
+import { handleRecoverSaveFrame, type RecoverSaveFrame } from "../services/workflow-recover-save.js";
 import { CivitaiReturnListener } from "../services/civitai-return.js";
 import {
   setConnectedPanelFallbackOrigins,
@@ -168,7 +172,8 @@ import { buildPanelToolDefs } from "./panel-tools.js";
  *  or two entries where the per-tab map grew with every id ever minted. */
 const loggedVocabularySkew = new Set<string>();
 
-/** One per process: a user signs in to CivitAI in one window at a time. */
+/** For older panels, whose CivitAI sign-in runs in ComfyUI. One per process: a user
+ *  signs in to CivitAI in one window at a time. */
 const civitaiReturn = new CivitaiReturnListener();
 // One per process: a panel-sync outcome is said in the chat once, then again only
 // when it changes (panel-sync-announce.ts).
@@ -234,7 +239,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerAllTools } from "../tools/index.js";
 import { tryInstallRetiredNameRedirect } from "../tools/retired-redirect.js";
-import { config, isForceRemoteFlagSet, isLoopbackHost, isOwnHostAddress, detectLocalComfyUIPath, setComfyuiTarget, onComfyuiTargetChanged, isTargetingLocal, isTargetingLocalOrLan, isTargetingPod, getComfyUIBaseUrl, getComfyuiTargetGeneration, getLocalComfyuiUrl, rescopeLocalTargetFile } from "../config.js";
+import { config, configuredComfyuiLogin, isForceRemoteFlagSet, isLoopbackHost, isOwnHostAddress, detectLocalComfyUIPath, setComfyuiTarget, onComfyuiTargetChanged, isTargetingLocal, isTargetingLocalOrLan, isTargetingPod, getComfyUIBaseUrl, getComfyuiTargetGeneration, getLocalComfyuiUrl, rescopeLocalTargetFile } from "../config.js";
 import { normalizeInstallPathEnv } from "../utils/install-path-env.js";
 import {
   AGENT_IDENTITY_ENV,
@@ -260,6 +265,7 @@ import { PiBackend } from "./pi-backend.js";
 import { GrokBackend, GROK_DEFAULT_MODEL } from "./grok-backend.js";
 import { QwenBackend, QWEN_DEFAULT_MODEL } from "./qwen-backend.js";
 import {
+  NO_ADDRESS,
   OllamaBackend,
   OLLAMA_SYSTEM_PROMPT,
   parseOllamaContextSetting,
@@ -296,16 +302,16 @@ import { handleOAuthBegin, handleOAuthStatus, handleOAuthSignout } from "./oauth
 // whoever launched this process. Everything else this file emits — tool text, system
 // prompts, ack `message` fields, log lines — is read by a machine and stays English.
 import { trFor } from "../i18n/index.js";
-import { buildStartFailureNotice, startFailureSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
+import { buildStartFailureNotice, messageDroppedSay, missingKeySay, needsModelSay, startFailureSay, stoppedMidActionSay, unansweredSay, updateIncompleteSay, updateWaitSay } from "./start-failure-notice.js";
 import { installedPackageFiles } from "../services/package-files.js";
-import { readyBannerText, ReadyBanners } from "./ready-banner.js";
+import { readyBannerText, ReadyBanners, whileInUse } from "./ready-banner.js";
 import { OAUTH_PROVIDERS } from "../services/oauth-flow.js";
 import { startPanelMcpHttpServer, type PanelMcpHttpServer } from "./panel-mcp-http.js";
 import { codexRequiredTools, resolveHttpLaneComfyToolMode } from "./http-backend-tools.js";
 import type { ToolMode } from "../transport/cli.js";
 import { dedupeAudioRefs, splitAudioAttachments } from "./audio-attachment.js";
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "./panel-console-http.js";
-import type { AgentBackend, BackendId } from "./agent-backend.js";
+import type { AgentBackend, BackendId, NeededKey, NeededModel } from "./agent-backend.js";
 import { DshBackend } from "./dsh-backend.js";
 import { turnErrorMessage as dshErrorMessage } from "./dsh-errors.js";
 import { readComfyuiCrashLog, formatCrashNote, formatNoCrashSignatureNote } from "../services/crash-log.js";
@@ -343,11 +349,43 @@ import {
   buildQueueStatusFrame,
   createQueueStatusBroadcaster,
 } from "../services/queue-status-broadcast.js";
-import { chosenOllamaBaseUrl, ollamaAddress } from "../services/ollama-address.js";
+import { normalizeOllamaAddress, ollamaAddress } from "../services/ollama-address.js";
+import { askedOllamaEndpoint, savedOllamaEndpoint } from "../services/ollama-endpoint.js";
+import { MODEL_SERVER_FRAMES } from "../services/model-server-gate.js";
+import { modelServerFrames } from "./model-server-frames.js";
+import { modelServerId, noteModelServerKey, onModelServerKeyChanged } from "../services/model-server-keys.js";
+import {
+  OPENROUTER_BASE_URL,
+  endpointAddress,
+  endpointKey,
+  scanOllamaServer,
+  heldAtRedirectSay,
+  heldKeySay,
+  heldLoginSay,
+  keySavedSay,
+  KEY_NAME,
+  openrouterKey,
+  panelConfirmsAddresses,
+} from "../services/provider-keys.js";
+import {
+  COMFYUI_LOGIN,
+  COMFYUI_PAIRING,
+  confirmAddress,
+  forgetAddresses,
+  mayCarry,
+  onCredentialEntered,
+  onLoginHeldAtRedirect,
+  nameServer,
+  remoteServerName,
+  setCurrentAddress,
+} from "../services/credential-addresses.js";
+import { addressForApp, createPodPairing, isRemoteHttpsUrl, mayPair } from "../services/pod-pairing.js";
+import { checkOwnPod } from "../services/own-pods.js";
 import {
   DEFAULT_OLLAMA_MODEL,
   lmstudioModelState,
   ollamaModelState,
+  openaiModelState,
   type LocalModelState,
 } from "../services/local-model-choice.js";
 import { ollamaMaySlowRender, unloadOllamaForRender, warmOllama } from "../services/ollama-vram.js";
@@ -366,11 +404,13 @@ import {
 import {
   backendSharesRenderGpu,
   isLocalLlamacpp,
+  lookUpHosts,
   pauseLocalOnGenEnabled,
   RenderHoldNotice,
 } from "../services/local-vram.js";
 import { getAgentSettings, setAgentSettings, normalizePreferredModels } from "../services/panel-settings.js";
 import {
+  BACKEND_LABELS,
   gatherEnvCapabilities,
   buildPanelSystemAppend,
   resolveBackends,
@@ -849,21 +889,6 @@ function startParentWatchdog(onParentGone: () => void): void {
  * Run the panel orchestrator. Never resolves — the bridge and agents keep the
  * process alive until SIGINT/SIGTERM or the parent (ComfyUI) exits.
  */
-/** A non-loopback ComfyUI target served over https — the case where the pod's
- *  browser panel can't reach a plain ws:// loopback bridge (mixed-content / PNA)
- *  and we auto-upgrade to a token-gated wss:// over a cloudflared tunnel. */
-function isRemoteHttpsUrl(u: string): boolean {
-  try {
-    const url = new URL(u);
-    const h = url.hostname.toLowerCase();
-    const loopback =
-      h === "127.0.0.1" || h === "localhost" || h === "::1" || h === "0.0.0.0" || h === "";
-    return !loopback && url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 /** Lazily build ONE in-process MCP client wired to the full comfyui tool surface,
  *  reused across call_tool requests. Reuses the exact tool implementations (same
  *  getClient()/COMFYUI_URL as the agents) — no logic duplication. */
@@ -1262,7 +1287,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const insecureBridge =
     process.env.COMFYUI_MCP_INSECURE_BRIDGE === "1" ||
     process.env.COMFYUI_MCP_INSECURE_BRIDGE === "true";
-  const wantSecureBridge = !insecureBridge && isRemoteHttpsUrl(process.env.COMFYUI_URL ?? "");
+  const wantSecureBridge = !insecureBridge && mayPair(process.env.COMFYUI_URL ?? "");
 
   // LAN bridge (panel #54 — the 24/7 server / standalone OpenClaw topology):
   // COMFYUI_MCP_BRIDGE_HOST binds the bridge on a non-loopback interface so
@@ -1617,6 +1642,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // alive, and ensureSecureBridge treats null as "none yet" and would start a
   // new cloudflared on every 5 s readvertise tick.
   let secureBridge: SecureBridge | null = null;
+  /** Set below, when everything that it needs is there. A hello can come before that. */
+  let pairWithPod: () => Promise<void> = async () => {};
   const printSecureBridgeUrl = (wssUrl: string): void => {
     process.stderr.write(
       [
@@ -1636,7 +1663,25 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   };
   // What pods are given instead of the token; see UiBridge.useTicket.
   const bridgeTicket = randomBytes(24).toString("hex");
-  const healPanel = createPanelHealer();
+  /** The ComfyUI whose git copy of the panel was updated, until its new panel has heard about it. */
+  let gitCopyUpdatedOn: string | undefined;
+  const sayGitCopy = (tab: string): void => {
+    bridge.push({ type: "say", text: gitCopyNote(bridge.tabLocale(tab)) }, tab);
+  };
+  /** A tab can be open on another ComfyUI than the one in use. Phones have no such folder. */
+  const showsGitCopyOf = (tab: string, base: string): boolean => {
+    const at = bridge.tabOrigin(tab);
+    return !headlessTabs.has(tab) && (!at || !URL.canParse(at) || new URL(at).origin === new URL(base).origin);
+  };
+  /** Tabs that have their models frame, on which a panel may clear its chat. */
+  const chatReady = new Set<string>();
+  const panelNotice = createPanelNotice({
+    tabs: () => bridge.tabs().map(({ tab_id }) => tab_id),
+    shows: (tab, base) => chatReady.has(tab) && showsGitCopyOf(tab, base),
+    locale: (tab) => bridge.tabLocale(tab),
+    say: (tab, text) => bridge.push({ type: "say", text }, tab) > 0,
+  });
+  const healPanel = createPanelHealer({ gitCopyUpdated: (base) => (gitCopyUpdatedOn = base) });
   bridge.useTicket({
     value: bridgeTicket,
     proves: (proof) => bridgeProofOk(bridgeTicket, proof),
@@ -1651,6 +1696,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         ticket: bridgeTicket,
         bridge,
         localUrl: localBridgeUrl(lockPort),
+        shouldAdvertise: mayPair,
         // The banner is printed by the bridge itself, and only once its URL is
         // shown to be reachable — a quick tunnel that cloudflared reports as
         // created can still have a hostname Cloudflare never publishes.
@@ -1838,7 +1884,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const persistedAgent = getAgentSettings();
   // The person's own choice is never replaced. Without one, settleLocalModel() moves the
   // model to one that is installed.
-  let ollamaModelChoice = process.env.COMFYUI_MCP_OLLAMA_MODEL || persistedAgent.ollama?.model || undefined;
+  const savedOllama = savedOllamaEndpoint(persistedAgent.ollama);
+  let ollamaModelChoice = process.env.COMFYUI_MCP_OLLAMA_MODEL || savedOllama.model || undefined;
   let ollamaModel = ollamaModelChoice ?? DEFAULT_OLLAMA_MODEL;
   // First rank: the Codex catalog's top-ranked model unless one is pinned in env.
   // Seed the first turn before a panel connects. Discovery can update this
@@ -1859,38 +1906,50 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   const copilotModel = process.env.COMFYUI_MCP_COPILOT_MODEL ?? COPILOT_DEFAULT_MODEL;
   // The same backend also speaks any OpenAI-compatible endpoint (OpenRouter,
   // DeepSeek, vLLM, LM Studio): COMFYUI_MCP_OLLAMA_API=openai +
-  // COMFYUI_MCP_OLLAMA_BASE_URL (incl. /v1) + COMFYUI_MCP_OLLAMA_API_KEY
-  // (falls back to OPENROUTER_API_KEY). The chip stays "Ollama (local)".
-  let ollamaApi: "openai" | "ollama" =
-    (process.env.COMFYUI_MCP_OLLAMA_API
-      ? process.env.COMFYUI_MCP_OLLAMA_API === "openai"
-      : persistedAgent.ollama?.api === "openai")
-      ? "openai"
-      : "ollama";
-  let ollamaBaseUrl = chosenOllamaBaseUrl(persistedAgent.ollama?.baseUrl);
+  // COMFYUI_MCP_OLLAMA_BASE_URL (incl. /v1) + COMFYUI_MCP_OLLAMA_API_KEY.
+  // services/provider-keys.ts decides which key goes to which address, for this
+  // provider, OpenRouter and Custom. The chip stays "Ollama (local)".
+  let ollamaApi = savedOllama.api;
+  let ollamaBaseUrl = savedOllama.baseUrl;
   // Panel Settings › Ollama › Context window. Unlike the fields above, an
   // explicit panel choice beats COMFYUI_MCP_OLLAMA_NUM_CTX: the env var is the
   // fallback for "auto", so a stale .env line can't lock the panel control.
   // Read through a getter so a change applies to live sessions on the next turn.
   let ollamaNumCtx: OllamaContextSetting = parseOllamaContextSetting(persistedAgent.ollama?.numCtx) ?? "auto";
-  const ollamaApiKey = process.env.COMFYUI_MCP_OLLAMA_API_KEY || process.env.OPENROUTER_API_KEY;
-  const ollamaDeps = () => ({
-    api: ollamaApi,
-    contextSetting: () => ollamaNumCtx,
-    host: ollamaAddress(ollamaBaseUrl),
-    ...(ollamaApi === "openai" && ollamaApiKey ? { apiKey: ollamaApiKey } : {}),
-  });
+  const ollamaAt = () => endpointAddress("ollama", ollamaBaseUrl);
+  /** For the greeting, which names the server. */
+  const serverAddressOf = (backend: string) => (backend === "ollama" ? ollamaAt() : customBaseUrl);
+  /** An address can stop being one of this computer's while a chat is open. */
+  const keyAtEachRequest = (provider: "ollama" | "custom", at: string) => {
+    let had = false;
+    return (): string | undefined => {
+      const key = endpointKey(provider, at);
+      if (had && !key) for (const { tab_id } of bridge.tabs()) sayHeldKey(provider, tab_id);
+      had = key !== undefined;
+      return key;
+    };
+  };
+  const ollamaDeps = () => {
+    const at = ollamaAt();
+    const api = ollamaApi;
+    return {
+      api,
+      contextSetting: () => ollamaNumCtx,
+      host: at,
+      keyPerServer: true,
+      ...(api === "openai" ? { apiKey: keyAtEachRequest("ollama", at) } : {}),
+    };
+  };
   // OpenRouter is a first-class provider = the Ollama backend hard-wired to
   // OpenRouter's OpenAI-compatible endpoint, so its picker leads with the
   // curated arena-winning models (RECOMMENDED_OPENROUTER_MODELS, MiMo/MiniMax
-  // tagged 1M · SOTA). Key comes from OPENROUTER_API_KEY (or the shared ollama
-  // key). Default model = the arena's top open-weight, MiMo v2.5.
-  const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+  // tagged 1M · SOTA). Key comes from OPENROUTER_API_KEY (or the ollama key, if
+  // that one is for OpenRouter). Default model = the arena's top open-weight, MiMo v2.5.
   let openrouterModel = process.env.COMFYUI_MCP_OPENROUTER_MODEL ?? "xiaomi/mimo-v2.5";
   // Read the key FRESH each call (not a startup const) so a key the user sets
   // later via the panel — setAgentSecret hydrates it into env — takes effect on
   // the next backend build without an orchestrator restart.
-  const openrouterApiKey = () => process.env.OPENROUTER_API_KEY || process.env.COMFYUI_MCP_OLLAMA_API_KEY;
+  const openrouterApiKey = () => openrouterKey(ollamaAt());
   const openrouterDeps = () => {
     const key = openrouterApiKey();
     return {
@@ -1933,15 +1992,15 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // Key read FRESH each call (not a startup const) so a key set later via the
   // panel — setAgentSecret hydrates it into env — applies on the next backend
   // build without an orchestrator restart.
-  const customApiKey = () => process.env.COMFYUI_MCP_CUSTOM_API_KEY;
+  const customAt = () => endpointAddress("custom", customBaseUrl);
   const customDeps = () => {
-    const key = customApiKey();
+    const at = customAt();
     return {
       api: "openai" as const,
-      host: customBaseUrl,
+      host: at,
       customContext: true,
       contextSetting: () => customNumCtx,
-      ...(key ? { apiKey: key } : {}),
+      apiKey: keyAtEachRequest("custom", at),
     };
   };
   // ── Per-tab backend (single-port multi-provider) ──────────────────────────
@@ -2207,14 +2266,22 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
    * rendered in English: the tab that will eventually receive it has not told us its language
    * yet, and English is the honest default rather than a guess.
    */
-  const pushSayToConversation = (key: string, build: (locale: string) => string): void => {
+  const pushSayToConversation = (key: string, build: (locale: string) => string, extra?: Record<string, unknown>): void => {
     const tabs = conversationDeliveryTabs(key, "say");
     if (!tabs.length) {
-      pushToConversation(key, { type: "say", text: build("en") });
+      pushToConversation(key, { type: "say", text: build("en"), ...extra });
       return;
     }
-    for (const t of tabs) bridge.push({ type: "say", text: build(bridge.tabLocale(t)) }, t);
+    for (const t of tabs) bridge.push({ type: "say", text: build(bridge.tabLocale(t)), ...extra }, t);
   };
+  /** `held`: the message waits here, and `send_held` sends it. */
+  const sayMissingKey = (key: string, needed: NeededKey, held: boolean): void => {
+    noteModelServerKey(needed.address, needed.refused ? "refused" : "missing");
+    pushSayToConversation(key, (locale) => missingKeySay(needed, locale), { needs_key: { ...needed, held } });
+  };
+  /** The same for a model that Auto doesn't load by itself. */
+  const sayNeedsModel = (key: string, needed: NeededModel, held: boolean): void =>
+    pushSayToConversation(key, (locale) => needsModelSay(needed, locale), { needs_model: { ...needed, held } });
   // The REAL tab ids participating in the conversation that `originTab` belongs
   // to — used when a conversation BOUNDARY (New chat / resume switch / rewind)
   // must close every participating tab's journaled tickets, not just the
@@ -2316,6 +2383,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // mirror-image lie: claiming to be a build we are not running.
   const mcpVersionRunning = MCP_VERSION_RUNNING;
   let latestPanelVersion: string | undefined;
+  /** Tabs whose panel confirms addresses. An older panel also sends an empty address when the
+   *  person never touched it, so that says nothing about where a key may go. */
+  const confirmsAddresses = new Set<string>();
 
   // #1400 — the frontend VIRTUAL-node registry each connected canvas-owning tab
   // has PROVEN (its `graph_get_virtual_types` answer: the registered classes that
@@ -2542,7 +2612,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       port: consolePort,
       bridgePort,
       comfyuiUrl,
-      currentComfyuiUrl: () => comfyuiUrl,
+      currentComfyuiUrl: () => addressForApp(comfyuiUrl),
       panelConnected: () =>
         bridge.tabs().some((t) => !headlessTabs.has(t.tab_id) && !isOtherComfy(bridge.tabServerOrigin(t.tab_id), comfyuiUrl)),
       token: consoleToken,
@@ -2817,6 +2887,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         comfyuiUrl,
         isBlind: anyTabBlind,
         mcpServers: makeHttpBackendMcpServers(key, null),
+        autoModel: () => autoModelAtStart(key),
         ...ollamaDeps(),
       });
     }
@@ -3073,6 +3144,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // connected tab participating in that backend's conversation (#884) — the
     // same conversation is visible from every tab.
     onSay: (key, text, meta) => {
+      if (meta?.needsKey) return sayMissingKey(key, meta.needsKey, false);
       // `id` lets the panel reconcile this committed message with its live
       // streaming preview (same id) instead of rendering a duplicate bubble.
       pushToConversation(key, { type: "say", text, id: meta?.id, streamed: meta?.streamed });
@@ -3102,7 +3174,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       for (const panelTab of conversationDeliveryTabs(key, "say")) {
         const socket = bridge.tabSocketKey(panelTab);
         if (!socket) continue;
-        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, customBaseUrl);
+        const corrected = readyBanners.resolve(socket, backendForTab(panelTab), model, serverAddressOf(backendForTab(panelTab)), bridge.toldLocale(panelTab));
         if (corrected) {
           bridge.push({ type: "say", text: corrected }, panelTab);
         }
@@ -3126,6 +3198,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // spawn-time env var could not: setModel is live and never respawns, so
       // it would stamp reports with the model the user switched AWAY from.
       if (state === "working") republishAgentIdentity(key);
+      if (state === "working" && backendOf(key) === "ollama") rememberOllamaModel(key);
       pushToConversation(key, { type: "turn", state });
     },
     // Live extended-thinking token count → "thinking… (N)" indicator.
@@ -3158,7 +3231,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // dropped the dead agent, so fixing the key and Disconnect → Connect (or
     // just re-sending) retries cleanly. This must NOT self-exit — a bad
     // moonshot key was killing healthy sessions on every other provider.
-    onStartFailure: (key, message, updateIncomplete) => {
+    onStartFailure: (key, message, updateIncomplete, unread, { needsKey, needsModel } = {}) => {
       // Frame construction (hint selection via the key-provider registry,
       // composite-key split, say + degraded ack + turn:done) lives in
       // start-failure-notice.ts so it is unit-testable (issue #255). #884: the
@@ -3173,7 +3246,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // happens to be pinned or last-active. The ack + turn are machine state and fan out
         // unchanged. Push order (say → ack → turn) is preserved.
         if (frame.type === "say") {
-          if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
+          // Each restart of an open chat fails the same way until there is an address.
+          if (message === NO_ADDRESS) {
+            if (!unread && noAddressSaid.has(key)) continue;
+            noAddressSaid.add(key);
+          }
+          if (needsKey) sayMissingKey(key, needsKey, unread);
+          else if (needsModel) sayNeedsModel(key, needsModel, unread);
+          else if (updateIncomplete) pushSayToConversation(key, (locale) => updateIncompleteSay(locale));
           else pushSayToConversation(key, (locale) => startFailureSay(backend, message, locale));
         } else {
           pushToConversation(key, frame);
@@ -3182,6 +3262,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       logger.warn(
         `[panel-orchestrator] ${backend} agent failed to start — degraded THIS backend's conversation only, other providers unaffected (${message})`,
       );
+    },
+    onStoppedMidAction: (key, error) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => stoppedMidActionSay(BACKEND_LABELS[backend] ?? backend, locale, error));
+    },
+    onMessageDropped: (key, said, opts) => {
+      const backend = backendOf(key);
+      pushSayToConversation(key, (locale) => messageDroppedSay(BACKEND_LABELS[backend] ?? backend, said, opts, locale));
     },
     waitForFiles: () => packageFiles?.wait(),
     onWaitingForFiles: (key) => pushSayToConversation(key, (locale) => updateWaitSay(locale)),
@@ -3791,6 +3879,12 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     comfyuiUrl,
     forceRemote: isForceRemoteFlagSet(),
   });
+  /** Whether a chat must wait for a render depends on the computers behind the two addresses.
+   *  Looked up at the start and after each change, so that no chat waits for it. */
+  const lookUpComputers = (): void => {
+    if (pauseLocalDuringGen && ollamaApi === "ollama") void lookUpHosts(ollamaAddress(ollamaBaseUrl), comfyuiUrl);
+  };
+  lookUpComputers();
   const ollamaSharesGpu = (): boolean => ollamaApi === "ollama" && ollamaMaySlowRender(ollamaHandoff());
   const anyLocalOllama = (): boolean =>
     ollamaSharesGpu() &&
@@ -3816,6 +3910,54 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // #2290 — the hold is announced ONCE per render per tab. The bubble below fires from the
   // per-message send path, so without this a user who types three lines during one render is
   // told three times; the report asks for one signal per hold, not one per message.
+  /** The tab leaves `backend`: take back its messages that got no answer, from the agent's queue, mail
+   *  held after a failed start, and those waiting for a render. If other tabs still use the agent, only
+   *  this tab's waiting messages. Retires the agent otherwise. "seen" takes them out of the panel's
+   *  waiting list into the chat they belong to, so this must run before the panel changes the chat.
+   *  The notice waits for the new provider's models (pushModels). */
+  const leaveBackend = (panelTab: string, backend: string): void => {
+    const key = sharedKeyFor(backend);
+    const last = shouldRetireSharedAgent({
+      switchingTab: panelTab,
+      prevBackend: backend,
+      connected: bridge.tabs().map((t) => t.tab_id),
+      backendForTab,
+    });
+    const mine = last ? undefined : (mid: string | undefined) => turnOrigins.isFrom(mid, panelTab);
+    const mids = manager.takeUnread(key, mine);
+    const rest: NonNullable<ReturnType<typeof heldDuringGen.get>> = [];
+    for (const item of heldDuringGen.get(key) ?? []) {
+      const mid = item.opts.mid as string | undefined;
+      if (item.opts.fromUser && (!mine || mine(mid))) mids.push(mid);
+      else if (!last) rest.push(item);
+    }
+    if (rest.length) heldDuringGen.set(key, rest);
+    else heldDuringGen.delete(key);
+    if (last) {
+      manager.retire(key);
+      bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
+    }
+    if (!mids.length) return;
+    unansweredFrom.set(panelTab, backend);
+    for (const mid of mids) {
+      if (!mid) continue;
+      turnOrigins.cancelMid(mid);
+      bridge.push({ type: "ack", ok: true, kind: "seen", mid }, panelTab);
+    }
+    // Until this arrives, the panel drops everything that isn't for the old chat.
+    bridge.push({ type: "turn", state: "done" }, panelTab);
+    logger.info(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} left ${backend} — ${mids.length} message(s) without an answer`);
+  };
+  /** Tabs to tell that the provider they left didn't answer. */
+  const unansweredFrom = new Map<string, string>();
+  /** Right after the models frame: that is when the panel clears the old chat and shows the new one. */
+  const sayUnanswered = (panelTab: string): void => {
+    const backend = unansweredFrom.get(panelTab);
+    if (!backend) return;
+    unansweredFrom.delete(panelTab);
+    const text = unansweredSay(BACKEND_LABELS[backend] ?? backend, bridge.tabLocale(panelTab));
+    bridge.push({ type: "say", text }, panelTab);
+  };
   const heldNotice = new RenderHoldNotice();
   let genPauseActive = false;
   const llamacppOverrides = () => {
@@ -4031,6 +4173,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // the next probe uses the new key, and re-push readiness + models to every
   // live tab so the OpenRouter provider flips to "ready" and lists its models
   // without a reconnect.
+  onModelServerKeyChanged((address) => {
+    // A running agent keeps the key it started with.
+    if (modelServerId(ollamaAt()) === address) restartProvider("ollama");
+    for (const { tab_id } of bridge.tabs()) bridge.push({ type: "model_server_key", address }, tab_id);
+  });
   const KEYED_PROVIDERS = ["openrouter", "custom", ...OPENAI_KEY_PROVIDER_IDS];
   const unsubscribeAgentSecrets = onAgentSecretsChanged(() => {
     hydrateAgentSecretsIntoEnv();
@@ -4077,13 +4224,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
 
   // What Ollama and LM Studio can really answer with, as of the last model probe.
   const localModels = new Map<string, LocalModelState>();
-  const settlesLocalModel = (backend: string): boolean =>
-    (backend === "ollama" && ollamaApi === "ollama") || backend === "lmstudio";
+  const settlesLocalModel = (backend: string): boolean => backend === "ollama" || backend === "lmstudio";
+  /** The server on which Auto last settled for a model. */
+  let ollamaSettledAt = "";
+  const lastOllamaModel = () => getAgentSettings().ollamaLastModels?.[modelServerId(ollamaAt()) ?? ""];
 
-  function localModelState(backend: string, chosen: string | undefined, inUse?: string): Promise<LocalModelState> {
-    return backend === "ollama"
-      ? ollamaModelState({ address: ollamaAddress(ollamaBaseUrl), chosen, inUse, preferred: getAgentSettings().preferredModels })
-      : lmstudioModelState({ address: LMSTUDIO_BASE_URL, chosen, inUse });
+  async function localModelState(backend: string, chosen: string | undefined, inUse?: string): Promise<LocalModelState> {
+    if (backend !== "ollama") return lmstudioModelState({ address: LMSTUDIO_BASE_URL, chosen, inUse });
+    const q = { chosen, inUse, lastUsed: lastOllamaModel(), preferred: getAgentSettings().preferredModels };
+    if (ollamaApi === "ollama") return ollamaModelState({ address: ollamaAddress(ollamaBaseUrl), ...q });
+    return openaiModelState(chosen ? [] : (await scanOllamaServer(ollamaAt())).models, q);
   }
 
   /** Without a choice of the person's own, use a model the server has. */
@@ -4092,8 +4242,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     const chosen = () => manager.modelOverrideFor(key) ?? (backend === "ollama" ? ollamaModelChoice : lmstudioModelChoice);
     const current = () => (backend === "ollama" ? ollamaModel : lmstudioModel);
     // A running conversation keeps its model, or it would change without being told.
-    const state = await localModelState(backend, chosen(), manager.hasLiveAgent(key) ? current() : undefined);
+    // On another server Auto decides anew.
+    const at = backend === "ollama" ? ollamaAt() : "";
+    const state = await localModelState(backend, chosen(), manager.hasLiveAgent(key) && (backend !== "ollama" || at === ollamaSettledAt) ? current() : undefined);
+    if (backend === "ollama") {
+      if (at !== ollamaAt()) return; // moved meanwhile, and that asks again
+      ollamaSettledAt = at;
+    }
     localModels.set(backend, state);
+    // Auto found nothing it may load. The model of another server must not be loaded instead.
+    if (backend === "ollama" && state.kind === "too-big" && !chosen()) ollamaModel = DEFAULT_OLLAMA_MODEL;
     if (state.kind !== "ready" || chosen()) return;
     if (state.model === current()) return;
     if (backend === "ollama") ollamaModel = state.model;
@@ -4103,6 +4261,75 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     manager.restartForProviderKey(key);
   }
 
+  const neededModel = (state: LocalModelState): NeededModel | undefined =>
+    state.kind === "too-big"
+      ? { address: ollamaAt(), ...state.offer, only: state.installed.length === 1 }
+      : undefined;
+
+  /** An agent starts on Auto. Unless the model is settled, the server is asked once more: it
+   *  may have been off, or the large model that was loaded may be gone from its memory. */
+  async function autoModelAtStart(key: string): Promise<string | NeededModel | undefined> {
+    if (manager.modelOverrideFor(key) ?? ollamaModelChoice) return undefined;
+    const at = ollamaAt();
+    const before = localModels.get("ollama");
+    if (before?.kind === "ready" && !before.big && ollamaSettledAt === at) return undefined;
+    const state = await localModelState("ollama", undefined);
+    if (at !== ollamaAt() || state.kind === "unknown") return undefined;
+    localModels.set("ollama", state);
+    ollamaSettledAt = at;
+    if (state.kind === "ready") ollamaModel = state.model;
+    for (const { tab_id } of bridge.tabs()) if (backendForTab(tab_id) === "ollama") pushModels(tab_id);
+    return state.kind === "ready" ? state.model : neededModel(state);
+  }
+
+  /** What Auto would use on a server that was just looked at. Null when it would use none. */
+  async function autoModelOf({ address, api, models }: import("../services/model-server-scan.js").ModelServerScan, timeoutMs: number): Promise<string | null | undefined> {
+    const settings = getAgentSettings();
+    const q = {
+      chosen: process.env.COMFYUI_MCP_OLLAMA_MODEL || undefined,
+      lastUsed: settings.ollamaLastModels?.[modelServerId(address) ?? ""],
+      preferred: settings.preferredModels,
+    };
+    const state = api === "ollama" ? await ollamaModelState({ address, ...q, timeoutMs }) : openaiModelState(models, q);
+    return state.kind === "ready" ? state.model : state.kind === "unknown" ? undefined : null;
+  }
+
+  /** For Auto, which goes back to it. A large one counts only if the person picked it by name:
+   *  Auto may use one that is loaded, but never load it. */
+  function rememberOllamaModel(key: string): void {
+    const server = modelServerId(ollamaAt());
+    const chosen = manager.modelOverrideFor(key) ?? ollamaModelChoice;
+    const state = localModels.get("ollama");
+    if (!server || (!chosen && (state?.kind !== "ready" || state.big))) return;
+    const used = chosen ?? ollamaModel;
+    const { [server]: before, ...others } = getAgentSettings().ollamaLastModels ?? {};
+    if (before === used) return;
+    setAgentSettings({ ollamaLastModels: Object.fromEntries([...Object.entries(others).slice(-49), [server, used]]) });
+  }
+
+  /** The person picked "Auto" for Ollama: the model they picked before no longer counts. */
+  function dropOllamaPick(): void {
+    const key = sharedKeyFor("ollama");
+    const picked = manager.clearModelOverride(key);
+    if (process.env.COMFYUI_MCP_OLLAMA_MODEL) {
+      if (picked && picked !== ollamaModel) manager.restartForProviderKey(key);
+      return;
+    }
+    // What a running agent uses, so that another model restarts it.
+    ollamaModel = picked ?? ollamaModel;
+    ollamaModelChoice = undefined;
+    setAgentSettings({ ollama: { model: undefined, modelAt: undefined } });
+    ollamaSettledAt = "";
+    modelsByBackend.delete("ollama");
+  }
+
+  async function settleOllamaAuto(tabId: string): Promise<void> {
+    await ensureModels("ollama");
+    for (const { tab_id } of bridge.tabs()) if (backendForTab(tab_id) === "ollama") pushModels(tab_id);
+    pushReadiness(tabId);
+    if (backendForTab(tabId) === "ollama") sayLocalModelProblem(tabId, "ollama", localModels.get("ollama"));
+  }
+
   /** The person picked an installed model while their saved one is gone. Save the pick, or
    *  the desktop app, which can't see the panel's menu, keeps asking for the old one. */
   async function replaceMissingChoice(backend: string, picked: string): Promise<void> {
@@ -4110,7 +4337,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (ollama ? process.env.COMFYUI_MCP_OLLAMA_MODEL : process.env.COMFYUI_MCP_LMSTUDIO_MODEL) return;
     const saved = ollama ? ollamaModelChoice : lmstudioModelChoice;
     if (!saved || saved === picked || (await localModelState(backend, saved)).kind !== "missing") return;
-    setAgentSettings(ollama ? { ollama: { model: picked } } : { lmstudio: { model: picked } });
+    setAgentSettings(ollama ? { ollama: { model: picked, modelAt: ollamaBaseUrl ?? "" } } : { lmstudio: { model: picked } });
     if (ollama) ollamaModelChoice = ollamaModel = picked;
     else lmstudioModelChoice = lmstudioModel = picked;
     logger.info(`[panel-orchestrator] ${backend} saved model ${saved} is gone → saved the picked ${picked}`);
@@ -4120,6 +4347,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   function sayLocalModelProblem(tabId: string, backend: string, state: LocalModelState | undefined): boolean {
     if (!state || state.kind === "ready" || state.kind === "unknown") return false;
     const locale = bridge.tabLocale(tabId);
+    const needed = neededModel(state);
+    if (needed) {
+      bridge.push({ type: "say", text: needsModelSay(needed, locale), needs_model: { ...needed, held: false } }, tabId);
+      return true;
+    }
     const server = backend === "ollama" ? "Ollama" : "LM Studio";
     // A long list belongs in the model menu, not in the chat.
     const models = "installed" in state
@@ -4259,7 +4491,11 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (backend === "pi") return piModel;
     if (backend === "grok") return grokModel;
     if (backend === "qwen") return qwenModel;
-    if (backend === "ollama") return ollamaModel;
+    if (backend === "ollama") {
+      // On Auto there is none while the server hasn't answered, or when it has none for Auto.
+      const none = ollamaSettledAt !== ollamaAt() || localModels.get("ollama")?.kind === "too-big";
+      return !ollamaModelChoice && none ? undefined : ollamaModel;
+    }
     if (backend === "openrouter") return openrouterModel;
     if (backend === "lmstudio") return lmstudioModel || undefined;
     if (backend === "llamacpp") return llamacppModel || undefined;
@@ -4321,6 +4557,14 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           manager.modelOverrideFor(agentKeyFor(panelTabId)) ?? currentModelFor(backend),
           backend,
         );
+        // After the models frame, on which a panel may clear its chat.
+        if (gitCopyUpdatedOn === getComfyUIBaseUrl() && showsGitCopyOf(panelTabId, gitCopyUpdatedOn)) {
+          gitCopyUpdatedOn = undefined;
+          sayGitCopy(panelTabId);
+        }
+        chatReady.add(panelTabId);
+        panelNotice.hello(panelTabId);
+        sayUnanswered(panelTabId);
       })
       .catch(() => {
         /* probe already logged; panel keeps its fallback list */
@@ -4337,7 +4581,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
   }
 
-  // The SDK's slash commands (built-ins like /compact, plus any loaded skills) —
+  // The SDK's slash commands (built-ins like /compact) —
   // probed once and surfaced in the panel composer's completion menu.
   let commandsPromise: Promise<SlashCommand[]> | null = null;
   function ensureCommands(): Promise<SlashCommand[]> {
@@ -4349,8 +4593,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     return commandsPromise;
   }
-  // The SDK reports EVERY command the user's Claude install exposes — including
-  // all their unrelated skills/plugins (Cloudflare, codex:*, etc.). Surface only
+  // The SDK can report more commands than belong in a panel (its bundled skills
+  // and, before settingSources was switched off, the user's own). Surface only
   // the built-ins that make sense inside the ComfyUI panel chat.
   const PANEL_SLASH_ALLOWLIST = new Set(["compact", "context", "usage", "loop", "goal", "clear"]);
   function pushCommands(tabId: string): void {
@@ -4372,10 +4616,175 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // "remote ComfyUI, local agent" model (and never sees Claude's SDK, which has
   // no CLI). The panel prefers this frame over its GET /backends probe.
   const readinessProbeGeneration = new Map<string, number>();
+  /** A key is set for this provider, but its address isn't confirmed. */
+  function sayHeldKey(backend: string, tabId: string): void {
+    const text =
+      backend === "custom"
+        ? heldKeySay("custom", customAt(), bridge.tabLocale(tabId))
+        : backend === "ollama" && ollamaApi === "openai"
+          ? heldKeySay("ollama", ollamaAt(), bridge.tabLocale(tabId))
+          : undefined;
+    if (text) bridge.push({ type: "say", text }, tabId);
+  }
+  const noAddressSaid = new Set<string>();
+  // The panel's settings follow its hello, and may confirm the address.
+  const heldKeyWaits = new Map<string, { backend: string; timer: ReturnType<typeof setTimeout> }>();
+  function sayHeldKeyAfterSettings(backend: string, tabId: string): void {
+    clearTimeout(heldKeyWaits.get(tabId)?.timer);
+    heldKeyWaits.set(tabId, { backend, timer: setTimeout(() => settingsCame(tabId), 4_000) });
+  }
+  function settingsCame(tabId: string): void {
+    const waits = heldKeyWaits.get(tabId);
+    if (!waits) return;
+    clearTimeout(waits.timer);
+    heldKeyWaits.delete(tabId);
+    if (bridge.tabs().some(({ tab_id }) => tab_id === tabId)) sayHeldKey(waits.backend, tabId);
+  }
+  /** The same for the login of ComfyUI. */
+  function sayHeldLogin(address: unknown, tabId: string): void {
+    // RunPod is still being asked whether the pod is the person's own.
+    const open = checkOwnPod(address);
+    if (open) return void open.then(() => sayOnce(address, tabId));
+    sayOnce(address, tabId);
+  }
+  function sayOnce(address: unknown, tabId: string): void {
+    if (typeof address !== "string") return;
+    const pairing = !insecureBridge && isRemoteHttpsUrl(address) ? ([COMFYUI_PAIRING] as const) : [];
+    const text = heldLoginSay([...configuredComfyuiLogin(), ...pairing], address, bridge.tabLocale(tabId));
+    if (text) bridge.push({ type: "say", text }, tabId);
+  }
+  function askAgainAboutLogin(): void {
+    if (!isLoopbackUrl(comfyuiUrl)) for (const { tab_id } of bridge.tabs()) sayHeldLogin(comfyuiUrl, tab_id);
+    const wanted = loginWanted;
+    if (!wanted) return;
+    void Promise.resolve(checkOwnPod(wanted.url)).then(() => {
+      if (loginWanted !== wanted || !loginGoesTo(wanted.url)) return;
+      loginWanted = undefined;
+      void trackWork(() => retargetFromHello(wanted.url, wanted.panelTab));
+    });
+  }
+  function restartProvider(backend: "ollama" | "custom"): void {
+    const pb = probeBackends.get(backend);
+    if (pb?.close) void pb.close().catch(() => {});
+    probeBackends.delete(backend);
+    modelsByBackend.delete(backend);
+    for (const [tabId, b] of tabBackends) {
+      if (b !== backend) continue;
+      manager.restartForProviderKey(agentKeyFor(tabId));
+      pushModels(tabId);
+    }
+  }
+  let loginWanted: { url: string; panelTab: string } | undefined;
+  setCurrentAddress(COMFYUI_LOGIN, () => loginWanted?.url ?? getComfyUIBaseUrl());
+  const loginGoesTo = (address: string): boolean =>
+    configuredComfyuiLogin().length > 0 && configuredComfyuiLogin().every((name) => mayCarry(name, address));
+  const earlyRedirects: Array<[from: string, to: string, signIn: boolean]> = [];
+  /** The model of a pick that the environment ruled out ("" is Auto). The panel sends it
+   *  again as an option for the running agent. */
+  let refusedPick: string | undefined;
+  /** The last change of the model or the effort. */
+  let optionsApplied: Promise<unknown> = Promise.resolve();
+  const modelServerFrame = modelServerFrames({
+    autoModelOf,
+    forgotten: (address) => {
+      const { [modelServerId(address) ?? ""]: gone, ...ollamaLastModels } = getAgentSettings().ollamaLastModels ?? {};
+      if (gone) setAgentSettings({ ollamaLastModels });
+    },
+  });
+  /** Goes to the ComfyUI that a page names in its hello, if judgeHelloRetarget allows it. */
+  async function retargetFromHello(helloUrl: unknown, panelTab: string): Promise<void> {
+    for (const [from, to, signIn] of earlyRedirects.splice(0)) {
+      bridge.push({ type: "say", text: heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(panelTab)) }, panelTab);
+    }
+    if (typeof helloUrl === "string") keepAddressShort(helloUrl);
+    await checkOwnPod(helloUrl);
+    sayHeldLogin(helloUrl, panelTab);
+    const verdict = await judgeHelloRetarget({
+      helloUrl,
+      currentUrl: comfyuiUrl,
+      observedOrigin: bridge.tabServerOrigin(panelTab),
+      probe: (u) => probeOk(u, 3_000),
+    });
+    if (!verdict.apply) {
+      // #2742 ask 3 — a hello carrying no usable `comfyui_url` is the ONE verdict
+      // with no `base` ("when usable", per the type), and it fell through to the
+      // message below: `to unreachable undefined ... (stale tab on a dead
+      // instance?)`. That asserts two things that did not happen — a target was
+      // named, and it was found dead — about a frame that claimed neither. The
+      // reporter saw it 17 times from tabs that were merely churning. Nothing was
+      // claimed, so there is nothing to retarget and nothing to warn about; kept
+      // at debug so the frame stays traceable.
+      if (verdict.reason === "not-a-url") {
+        logger.debug(
+          `[panel-orchestrator] hello carried no usable comfyui_url — keeping ${comfyuiUrl}`,
+        );
+        return;
+      }
+      logger.warn(
+        verdict.reason === "vetoed-untrusted"
+          ? `[panel-orchestrator] refusing hello retarget to ${verdict.base}: the tab's handshake origin does not ` +
+            `corroborate the claimed URL and the claimed instance is unreachable — NOT retargeting on an ` +
+            `unverifiable claim (keeping ${comfyuiUrl})`
+          : `[panel-orchestrator] ignoring hello retarget to unreachable ${verdict.base} (stale tab on a dead instance?) — keeping ${comfyuiUrl}`,
+      );
+      // The ComfyUI this page comes from may only be waiting for its login. A login that the
+      // person enters now is for this address, and then the bridge asks it again.
+      if (verdict.reason === "vetoed-unreachable" && verdict.base && !loginGoesTo(verdict.base)) {
+        loginWanted = { url: verdict.base, panelTab };
+      }
+      return;
+    }
+    loginWanted = undefined;
+    if (verdict.reason === "current-also-unreachable") {
+      logger.info(
+        `[panel-orchestrator] hello target ${verdict.base} and current target ${comfyuiUrl} are BOTH unreachable ` +
+          `(ComfyUI restart window?) — trusting the live tab's origin-corroborated hello rather than pinning a stale target (#756)`,
+      );
+    }
+    applyComfyuiUrl(helloUrl);
+    sayHeldLogin(comfyuiUrl, panelTab);
+    // After the retarget, so the address goes to the ComfyUI this tab is on and
+    // never to the one the bridge has just left.
+    void localAdvertiser.ensure(comfyuiUrl);
+  }
+  onCredentialEntered((name, origin) => {
+    for (const { tab_id } of bridge.tabs()) {
+      bridge.push({ type: "say", text: keySavedSay(name, origin, bridge.tabLocale(tab_id)) }, tab_id);
+    }
+    const wanted = loginWanted;
+    if (wanted && (COMFYUI_LOGIN as readonly string[]).includes(name)) {
+      void trackWork(() => retargetFromHello(wanted.url, wanted.panelTab));
+    }
+  });
+  onLoginHeldAtRedirect((from, to, signIn) => {
+    // ComfyUI is asked at the start, before a page is here to hear it.
+    if (!bridge.tabs().length) earlyRedirects.push([from, to, signIn]);
+    for (const { tab_id } of bridge.tabs()) {
+      bridge.push({ type: "say", text: heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(tab_id)) }, tab_id);
+    }
+  });
+  /** Tells the panel that this bridge can scan (`scan_model_server`), and which server the
+   *  agent uses. A panel that finds no `model_servers` talks to an older bridge. */
+  function modelServers() {
+    let address = ollamaAt();
+    try {
+      const url = new URL(address);
+      if (url.username || url.password) {
+        url.username = url.password = "";
+        address = url.href.replace(/\/+$/, "");
+      }
+    } catch {
+      /* shown as it was written */
+    }
+    // An address from the environment wins over the panel's, so picking another server there
+    // would change nothing.
+    return { ollama: { address, api: ollamaApi, fixed: !!process.env.COMFYUI_MCP_OLLAMA_BASE_URL?.trim() } };
+  }
   function pushReadiness(tabId: string): void {
     try {
       const { backends, any_ready } = allBackendReadiness(KNOWN_BACKENDS, {
         customEndpointConfigured: !!customBaseUrl,
+        openrouterKey: !!openrouterApiKey(),
       });
       const generation = (readinessProbeGeneration.get(tabId) ?? 0) + 1;
       readinessProbeGeneration.set(tabId, generation);
@@ -4386,6 +4795,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           any_ready,
           discovery_complete: false,
           ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
+          model_servers: modelServers(),
           console_url: consoleUrl,
           console_token: consoleToken,
         },
@@ -4394,11 +4804,13 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       void discoverBackendAvailability(backends, {
         ollamaBaseUrl: ollamaAddress(ollamaBaseUrl),
         ollamaApi,
+        ...(ollamaApi === "openai" ? { ollamaKey: endpointKey("ollama", ollamaAt()) } : {}),
         chosenModels: {
           ollama: manager.modelOverrideFor(sharedKeyFor("ollama")) ?? ollamaModelChoice,
           lmstudio: manager.modelOverrideFor(sharedKeyFor("lmstudio")) ?? lmstudioModelChoice,
         },
         preferredModels: getAgentSettings().preferredModels,
+        ollamaLastModel: lastOllamaModel(),
         lmstudioBaseUrl: LMSTUDIO_BASE_URL,
         llamacppBaseUrl: LLAMACPP_BASE_URL,
       })
@@ -4411,6 +4823,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               any_ready: discovered.some((entry) => entry.ready),
               discovery_complete: mayCallDiscoveryComplete(discovered, chosenAgent?.backend),
               ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
+              model_servers: modelServers(),
               console_url: consoleUrl,
               console_token: consoleToken,
             },
@@ -4429,6 +4842,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
               any_ready,
               discovery_complete: mayCallDiscoveryComplete(backends, chosenAgent?.backend),
               ...(chosenAgent ? { chosen_backend: chosenAgent.backend, chosen_at: chosenAgent.at } : {}),
+              model_servers: modelServers(),
               console_url: consoleUrl,
               console_token: consoleToken,
             },
@@ -4467,6 +4881,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // the agent's ENVIRONMENT line carries the panel version — bug reports get
       // both our versions auto-stamped, no digging.
       const helloPanelVer = (event as { panel_version?: unknown }).panel_version;
+      if (typeof helloPanelVer === "string" && panelConfirmsAddresses(helloPanelVer)) confirmsAddresses.add(panelTab);
+      else confirmsAddresses.delete(panelTab);
       if (typeof helloPanelVer === "string" && helloPanelVer && helloPanelVer !== latestPanelVersion) {
         latestPanelVersion = helloPanelVer;
         void refreshEnvCapabilities();
@@ -4548,7 +4964,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         !bridge.isCurrentHeadless(panelTab) &&
         !isPanelAutoInstallDisabled()
       ) {
-        void performPanelSync()
+        chatReady.delete(panelTab);
+        const syncBase = getComfyUIBaseUrl();
+        void performPanelSync({ automatic: true })
           .then((sync) => {
             // A panel that clears the floor needs no chat noise on every hello.
             // Every other outcome is actionable: synced => restart, pinned =>
@@ -4569,6 +4987,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                   `${announce ? "" : " (already reported — not repeated in chat)"}`,
               );
             }
+            if (sync.prepared) return panelNotice.tell(sync.prepared, syncBase);
             if (!announce) return;
             bridge.push({ type: "say", text: `⚠️ ${sync.message}` }, panelTab);
           })
@@ -4577,6 +4996,8 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // The explicit tool remains available for diagnosis and retry.
             const detail = err instanceof Error ? err.message : String(err);
             logger.warn(`[panel-orchestrator] panel auto-sync on hello failed: ${detail}`);
+            if (err instanceof PanelUpdateRefusedError) return panelNotice.tell(err.news, syncBase);
+            if (err instanceof PanelUpdatePendingError) return;
             // #888 — the failure detail can be STALE: the sync's pre-scan ran
             // inside the reconnect/retarget window and can describe a tree the
             // retarget has since corrected away from, so "the pack is not present
@@ -4648,49 +5069,10 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // skip the probe for corroborated claims (booting pods answer late —
       // readiness is the connector's job).
       const helloUrl = (event as { comfyui_url?: unknown }).comfyui_url;
-      void trackWork(async () => {
-        const verdict = await judgeHelloRetarget({
-          helloUrl,
-          currentUrl: comfyuiUrl,
-          observedOrigin: bridge.tabServerOrigin(panelTab),
-          probe: (u) => probeOk(u, 3_000),
-        });
-        if (typeof helloUrl === "string") keepAddressShort(helloUrl);
-        if (!verdict.apply) {
-          // #2742 ask 3 — a hello carrying no usable `comfyui_url` is the ONE verdict
-          // with no `base` ("when usable", per the type), and it fell through to the
-          // message below: `to unreachable undefined ... (stale tab on a dead
-          // instance?)`. That asserts two things that did not happen — a target was
-          // named, and it was found dead — about a frame that claimed neither. The
-          // reporter saw it 17 times from tabs that were merely churning. Nothing was
-          // claimed, so there is nothing to retarget and nothing to warn about; kept
-          // at debug so the frame stays traceable.
-          if (verdict.reason === "not-a-url") {
-            logger.debug(
-              `[panel-orchestrator] hello carried no usable comfyui_url — keeping ${comfyuiUrl}`,
-            );
-            return;
-          }
-          logger.warn(
-            verdict.reason === "vetoed-untrusted"
-              ? `[panel-orchestrator] refusing hello retarget to ${verdict.base}: the tab's handshake origin does not ` +
-                `corroborate the claimed URL and the claimed instance is unreachable — NOT retargeting on an ` +
-                `unverifiable claim (keeping ${comfyuiUrl})`
-              : `[panel-orchestrator] ignoring hello retarget to unreachable ${verdict.base} (stale tab on a dead instance?) — keeping ${comfyuiUrl}`,
-          );
-          return;
-        }
-        if (verdict.reason === "current-also-unreachable") {
-          logger.info(
-            `[panel-orchestrator] hello target ${verdict.base} and current target ${comfyuiUrl} are BOTH unreachable ` +
-              `(ComfyUI restart window?) — trusting the live tab's origin-corroborated hello rather than pinning a stale target (#756)`,
-          );
-        }
-        applyComfyuiUrl(helloUrl);
-        // After the retarget, so the address goes to the ComfyUI this tab is on and
-        // never to the one the bridge has just left.
-        void localAdvertiser.ensure(comfyuiUrl);
-      });
+      if ((event as { address_confirmed?: unknown }).address_confirmed === true && typeof helloUrl === "string") {
+        confirmAddress([...COMFYUI_LOGIN, COMFYUI_PAIRING], helloUrl.trim());
+      }
+      void trackWork(() => retargetFromHello(helloUrl, panelTab));
       // Re-advertise the secure bridge on EVERY hello, not just when the URL
       // changes: advertiseBridge's own retries are short (~3s) and can race a
       // pod-side ComfyUI restart, permanently leaving the pod's stored bridge
@@ -4700,7 +5082,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // only say hello once the pod is actually reachable, so retrying here on
       // every connect self-heals a missed advertise with no extra risk — the
       // POST is cheap and idempotent (see advertiseBridge's own docstring).
-      if (secureBridge && isRemoteHttpsUrl(comfyuiUrl)) void secureBridge.advertise(comfyuiUrl);
+      void pairWithPod();
       // Per-tab backend selection (single-port multi-provider). The panel names
       // its chosen provider on connect (and on a switch it re-sends hello / a
       // set_backend); absent or unknown → the default. The SAME shared
@@ -4740,6 +5122,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           tabBackends.set(panelTab, tabBackends.get(migratedFrom)!);
         }
         tabBackends.delete(migratedFrom);
+        const left = unansweredFrom.get(migratedFrom);
+        if (left) unansweredFrom.set(panelTab, left);
+        unansweredFrom.delete(migratedFrom);
         if (headlessTabs.has(migratedFrom)) headlessTabs.add(panelTab);
         headlessTabs.delete(migratedFrom);
         if (blindTabs.has(migratedFrom)) blindTabs.add(panelTab);
@@ -4869,17 +5254,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // actively using. The NEW provider starts fresh or resumes its own
         // shared session (the panel replays the transcript as context on its
         // first message to a fresh provider).
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
         providerSwitched = true;
       }
       tabBackends.set(panelTab, backend);
@@ -5000,6 +5375,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       const isLc = backend === "llamacpp";
       const isCu = backend === "custom";
       const isCp = backend === "copilot";
+      sayHeldKeyAfterSettings(backend, panelTab);
       // TRUTHFUL "connected": only claim ready after PROVING the SELECTED backend
       // can run, by probing its model list. If the probe fails — the "connected
       // but dead" wedge — send a degraded ack so the panel shows the real state.
@@ -5072,21 +5448,29 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         logger.warn(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (custom) but no base URL — degraded ack`);
         return;
       }
-      void (isLs && isLocalLmstudio(LMSTUDIO_BASE_URL)
-        ? startLmstudioServer(LMSTUDIO_BASE_URL).then(() => ensureModels(backend))
-        : ensureModels(backend)
-      )
-        .then(async (models) => {
+      // The panel's settings follow its hello too. If they move Ollama meanwhile, the first
+      // answer is that of a server that is no longer in use.
+      const look = () => whileInUse(() => (isOl ? ollamaAt() : ""), async (): Promise<{ models: ModelRow[]; local?: LocalModelState } | undefined> => {
+        const models = await ensureModels(backend);
+        if (!currentProbe()) return;
+        let local = settlesLocalModel(backend) ? localModels.get(backend) : undefined;
+        if (local && (local.kind !== "ready" || local.insteadOf || isOl)) {
+          // A panel sends its settings and its saved pick right after this. Wait for them, or
+          // we would talk about a server or a model the person didn't pick.
+          await new Promise((done) => setTimeout(done, 500));
+          const picked = manager.modelOverrideFor(key);
+          if (picked) local = await localModelState(backend, picked);
           if (!currentProbe()) return;
-          let local = settlesLocalModel(backend) ? localModels.get(backend) : undefined;
-          if (local && (local.kind !== "ready" || local.insteadOf)) {
-            // A panel sends its saved pick right after it gets the model list. Wait for
-            // that, or we would talk about a model the person didn't pick.
-            await new Promise((done) => setTimeout(done, 500));
-            const picked = manager.modelOverrideFor(key);
-            if (picked) local = await localModelState(backend, picked);
-            if (!currentProbe()) return;
-          }
+        }
+        return { models, local };
+      });
+      void (isLs && isLocalLmstudio(LMSTUDIO_BASE_URL)
+        ? startLmstudioServer(LMSTUDIO_BASE_URL).then(look)
+        : look()
+      )
+        .then(async (seen) => {
+          if (!seen) return;
+          const { models, local } = seen;
           if (sayLocalModelProblem(panelTab, backend, local)) {
             bridge.push({ type: "ack", ok: false, kind: "degraded" }, panelTab);
             logger.warn(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (${backend}) but no usable model (${local?.kind}) — degraded ack`);
@@ -5186,7 +5570,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             const bannerLabel = !resumeHint && probe.greeting(agentLabel);
             if (bannerLabel) {
               bridge.push(
-                { type: "say", text: readyBannerText(backend, bannerLabel, customBaseUrl) },
+                { type: "say", text: readyBannerText(backend, bannerLabel, serverAddressOf(backend), bridge.toldLocale(panelTab)) },
                 panelTab,
               );
               if (insteadOf) {
@@ -5207,6 +5591,15 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             bridge.push({ type: "ack", ok: true, kind: "ready", agent: agentLabel, backend }, panelTab);
             logger.debug(`[panel-orchestrator] tab ${panelTab.slice(0, 8)} connected (${backend}) — agent healthy, ready ack`);
           } else {
+            if (isOl) {
+              const { status, keySent } = await scanOllamaServer(ollamaAt());
+              if (!currentProbe()) return;
+              if (status === "needs_key") {
+                sayMissingKey(key, { address: ollamaAt(), refused: !!keySent }, false);
+                bridge.push({ type: "ack", ok: false, kind: "degraded" }, panelTab);
+                return;
+              }
+            }
             // Each variant names a per-provider remedy the user performs by hand ("Open LM
             // Studio → Developer → Start Server", "Settings → Custom endpoint"), so it
             // renders in THIS tab's panel language. CLI invocations, env-var names, URLs and
@@ -5242,7 +5635,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
                 : isQw
                   ? dtr("qwen", "The background agent isn't responding — the Qwen Code CLI couldn't start. Make sure Qwen Code is installed (npm i -g @qwen-code/qwen-code) and signed in (run `qwen` once and complete /auth, or set DASHSCOPE_API_KEY), then Disconnect → Connect to retry.")
                 : isOl
-                  ? dtr("ollama", "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
+                  ? remoteServerName(ollamaAt())
+                    ? dtr("ollama_remote", "The background agent isn't responding: Ollama on {server} can't be reached. Check that it's running there and allows other computers, or pick another model.", { server: remoteServerName(ollamaAt())! })
+                    : dtr("ollama", "The background agent isn't responding — Ollama isn't reachable. Start it with `ollama serve` and pull our fine-tuned model (`ollama pull artokun/gemma4-comfyui-mcp:e4b` — gemma4 trained on the comfyui-mcp tool suite — arena-best local model; `:12b` for ~8 GB VRAM), then Disconnect → Connect to retry.")
                   : isLs
                     ? dtr("lmstudio", "The background agent isn't responding — LM Studio isn't reachable at {url}. Open LM Studio → Developer → Start Server and load a tool-calling model (our gemma4-comfyui-mcp GGUFs from Hugging Face work great), or set COMFYUI_MCP_LMSTUDIO_HOST if it serves elsewhere — then Disconnect → Connect to retry.", { url: LMSTUDIO_BASE_URL })
                     : isLc
@@ -5286,17 +5681,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         // agent is SHARED, so retire only when no OTHER connected tab still
         // runs on that provider — one tab's switch must never stop an agent
         // other tabs are actively using.
-        if (
-          shouldRetireSharedAgent({
-            switchingTab: panelTab,
-            prevBackend: prev,
-            connected: bridge.tabs().map((t) => t.tab_id),
-            backendForTab,
-          })
-        ) {
-          manager.retire(sharedKeyFor(prev));
-          bridge.broadcastTabList(); // live agent dropped on backend switch → refresh dot
-        }
+        leaveBackend(panelTab, prev);
       }
       if (prev !== reqBackend) readyBanners.forget(bridge.tabSocketKey(panelTab));
       tabBackends.set(panelTab, reqBackend);
@@ -5458,7 +5843,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         }
       }
       const cfg = event as { preferred_models?: unknown; ollama?: unknown };
+      // `address_confirmed: true` beside a base_url: the person confirmed that address in the
+      // panel. Recorded before the address is used, applied after it.
+      const confirmed = (["ollama", "custom"] as const).filter((provider) => {
+        const o = (event as Record<string, unknown>)[provider] as
+          | { base_url?: unknown; address_confirmed?: unknown }
+          | undefined;
+        return (
+          o?.address_confirmed === true &&
+          typeof o.base_url === "string" &&
+          confirmAddress([KEY_NAME[provider]], o.base_url, provider === "ollama" ? normalizeOllamaAddress(o.base_url) : undefined)
+        );
+      });
+      const addressBefore = { ollama: ollamaBaseUrl, ollamaApi, custom: customBaseUrl };
       let ollamaChanged = false;
+      let ollamaAuto = false;
       if (Array.isArray(cfg.preferred_models)) {
         // The panel re-sends set_config on EVERY heartbeat. Only apply + re-push on
         // an ACTUAL change — otherwise re-pushing models makes the panel re-send,
@@ -5478,25 +5877,53 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         }
       }
       if (cfg.ollama && typeof cfg.ollama === "object") {
-        const o = cfg.ollama as { model?: unknown; api?: unknown; base_url?: unknown; num_ctx?: unknown };
-        const patch: { model?: string; api?: "ollama" | "openai"; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
+        const o = cfg.ollama as { model?: unknown; api?: unknown; base_url?: unknown; num_ctx?: unknown; label?: unknown };
+        const patch: { model?: string; modelAt?: string; api?: "ollama" | "openai"; baseUrl?: string; numCtx?: OllamaContextSetting } = {};
         // Only count a field as changed when it's env-unset AND the value actually
         // differs from the current one — so a repeated identical heartbeat config is
         // a no-op (no re-push, no loop). An env override wins and never "changes".
         let changed = false;
-        if (typeof o.model === "string" && o.model.trim()) {
+        const baseUrl = typeof o.base_url === "string" ? o.base_url.trim() : undefined;
+        const pick = typeof o.model === "string" && baseUrl !== undefined;
+        const endpoint = askedOllamaEndpoint(
+          { api: ollamaApi, baseUrl: ollamaBaseUrl },
+          { api: o.api === "openai" || o.api === "ollama" ? o.api : undefined, baseUrl, pick },
+        );
+        // The server, its API and the model picked there are taken together or not at all.
+        const taken = "pinnedBy" in endpoint ? undefined : endpoint;
+        if ("pinnedBy" in endpoint && pick) {
+          refusedPick = String(o.model).trim();
+          const locale = bridge.tabLocale(event.tab_id);
+          bridge.push({ type: "say", text: `⚠️ ${trFor(
+            locale,
+            "say.ollama_pick_pinned",
+            "The agent stays on {server}, because {setting} is set where ComfyUI-MCP starts.",
+            { server: remoteServerName(ollamaAt()) ?? modelServerId(ollamaAt()) ?? ollamaAt(), setting: `\`${endpoint.pinnedBy}\`` },
+          )}` }, event.tab_id);
+          pushReadiness(event.tab_id);
+          ollamaChanged = true;
+        }
+        // Where the environment sets the address, what the panel says is kept beside it.
+        const saves = process.env.COMFYUI_MCP_OLLAMA_BASE_URL?.trim() ? baseUrl : (taken?.baseUrl ?? "");
+        if (taken && typeof o.model === "string" && o.model.trim()) {
           patch.model = o.model.trim();
+          patch.modelAt = baseUrl === undefined ? undefined : saves;
           if (!process.env.COMFYUI_MCP_OLLAMA_MODEL && patch.model !== ollamaModelChoice) { changed = true; ollamaModelChoice = ollamaModel = patch.model; }
         }
-        if (o.api === "openai" || o.api === "ollama") {
-          patch.api = o.api;
-          if (!process.env.COMFYUI_MCP_OLLAMA_API && o.api !== ollamaApi) { changed = true; ollamaApi = o.api; }
+        // Auto on this server, picked together with it.
+        if (taken && pick && !String(o.model).trim()) {
+          dropOllamaPick();
+          ollamaChanged = ollamaAuto = true;
         }
-        if (typeof o.base_url === "string") {
-          patch.baseUrl = o.base_url.trim();
-          const nb = patch.baseUrl || undefined;
-          if (!process.env.COMFYUI_MCP_OLLAMA_BASE_URL && nb !== ollamaBaseUrl) { changed = true; ollamaBaseUrl = nb; }
+        if (baseUrl === "" && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.ollama);
+        if (taken && (o.api !== undefined || baseUrl !== undefined)) {
+          patch.api = taken.api;
+          if (saves !== undefined) patch.baseUrl = saves;
+          if (taken.api !== ollamaApi || taken.baseUrl !== ollamaBaseUrl) changed = true;
+          ({ api: ollamaApi, baseUrl: ollamaBaseUrl } = taken);
+          if (changed) lookUpComputers();
         }
+        if ("label" in o) nameServer(ollamaAt(), o.label);
         const nc = parseOllamaContextSetting(o.num_ctx);
         if (nc !== undefined) {
           patch.numCtx = nc;
@@ -5558,6 +5985,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
         }
         if (typeof o.base_url === "string") {
           patch.baseUrl = o.base_url.trim().replace(/[/]$/, "");
+          if (!patch.baseUrl && confirmsAddresses.has(event.tab_id)) forgetAddresses(KEY_NAME.custom);
           if (!process.env.COMFYUI_MCP_CUSTOM_BASE_URL && patch.baseUrl !== customBaseUrl) { changed = true; customBaseUrl = patch.baseUrl; }
         }
         // Context-only edits do not evict probes or reset live sessions. Both
@@ -5583,10 +6011,32 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
           );
         }
       }
+      // What was picked or used on the other server must not be loaded on this one. A panel
+      // with a pick for this one sends it.
+      if (ollamaBaseUrl !== addressBefore.ollama) {
+        const { modelAt } = getAgentSettings().ollama ?? {};
+        if (modelAt !== undefined && modelAt !== (ollamaBaseUrl ?? "")) dropOllamaPick();
+        else manager.clearModelOverride(sharedKeyFor("ollama"));
+        ollamaModel = ollamaModelChoice ?? DEFAULT_OLLAMA_MODEL;
+      }
+      // A running agent keeps the address, the API and the key it started with, so it starts again.
+      const ollamaMoved = ollamaBaseUrl !== addressBefore.ollama || ollamaApi !== addressBefore.ollamaApi;
+      if (confirmed.includes("ollama") || ollamaMoved) restartProvider("ollama");
+      if (confirmed.includes("custom") || customBaseUrl !== addressBefore.custom) restartProvider("custom");
       if (ollamaChanged) {
         modelsByBackend.delete("ollama");
         pushModels(event.tab_id);
       }
+      if (ollamaAuto) void trackWork(() => settleOllamaAuto(event.tab_id!));
+      // Another server may be the first one that answers, and the picker shows which is in use.
+      if (ollamaMoved) {
+        readyBanners.chosen(bridge.tabSocketKey(event.tab_id));
+        pushReadiness(event.tab_id);
+      }
+      if (cfg.ollama) sayHeldKey("ollama", event.tab_id);
+      if (cucfg) sayHeldKey("custom", event.tab_id);
+      if (customAt()) noAddressSaid.clear();
+      settingsCame(event.tab_id);
       bridge.push({ type: "ack", ok: true, kind: "config" }, event.tab_id);
       return;
     }
@@ -6001,14 +6451,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     if (event.type === "set_options" && event.tab_id) {
       const tabId = event.tab_id;
       const meta = optionsRequestMeta(event as { cid?: unknown; model?: unknown });
-      const reqModel = meta.requestedModel;
+      const refused = backendForTab(tabId) === "ollama" ? refusedPick : undefined;
+      refusedPick = undefined;
+      const reqModel = meta.requestedModel === refused ? undefined : meta.requestedModel;
       const nextEffort: Effort | null | undefined =
         event.effort === null
           ? null
           : isEffort(event.effort)
             ? event.effort
             : undefined;
-      void trackWork(async () => {
+      optionsApplied = trackWork(async () => {
+        const picked = manager.modelOverrideFor(sharedKeyFor("ollama")) ?? ollamaModelChoice;
+        if (event.auto === true && refused !== "" && picked && backendForTab(tabId) === "ollama") {
+          dropOllamaPick();
+          await settleOllamaAuto(tabId);
+        }
         let nextModel = reqModel;
         // Guard: never switch to a model the account can't use — an unknown id
         // makes the SDK session hang on init. (Defense in depth; the panel only
@@ -6474,6 +6931,26 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
+    // They reveal what runs in this network and change saved keys, so they need the own page.
+    if (MODEL_SERVER_FRAMES.has(event.type)) {
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => modelServerFrame(asker, event));
+      return;
+    }
+
+    // "Send again", after a start failed on a missing key or on the choice of a model.
+    if (event.type === "send_held" && event.tab_id) {
+      const tabId = event.tab_id;
+      // The model that was picked with the same click comes first. If that failed, the message
+      // still goes, and the agent says what is wrong.
+      void trackWork(() => Promise.allSettled([optionsApplied]).then(() => {
+        // False when this process holds nothing, as after a restart: the panel then sends it itself.
+        const sent = manager.sendHeld(agentKeyFor(tabId));
+        bridge.push({ type: "held_sent", sent, ...(typeof event.cid === "string" ? { cid: event.cid } : {}) }, tabId);
+      }));
+      return;
+    }
+
     // Media upload from the mobile client: the phone sends image/video bytes
     // (base64) to stage as a ComfyUI INPUT (LoadImage / VHS_LoadVideo), since the
     // phone can't reach the rig's filesystem. Decode → POST to ComfyUI's
@@ -6511,8 +6988,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // CivitAI sign-in for a ComfyUI on another computer: its 127.0.0.1 return
-    // arrives on THIS machine. The return address carries a code, so never log it.
+    // Older panels only: ComfyUI runs their CivitAI sign-in, and may be on another
+    // computer. The 127.0.0.1 return then arrives on THIS machine. The return address
+    // carries a code, so never log it.
     if (event.type === "civitai_return" && event.tab_id) {
       const tabId = event.tab_id;
       void civitaiReturn.open((event as { cid?: unknown }).cid, (frame) => {
@@ -6526,24 +7004,42 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       return;
     }
 
-    // A gated CivitAI workflow file for the panel's CivitAI browser. The browser
-    // normally loads these through the pack's proxy inside ComfyUI, which knows
-    // only its own browser sign-in; the token saved in the API Keys card lives
-    // HERE. So the panel asks here when that proxy answers "sign in", and the file
-    // is fetched on this machine — the token is never sent to the ComfyUI host.
+    // A CivitAI workflow file for the panel's CivitAI browser, which can't read one from
+    // CivitAI's storage. The CivitAI sign-in and the token saved in the API Keys card
+    // live HERE, so the file is fetched on this machine and neither is sent elsewhere.
     if (event.type === "civitai_file" && event.tab_id) {
       const tabId = event.tab_id;
+      const asker = bridge.asker(event);
+      if (!asker) return;
       // Receipt first: it is how the panel tells this orchestrator from an older
       // one that drops the frame (see civitaiFileAck).
-      bridge.push(civitaiFileAck(event as { cid?: unknown }), tabId);
-      void trackWork(() => answerCivitaiFileFrame(
+      asker.push(civitaiFileAck(event as { cid?: unknown }));
+      void trackWork(async () => answerCivitaiFileFrame(
         event as { cid?: unknown; version_id?: unknown; file_type?: unknown; format?: unknown },
+        await fileCredentials(asker.origin),
       )).then((reply) => {
-        bridge.push(reply, tabId);
+        asker.push(reply);
         logger.info(
           `[panel-orchestrator] civitai_file → ${reply.ok ? `ok (${reply.bytes}B)` : `refused (${reply.code})`} (tab ${tabId.slice(0, 8)})`,
         );
       });
+      return;
+    }
+
+    // The CivitAI tab's sign-in and its private calls.
+    if (event.type === "civitai_request" && event.tab_id) {
+      const tabId = event.tab_id;
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => handleCivitaiRequestFrame(asker, tabId, event as CivitaiRequestFrame));
+      return;
+    }
+
+    // The tab's own save got no answer from ComfyUI. Save the same graph from here,
+    // through ComfyUI's own save route.
+    if (event.type === "workflow_recover_save" && event.tab_id) {
+      const tabId = event.tab_id;
+      const asker = bridge.asker(event);
+      if (asker) void trackWork(() => handleRecoverSaveFrame(asker, tabId, event as RecoverSaveFrame));
       return;
     }
 
@@ -6726,6 +7222,9 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     const sendOpts = {
       title: event.title,
+      // The panel writes the message after a restart by itself. The user needn't hear about that one.
+      fromUser: isResumeNudge(event.text) ? undefined : (true as const),
+      said: event.text,
       images: tabIsBlind || !attachedImages.length ? undefined : attachedImages,
       // Blind (#90) is a promise about PIXELS — "the agent's image tools now
       // withhold pixels". Audio is a different sense and is deliberately NOT
@@ -7292,6 +7791,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       if (Date.now() - p.lastProbe >= 10_000) {
         p.lastProbe = Date.now();
         void (async () => {
+          await checkOwnPod(p.url);
           const stats = await probeOk(`${p.url}/system_stats`);
           const queue = stats ? await probeOk(`${p.url}/queue`) : false;
           if (!pendingPodConnects.has(podId) || pendingPodConnects.get(podId) !== p) return; // superseded/cleared
@@ -7467,6 +7967,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
   // beats + live status resume, and its dead-man watchdog stays fed.
   const bootPodMatch = getComfyUIBaseUrl().match(/^https:\/\/([a-z0-9]+)-\d+\.proxy\.runpod\.net/i);
   if (bootPodMatch) {
+    void checkOwnPod(getComfyUIBaseUrl());
     logger.info(`[panel-orchestrator] re-watching active RunPod target ${bootPodMatch[1]} after restart`);
     getRunpodWatcher()?.watch(bootPodMatch[1]);
   }
@@ -7523,6 +8024,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
       // below would rebuild/respawn agents against it (codex finding).
       comfyuiUrl = url;
       comfyuiPath = localPathForTarget(url);
+      lookUpComputers();
       try {
         QueueMonitor.stop();
       } catch {
@@ -7548,6 +8050,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // URL, codex finding). Cheap no-op for same-url events.
     syncReadvertise(url);
     void bridge.push({ type: "comfyui_target", url, is_local: isLocal });
+    for (const { tab_id } of bridge.tabs()) sayHeldLogin(url, tab_id);
   });
 
   // Keep the pod's stored bridge URL fresh so a ComfyUI RESTART self-heals fast.
@@ -7615,7 +8118,7 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
             // The setup itself advertises on completion — guard it too: a slow
             // tunnel must not hand the bridge URL to a pod the user already
             // left (codex finding: the post-await guard alone couldn't stop it).
-            shouldAdvertise: (t) => comfyuiUrl === t && isRemoteHttpsUrl(t),
+            shouldAdvertise: (t) => comfyuiUrl === t && mayPair(t),
             // Banner only for a tunnel that passed its reachability check.
             onReady: printSecureBridgeUrl,
           });
@@ -7632,35 +8135,21 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     }
     return secureBridgeSetup;
   };
+  pairWithPod = createPodPairing({
+    target: () => comfyuiUrl,
+    insecure: insecureBridge,
+    open: ensureSecureBridge,
+    advertise: async (url) => secureBridge?.advertise(url),
+  });
   const syncReadvertise = (url: string) => {
-    const wanted = !insecureBridge && isRemoteHttpsUrl(url);
-    if (wanted && !readvertiseTimer) {
-      // Immediate first advertise (creating the tunnel on a local→pod
-      // transition), then the interval.
-      void (async () => {
-        await ensureSecureBridge(url);
-        // The user may have moved on while the tunnel came up — advertising an
-        // OLD pod now would let its panel hello steal the newer target (codex).
-        if (secureBridge && comfyuiUrl === url && isRemoteHttpsUrl(url)) void secureBridge.advertise(url);
-      })();
-      let advertisingTo: string | null = null; // a slow pod must not collect overlapping advertises
+    if (isRemoteHttpsUrl(url)) void pairWithPod();
+    // Again and again: mayPair() can say yes later, and a login can change in .env.
+    if (!readvertiseTimer) {
       readvertiseTimer = setInterval(() => {
-        const target = comfyuiUrl;
-        if (advertisingTo === target) return;
-        advertisingTo = target;
-        void (async () => {
-          if (isRemoteHttpsUrl(comfyuiUrl)) {
-            await ensureSecureBridge(comfyuiUrl);
-            await secureBridge?.advertise(comfyuiUrl);
-          }
-        })().finally(() => {
-          if (advertisingTo === target) advertisingTo = null;
-        });
+        void pairWithPod();
+        askAgainAboutLogin();
       }, 5000);
       readvertiseTimer.unref?.();
-    } else if (!wanted && readvertiseTimer) {
-      clearInterval(readvertiseTimer);
-      readvertiseTimer = null;
     }
   };
   syncReadvertise(comfyuiUrl);
@@ -7819,8 +8308,16 @@ export async function runPanelOrchestrator(options: { controlStdio?: boolean } =
     // work; this is "would a restart rotate the phone's tunnel hostname?"
     // Checking still runs; APPLY (disk + restart, and the panel pack) does not.
     applyAllowed: applyAutoUpdateAllowed,
-    panelTick: async ({ apply }) => tickPanelAutoUpdate({ apply }),
+    panelTick: async ({ apply }) => {
+      const base = getComfyUIBaseUrl();
+      const tick = await tickPanelAutoUpdate({ apply });
+      if (tick.news) panelNotice.tell(tick.news, base);
+      return tick;
+    },
     announce: (text) => void bridge.push({ type: "say", text }),
+    announceGitCopy: () => {
+      for (const { tab_id } of bridge.tabs()) if (showsGitCopyOf(tab_id, getComfyUIBaseUrl())) sayGitCopy(tab_id);
+    },
     teardown: teardownCore,
   });
   if (stopAdmission) {

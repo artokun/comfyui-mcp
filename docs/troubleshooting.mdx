@@ -80,14 +80,12 @@ ComfyUI lists `comfyui-mcp-panel` but the sidebar tab never loads;
 `ls -la /workspace/custom_nodes/comfyui-mcp-panel` shows every file at **0
 bytes**. User-installed nodes may be empty the same way.
 
-**Cause:** the network volume ran **out of space** at some point (often the
-first-boot ~7 GB spotcheck-model copy on a small volume, or a big model
-download). On ENOSPC, `cp`/`git` still *create* each file but write nothing
+**Cause:** the network volume ran **out of space** at some point (often during
+a large model download). On ENOSPC, `cp`/`git` still *create* each file but write nothing
 into it — and since the volume persists, the husks survive every redeploy.
 
 **Fix:** free or grow the volume, then restart the pod. As of image `1.6` the
-boot script warns when the volume is low/full, skips the spotcheck-model copy
-when it wouldn't fit, and **self-heals** a 0-byte panel automatically (re-clone
+boot script warns when the volume is low/full and **self-heals** a 0-byte panel automatically (re-clone
 from GitHub, or the image seed when offline). It also logs
 `WARN: custom nodes with 0-byte __init__.py` naming any other broken nodes —
 reinstall those via Manager. On images `<= 1.5`, delete the panel folder and
@@ -191,7 +189,7 @@ npx clear-npx-cache
 Also check the panel custom node: if it lives on a **network volume**
 (`/workspace` on RunPod) from an older install, that copy shadows the
 image's auto-updating one. `git -C <panel-dir> fetch && git -C <panel-dir> reset --hard origin/main`,
-or reinstall `comfyui-agent-panel` from ComfyUI Manager ([which version to choose](./panel#setup)), then restart
+or reinstall it by following the [setup steps](./panel#setup), then restart
 ComfyUI and hard-refresh the browser tab (Ctrl+Shift+R).
 
 ## Port-forwarded remote ComfyUI is misdetected as local (dstack, SSH tunnels)

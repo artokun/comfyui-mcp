@@ -32,7 +32,7 @@ Run `CITRON_ANIMA_LORA_TRAINER-V2.bat`. It:
    - Kepler/older → unsupported
 3. Clones the UI repo, patches `app.py` defaults (`base_model` → `anima-preview3-base`, `mixed_precision` → detected value), writes `app_configs/accelerate_gpu.yaml`.
 4. Creates `.venv`, installs PyTorch, clones and installs `sd-scripts`, installs app `requirements.txt`.
-5. Downloads models into `models/anima/{dit,text_encoder,vae}/` from `https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/...`:
+5. Downloads models into `models/anima/{dit,text_encoder,vae}/` from `https://huggingface.co/circlestone-labs/Anima/tree/main/split_files`:
    - `dit/anima-base-v1.0.safetensors` (~4GB)
    - `text_encoder/qwen_3_06b_base.safetensors` (~1.19GB)
    - `vae/qwen_image_vae.safetensors` (~254MB)

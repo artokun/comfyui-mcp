@@ -394,7 +394,7 @@ export async function resolveCandidatesDetailed(
       out.push({
         filename: f.filename,
         source: "huggingface",
-        url: `https://huggingface.co/${repo.id}/resolve/main/${f.filename}`,
+        url: `https://huggingface.co/${repo.id}/blob/main/${f.filename.split("/").map(encodeURIComponent).join("/")}`,
         size_bytes: f.size_bytes,
         precision: p.precision,
         quant: p.quant,
