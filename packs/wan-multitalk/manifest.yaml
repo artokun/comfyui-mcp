@@ -28,25 +28,25 @@ models:
   # --- WAN 2.1 14B Image-to-Video 480p, GGUF Q8 (main transformer) ---
   # VERIFY: city96 hosts these; the repo filename differs from the workflow's
   # local name (rename on download or update the LoadModel widget to match).
-  - url: https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf/resolve/main/wan2.1-i2v-14b-480p-Q8_0.gguf
+  - url: https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf/blob/main/wan2.1-i2v-14b-480p-Q8_0.gguf
     local_path: diffusion_models/Wan2.1_14b_Image_to_Video_480p_GGUF_Q8.gguf
 
   # --- MeiGen-AI MultiTalk weights (14B fp8_e4m3fn; kijai's available quant) ---
-  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/WanVideo_2_1_Multitalk_14B_fp8_e4m3fn.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/blob/main/WanVideo_2_1_Multitalk_14B_fp8_e4m3fn.safetensors
     local_path: diffusion_models/WanVideo_2_1_Multitalk_14B_fp8_e4m3fn.safetensors
 
   # --- umt5-xxl text encoder (fp16; compatible with LoadWanVideoT5TextEncoder) ---
-  - url: https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp16.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/text_encoders/umt5_xxl_fp16.safetensors
     local_path: text_encoders/umt5_xxl_fp16.safetensors
 
   # --- WAN 2.1 VAE (bf16) ---
-  - url: https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/Wan2_1_VAE_bf16.safetensors
+  - url: https://huggingface.co/Kijai/WanVideo_comfy/blob/main/Wan2_1_VAE_bf16.safetensors
     local_path: vae/Wan2_1_VAE_bf16.safetensors
 
   # --- CLIP-Vision H (image conditioning) ---
-  - url: https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/clip_vision/clip_vision_h.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/clip_vision/clip_vision_h.safetensors
     local_path: clip_vision/clip_vision_h.safetensors
 
   # --- lightx2v CFG step-distill LoRA (rank64, keeps it to a few steps) ---
-  - url: https://huggingface.co/lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill-Lightx2v/resolve/main/loras/Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors
+  - url: https://huggingface.co/lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill-Lightx2v/blob/main/loras/Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors
     local_path: loras/Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors

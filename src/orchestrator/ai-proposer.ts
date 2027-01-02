@@ -10,7 +10,7 @@
 import { loadQuery } from "./claude-backend.js";
 import { logger } from "../utils/logger.js";
 import { resolvePrompt } from "../services/prompt-overrides.js";
-import { buildAgentSpawnEnv } from "../services/panel-secrets.js";
+import { claudeSpawnEnv } from "../services/claude-user-settings.js";
 
 export interface ModelCardEvidence {
   filename: string;
@@ -102,7 +102,9 @@ export async function proposeModelCard(
       // SECURITY: the SDK spawns a Claude Code subprocess; `env` REPLACES its
       // environment entirely. Pass the agent env (process.env MINUS tool-only
       // secrets) so RunPod/HF/CivitAI tokens never reach the LLM subprocess.
-      env: buildAgentSpawnEnv(),
+      env: claudeSpawnEnv(),
+      // No personal Claude Code settings, hooks or skills in a utility call.
+      settingSources: [],
     },
   });
 

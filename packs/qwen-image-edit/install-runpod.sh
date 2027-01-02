@@ -19,30 +19,18 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-model_ready() { # regular file with at least the expected minimum size
-  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
-}
-grab() ( # relpath url minimum_bytes
-  if [ -e "$1" ]; then
-    if ! model_ready "$1" "$3"; then
-      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
-      exit 1
-    fi
+check_model() { # relpath source_page minimum_bytes
+  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then
     echo "  $(basename "$1") present - skip"
-    exit 0
+    return
   fi
-  mkdir -p "$(dirname "$1")"
-  echo "  downloading $(basename "$1")"
-  part=$(mktemp "$1.part.XXXXXXXX")
-  trap 'rm -f -- "$part"' EXIT
-  curl -fL --retry 2 -o "$part" "$2"
-  if ! model_ready "$part" "$3"; then
-    echo "[ERROR] Download for $1 is too small to be a model." >&2
-    exit 1
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
   fi
-  mv -n "$part" "$1"
-  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
-)
+  echo "[NEEDED] $1"
+  echo "  $2"
+  missing=1
+}
 
 echo "-------- custom nodes --------"
 clone "ComfyUI-GGUF" "https://github.com/city96/ComfyUI-GGUF"
@@ -57,13 +45,19 @@ clone "RES4LYF" "https://github.com/ClownsharkBatwing/RES4LYF"
 clone "ComfyUI-Crystools" "https://github.com/crystian/ComfyUI-Crystools"
 
 echo "-------- models --------"
-grab "models/unet/Qwen_Image_Edit-Q8_0.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q8_0.gguf" 83886080
-grab "models/text_encoders/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/mmproj/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" 41943040
-grab "models/text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf" "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q8_K_XL.gguf" 41943040
-grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
-grab "models/loras/Qwen-Image-Lightning-4steps-V1.0.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors" 524288
-grab "models/loras/Qwen-Image-Lightning-8steps-V1.1.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.1.safetensors" 524288
-grab "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
-grab "models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576
+missing=0
+check_model "models/unet/Qwen_Image_Edit-Q8_0.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/blob/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q8_0.gguf" 83886080
+check_model "models/text_encoders/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/blob/acab6f9f09973bc8a128a1e04e809acb65784e1c/mmproj/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" 41943040
+check_model "models/text_encoders/Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf" "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/blob/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q8_K_XL.gguf" 41943040
+check_model "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
+check_model "models/loras/Qwen-Image-Lightning-4steps-V1.0.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/blob/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors" 524288
+check_model "models/loras/Qwen-Image-Lightning-8steps-V1.1.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/blob/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.1.safetensors" 524288
+check_model "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/blob/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
+check_model "models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/blob/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576
+if [ "$missing" -ne 0 ]; then
+  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2
+  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"qwen-image-edit"}, then rerun this script.' >&2
+  exit 1
+fi
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

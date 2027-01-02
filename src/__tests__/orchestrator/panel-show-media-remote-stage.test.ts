@@ -213,7 +213,7 @@ describe("panel_show_media remote staging (panel #1906)", () => {
 
   it("requires Media Manager instead of presuming an older server has room", async () => {
     onQuota = () => new Response(null, { status: 404 });
-    expect(text(await send(input()))).toMatch(/update the panel to 0\.15\.189/);
+    expect(text(await send(input()))).toMatch(/update the ComfyUI-MCP panel in ComfyUI-Manager.*0\.15\.189 or newer/);
     expect(posts).toHaveLength(0);
   });
 

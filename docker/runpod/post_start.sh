@@ -12,12 +12,10 @@
 #
 # So by the time we run, nginx + sshd + JupyterLab are already up.
 #
-# FAST RESTART: the ComfyUI install + venv + custom_nodes are BAKED IN THE IMAGE
-# at ${COMFY_HOME} (default /opt/ComfyUI) and run DIRECTLY from there. We do NOT
-# seed/sync/rsync anything onto /workspace. The ONLY volume prep is a fast,
-# idempotent `mkdir -p` of the user-data dirs. ComfyUI is then pointed at those
-# dirs via per-directory launch flags + extra_model_paths.yaml. A warm restart
-# therefore does NO install/sync/seed — just mkdir + launch (~30-60s init).
+# FAST RESTART: ComfyUI and its venv run from the image at ${COMFY_HOME}
+# (default /opt/ComfyUI). The hook prepares the data directories on the
+# volume and refreshes the image's custom nodes there. ComfyUI uses the
+# volume via per-directory launch flags and extra_model_paths.yaml.
 #
 # WHAT PERSISTS / WHAT DOESN'T:
 #   * PERSIST (on /workspace): user/ (workflows+settings+Manager config),
@@ -46,7 +44,6 @@ step() { sed -i "s|<!--step-->.*<!--/step-->|<!--step-->$1<!--/step-->|" "${STAR
 
 # ---- Config (override via pod Environment) ----------------------------------
 COMFY_HOME="${COMFY_HOME:-/opt/ComfyUI}"               # BAKED ComfyUI (image)
-SEED_MODELS="${SEED_MODELS:-/opt/ComfyUI-seed-models}" # baked spotcheck model(s)
 WORKSPACE="${WORKSPACE:-/workspace}"                   # network volume (USER DATA)
 COMFY_PORT="${COMFY_PORT:-3001}"                        # nginx :3000 -> here
 COMFY_NETWORK_MODE="${COMFY_NETWORK_MODE:-personal_cloud}"
@@ -69,15 +66,14 @@ PANEL_AUTO_UPDATE="${PANEL_AUTO_UPDATE:-1}"
 PANEL_REPO="${PANEL_REPO:-https://github.com/artokun/comfyui-mcp-panel.git}"
 PANEL_REF="${PANEL_REF:-}"
 
-# Volume user-data dirs (the ONLY things on /workspace).
+# Persistent data directories.
 USER_DIR="${WORKSPACE}/user"
 MODELS_DIR="${WORKSPACE}/models"
 INPUT_DIR="${WORKSPACE}/input"
 OUTPUT_DIR="${WORKSPACE}/output"
 
 # Logs go to the EPHEMERAL container fs, NOT the volume. The RunPod console
-# streams them live (we `exec tail -F` below), and the fast-restart contract
-# keeps /workspace EXACTLY user/models/input/output — logs are runtime cruft.
+# streams them live (we `exec tail -F` below).
 LOG_DIR="${COMFY_LOG_DIR:-/var/log/comfyui-mcp}"
 mkdir -p "${LOG_DIR}"
 
@@ -124,14 +120,16 @@ fi
 # misconfigured. It is not: the orchestrator runs on the USER's machine and tunnels
 # back to the panel, so this proxy URL is the only part they cannot guess.
 POD_URL=""
-[ -n "${RUNPOD_POD_ID:-}" ] && POD_URL="https://${RUNPOD_POD_ID}-3000.proxy.runpod.net"
+[[ "${RUNPOD_POD_ID:-}" =~ ^[A-Za-z0-9]+$ ]] && POD_URL="https://${RUNPOD_POD_ID}-3000.proxy.runpod.net"
 POD_URL_LOG="${POD_URL:-https://<pod-id>-3000.proxy.runpod.net}"
 
 # Stamp it into the "This pod is starting…" page (nginx serves that whenever :3001
 # is not reachable yet) - the FIRST thing anyone sees on a cold pod. Best-effort:
 # a missing or already-substituted page must never keep the pod from booting.
 if [ -f "${STARTING_PAGE}" ]; then
-  if sed -i "s|__POD_URL__|${POD_URL:-https://&lt;pod-id&gt;-3000.proxy.runpod.net}|g" "${STARTING_PAGE}" 2>/dev/null; then
+  # A local image test has no pod ID. Escape the HTML entities for sed's replacement.
+  POD_URL_HTML='https://\&lt;pod-id\&gt;-3000.proxy.runpod.net'
+  if sed -i "s|__POD_URL__|${POD_URL:-${POD_URL_HTML}}|g" "${STARTING_PAGE}" 2>/dev/null; then
     log "starting page stamped with the connect command (${STARTING_PAGE})"
   else
     log "WARN: could not stamp ${STARTING_PAGE} — the starting page keeps its placeholder"
@@ -225,7 +223,7 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# 1. Volume prep — the ONLY boot-time volume work. Fast + idempotent.
+# 1. Prepare the data directories.
 #    Create user/models/input/output + the model category subfolders that
 #    extra_model_paths.yaml maps, so the dirs exist on a cold volume (ComfyUI /
 #    Manager would create them lazily, but pre-creating keeps the UI tidy and
@@ -259,30 +257,6 @@ for sub in checkpoints configs loras vae text_encoders clip diffusion_models \
            sams ultralytics ultralytics/bbox ultralytics/segm; do
   mkdir -p "${MODELS_DIR}/${sub}"
 done
-
-# -----------------------------------------------------------------------------
-# 2. Spotcheck model — first-boot only. If the SDXL checkpoint isn't on the
-#    volume yet and a baked copy exists, copy it so it's visible AND persists.
-#    (BAKE_SPOTCHECK_MODEL=0 builds omit the baked copy → this is a no-op.)
-# -----------------------------------------------------------------------------
-if [ ! -f "${MODELS_DIR}/checkpoints/sd_xl_base_1.0.safetensors" ] \
-   && ls "${SEED_MODELS}"/*.safetensors >/dev/null 2>&1; then
-  # Guard: the copy is ~7 GB. On a small/nearly-full volume it fills the disk and
-  # everything AFTER it (panel seed, node installs) degrades into 0-byte files.
-  # The spotcheck model is a convenience — skip it rather than poison the volume.
-  SEED_MODELS_MB="$(du -sm "${SEED_MODELS}" 2>/dev/null | awk '{print $1}')"
-  WS_FREE_MB="$(free_mb "${WORKSPACE}")"
-  if [ -n "${WS_FREE_MB}" ] && [ -n "${SEED_MODELS_MB}" ] \
-     && [ "${WS_FREE_MB}" -lt "$((SEED_MODELS_MB + 2048))" ] 2>/dev/null; then
-    log "SKIP spotcheck model: needs ~${SEED_MODELS_MB} MB (+2 GB headroom) but only ${WS_FREE_MB} MB free on ${WORKSPACE}."
-  else
-    step "Copying the test model"
-    log "first boot: copying baked spotcheck model(s) into models/checkpoints…"
-    cp -n "${SEED_MODELS}"/*.safetensors "${MODELS_DIR}/checkpoints/" \
-      && log "spotcheck model in place." \
-      || log "WARN: spotcheck copy failed (continuing)."
-  fi
-fi
 
 # -----------------------------------------------------------------------------
 # 3. Manager remote-install gate. The RUNNING ComfyUI reads its Manager config

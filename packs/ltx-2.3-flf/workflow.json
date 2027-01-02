@@ -4202,12 +4202,12 @@
                 "input_ue_unconnectable": {}
               },
               "hasSecondTab": false,
-              "models": [
+              "model_sources": [
                 {
                   "directory_invalid": true,
                   "name": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
                   "directory": "latent_upscale_models",
-                  "url": "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
+                  "page": "https://huggingface.co/Lightricks/LTX-2.3/blob/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
                 }
               ],
               "secondTabText": "Send Back",

@@ -19,6 +19,7 @@ import {
   type RunpodPod,
 } from "../services/runpod-client.js";
 import { getRunpodWatcher } from "../services/runpod-watch.js";
+import { checkOwnPod } from "../services/own-pods.js";
 import { requestTargetChange, awaitTargetApplied, progressEnabled } from "../services/download-progress.js";
 
 /** Retarget comfyui-mcp back to the local ComfyUI (shared by stop + use_local).
@@ -443,6 +444,7 @@ export function registerRunpodTools(server: McpServer): void {
             // reject its own legitimate request every time (codex finding).
             const preRetargetUrl = getComfyUIBaseUrl();
             const url = runpodProxyUrl(pod.id);
+            await checkOwnPod(url);
             const probeRes = await probe(`${url}/system_stats`);
             if (!probeRes.ok) {
               return { content: [{ type: "text", text: `Pod \`${pod.id}\` exposes ComfyUI but it isn't answering yet at ${url} (${probeRes.error ?? probeRes.status}). It may still be booting — wait ~30s, or run runpod_watch action:"troubleshoot".` }] };

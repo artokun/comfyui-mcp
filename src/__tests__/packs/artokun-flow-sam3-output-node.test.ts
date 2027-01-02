@@ -15,7 +15,7 @@ const PACK = "artokun-flow";
 const PACK_DIR = join(process.cwd(), "packs", PACK);
 const SAM3 = "sam3.1_multiplex_fp16.safetensors";
 const SAM3_URL =
-  "https://huggingface.co/Comfy-Org/sam3.1/resolve/main/checkpoints/sam3.1_multiplex_fp16.safetensors";
+  "https://huggingface.co/Comfy-Org/sam3.1/blob/main/checkpoints/sam3.1_multiplex_fp16.safetensors";
 const SAM3_PATH = `checkpoints/${SAM3}`;
 const ARTOKUN_UTILS = "https://github.com/artokun/comfyui-teskors-utils";
 const TESKOR_HUB = "teskor-hub/comfyui-teskors-utils";
@@ -133,7 +133,7 @@ describe("artokun-flow ships SAM3 and an OUTPUT_NODE saver (#2523)", () => {
     }
   });
 
-  it("generated installers download SAM3 and clone the artokun origin", () => {
+  it("generated installers identify SAM3 and clone the artokun origin", () => {
     for (const name of ["install-windows.bat", "install-runpod.sh"]) {
       const file = join(PACK_DIR, name);
       expect(existsSync(file), name).toBe(true);

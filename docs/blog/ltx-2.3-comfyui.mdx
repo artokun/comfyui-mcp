@@ -28,9 +28,7 @@ the GGUF VRAM tiers, how it stacks up against WAN 2.2, the fastest way to instal
 it, and the one import bug everyone hits.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply a ready-to-render
-> `ltx-2.3-txt2vid` / `ltx-2.3-img2vid` pack (run the generated
-> `install-windows.bat` / `install-runpod.sh`, or
-> `apply_manifest --path packs/ltx-2.3-txt2vid/manifest.yaml`), then drive the
+> `ltx-2.3-txt2vid` or `ltx-2.3-img2vid` pack with `apply_manifest`, then drive the
 > graph from your own Claude session via the [Panel](../panel).
 > Jump to [Install](#install-ltx-2-3-in-comfyui).
 
@@ -161,9 +159,9 @@ two-stage upscale.
 
 ## Install LTX-2.3 in ComfyUI
 
-The manual route works: update ComfyUI, install the custom nodes (ComfyUI-GGUF,
-ComfyUI-LTXVideo, KJNodes, RES4LYF, VideoHelperSuite, and friends), and download
-each model into the right folder:
+The text-to-video and image-to-video packs use core ComfyUI nodes. Update
+ComfyUI, install `imageio-ffmpeg` in its Python environment and place these
+five files in the listed folders.
 
 | File | Folder |
 |------|--------|
@@ -188,28 +186,23 @@ the text encoder and the two LoRAs from **Comfy-Org**.)
 
 ### The fast way — comfyui-mcp + the Panel
 
-Finding the right checkpoint, text encoder, LoRAs and upscaler and putting each one in
-the right folder is exactly the busywork the
-[comfyui-mcp](https://github.com/artokun/comfyui-mcp) **`ltx-2.3-txt2vid`** and
-**`ltx-2.3-img2vid` packs** remove. One declarative manifest pulls every model to the
-correct folder — and the same manifest drives both an MCP-native install and the generated
-double-click scripts:
+Call `apply_manifest` in ComfyUI-MCP with one of these inputs.
 
-```bash
-# MCP-native (from a Claude Code session, with COMFYUI_PATH set)
-apply_manifest --path packs/ltx-2.3-txt2vid/manifest.yaml   # text→video
-apply_manifest --path packs/ltx-2.3-img2vid/manifest.yaml   # image→video
+- `{"pack":"ltx-2.3-txt2vid"}` for [text to video](https://github.com/artokun/comfyui-mcp/blob/main/packs/ltx-2.3-txt2vid/manifest.yaml).
+- `{"pack":"ltx-2.3-img2vid"}` for [image to video](https://github.com/artokun/comfyui-mcp/blob/main/packs/ltx-2.3-img2vid/manifest.yaml).
 
-# or one-click — run from your ComfyUI root
-packs/ltx-2.3-txt2vid/install-windows.bat      # Windows
-packs/ltx-2.3-txt2vid/install-runpod.sh        # RunPod / Linux
-```
+MCP checks model sources against the configured download policy. Wait for
+any pending transfers to finish before restarting.
+
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. These two packs install
+`imageio-ffmpeg` and check the five files above. They require no custom nodes.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
 Both packs ship a **render-verified `workflow.json`** built on the official
-two-stage template, so there's nothing to import — load it and generate. The
-installer clones each custom node **and resolves its `requirements.txt`** into the
-**ComfyUI venv** (the fix that ended a long tail of "node installed but doesn't
-load" failures — [details](./installer-packs-that-cant-rot)). Because the pack
+two-stage template. Load the graph after setup. Because the pack
 ships with the [plugin](../plugin), your **own Claude session can drive the live
 graph through the [Panel](../panel)** — tweak prompts, swap the first-frame image,
 flip T2V↔I2V, and iterate conversationally with full undo and no extra API keys.
@@ -315,11 +308,9 @@ Other constraints to respect:
   `custom_nodes/ComfyUI-LTXVideo/pyramid_blending.py` — removes the broken `pad,`
   import, inserts `pad = F.pad` as a shim, and writes a `.bak_kornia_fix` backup
   first. It's idempotent, so re-running is safe.
-- **Torch / CUDA mismatch or a node upgrades torch.** The RunPod installer pins a
-  known-good stack (torch 2.4.0 / cu121, torchvision 0.19.0, torchaudio 2.4.0,
-  xformers 0.0.27.post2) and pins `ComfyUI-LTXVideo` to a specific commit for
-  workflow compatibility. If a node's `requirements.txt` quietly upgrades torch and
-  breaks CUDA, reinstall the pinned stack; don't let nodes bump torch.
+- **Torch / CUDA mismatch.** The standalone installers for these two packs
+  leave your PyTorch version unchanged. Check that the Python environment
+  running ComfyUI has a CUDA build compatible with your driver.
 - **OOM on 24 GB.** Use the `--reserve-vram 10 --cache-none` launch args, a smaller
   GGUF quant, fewer frames (81 or 49), and a tiled VAE decode. Always clear VRAM
   before switching to LTX from another model family.

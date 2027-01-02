@@ -4,7 +4,7 @@ description: "把整条回路握在自己手里：为安全的 wss:// 桥接运�
 icon: "building-columns"
 ---
 
-当 [`connect`](/docs/zh/cloud-deployment) 驱动一台远程 HTTPS 实例时，comfyui-mcp 需要一条
+当 [`connect`](/zh/cloud-deployment) 驱动一台远程 HTTPS 实例时，comfyui-mcp 需要一条
 从实例浏览器面板回到你机器上智能体桥接的、具备有效 TLS 的 `wss://` 路径（从 `https://`
 页面发起的普通 `ws://` 会被浏览器拦截）。默认走的是 **cloudflared 快速隧道** —— 零配置，
 但寿命很短（每次运行都会换一个随机主机名）。

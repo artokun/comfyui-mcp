@@ -5,7 +5,7 @@
  *
  * - The panel's token entry moved. CivitAI and HuggingFace tokens are entered in
  *   the API Keys card (the credentials console this orchestrator serves, opened
- *   from the menu behind the panel's status pill). Panels up to 0.15.189 also
+ *   from the menu behind the gear at the top of the panel). Panels up to 0.15.189 also
  *   had a button per token under ComfyUI Settings; newer panels do not. A message
  *   written here can be read on either, so it names the card first and the old
  *   path second.
@@ -30,7 +30,7 @@ export function isCivitaiHost(hostname: string): boolean {
 
 /** How the API Keys card is reached in the panel, for messages a person acts on. */
 const API_KEYS_CARD =
-  "the panel's API Keys card (open the menu behind the status pill at the top of the panel, then “API Keys”)";
+  "the panel's API Keys card (press the gear at the top of the Agent Panel, then “API Keys”)";
 
 /** The panel releases that still have a per-token button under ComfyUI Settings. */
 const LEGACY_SETTINGS_PANEL = "panel 0.15.189 and older";

@@ -10,7 +10,7 @@ keywords:
   - open source video model
   - WAN 2.2 Lightning LoRA
   - WAN 2.2 vs LTX
-verified: 2026-12-21
+verified: 2026-12-29
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · wan · video · ComfyUI · model highlight_
@@ -31,8 +31,7 @@ to run it — a one-command install with
 instead of hand-downloading dozens of GB of GGUFs and wiring two samplers by hand.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply the
-> `wan-longer-videos` pack (`apply_manifest --path packs/wan-longer-videos/manifest.yaml`,
-> or run the generated installer), and drive the graph from your own Claude session
+> `wan-longer-videos` pack using `apply_manifest` with `{"pack":"wan-longer-videos"}`, and drive the graph from your own Claude session
 > via the Panel. Jump to [Install](#install-wan-2-2-in-comfyui).
 
 ## What is WAN 2.2?
@@ -111,7 +110,7 @@ manual swap:
 | **Q5_K_S** | 12–24 GB | Balanced middle tier; a manual swap |
 | **Q8_0** | **24 GB+** | **What this pack ships** — the manifest, both installer scripts, and `workflow.json` all point at `-Q8_0.gguf` |
 
-**Plan for 24 GB.** `wan-longer-videos` pins **Q8_0**: `manifest.yaml` downloads the
+**Plan for 24 GB.** `wan-longer-videos` pins **Q8_0**. The manifest lists the
 four `-Q8_0.gguf` experts, and `workflow.json` loads them by that exact filename. On
 a 12 GB card this pack will OOM as shipped — that is not a tuning problem, it is the
 wrong tier for the GPU.
@@ -147,22 +146,19 @@ of files in a lot of exact places.
 
 ### The fast way — comfyui-mcp + the Panel
 
-Pulling all of that to the right folders and wiring two samplers by hand is exactly
-the busywork the [comfyui-mcp](https://github.com/artokun/comfyui-mcp)
-**[`wan-longer-videos` pack](https://github.com/artokun/comfyui-mcp/tree/main/packs/wan-longer-videos)**
-removes. One declarative manifest installs the custom nodes and pulls every model
-to the correct folder — and the same manifest drives both an MCP-native install and
-the generated installer script:
+To install the six custom nodes and all 12 model files in the
+[`wan-longer-videos` pack](https://github.com/artokun/comfyui-mcp/tree/main/packs/wan-longer-videos),
+ask ComfyUI-MCP to run `apply_manifest` with `{"pack":"wan-longer-videos"}`. Review the source
+pages in [the manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/wan-longer-videos/manifest.yaml).
+MCP checks the configured download policy before fetching missing models.
+Wait for pending downloads to finish before restarting ComfyUI.
 
-```bash
-# MCP-native (from a Claude Code session, with COMFYUI_PATH set)
-apply_manifest --path packs/wan-longer-videos/manifest.yaml
-
-# or run the generated installer from your ComfyUI root
-# (the folder containing custom_nodes/ and models/) — it is non-interactive
-# and fetches the Q8_0 tier the workflow expects
-packs\wan-longer-videos\install-windows.bat   # Linux/RunPod: install-runpod.sh
-```
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. It installs the nodes and their
+dependencies, then checks for the four Q8_0 experts and supporting files.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
 Then restart ComfyUI and load `packs/wan-longer-videos/workflow.json` (the first
 RIFE run auto-downloads `rife49.pth`). Because the pack ships with the

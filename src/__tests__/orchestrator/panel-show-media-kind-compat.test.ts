@@ -103,7 +103,7 @@ describe("#2017 panel_show_media refuses audio on a proven-old panel", () => {
 
   it("names the upgrade, not just the age", async () => {
     const text = textOf((await showMedia(WAV, { version: OLD })).res);
-    expect(text).toMatch(/install_comfyui\(action:'panel', panel_action:'update'\)|update the ComfyUI-MCP panel via ComfyUI Manager/);
+    expect(text).toMatch(/install_comfyui\(action:'panel', panel_action:'update'\)|update the ComfyUI-MCP panel in ComfyUI-Manager/);
     expect(text).toMatch(/≥0\.11\.43/);
   });
 

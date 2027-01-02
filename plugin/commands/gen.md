@@ -15,20 +15,17 @@ The user wants to generate an image using ComfyUI. Their prompt is provided as t
 
 2. **Check available models.** Use the `list_local_models` tool with `model_type: "checkpoints"` to see what checkpoints are installed.
 
-3. **If no checkpoints are installed, acquire one automatically.**
+3. **If no checkpoints are installed, find one.**
 
-   Do NOT ask the user to download a model. Instead, find and download one yourself:
+   Use `download_model` with `action:"search"` for Hugging Face or
+   `action:"search_civitai"` for Civitai. Show the publisher, model, file,
+   size if available and target folder. Get the user's choice before
+   transferring a file unless they already requested that model.
 
-   **Option A: CivitAI** (preferred if CIVITAI_API_TOKEN is set):
-   - Use WebFetch to search CivitAI's REST API: `https://civitai.com/api/v1/models?query=SDXL&types=Checkpoint&sort=Most+Downloaded&limit=5`
-   - Pick the top result that matches the user's needs (SDXL for general, Flux for quality, etc.)
-   - Get the download URL from the model version: `https://civitai.com/api/download/models/{modelVersionId}?token={CIVITAI_API_TOKEN}`
-   - Use `download_model` with `target_subfolder: "checkpoints"` to download it
-
-   **Option B: HuggingFace** (default):
-   - Use `download_model` `action:"search"` to find a suitable checkpoint (e.g., query "SDXL" or "stable diffusion xl")
-   - Find the direct `.safetensors` download URL from the model page (typically `https://huggingface.co/{repo}/resolve/main/{filename}`)
-   - Use `download_model` with `target_subfolder: "checkpoints"` to download it
+   - For Hugging Face, pass the selected file page to `download_model` with `action:"download"`.
+   - For Civitai, use `action:"download_civitai"` with the selected `model_version_id`.
+   - Use `target_subfolder:"checkpoints"` for a standalone checkpoint. Keep tokens out of URLs.
+   - On `MODEL_DOWNLOAD_BLOCKED`, report the refusal and stop. Do not switch to a mirror or shell download.
 
    **Sensible defaults by category:**
    - General purpose: SDXL base (`stabilityai/stable-diffusion-xl-base-1.0`)
@@ -36,13 +33,11 @@ The user wants to generate an image using ComfyUI. Their prompt is provided as t
    - High quality: Flux.1 schnell or dev (if user has enough VRAM)
    - Anime: Anything-XL or similar
 
-   Tell the user what you're downloading and why. Large checkpoints can be 2-7 GB.
-
 4. **Create the workflow.** Use the `create_workflow` tool with:
    - `template`: `"txt2img"`
    - `params`: Include `positive_prompt` from the user's input. Set `checkpoint` to the model filename. Use sensible defaults (1024x1024 for SDXL, 20 steps, cfg 8).
 
-5. **Enqueue the workflow.** Pass the workflow JSON from step 3 to `enqueue_workflow(action="enqueue")`. This returns immediately with a `prompt_id`.
+5. **Enqueue the workflow.** Pass the workflow JSON from step 4 to `enqueue_workflow(action="enqueue")`. This returns immediately with a `prompt_id`.
 
 6. **Monitor progress in background.** Start a background task to track the job:
 
@@ -82,12 +77,7 @@ If the environment variable `CIVITAI_API_TOKEN` is available, prefer CivitAI for
 - Community ratings and reviews
 - Better categorization (photorealistic, anime, illustration, etc.)
 
-CivitAI REST API endpoints:
-- **Search**: `GET https://civitai.com/api/v1/models?query={query}&types=Checkpoint&sort=Most+Downloaded&limit=5`
-- **Model details**: `GET https://civitai.com/api/v1/models/{modelId}`
-- **Download**: `GET https://civitai.com/api/download/models/{modelVersionId}?token={token}`
-
-Always include the `token` query parameter when downloading.
+Use the credentials configured for ComfyUI-MCP. Keep secrets out of tool arguments and chat.
 
 ## Example
 
@@ -96,7 +86,7 @@ User: `/comfy-gen a beautiful sunset over mountains with golden light`
 Steps:
 - List checkpoints → none found
 - Search HuggingFace for "SDXL" → find `stabilityai/stable-diffusion-xl-base-1.0`
-- Download `sd_xl_base_1.0.safetensors` to checkpoints folder
+- After the user selects it, install `sd_xl_base_1.0.safetensors` in the checkpoints folder
 - Create txt2img workflow with the prompt and downloaded model
 - Enqueue the workflow, poll for completion
 - Show the generated image

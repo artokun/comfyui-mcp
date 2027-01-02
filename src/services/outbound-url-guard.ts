@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { promisify } from "node:util";
 import { Agent, type Dispatcher } from "undici";
 import { ValidationError } from "../utils/errors.js";
+import { innerIpv4, isSpecialUse, isStandIn } from "../utils/special-address.js";
 
 /**
  * Shared guard for requests the server sends to a URL its caller chose (#3008).
@@ -11,7 +12,7 @@ import { ValidationError } from "../utils/errors.js";
  * - ALWAYS refused: link-local (169.254.0.0/16, fe80::/10) and cloud-metadata
  *   addresses and hostnames. Nothing legitimate is uploaded there.
  * - Refused unless the caller opts in: loopback, RFC 1918, CGNAT, IPv6
- *   unique-local and unspecified. A LAN bucket or a local gateway is a real
+ *   unique-local, unspecified and special-use ranges. A LAN bucket or a local gateway is a real
  *   target for some users, so `allowPrivate` (an env opt-in at the call site)
  *   lifts this tier only.
  *
@@ -71,7 +72,7 @@ function classifyIpv4(ip: string): AddressClass {
   if (a === 192 && b === 168) return "private";
   if (a === 172 && b >= 16 && b <= 31) return "private";
   if (a === 100 && b >= 64 && b <= 127) return "private"; // CGNAT
-  return "public";
+  return isSpecialUse(ip) ? "private" : "public";
 }
 
 /** Classify a literal IPv4/IPv6 address. Non-IP input is classified "public". */
@@ -92,7 +93,9 @@ export function classifyAddress(address: string): AddressClass {
   if (/^fe[89ab]/.test(low)) return "link-local";
   if (low === "::1" || low === "::") return "private";
   if (/^f[cd]/.test(low)) return "private"; // unique-local fc00::/7
-  return "public";
+  const inside = innerIpv4(low);
+  if (inside) return classifyIpv4(inside);
+  return isSpecialUse(low) ? "private" : "public";
 }
 
 function refusal(host: string, address: string | undefined, cls: AddressClass): ValidationError {
@@ -104,7 +107,7 @@ function refusal(host: string, address: string | undefined, cls: AddressClass): 
     );
   }
   return new ValidationError(
-    `Refusing to send a request to ${target}: it is a loopback or private-network address. ` +
+    `Refusing to send a request to ${target}: it is a loopback or private-network address, or one for a special use. ` +
       `Set ${ALLOW_PRIVATE_UPLOAD_ENV}=1 on the MCP server to allow uploads to local or LAN hosts.`,
   );
 }
@@ -155,7 +158,9 @@ export async function assertOutboundHttpTarget(rawUrl: string, opts: OutboundGua
   const named = hostnameClass(host);
   if (named) checkClass(host, undefined, named, opts.allowPrivate);
   if (isIP(host)) {
-    checkClass(host, undefined, classifyAddress(host), opts.allowPrivate);
+    const cls = classifyAddress(host);
+    const inside = isIP(host) === 6 ? innerIpv4(canonicalIpv6(host)) ?? "" : host;
+    checkClass(host, undefined, cls === "public" && isStandIn(inside) ? "private" : cls, opts.allowPrivate);
     return u;
   }
 

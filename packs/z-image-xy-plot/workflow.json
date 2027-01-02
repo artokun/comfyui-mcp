@@ -732,10 +732,10 @@
           "widget_ue_connectable": {},
           "input_ue_unconnectable": {}
         },
-        "models": [
+        "model_sources": [
           {
             "name": "wan_2.1_vae.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors?download=true",
+            "page": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/vae/wan_2.1_vae.safetensors",
             "directory": "vae"
           }
         ]

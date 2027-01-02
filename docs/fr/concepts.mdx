@@ -6,7 +6,7 @@ icon: "diagram-project"
 
 ## Le modèle mental
 
-ComfyUI MCP est une couche mince et bien décrite au-dessus d'une **instance
+ComfyUI-MCP est une couche mince et bien décrite au-dessus d'une **instance
 ComfyUI en cours d'exécution**. La plupart des outils parlent à cette
 instance via son API HTTP/WebSocket, donc ils marchent de la même façon que
 ComfyUI soit local, distant (`--comfyui-url`), ou
@@ -47,7 +47,7 @@ ComfyUI soit local, distant (`--comfyui-url`), ou
   dans n'importe quel mode ; tout ce qui **installe du logiciel ou touche des
   fichiers sur disque** a besoin d'une installation locale. La matrice
   complète de parité fonctionnelle est dans
-  [Configuration → Modes de déploiement](/docs/fr/configuration#modes-de-déploiement).
+  [Configuration → Modes de déploiement](/fr/configuration#modes-de-déploiement).
 </Note>
 
 ## Auto-réparation : le chien de garde file/rendu
@@ -62,12 +62,12 @@ arrête de remettre en file à l'aveugle derrière un rendu coincé :
 - **Détection de blocage** — un WebSocket passif vers ComfyUI suit le
   prompt / nœud / progression en cours ; une étape qui cesse d'avancer
   au-delà du seuil
-  ([`COMFYUI_MCP_STALL_S`](/docs/fr/configuration#orchestrateur-du-panneau-et-le-pont),
+  ([`COMFYUI_MCP_STALL_S`](/fr/configuration#orchestrateur-du-panneau-et-le-pont),
   défaut 180 s) ajoute en tête une note STALL/BACKLOG d'une ligne au
   prochain tour de l'agent.
 - **Annulation qui escalade** — `queue` (action:"cancel") interrompt,
   **vérifie** que le job s'est vraiment arrêté (dans
-  [`COMFYUI_MCP_INTERRUPT_S`](/docs/fr/configuration#surveillance-des-jobs),
+  [`COMFYUI_MCP_INTERRUPT_S`](/fr/configuration#surveillance-des-jobs),
   défaut 30 s), puis escalade vers `/free` et signale le rendu WEDGED (en
   suggérant `restart_comfyui`) s'il ne meurt toujours pas ;
   `clear_pending` abandonne tous les jobs en attente dans le même appel.

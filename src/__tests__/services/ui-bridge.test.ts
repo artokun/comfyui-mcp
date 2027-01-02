@@ -1738,6 +1738,8 @@ describe("UiBridge (multi-tab)", () => {
         new RegExp(literal.slice(1, literal.lastIndexOf("/")), literal.slice(literal.lastIndexOf("/") + 1));
       const positive = toRe(positiveSrc);
       const negative = toRe(negativeSrc);
+      expect(bridge.noPanelGuidance()).toMatch(/Click the version number on its card, choose 1\.2\.2 or newer \(go by the number\), scroll down in that list and press the Install button there/);
+      expect(bridge.noPanelGuidance()).toMatch(/a tab named "ComfyUI-MCP" \("Agent" in panels up to 1\.2\.2\)/);
       for (const msg of [bridge.status(), bridge.noPanelGuidance()]) {
         expect(positive.test(msg), `not recognised as a no-tab state: ${msg}`).toBe(true);
         expect(negative.test(msg), `wrongly reads as an ambiguous multi-tab state: ${msg}`).toBe(false);
@@ -4979,8 +4981,8 @@ describe("makeUnknownCommandError (old-panel version gate)", () => {
     expect(e?.message).toContain("ui_render");
     expect(e?.message.toLowerCase()).toContain("does not implement");
     expect(e?.message.toLowerCase()).toContain("update");
-    expect(e?.message.toLowerCase()).toContain("latest release");
-    expect(e?.message.toLowerCase()).toContain("reconnect");
+    expect(e?.message.toLowerCase()).toMatch(/choose \d+\.\d+\.\d+ or newer/);
+    expect(e?.message).toMatch(/restart ComfyUI and reload the page/);
     // Missing hello version is still a connected version: name it "unknown"
     // rather than omitting the parenthetical (#619 recurrence).
     expect(e?.message).toContain("detected panel unknown");
@@ -5166,7 +5168,7 @@ describe("makeUnknownCommandError (old-panel version gate)", () => {
     expect(e?.message).toContain("0.11.21"); // connected version surfaced
     expect(e?.message.toLowerCase()).toContain("does not implement");
     expect(e?.message.toLowerCase()).toContain("update");
-    expect(e?.message.toLowerCase()).toContain("latest release");
+    expect(e?.message.toLowerCase()).toMatch(/choose \d+\.\d+\.\d+ or newer/);
     // Never the self-contradictory shape: a satisfied "minimum" is no requirement.
     expect(e?.message.toLowerCase()).not.toContain("too old");
     expect(e?.message).not.toContain(MIN_PANEL_VERSION_FOR_BRIDGE_COMMANDS);
@@ -5633,6 +5635,9 @@ describe("UiBridge.send (graceful gate end-to-end)", () => {
       // Prerelease-tolerant for the same reason as the graph_query case above.
       /too old for "refresh_nodes" \(detected panel 0\.7\.0, mcp \d+\.\d+\.\d+(?:-[\w.]+)?\).*≥0\.11\.28/is,
     );
+    // The step names the newest known panel: the minimum is years old, and Manager's plain
+    // Update may only offer an old version.
+    expect(gated.message).toMatch(/choose (?!0\.)\d+\.\d+\.\d+ or newer .*Install button there\. Then restart ComfyUI/);
     expect(gated.message).not.toContain("0.6.8");
   });
 

@@ -142,7 +142,7 @@ uç noktaya sesi yasaklardı; çalışamayan bir koruma bir hüküm değildir �
 bir onay da değildir ve ifade bunu söyler.
 
 Diğer her sağlayıcının ne yaptığı için
-[Arka uçlar → Ses girişi](/docs/tr/backends#ses-girişi--hangi-arka-uçlar-dürüstçe)
+[Arka uçlar → Ses girişi](/tr/backends#ses-girişi--hangi-arka-uçlar-dürüstçe)
 sayfasına bakın.
 
 ## Tek komutluk kurulum
@@ -265,7 +265,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**Vaat değil, ölçülmüş** — [LLM Arenası](/docs/tr/arena) gerçek 10 senaryolu
+**Vaat değil, ölçülmüş** — [LLM Arenası](/tr/arena) gerçek 10 senaryolu
 merdivende puanlar (3'ün en iyisi, her sonuç canlı bir ComfyUI sunucusuna
 karşı doğrulanır, RTX 4090):
 
@@ -312,6 +312,44 @@ adaptörleri ve eğitim hattı açıktır:
 [`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 (veri kümesi:
 [`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)).
+
+### Başka bir bilgisayardaki Ollama
+
+1. Ollama'nın bulunduğu bilgisayarda `OLLAMA_HOST=0.0.0.0` ayarlayın ve Ollama'yı yeniden
+   başlatın. Bu olmadan Ollama yalnızca o bilgisayara yanıt verir. Bunu yalnızca
+   güvendiğiniz bir ağda yapın: Ollama'nın kendi parolası yoktur.
+2. Panelde model seçiciyi açın, **Ollama sunucusu ekle**'yi seçin ve adresi yapıştırın;
+   örneğin `gpu-box` veya `192.168.1.20`. Bağlantı noktası yazmazsanız önce 11434, sonra
+   olağan web bağlantı noktası denenir. vLLM ve LM Studio gibi OpenAI tarzı API'si olan
+   sunucular da çalışır. Adresi doğrudan seçicinin arama kutusuna da yapıştırabilirsiniz.
+3. Bir model seçin. Panel o sunucuya geçer ve onu hatırlar.
+
+Her sunucunun ilk satırı olan **Otomatik**, yanında adı yazan modeli kullanır: orada zaten
+yüklü olanı; yoksa orada en son kullandığınızı; yoksa sabitlediğinizi; yoksa bizim
+modelimizi; o da yoksa en küçüğünü. Kendiniz seçmediğiniz 20 GB'tan büyük bir modeli asla
+yüklemez. Sunucuda yalnızca böyle modeller varsa sohbet bunu söyler ve birini kullanmak
+için bir düğme gösterir. Otomatik'teki bir sohbet, zaten yüklü olduğu için büyük bir model
+kullanıyorsa ve sunucu onu sonradan bellekten çıkarırsa, bir sonraki mesaj onu yeniden
+yükler.
+
+Seçici, her sunucunun modellerini sunucunun adı altında listeler; zaten yüklü olan ilk
+sıradadır. Adı değiştirmek için ada tıklayın. Yanındaki iki düğme sunucuyu yeniden tarar
+veya listeden kaldırır; **Geri al**, kaldırılan sunucuyu geri getirir. Kapalı bir sunucu
+listede kalır ve açıldığında modelleri de geri gelir.
+
+Bir sunucu anahtar isterse **Anahtar ekle**, **API Anahtarları** altında "Ollama · " ve
+sunucu adıyla görünen girdiyi açar. Her sunucunun kendi anahtarı vardır. Ajan anahtarı,
+kendi `.env` dosyasının yanındaki `model-server-keys.json` dosyasında, yalnızca sizin
+okuyabileceğiniz şekilde saklar ve yalnızca o sunucuya gönderir. Anahtar hiçbir zaman
+ComfyUI ayarlarına veya tarayıcıya kaydedilmez. Sunucuyu kaldırmak anahtarını siler. Ajan,
+tarayıcınızdan farklı bir bilgisayarda çalışıyorsa API Anahtarları yalnızca bu girdiyi
+gösterir; diğer anahtarları ajanın bilgisayarında değiştirin.
+
+İçinde kullanıcı adı ve parola bulunan bir adres kabul edilmez. Bağlantı yerel adresleri
+(169.254.x.x ve fe80::) de taranmaz.
+
+comfyui-mcp'nin başladığı yerde `COMFYUI_MCP_OLLAMA_BASE_URL` ayarlıysa o adres kullanılır
+ve seçici onu değiştiremez.
 
 ## LM Studio
 
@@ -366,6 +404,7 @@ OpenAI, başka bir kutudaki bir llama-server, şirketinizin ağ geçidi —
 
 1. ComfyUI Ayarları → **Comfy MCP Agent → Özel uç nokta** → **Uç nokta temel
    URL'sini** ayarlayın (`/v1` dahil, ör. `http://192.168.1.20:8000/v1`).
+   Adres `localhost`, `127.0.0.1` veya `[::1]` değilse panel, kullanmadan önce [her tarayıcıda bir kez sorar](/tr/panel#bir-adresi-onaylama).
 2. Sunucu bir anahtar istiyorsa: **API anahtarını ayarla…** — maskeli bir
    giriş; anahtar orkestratör tarafından `~/.comfyui-mcp` içinde `0600`
    saklanır, asla ComfyUI ayarlarında ya da sohbette değil.
@@ -388,7 +427,7 @@ sunucuya karşı doğrular, modelin iddialarına asla değil.
 
 Tam 10 senaryolu merdivende yerel katman puanları (RTX 4090, ComfyUI 0.27,
 sıcaklık 0 — görev merdiveni ve öncü ile barındırılan modeller dahil tüm
-katman sıralaması için [Arena sayfasına](/docs/tr/arena) bakın):
+katman sıralaması için [Arena sayfasına](/tr/arena) bakın):
 
 | Model | Boyut | Puan /20 |
 | --- | --- | --- |
@@ -413,10 +452,10 @@ akışlarını yönetebilir ama sonuçları görsel olarak eleştiremez.
 
 ## Kenar çubuğu paneli yerel bir modelde
 
-[Panel ajanı](/docs/tr/panel) Claude / ChatGPT / Gemini'nin yanında bir
+[Panel ajanı](/tr/panel) Claude / ChatGPT / Gemini'nin yanında bir
 **Ollama arka ucu** kazanır: arka uç seçicisinde **Ollama (yerel)** seçin ve
 orkestratör canlı grafiğinizi yerel bir modelle sürer — hesap yok, API anahtarı
-yok, tamamen çevrimdışı. Model 6 araçlı yönlendiriciyi görür (3 kompakt
+yok. Model 6 araçlı yönlendiriciyi görür (3 kompakt
 comfyui meta aracı artı canlı tuval için `panel_list_tools` /
 `panel_describe_tool` / `panel_call_tool`); böylece 4B bir model bile
 şemalarda boğulmaz. Varsayılan model:
@@ -449,4 +488,4 @@ yine de yollarını bulabileceği kadar yönlendirme taşımak üzere tasarlanm�
   names, not data — run the tool with call_tool").
 - **ComfyUI'ye ulaşılamıyor** — kompakt kip yalnızca araç *kaydını*
   değiştirir; bağlantı yapılandırması diğer her kurulumla özdeştir (bkz.
-  [Yapılandırma](/docs/tr/configuration)).
+  [Yapılandırma](/tr/configuration)).

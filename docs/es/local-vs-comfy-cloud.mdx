@@ -1,143 +1,61 @@
 ---
-title: "Local vs. agente de Comfy Cloud"
-description: "El In-App Agent y el Comfy Cloud MCP de Comfy-Org se ejecutan en Comfy Cloud; comfyui-mcp se ejecuta en tu propia instalación de ComfyUI, con cualquier LLM — Claude o ChatGPT con tu suscripción existente, o un modelo local gratuito mediante Ollama sin cuenta ni red. Una comparativa honesta de cuándo usar cuál, incluidos los casos en los que Comfy Cloud es la mejor respuesta."
+title: "ComfyUI-MCP y las herramientas para agentes de Comfy"
+description: "En qué se diferencia ComfyUI-MCP de Comfy MCP y Comfy Agent: qué IA usa cada uno, si trabaja en tu lienzo abierto, cuánto cuesta y cuándo convienen más las herramientas de Comfy."
 icon: "scale-balanced"
 ---
 
-Si estás decidiendo entre las herramientas oficiales para agentes de Comfy-Org
-y este proyecto, la versión corta es que **resuelven problemas distintos** —
-y para un buen número de personas la opción oficial es la adecuada. Esta
-página pone ambas con honestidad para que elijas una vez y pases a otra cosa.
+Comfy Org, la empresa detrás de ComfyUI, hace varias [herramientas para agentes](https://docs.comfy.org/agent-tools). Esta página compara dos de ellas. **Comfy MCP** conecta con ComfyUI una aplicación de IA que ya usas. **Comfy Agent** es un chat dentro de ComfyUI. Las dos funcionan con Comfy Cloud. También funcionan con ComfyUI en tu propio ordenador, pero Comfy Agent aún no está disponible en todos los ordenadores.
+
+ComfyUI-MCP une las dos ideas: el chat está al lado de tu lienzo y la IA que lo mueve es la tuya.
+
+ComfyUI-MCP es un proyecto independiente y de código abierto. No lo hace Comfy Org.
 
 <Note>
-Comfy-Org entrega rápido, y los estados de abajo son de **julio de 2026**.
-Consulta [docs.comfy.org/agent-tools](https://docs.comfy.org/agent-tools) para
-el estado actual antes de tratar nada de esto como cerrado.
+Revisamos esta página el 24 de diciembre de 2026. Estas herramientas cambian rápido, así que consulta también la [documentación de Comfy](https://docs.comfy.org/agent-tools).
 </Note>
 
-## La respuesta en una línea
+## Comparación
 
-**¿Sin GPU local, o quieres cero configuración?** Usa Comfy Cloud. Es de
-primera parte, lo mantiene el equipo que construye ComfyUI, y no tienes que
-pensar en controladores, VRAM ni descargas de modelos.
+| | ComfyUI-MCP | Comfy MCP | Comfy Agent |
+|---|---|---|---|
+| Qué IA | [La tuya](/es/backends): un plan de Claude, ChatGPT o Gemini, una clave API o un modelo local | [La tuya](https://docs.comfy.org/agent-tools/mcp): cualquier aplicación compatible con MCP, el estándar para conectar aplicaciones de IA con otros programas | [Modelos que ofrece Comfy](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| Cuánto cuesta | Lo que cobre tu plan o proveedor. Los modelos locales se usan gratis | Lo que cobre tu aplicación de IA. Crear imágenes en Comfy Cloud también requiere [una suscripción](https://docs.comfy.org/agent-tools/mcp). Los usuarios nuevos tienen 5 ejecuciones gratis. En tu propio ordenador es gratis, salvo los modelos de socios | [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) para el chat, con una cuenta de Comfy. Comfy Cloud incluye algunos créditos gratis para empezar; una instalación local no. Crear imágenes en Comfy Cloud también requiere [una suscripción](https://www.comfy.org/cloud/pricing). Los usuarios nuevos tienen 5 ejecuciones gratis. En tu propio ordenador es gratis, salvo los modelos de socios |
+| Ordenadores | [Una aplicación](/es/blog/desktop-app) para Mac, Windows y Linux. También necesitas ComfyUI y un agente de IA | Comfy Cloud: [no hay que instalar nada](https://docs.comfy.org/agent-tools/mcp) aparte de tu aplicación de IA. En tu propio ordenador: Python, comfy-cli y ComfyUI | Comfy Cloud: no hay que instalar nada. Comfy Desktop: [Windows y Mac con Apple silicon](https://docs.comfy.org/agent-tools/in-app-agent-installation), con algunas excepciones. Instalaciones con Git e instalaciones portables: se configura a mano |
+| Trabaja en el lienzo que tienes abierto | [Sí, en el panel](/es/panel) | No. El servidor local trabaja con [archivos de flujo de trabajo y plantillas](https://github.com/Comfy-Org/comfy-mcp). La conexión en la nube puede darte [un enlace que abre un flujo de trabajo](https://docs.comfy.org/agent-tools/mcp) en el lienzo de Comfy Cloud | [Sí](https://docs.comfy.org/agent-tools/in-app-agent) |
+| Dónde se crean las imágenes | En tu ordenador, en [otro ordenador](/es/cloud-deployment) o en [Comfy Cloud](/es/configuration) | En [Comfy Cloud, en tu ordenador](https://docs.comfy.org/agent-tools/mcp) o en otro ordenador al que te conectes | En [Comfy Cloud o en tu ordenador](https://docs.comfy.org/agent-tools/in-app-agent) |
+| ComfyUI en otro ordenador | [`http://` o `https://`](/es/configuration), con un token de acceso si configuras uno | El servidor local acepta [`http://` sin inicio de sesión](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | Su documentación no lo menciona |
+| Adónde van tus mensajes | A la IA que elijas. Si el modelo y ComfyUI están en tu ordenador, el chat en sí se queda ahí. Las búsquedas, las descargas y la entrada por voz pueden seguir usando internet | A la aplicación de IA que uses. La conexión en la nube también usa Comfy Cloud | [Pasan por el servicio en línea de Comfy](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
+| Revisar los cambios | Desde la versión 1.2: una lista de valores, nodos y conexiones cambiados después de cada petición, con Conservar (Keep) y Volver atrás (Go back). Ctrl+Z también funciona | Local: si cambias los ajustes de un flujo de trabajo, por defecto obtienes una copia modificada. Nube: se pueden recuperar [versiones anteriores](https://docs.comfy.org/agent-tools/mcp) de un flujo de trabajo guardado | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts). [Pregunta antes de eliminar nodos](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions) y puede preguntar antes de cada ejecución |
+| Quién lo hace | Un proyecto independiente | Comfy Org | Comfy Org |
 
-**¿Ya ejecutas ComfyUI en tu propia máquina?** Para eso existe este proyecto.
-Tu GPU ya está pagada, tus modelos ya están en disco, y tu suscripción de
-Claude o ChatGPT ya cubre el razonamiento.
+## Elige las herramientas de Comfy si
 
-## Lo que ofrece Comfy-Org
+- Quieres soporte de quienes hacen ComfyUI.
+- No tienes una tarjeta gráfica adecuada y no quieres instalar nada. Comfy Cloud lo ejecuta por ti, con una suscripción. Los usuarios nuevos tienen 5 ejecuciones gratis.
+- Quieres compartir flujos de trabajo con un enlace o lanzar muchas generaciones a la vez en Comfy Cloud. Generar requiere una suscripción. Los usuarios nuevos tienen 5 ejecuciones gratis.
+- Quieres un agente integrado en ComfyUI y te va bien pagar con Comfy Credits. Comfy Agent también puede recortar y unir vídeo, preguntar antes de cada ejecución y, en una instalación local, escribir nodos personalizados.
+- Sobre todo quieres que Claude Code, Cursor u otra aplicación de IA ejecute flujos de trabajo en tu ComfyUI local. Comfy MCP lo hace, y puede instalar ComfyUI por ti.
 
-La página de [Agent Tools](https://docs.comfy.org/agent-tools) de Comfy-Org
-lista tres productos relevantes:
+## Elige ComfyUI-MCP si
 
-| Producto | Qué es | Estado (jul. 2026) |
-|---|---|---|
-| **Comfy Cloud MCP** | Servidor MCP alojado; la generación se ejecuta en GPUs de Comfy Cloud | en beta pública |
-| **Comfy In-App Agent** | Agente por chat dentro de Comfy Cloud que construye y edita tu grafo | en alfa privada |
-| **Comfy Local MCP** | Servidor MCP local de primera parte que controla tu propia instalación de ComfyUI | en prueba privada; aún no está disponible públicamente |
+- Quieres que el chat al lado de tu lienzo use un plan de IA que ya tienes.
+- Quieres que use un modelo en tu propio ordenador. [Cómo funcionan los modelos locales](/es/local-llms).
+- Quieres ver qué cambió cada petición y luego conservarlo o volver atrás (desde la versión 1.2 del panel).
+- Tu ComfyUI funciona en un ordenador alquilado, como [un pod de Runpod](/es/cloud-deployment), con una dirección `https://`. Puede usar un token de acceso si configuras uno.
 
-Comfy Cloud MCP es realmente bueno en lo que hace: expone el motor de ComfyUI
-por MCP, inicia sesión con OAuth desde Claude Code, Claude Desktop y Codex, y
-te da acceso gestionado a modelos como Kling, Veo, Seedance, Flux y
-ElevenLabs sin poseer una GPU.
+## Conviene saber
 
-## Lo que ofrece este proyecto
+**Tu plan de IA tiene sus propios límites.** El panel usa el plan con el que inicias sesión, así que lo que haces cuenta para esos límites.
 
-`comfyui-mcp` es un servidor MCP más un agente de barra lateral que controla
-**tu** instalación de ComfyUI — local, LAN, VPS o RunPod. 37 herramientas MCP,
-39 skills específicas de modelo, y un agente de panel que edita tu grafo en
-vivo en lenguaje natural.
+**Un modelo local necesita memoria.** Comparte tu tarjeta gráfica con ComfyUI, y a los modelos pequeños les cuestan las peticiones más difíciles.
 
-La diferencia estructural es **de dónde viene el razonamiento**. Este proyecto
-es agnóstico respecto al proveedor: las mismas herramientas y el mismo panel
-se ejecutan en Claude, ChatGPT, Gemini, Grok o Kimi con una suscripción que ya
-pagas, en cualquier endpoint compatible con OpenAI, o en un modelo local
-gratuito a través de Ollama, LM Studio o llama.cpp — sin cuenta y sin ninguna
-red de salida.
+**El lienzo se edita desde el panel.** Si conectas otra aplicación de IA a nuestro servidor MCP, puede ejecutar y guardar flujos de trabajo. La conexión que ofrecemos a otras aplicaciones de IA puede [ver el lienzo abierto](/panel-observer), pero no editarlo.
 
-## Cara a cara
+**Puedes usar ambos.** El servidor ComfyUI-MCP también puede [enviar trabajo a Comfy Cloud](/es/configuration).
 
-| | Comfy Cloud (In-App Agent / Cloud MCP) | comfyui-mcp |
-|---|---|---|
-| La generación se ejecuta en | GPUs de Comfy Cloud | Tu GPU (o tu VPS / pod de RunPod) |
-| Exige una cuenta Comfy | Sí | No |
-| Funciona totalmente sin conexión | No | Sí, con un modelo local |
-| Modelo de razonamiento | Lo proporciona el servicio | **El tuyo** — cualquier LLM, incl. local gratuito |
-| Modelo de coste | Créditos cloud | Tu suscripción existente, o 0 $ en local |
-| Tus imágenes/prompts salen de la máquina | Sí | Solo si eliges un LLM alojado |
-| Gestiona tus nodos personalizados y archivos de modelos | N/A (entorno gestionado) | Sí — instala nodos, descarga modelos |
-| Disponibilidad | Cloud MCP en beta pública; agente en alfa privada | Disponible ahora |
-| Soporte de primera parte | Sí | Proyecto de la comunidad |
+## Empieza aquí
 
-## Elige Comfy Cloud si…
-
-- No tienes GPU, o la tuya es demasiado pequeña para los modelos que quieres
-- Quieres que funcione sin configuración ni mantenimiento
-- Prefieres comprar créditos antes que gestionar CUDA, VRAM y descargas de
-  checkpoints
-- Tu equipo ya está en Comfy Cloud y quieres un solo proveedor y una sola
-  factura
-- Quieres soporte de primera parte de la gente que construye ComfyUI
-
-Son buenas razones. Si te aplican varias, deja de leer y usa
-[Comfy Cloud](https://comfy.org/) — lo pasarás mejor.
-
-## Elige comfyui-mcp si…
-
-- **Ya tienes una GPU.** La has pagado; los créditos cloud son una segunda
-  factura por cómputo que ya posees.
-- **Tu trabajo no puede salir de la máquina.** Material de cliente bajo NDA,
-  datos de entrenamiento con licencia, cualquier cosa que no puedas subir. Con
-  un modelo local, no sale nada.
-- **Quieres usar la suscripción de LLM que ya tienes.** Tu plan de Claude o
-  ChatGPT ya cubre el razonamiento — sin un segundo contador para el agente.
-- **Lo quieres gratis, o lo quieres sin conexión.** Ollama, LM Studio y
-  llama.cpp se ejecutan sin cuenta y sin red. Consulta
-  [LLMs locales](/docs/es/local-llms).
-- **Tu instalación es el punto.** Tus nodos personalizados, tus LoRAs, tu
-  colección de checkpoints. El agente
-  [instala nodos y descarga modelos](/docs/tools/models) en la instalación
-  que usas de verdad.
-- **Quieres elegir el modelo.** Distintos LLM son mejores en cosas distintas;
-  la [Arena de LLM](/docs/es/arena) los puntúa en tareas reales de ComfyUI
-  para que elijas con evidencia. Consulta [Backends](/docs/es/backends).
-
-## «¿El MCP local oficial no hará esto redundante?»
-
-Pregunta justa, y merece una respuesta directa en lugar de fingir otra cosa.
-
-Comfy Local MCP es un **controlador de primera parte para una instalación
-local**, y cuando se publique será bueno. Pero es una capa distinta de este
-proyecto: conecta un agente a ComfyUI, mientras que `comfyui-mcp` también
-trae el agente, el backend neutro respecto al proveedor que lo ejecuta en
-once proveedores y runtimes locales, la UI de barra lateral, las skills
-específicas de modelo y la gestión de nodos/modelos.
-
-La lectura honesta: si todo lo que quieres es «que Claude Code hable con mi
-ComfyUI local», las herramientas de primera parte acabarán cubriéndolo, y
-probablemente deberías usarlas. Si quieres traer tu propio modelo —
-incluido uno local gratuito — y que el agente viva dentro de ComfyUI y
-gestione la propia instalación, ese es el hueco que este proyecto existe
-para llenar.
-
-También se componen. Este proyecto también puede apuntar a Comfy Cloud
-(define `COMFYUI_API_KEY` — consulta [Despliegue en la nube](/docs/es/cloud-deployment)),
-así que una sola configuración cubre una instalación local, una caja en LAN,
-un VPS y Comfy Cloud.
-
-## Primeros pasos
-
-<CardGroup cols={2}>
-  <Card title="Inicio rápido" icon="rocket" href="/docs/es/quickstart">
-    Servidor MCP ejecutándose contra tu ComfyUI local en alrededor de un minuto.
-  </Card>
-  <Card title="LLMs locales" icon="microchip" href="/docs/es/local-llms">
-    Totalmente sin conexión en Ollama, LM Studio o llama.cpp — sin cuenta.
-  </Card>
-  <Card title="Backends" icon="shuffle" href="/docs/es/backends">
-    Claude, ChatGPT, Gemini, Grok, Kimi, o cualquier endpoint compatible con OpenAI.
-  </Card>
-  <Card title="Panel del agente" icon="window" href="/docs/es/panel">
-    El agente de barra lateral que controla tu grafo en vivo.
-  </Card>
-</CardGroup>
+- [Configura el Agent Panel](/es/panel#configuración)
+- [Elige tu IA](/es/backends)
+- [Usa un modelo en tu propio ordenador](/es/local-llms)
+- [Herramientas para agentes de Comfy](https://docs.comfy.org/agent-tools)

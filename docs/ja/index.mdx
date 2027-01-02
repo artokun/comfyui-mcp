@@ -1,10 +1,14 @@
 ---
-title: "ComfyUI MCP"
+title: "ComfyUI-MCP"
 description: "ComfyUI のためのローカルファーストかつエージェントネイティブなコントロールプレーン — 自然言語で画像・動画・音声を生成し、ワークフローを作成・実行し、モデルとカスタムノードを管理する MCP サーバー + Claude Code プラグインです。ローカル、リモート、Comfy Cloud に対応します。"
 icon: "house"
 ---
 
-**ComfyUI MCP** は [ComfyUI](https://github.com/comfyanonymous/ComfyUI) のための **ローカルファーストかつエージェントネイティブなコントロールプレーン** です — [MCP](https://modelcontextprotocol.io) サーバーであり、Claude Code プラグインでもあります。実行中の ComfyUI インスタンス — **ローカル**、**リモート**、または **[Comfy Cloud](https://cloud.comfy.org)** — に AI アシスタントを接続し、画像・動画・音声の生成、ワークフローの実行と作成、モデルとカスタムノードの管理、サーバーの制御を、すべて自然言語で行えます。単なるプロンプトから画像へのブリッジではなく、ComfyUI をあなたに代わって操作する本格的なエージェントです。
+自分の AI を ComfyUI で使えます。キャンバスの横のチャットが、開いているワークフローを組み立て、変更します。Claude、ChatGPT、Gemini のプランでも、自分のコンピューター上のモデルでも動きます。
+
+独立したオープンソースプロジェクトです。Comfy Org の製品ではありません。
+
+{/* video: launch film */}
 
 <Frame caption="エージェントパネルが ComfyUI をエンドツーエンドで操作 — ローカルにインストール済みのものを読み取り、グラフを接続し、VRAM を解放し、レンダリングを実行">
   <video
@@ -18,6 +22,25 @@ icon: "house"
     src="../videos/comfyui-mcp-demo.mp4"
   />
 </Frame>
+
+## はじめに
+
+まず [ComfyUI](https://www.comfy.org/download) を起動しておいてください。このコンピューターですぐに使える AI エージェント（サインイン済みの Claude Code など）も必要です。
+
+<Steps>
+  <Step title="アプリをダウンロード">
+    [Mac、Windows、Linux 用の ComfyUI MCP アプリを入手](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)して開きます。
+  </Step>
+  <Step title="ComfyUI を開く">
+    Agent Panel がまだなければ、アプリで **Add and restart**（追加して再起動）を押します。次に **Open ComfyUI**（ComfyUI を開く）を押し、サイドバーで **ComfyUI-MCP** タブを開いて、やりたいことを伝えてください。ComfyUI を初めて起動すると、**テンプレート** ウィンドウが表示されます。X で閉じると、その後ろにエージェントパネルがあります。
+  </Step>
+</Steps>
+
+[各手順を画像で見る](/ja/blog/desktop-app)。Claude Code などの MCP クライアントで使う場合は、クイックスタートから始めてください。
+
+**Windows の場合:** アプリとインストーラーは署名済みですが、このバージョンが新しいうちは Windows の警告が出ることがあります。その場合は、**詳細情報**（More info）、**実行**（Run anyway）の順に選んでください。ウイルス対策ソフトによっては、アプリがブロックされることもあります。その場合や、警告を越えて進めたくない場合は、[代わりにターミナルを使ってください](/ja/blog/desktop-app#ターミナルを使いたい場合)。
+
+**ComfyUI-MCP** は [ComfyUI](https://github.com/comfyanonymous/ComfyUI) のための **ローカルファーストかつエージェントネイティブなコントロールプレーン** です — [MCP](https://modelcontextprotocol.io) サーバーであり、Claude Code プラグインでもあります。実行中の ComfyUI インスタンス — **ローカル**、**リモート**、または **[Comfy Cloud](https://cloud.comfy.org)** — に AI アシスタントを接続し、画像・動画・音声の生成、ワークフローの実行と作成、モデルとカスタムノードの管理、サーバーの制御を、すべて自然言語で行えます。
 
 <CardGroup cols={2}>
   <Card title="クイックスタート" icon="rocket" href="/docs/ja/quickstart">
@@ -33,6 +56,15 @@ icon: "house"
     環境変数、トランスポート、トークン、リモート接続先の指定について。
   </Card>
 </CardGroup>
+
+## ほかとの違い
+
+- **AI は自分で選べます。** Claude、ChatGPT、Gemini のプラン、API キー、または自分のコンピューター上のモデルを使えます。
+- **開いているワークフローで作業します。** エージェントがノードを追加、接続、変更する様子を、キャンバスでそのまま見られます。
+- **何を残すかは自分で決められます。** バージョン 1.2 以降は、依頼ごとに何が変わったかがわかります。保持（Keep）か元に戻す（Go back）を押してください。
+- **ComfyUI は別の場所にあってもかまいません。** ネットワーク内の ComfyUI にも、Runpod の Pod のようなレンタルのコンピューターにも接続できます。
+
+Comfy にも独自のエージェントツールがあり、そちらのほうが合うかもしれません。[比較を見る](/ja/local-vs-comfy-cloud)。
 
 ## できること
 
@@ -66,7 +98,7 @@ icon: "house"
 
 `comfyui-mcp` は **ローカル**および**リモート**の ComfyUI 向けのコミュニティ MCP です — こちらが主な対象です（Mac/Linux/Windows へのインストール、RunPod、VPS、LAN など）。
 
-**Comfy Cloud** のユーザー向けには、Comfy-Org が [公式のエージェントツール](https://docs.comfy.org/agent-tools) — Comfy Cloud MCP（パブリックベータ）と Comfy In-App Agent（プライベートアルファ）— を提供しています。いずれも Comfy チームが保守し、Comfy Cloud 上で動作します。GPU がない場合や、セットアップを一切したくない場合は、そちらを使ってください（[並べて比較](/docs/local-vs-comfy-cloud)）。`comfyui-mcp` にもコミュニティ版のクラウドモード（`COMFYUI_API_KEY`）が含まれているため、1 つの MCP で 3 つのデプロイ形態すべてを 1 つの設定から対象にできます — ご自身のワークフローに合うものを選んでください。
+Comfy Org は独自の[エージェントツール](https://docs.comfy.org/agent-tools)、Comfy MCP と Comfy Agent を提供しています。どちらも Comfy Cloud で使えるほか、多くのコンピューターの ComfyUI でも使えます。[ComfyUI-MCP との比較を見る](/ja/local-vs-comfy-cloud)。`comfyui-mcp` も `COMFYUI_API_KEY` を設定すれば Comfy Cloud を使えます。
 
 ---
 

@@ -6,7 +6,6 @@ rem Pack: Qwen-Image-Edit
 rem Run from your ComfyUI root (the folder containing custom_nodes\ and models\).
 if not exist "custom_nodes" ( echo [ERROR] Run from your ComfyUI root ^(custom_nodes\ not found^). & pause & exit /b 1 )
 where git >nul 2>&1 || ( echo [ERROR] git not found in PATH. & pause & exit /b 1 )
-where curl >nul 2>&1 || ( echo [ERROR] curl not found in PATH. & pause & exit /b 1 )
 rem Resolve the ComfyUI python: venv first, then portable embed, then PATH python.
 set "PY=%CD%\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%CD%\venv\Scripts\python.exe"
@@ -27,21 +26,24 @@ call :clone "RES4LYF" "https://github.com/ClownsharkBatwing/RES4LYF"
 call :clone "ComfyUI-Crystools" "https://github.com/crystian/ComfyUI-Crystools"
 
 echo -------- models --------
-call :grab "models\unet\Qwen_Image_Edit-Q8_0.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q8_0.gguf" 83886080 || goto :failed
-call :grab "models\text_encoders\Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/mmproj/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" 41943040 || goto :failed
-call :grab "models\text_encoders\Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf" "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q8_K_XL.gguf" 41943040 || goto :failed
-call :grab "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608 || goto :failed
-call :grab "models\loras\Qwen-Image-Lightning-4steps-V1.0.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors" 524288 || goto :failed
-call :grab "models\loras\Qwen-Image-Lightning-8steps-V1.1.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.1.safetensors" 524288 || goto :failed
-call :grab "models\upscale_models\4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576 || goto :failed
-call :grab "models\upscale_models\RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576 || goto :failed
+set "missing="
+call :checkmodel "models\unet\Qwen_Image_Edit-Q8_0.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/blob/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q8_0.gguf" 83886080
+call :checkmodel "models\text_encoders\Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" "https://huggingface.co/QuantStack/Qwen-Image-Edit-GGUF/blob/acab6f9f09973bc8a128a1e04e809acb65784e1c/mmproj/Qwen2.5-VL-7B-Instruct-mmproj-BF16.gguf" 41943040
+call :checkmodel "models\text_encoders\Qwen2.5-VL-7B-Instruct-UD-Q8_0.gguf" "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/blob/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-UD-Q8_K_XL.gguf" 41943040
+call :checkmodel "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
+call :checkmodel "models\loras\Qwen-Image-Lightning-4steps-V1.0.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/blob/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-4steps-V1.0.safetensors" 524288
+call :checkmodel "models\loras\Qwen-Image-Lightning-8steps-V1.1.safetensors" "https://huggingface.co/lightx2v/Qwen-Image-Lightning/blob/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Lightning-8steps-V1.1.safetensors" 524288
+call :checkmodel "models\upscale_models\4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/blob/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
+call :checkmodel "models\upscale_models\RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/blob/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576
+if defined missing goto :missing
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause
 exit /b 0
 
-:failed
-echo [ERROR] Model installation failed. Check the message above and run the installer again.
+:missing
+echo [INCOMPLETE] Review the file pages above. This script does not download weights.
+echo In ComfyUI-MCP run apply_manifest with {"pack":"qwen-image-edit"}, then rerun this script.
 pause
 exit /b 1
 
@@ -53,27 +55,18 @@ if not exist "custom_nodes\%~1" (
 ) else ( echo   %~1 present - skip )
 goto :eof
 
-:grab
-if exist "%~1" (
-  call :checksize "%~1" "%~3" || exit /b 1
-  echo   %~nx1 present - skip
-  exit /b 0
-)
-if not exist "%~dp1" mkdir "%~dp1" || exit /b 1
-set "part=%~1.part-%RANDOM%-%RANDOM%"
-if exist "%part%" exit /b 1
-echo   downloading %~nx1
-curl -fL --retry 2 -o "%part%" "%~2" || goto :incomplete
-call :checksize "%part%" "%~3" || goto :incomplete
-if exist "%~1" goto :incomplete
-move /-Y "%part%" "%~1" <nul >nul || goto :incomplete
-if exist "%part%" goto :incomplete
+:checkmodel
+if not exist "%~1" goto :needed
+if exist "%~1\" goto :needed
+call :checksize "%~1" "%~3" || goto :needed
+echo   %~nx1 present - skip
 exit /b 0
 
-:incomplete
-if exist "%part%" del /q "%part%"
-echo [ERROR] Could not install "%~1".
-exit /b 1
+:needed
+set "missing=1"
+echo [NEEDED] "%~1"
+echo   %~2
+exit /b 0
 
 :checksize
 set "bytes=%~z1"

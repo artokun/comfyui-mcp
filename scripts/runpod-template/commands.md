@@ -14,14 +14,20 @@ DIGEST=sha256:THE_APPROVED_DIGEST
 CUDA=13.0,13.1,13.2,13.3,13.4,13.5,13.6,13.7,13.8,13.9
 ```
 
-Check, then run:
+Use a new tag for a build without bundled weights. The example uses `1.18`.
+Image `1.17` contains SDXL. Set the [private test fixture variables](../../docker/runpod/README.md#release-the-official-image)
+in the test runner environment before starting the full and idle tests.
+The read-only plan skips fixture validation.
 
 ```bash
-node scripts/runpod-finish.mjs 1.17 --name "TEMPLATE NAME" --cuda-versions "$CUDA" --digest "$DIGEST" --check
-node scripts/runpod-finish.mjs 1.17 --name "TEMPLATE NAME" --cuda-versions "$CUDA" --digest "$DIGEST"
+node scripts/runpod-finish.mjs 1.18 --name "TEMPLATE NAME" --cuda-versions "$CUDA" --digest "$DIGEST" --check
+node scripts/runpod-finish.mjs 1.18 --name "TEMPLATE NAME" --cuda-versions "$CUDA" --digest "$DIGEST"
 ```
 
-Then paste the readme into the template on RunPod's website: `readme-1.17.md`, or `readme-1.17-without-app.md` while the desktop app cannot be downloaded.
+After deployment, update the RunPod template description. Use `readme-1.17.md` or
+`readme-1.17-without-app.md` as a starting point. Refresh the tested hardware
+and pricing, and tell users they can bring a model volume or download their
+chosen models in the panel. The new image has no bundled checkpoint.
 
 ## If something goes wrong
 

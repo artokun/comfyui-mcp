@@ -49,6 +49,13 @@ say "static checks on ${IMAGE}…"
 if drun '
   set -e
   CH="${COMFY_HOME:-/opt/ComfyUI}"
+  command -v rsync >/dev/null || { echo "rsync missing for custom node updates"; exit 1; }
+  [ ! -e /opt/ComfyUI-seed-models ] || { echo "legacy checkpoint layer present"; exit 1; }
+  for d in "$CH/models" /workspace/models; do
+    [ -d "$d" ] || continue
+    weight="$(find "$d" -type f \( -iname "*.safetensors" -o -iname "*.ckpt" -o -iname "*.gguf" -o -iname "*.pth" \) -print -quit)"
+    [ -z "$weight" ] || { echo "bundled model: $weight"; exit 1; }
+  done
   for f in "$CH/custom_nodes_seed/comfyui-mcp-panel/__init__.py" \
            "$CH/custom_nodes_seed/comfyui-mcp-panel/pyproject.toml" \
            "$CH/custom_nodes_seed/comfyui-mcp-panel/web/js/comfyui-mcp-panel.js" \
@@ -298,7 +305,12 @@ EOS
 else
   fail "boot 1 did not reach ComfyUI launch"
 fi
-if docker exec "cmcp-t1-$$" bash -c 'P=/usr/share/nginx/html/readme.html; grep -q "<!--step-->Starting ComfyUI<!--/step-->" $P && ! grep -q __POD_URL__ $P'; then
+if docker exec "cmcp-t1-$$" bash -c '
+  P=/usr/share/nginx/html/readme.html
+  grep -qF "<!--step-->Starting ComfyUI<!--/step-->" "$P" &&
+  grep -qF "connect https://&lt;pod-id&gt;-3000.proxy.runpod.net" "$P" &&
+  ! grep -q __POD_URL__ "$P"
+'; then
   pass "boot 1: the start page shows the current step and the connect command"
 else
   fail "boot 1: the start page was not updated by post_start.sh"

@@ -1,6 +1,7 @@
 import { getComfyUIBaseUrl, getComfyuiTargetGeneration } from "../config.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
 import { ComfyUIError, ValidationError } from "../utils/errors.js";
+import { updateInManager } from "./panel-version-step.js";
 
 /**
  * Trash / restore ComfyUI outputs through the comfyui-mcp-panel pack's Media
@@ -87,8 +88,8 @@ async function missingRoutesError(base: string): Promise<ComfyUIError> {
   }
   return new ComfyUIError(
     `${detail}This operation needs the comfyui-mcp-panel Media Manager routes. Check the ComfyUI URL and ` +
-      `update the panel to ${MEDIA_MIN_PANEL_VERSION}+ (ComfyUI-Manager, or git pull in ` +
-      `custom_nodes/comfyui-mcp-panel), then restart ComfyUI.`,
+      `${updateInManager(MEDIA_MIN_PANEL_VERSION)}. Or, if you use git, run git pull in the panel's folder in ` +
+      `custom_nodes. Then restart ComfyUI.`,
     "MEDIA_ROUTES_MISSING",
   );
 }

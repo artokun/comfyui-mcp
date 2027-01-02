@@ -253,10 +253,10 @@
         "secondTabText": "Send Back",
         "secondTabOffset": 80,
         "secondTabWidth": 65,
-        "models": [
+        "model_sources": [
           {
             "name": "ernie-image-prompt-enhancer.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/main/text_encoders/ernie-image-prompt-enhancer.safetensors",
+            "page": "https://huggingface.co/Comfy-Org/ERNIE-Image/blob/main/text_encoders/ernie-image-prompt-enhancer.safetensors",
             "directory": "text_encoders"
           }
         ],
@@ -441,10 +441,10 @@
           "widget_ue_connectable": {},
           "input_ue_unconnectable": {}
         },
-        "models": [
+        "model_sources": [
           {
             "name": "wan_2.1_vae.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors?download=true",
+            "page": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/vae/wan_2.1_vae.safetensors",
             "directory": "vae"
           }
         ]
@@ -570,10 +570,10 @@
         "secondTabText": "Send Back",
         "secondTabOffset": 80,
         "secondTabWidth": 65,
-        "models": [
+        "model_sources": [
           {
             "name": "ministral-3-3b.safetensors",
-            "url": "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/main/text_encoders/ministral-3-3b.safetensors",
+            "page": "https://huggingface.co/Comfy-Org/ERNIE-Image/blob/main/text_encoders/ministral-3-3b.safetensors",
             "directory": "text_encoders"
           }
         ],

@@ -1,0 +1,80 @@
+---
+title: "ComfyUI-MCP'yi bir uygulamayla kurun"
+description: "Mac, Windows ve Linux için küçük bir uygulama ComfyUI-MCP'yi kurar, Agent Panel'i ComfyUI'ye ekler ve ajanı çalışır durumda tutar."
+---
+
+_Yazan: [artokun](https://github.com/artokun) · 25 Aralık 2026_
+
+Agent Panel, ComfyUI'nin içinde yer alan bir sohbet penceresidir. Claude gibi bir yapay zekâ ajanından bir görsel, yeni bir iş akışı ya da açık olan iş akışınızda bir değişiklik istersiniz; o da işi sizin ComfyUI'nizde yapar. İkisini birbirine bağlayan program ComfyUI-MCP'dir.
+
+Eskiden kurulum için birkaç terminal komutu girmek ve bir terminal penceresini hep açık tutmak gerekiyordu. Artık bir uygulama ComfyUI-MCP'yi kuruyor, paneli ekliyor ve ajanı çalışır durumda tutuyor. Başlamadan önce bu bilgisayarda hazır bir yapay zekâ ajanı gerekir, örneğin oturumu açılmış Claude Code.
+
+## İndirmeden önce
+
+- **ComfyUI**, açık ve çalışır durumda.
+- **ComfyUI Manager**, yani ComfyUI'ye eklenti kuran araç. Uygulama paneli onunla ekler. ComfyUI'de Manager düğmesini görmüyorsanız [ComfyUI'nin yönergelerini](https://docs.comfy.org/manager/install) izleyin.
+- **Bu bilgisayarda hazır bir yapay zekâ ajanı.** Uygulama ücretsizdir ve zaten sahip olduğunuz ajanı kullanır. Claude için [Claude Code'u kurun](https://code.claude.com/docs/en/quickstart) ve Pro veya Max gibi kendi planınızla oturum açın. Bunun için terminal gerekebilir. Claude Code'da henüz oturum açmadıysanız uygulama bunu söyler ve siz oturum açınca kendiliğinden devam eder. Yapay zekâ modellerini kendi bilgisayarınızda çalıştıran ücretsiz bir program olan [Ollama](/blog/local-llms-comfyui) ile hesaba ihtiyacınız olmaz, ama önce bir model indirmeniz gerekir.
+
+## Uygulamayı indirin
+
+Mac, Windows veya Linux için **[ComfyUI MCP uygulamasını indirin](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)**. Sayfada her bilgisayar türü için bir dosya var.
+
+Agent Panel'in 1.3.0 veya daha yeni bir sürümü zaten kuruluysa oradaki **Bağlan** (**Connect**) düğmesine basın. Bu düğme uygulamayı açar, henüz yoksa indirmenize yardımcı olur.
+
+- **Mac:** macOS 13.5 veya daha yeni bir sürüm gerekir. Apple menüsünü açıp **Bu Mac Hakkında** (**About This Mac**) seçeneğine tıklayın. Çip Apple M1 veya daha yeniyse Apple silicon sürümünü, değilse Intel sürümünü seçin. Dosyayı açın ve uygulamayı Uygulamalar (Applications) klasörüne sürükleyin. Uygulama imzalıdır ve Apple'ın otomatik güvenlik denetiminden geçmiştir, bu yüzden Mac'inizin onu sorunsuz açması gerekir.
+- **Windows:** kurulum dosyasını çalıştırın. Uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de mavi bir SmartScreen uyarısı gösterebilir. Dosyayı yukarıdaki bağlantıdan indirdiyseniz önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız bunun yerine [terminali](#terminali-tercih-ediyorsanız) kullanın.
+- **Linux:** Ubuntu veya Debian'da `.deb` dosyasını seçin. Diğer sistemlerde AppImage'ı seçin, dosyanın Özellikler penceresini açın, program olarak çalışmasına izin verin ve dosyaya çift tıklayın. Hiçbir şey olmazsa `fuse3` paketini kurun. İki dosya da Ubuntu 22.04 üzerinde derlenir. AppImage'ı taşırsanız yeni yerinden bir kez açın; böylece paneldeki Bağlan düğmesi onu yeniden bulabilir.
+
+## Uygulamayı açtığınızda ne olur
+
+Uygulamanın penceresinin başlığı ComfyUI-MCP Agent şeklindedir.
+
+<Steps>
+  <Step title="ComfyUI-MCP'yi kurar">
+    İlk seferde bu işlem birkaç dakika sürer ve yaklaşık 1 GB disk alanı kullanır. ComfyUI-MCP'nin ihtiyaç duyduğu diğer programlar da içindedir.
+
+    <Frame><img src="/images/blog/app-1-setup.png" alt="Uygulamanın ilk ekranı: Let's get you connected (sizi bağlayalım); ComfyUI-MCP Agent indiriliyor" /></Frame>
+  </Step>
+  <Step title="Paneli ComfyUI'ye ekler">
+    ComfyUI'nizde Agent Panel yoksa uygulama onu ComfyUI Manager üzerinden ekler ve ComfyUI'yi yeniden başlatır. Bunu yapmadan önce size sorar ve kuyruğunuzdaki işlerin bitmesini bekler. ComfyUI tarayıcınızda zaten açıksa o sayfayı yenileyin.
+
+    <Frame><img src="/images/blog/app-3-add-panel.png" alt="Agent Panel'i ekleme ekranı; Add and restart (ekle ve yeniden başlat) düğmesi görünüyor" /></Frame>
+  </Step>
+  <Step title="ComfyUI'yi açarsınız">
+    **Open ComfyUI** (ComfyUI'yi aç) düğmesine basın, kenar çubuğundaki **ComfyUI-MCP** sekmesini açın ve ne istediğinizi söyleyin. Panelde **Bağlan** yazıyorsa ona basın. ComfyUI ilk açılışında **Şablonlar** penceresini gösterir. X ile kapatın; Agent Panel onun arkasındadır.
+
+    <Frame><img src="/images/blog/app-4-ready.png" alt="ComfyUI-MCP Agent hazır; Open ComfyUI düğmesi görünüyor" /></Frame>
+  </Step>
+</Steps>
+
+## Sonrasında
+
+Paneli kullandığınız sürece uygulamayı açık bırakın. Uygulamadan çıkarsanız ajan da durur. Simgesini Mac'te menü çubuğunda, Windows ve Linux'ta ise sistem tepsisinde, yani saatin yanındaki küçük simgelerin arasında bulursunuz. Simgenin üzerindeki renkli nokta durumu gösterir: çalışırken yeşil, kurulum sürerken mavi, sizden bir şey beklerken sarı, durduğunda kırmızı.
+
+**Agents** (ajanlar), kullanabileceğiniz yapay zekâ ajanlarını listeler. Hazır olan birini seçin, panel ona geçer. **Not set up here** (burada kurulumu yapılmamış) altındakiler, örneğin bu resimdeki ChatGPT veya Gemini, önce bir şey yapmanızı gerektirir. Birini seçtiğinizde uygulama ne gerektiğini gösterir: onu kurmak, oturum açmak veya bir anahtar eklemek gibi. **Codex** ve **ChatGPT**, ikisi de ChatGPT planınızı kullanır ve ikisi için de OpenAI'ın Codex programıyla bir kez oturum açmanız gerekir. Farkları şudur: Codex bu programı kullanmayı sürdürür, ChatGPT ise planınıza doğrudan bağlanır.
+
+<Frame><img src="/images/blog/app-agents.png" alt="Agents sekmesi: Claude seçili, Antigravity ve Ollama da hazır, diğer ajanlar Not set up here altında listeleniyor" /></Frame>
+
+**ComfyUI**, ajanın hangi ComfyUI'de çalışacağını seçtiğiniz yerdir. Çoğu kişi bunu **This computer** (bu bilgisayar) olarak bırakabilir. Sizinki başka bir bilgisayarda çalışıyorsa tarayıcınızda açmak için kullandığınız adresi ekleyin. Bu adres `https` ile başlıyorsa tarayıcınızın uygulamayla bir kez eşleştirilmesi gerekir. İlk seferde uygulamanın **Home** (ana sayfa) sekmesindeki **Open ComfyUI** (ComfyUI'yi aç) düğmesine basın; tarayıcı değiştirirseniz bunu yeniden yapın.
+
+**Settings** (ayarlar), uygulamayı güncellediğiniz veya uygulamadan çıktığınız yerdir. Bilgisayarı yeniden başlattıktan sonra uygulamanın kendiliğinden açılmasını istiyorsanız **Start when I log in** (oturum açtığımda başlat) kutusunu işaretleyin; başlangıçta kapalıdır. Bu resimde açıktır. ComfyUI-MCP'nin veya uygulamanın yeni bir sürümü çıktığında kurmak için **Update** (güncelle) düğmesine basın. ComfyUI-MCP'nin yeni sürümleri arka planda indirilir, her seferinde diskte yaklaşık 1 GB yer kaplar ve ajan meşgul değilken ya da uygulamanın bir sonraki açılışında kendiliğinden de kurulur.
+
+<Frame><img src="/images/blog/app-settings.png" alt="Settings sekmesi: oturum açıldığında başlatma, güncellemeler, sorunlar ve çıkış" /></Frame>
+
+## Bir şey takılırsa
+
+Bu, uygulamanın 0.1 sürümü. **Home** (ana sayfa) sekmesi neyin ters gittiğini söyler ve yeniden denemek için bir düğme sunar. Bu işe yaramazsa orada gördüğünüz mesajla birlikte [sorunu GitHub'da bildirin](https://github.com/artokun/comfyui-mcp/issues). Bunun için ücretsiz bir GitHub hesabı gerekir.
+
+Ajan daha önce çalışmaya başlamışsa **Settings** sekmesini de açın, **Show log** (günlüğü göster) düğmesine basın ve orada yazanları da ekleyin. Günlük, ajanın yaptıklarının kaydıdır.
+
+## Terminali tercih ediyorsanız
+
+Bu yöntem hâlâ geçerlidir ve aynı ajanı çalıştırır. [Node.js](https://nodejs.org) ve Agent Panel kurulu olmalı, terminal penceresini de açık bırakmalısınız:
+
+```bash
+npx -y comfyui-mcp@latest connect
+```
+
+Tüm adımlar [panel kılavuzunda](/tr/panel#kurulum) yer alıyor. ComfyUI'nin araçlarını panel yerine Claude Code'da veya başka bir yapay zekâ uygulamasında istiyorsanız bu uygulamaya ihtiyacınız yok. [Kurulum kılavuzunu](/tr/installation) izleyin.
+
+Comfy'nin de kendi ajanı var. [Aralarındaki farklara bakın](/tr/local-vs-comfy-cloud).

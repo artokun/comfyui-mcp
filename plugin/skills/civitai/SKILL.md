@@ -53,8 +53,9 @@ status pill at the top of the panel; panel 0.15.189 and older: Settings under
 **"Download this Civitai page for me"** (user pastes a URL)
 - Parse the `modelVersionId` from the URL if present; otherwise pass the model
   id from the URL to `action:"download_civitai"` (it resolves the latest version).
-  A raw `civitai.com/api/download/...` URL also works via `action:"download"`
-  with `CIVITAI_API_TOKEN` set.
+  Let the tool handle authentication. Keep tokens out of URLs.
+- On `MODEL_DOWNLOAD_BLOCKED`, report the refusal and stop. Do not retry with
+  another source, tool, or version.
 
 ## Optional: the official Civitai MCP (community surface)
 
@@ -78,7 +79,7 @@ asked.
 
 ## See also
 
-- `model-registry` for curated direct download URLs (HF + Civitai notes)
+- `model-registry` for publisher pages, filenames and target folders
 - `model-compatibility` for base-model / VAE / CLIP pairing (why a LoRA won't load)
 - `prompt-engineering` because Civitai image params are a prompt goldmine
 

@@ -6,7 +6,6 @@ rem Pack: ANIMA 1.0 (Anime Base)
 rem Run from your ComfyUI root (the folder containing custom_nodes\ and models\).
 if not exist "custom_nodes" ( echo [ERROR] Run from your ComfyUI root ^(custom_nodes\ not found^). & pause & exit /b 1 )
 where git >nul 2>&1 || ( echo [ERROR] git not found in PATH. & pause & exit /b 1 )
-where curl >nul 2>&1 || ( echo [ERROR] curl not found in PATH. & pause & exit /b 1 )
 rem Resolve the ComfyUI python: venv first, then portable embed, then PATH python.
 set "PY=%CD%\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%CD%\venv\Scripts\python.exe"
@@ -25,33 +24,36 @@ call :clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_cont
 call :clone "ComfyUI-Anima-LLLite" "https://github.com/kohya-ss/ComfyUI-Anima-LLLite"
 
 echo -------- models --------
-call :grab "models\diffusion_models\anima-base-v1.0.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors" 104857600 || goto :failed
-call :grab "models\text_encoders\qwen_3_06b_base.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors" 41943040 || goto :failed
-call :grab "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608 || goto :failed
-call :grab "models\controlnet\anima-lllite-inpainting-v1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-inpainting-v1.safetensors" 524288 || goto :failed
-call :grab "models\controlnet\anima-lllite-depth-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-depth-1.safetensors" 524288 || goto :failed
-call :grab "models\controlnet\anima-lllite-lineart-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-lineart-1.safetensors" 524288 || goto :failed
-call :grab "models\controlnet\anima-lllite-pose-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-pose-1.safetensors" 524288 || goto :failed
-call :grab "models\controlnet\anima-lllite-any-test-like-1-step2000.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/resolve/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-any-test-like-1-step2000.safetensors" 524288 || goto :failed
-call :grab "models\loras\anima-turbo-lora-v0.1.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-turbo-lora-v0.1.safetensors" 524288 || goto :failed
-call :grab "models\loras\anima-highres-aesthetic-boost.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors" 524288 || goto :failed
-call :grab "models\loras\anima-preview-3-masterpieces-v5.safetensors" "https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima-preview-3-masterpieces-v5.safetensors" 524288 || goto :failed
-call :grab "models\loras\anima_p3_rdbt_v0.29.b.122.safetensors" "https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima_p3_rdbt_v0.29.b.122.safetensors" 524288 || goto :failed
-call :grab "models\upscale_models\4x_foolhardy_Remacri.pth" "https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/cc321d560d74ac924feac463373b8fc4f59fee31/4x_foolhardy_Remacri.pth" 1048576 || goto :failed
-call :grab "models\upscale_models\4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576 || goto :failed
-call :grab "models\ultralytics\bbox\face_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov9c.pt" 1048576 || goto :failed
-call :grab "models\ultralytics\bbox\hand_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/hand_yolov9c.pt" 1048576 || goto :failed
-call :grab "models\ultralytics\bbox\Eyeful_v2-Paired.pt" "https://huggingface.co/adbrasi/wanlotest/resolve/bce047074cbc961801ef765186e4b0b091b9c8e1/Eyeful_v2-paired.pt" 1048576 || goto :failed
-call :grab "models\ultralytics\segm\ntd11_anime_nsfw_segm_v5-variant1.pt" "https://huggingface.co/adbrasi/wanlotest/resolve/bce047074cbc961801ef765186e4b0b091b9c8e1/ntd11_anime_nsfw_segm_v5-variant1.pt" 1048576 || goto :failed
-call :grab "models\ultralytics\segm\yolo11m-seg.pt" "https://huggingface.co/Ultralytics/YOLO11/resolve/main/yolo11m-seg.pt" 1048576 || goto :failed
-call :grab "models\sams\sam_vit_b_01ec64.pth" "https://huggingface.co/ybelkada/segment-anything/resolve/7790786db131bcdc639f24a915d9f2c331d843ee/checkpoints/sam_vit_b_01ec64.pth" 41943040 || goto :failed
+set "missing="
+call :checkmodel "models\diffusion_models\anima-base-v1.0.safetensors" "https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors" 104857600
+call :checkmodel "models\text_encoders\qwen_3_06b_base.safetensors" "https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors" 41943040
+call :checkmodel "models\vae\qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
+call :checkmodel "models\controlnet\anima-lllite-inpainting-v1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/blob/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-inpainting-v1.safetensors" 524288
+call :checkmodel "models\controlnet\anima-lllite-depth-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/blob/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-depth-1.safetensors" 524288
+call :checkmodel "models\controlnet\anima-lllite-lineart-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/blob/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-lineart-1.safetensors" 524288
+call :checkmodel "models\controlnet\anima-lllite-pose-1.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/blob/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-pose-1.safetensors" 524288
+call :checkmodel "models\controlnet\anima-lllite-any-test-like-1-step2000.safetensors" "https://huggingface.co/Comfy-Org/Anima-LLLite/blob/5b79999eead3359a3b888af05ae868d5abed34a2/model_patches/anima-lllite-any-test-like-1-step2000.safetensors" 524288
+call :checkmodel "models\loras\anima-turbo-lora-v0.1.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/blob/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-turbo-lora-v0.1.safetensors" 524288
+call :checkmodel "models\loras\anima-highres-aesthetic-boost.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/blob/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors" 524288
+call :checkmodel "models\loras\anima-preview-3-masterpieces-v5.safetensors" "https://huggingface.co/Kutches/Anim4/blob/42ca138165c9f53115212f678dc047d3880fc422/anima-preview-3-masterpieces-v5.safetensors" 524288
+call :checkmodel "models\loras\anima_p3_rdbt_v0.29.b.122.safetensors" "https://huggingface.co/Kutches/Anim4/blob/42ca138165c9f53115212f678dc047d3880fc422/anima_p3_rdbt_v0.29.b.122.safetensors" 524288
+call :checkmodel "models\upscale_models\4x_foolhardy_Remacri.pth" "https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/blob/cc321d560d74ac924feac463373b8fc4f59fee31/4x_foolhardy_Remacri.pth" 1048576
+call :checkmodel "models\upscale_models\4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/blob/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
+call :checkmodel "models\ultralytics\bbox\face_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/blob/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov9c.pt" 1048576
+call :checkmodel "models\ultralytics\bbox\hand_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/blob/53cc19de382014514d9d4038601d261a7faa9b7b/hand_yolov9c.pt" 1048576
+call :checkmodel "models\ultralytics\bbox\Eyeful_v2-Paired.pt" "https://huggingface.co/adbrasi/wanlotest/blob/bce047074cbc961801ef765186e4b0b091b9c8e1/Eyeful_v2-paired.pt" 1048576
+call :checkmodel "models\ultralytics\segm\ntd11_anime_nsfw_segm_v5-variant1.pt" "https://huggingface.co/adbrasi/wanlotest/blob/bce047074cbc961801ef765186e4b0b091b9c8e1/ntd11_anime_nsfw_segm_v5-variant1.pt" 1048576
+call :checkmodel "models\ultralytics\segm\yolo11m-seg.pt" "https://huggingface.co/Ultralytics/YOLO11/blob/main/yolo11m-seg.pt" 1048576
+call :checkmodel "models\sams\sam_vit_b_01ec64.pth" "https://huggingface.co/ybelkada/segment-anything/blob/7790786db131bcdc639f24a915d9f2c331d843ee/checkpoints/sam_vit_b_01ec64.pth" 41943040
+if defined missing goto :missing
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause
 exit /b 0
 
-:failed
-echo [ERROR] Model installation failed. Check the message above and run the installer again.
+:missing
+echo [INCOMPLETE] Review the file pages above. This script does not download weights.
+echo In ComfyUI-MCP run apply_manifest with {"pack":"anima"}, then rerun this script.
 pause
 exit /b 1
 
@@ -63,27 +65,18 @@ if not exist "custom_nodes\%~1" (
 ) else ( echo   %~1 present - skip )
 goto :eof
 
-:grab
-if exist "%~1" (
-  call :checksize "%~1" "%~3" || exit /b 1
-  echo   %~nx1 present - skip
-  exit /b 0
-)
-if not exist "%~dp1" mkdir "%~dp1" || exit /b 1
-set "part=%~1.part-%RANDOM%-%RANDOM%"
-if exist "%part%" exit /b 1
-echo   downloading %~nx1
-curl -fL --retry 2 -o "%part%" "%~2" || goto :incomplete
-call :checksize "%part%" "%~3" || goto :incomplete
-if exist "%~1" goto :incomplete
-move /-Y "%part%" "%~1" <nul >nul || goto :incomplete
-if exist "%part%" goto :incomplete
+:checkmodel
+if not exist "%~1" goto :needed
+if exist "%~1\" goto :needed
+call :checksize "%~1" "%~3" || goto :needed
+echo   %~nx1 present - skip
 exit /b 0
 
-:incomplete
-if exist "%part%" del /q "%part%"
-echo [ERROR] Could not install "%~1".
-exit /b 1
+:needed
+set "missing=1"
+echo [NEEDED] "%~1"
+echo   %~2
+exit /b 0
 
 :checksize
 set "bytes=%~z1"

@@ -290,7 +290,7 @@ describe("resolveCandidates", () => {
     expect(byName["flux1-dev-fp8_e4m3fn.safetensors"]!.precision).toBe("fp8");
     expect(byName["flux1-dev-fp8_e4m3fn.safetensors"]!.fit).toBe("fits");
     expect(byName["flux1-dev-fp8_e4m3fn.safetensors"]!.source).toBe("huggingface");
-    expect(byName["flux1-dev-fp8_e4m3fn.safetensors"]!.url).toContain("huggingface.co/org/flux/resolve/main/");
+    expect(byName["flux1-dev-fp8_e4m3fn.safetensors"]!.url).toContain("huggingface.co/org/flux/blob/main/");
   });
 
   it("flags that a GGUF pick needs the loader pack", async () => {
