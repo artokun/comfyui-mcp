@@ -16,11 +16,17 @@ import { networkInterfaces } from "node:os";
 import { isLoopbackHost, isOwnHostAddress } from "../config.js";
 import { knownAddresses, lookUp } from "./host-addresses.js";
 
-/** Loopback-URL locality test (127.0.0.1 / localhost / [::1], any port, with
- *  or without a path suffix like /v1). ONE regex for every backend in the
- *  handoff so the locality rule can't drift between providers. */
-export function isLoopbackServerUrl(host: string): boolean {
-  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(host);
+/** Loopback-URL locality test (127/8, localhost, [::1], and IPv4-mapped IPv6),
+ *  for explicit HTTP(S) URLs with any port or path. */
+export function isLoopbackServerUrl(address: string): boolean {
+  if (!/^https?:\/\//i.test(address)) return false;
+  try {
+    const host = bare(new URL(address).hostname);
+    // Keep wildcard bind addresses outside this loopback-only URL gate.
+    return host !== "0.0.0.0" && host !== "::" && isLoopback(host);
+  } catch {
+    return false;
+  }
 }
 
 /** 172.16.0.0/12, where Docker and WSL number their virtual networks. A server there may
@@ -37,8 +43,19 @@ function nameToLookUp(url: URL): string | undefined {
 }
 const bare = (host: string): string => host.replace(/^\[|\]$/g, "");
 
-/** Debian and Ubuntu give a computer's own name 127.0.1.1. */
-const isLoopback = (host: string): boolean => isLoopbackHost(host) || (isIP(host) === 4 && host.startsWith("127."));
+/** Debian and Ubuntu give a computer's own name 127.0.1.1. IPv4-mapped IPv6
+ *  addresses route to the same IPv4 host and need the same locality treatment. */
+const isLoopback = (host: string): boolean => {
+  const value = bare(host).toLowerCase();
+  if (isLoopbackHost(value) || (isIP(value) === 4 && value.startsWith("127."))) return true;
+  if (isIP(value) !== 6 || !value.startsWith("::ffff:")) return false;
+  const mapped = value.slice("::ffff:".length);
+  if (isIP(mapped) === 4) return mapped.startsWith("127.");
+  const halves = mapped.split(":");
+  if (halves.length !== 2 || halves.some((part) => !/^[\da-f]{1,4}$/.test(part))) return false;
+  const first = Number.parseInt(halves[0], 16);
+  return first >>> 8 === 127;
+};
 const isHere = (host: string): boolean => isLoopback(host) || isOwnHostAddress(host);
 
 /** Looks up the names in these addresses, so that sameComputer() knows them. */
