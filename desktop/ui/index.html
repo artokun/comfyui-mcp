@@ -16,7 +16,7 @@
   <main>
     <section id="home" role="tabpanel" aria-labelledby="tab-home">
       <h1></h1>
-      <p></p>
+      <p><span></span><time></time></p>
       <button id="more" class="link" hidden></button>
       <progress max="100" hidden></progress>
       <ol id="steps">
@@ -30,11 +30,40 @@
       <h1>ComfyUI</h1>
       <p>The one ComfyUI-MCP Agent works in.</p>
       <ul></ul>
+      <div class="line"><span>Another ComfyUI</span><button id="add-place">Add</button></div>
+      <div id="pods" hidden>
+        <div id="no-key" class="line"><span>Runpod<small>Add your Runpod key to start and stop pods here.</small></span><button id="add-key">Add key</button></div>
+        <div id="has-key" class="line"><span></span><button id="change-key" class="quiet">Change</button><button id="remove-key" class="quiet">Remove</button></div>
+        <small id="key-note" role="status"></small>
+      </div>
+    </section>
+    <section id="add-view" aria-labelledby="add-title" hidden>
+      <div class="top"><button class="back quiet" aria-label="Back to ComfyUI"><svg viewBox="0 0 16 16"><path d="M10 3.500L5.500 8l4.500 4.500"/></svg></button><h1 id="add-title">Add a ComfyUI</h1></div>
       <form>
-        <label for="url">Add another</label>
+        <label for="url">Its address</label>
         <div><input id="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8188" aria-describedby="url-error" /><button>Add</button></div>
         <small id="url-error" role="alert" hidden>That isn't an address. Try one like http://192.168.1.20:8188.</small>
       </form>
+      <div id="other-pods"><h2>On your Runpod account</h2><ul></ul><button id="all-pods" class="link" hidden></button></div>
+    </section>
+    <section id="key-view" aria-labelledby="key-title" hidden>
+      <div class="top"><button class="back quiet" aria-label="Back to ComfyUI"><svg viewBox="0 0 16 16"><path d="M10 3.500L5.500 8l4.500 4.500"/></svg></button><h1 id="key-title">Add your Runpod key</h1></div>
+      <form id="key-form">
+        <ol>
+          <li>Open <button type="button" id="key-page" class="link">Runpod's key page</button> and create an API key.</li>
+          <li>Choose Restricted, with read and write access to pods and nothing else.</li>
+          <li>Copy the key and paste it here.</li>
+        </ol>
+        <label for="pod-key">Runpod API key</label>
+        <input id="pod-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="key-error" />
+        <small id="key-error" role="alert"></small>
+        <div class="actions"><button class="main">Save and check</button></div>
+      </form>
+    </section>
+    <section id="log-view" aria-labelledby="log-title" hidden>
+      <div class="top"><button class="back quiet" aria-label="Back to ComfyUI"><svg viewBox="0 0 16 16"><path d="M10 3.500L5.500 8l4.500 4.500"/></svg></button><h1 id="log-title"></h1><button id="log-pause">Pause</button><button id="log-copy">Copy</button></div>
+      <small id="log-note" role="status"></small>
+      <pre id="log-text" tabindex="0" aria-label="Log"></pre>
     </section>
     <section id="agents" role="tabpanel" aria-labelledby="tab-agents" hidden>
       <h1>Agents</h1>

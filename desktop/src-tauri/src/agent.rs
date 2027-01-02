@@ -206,6 +206,16 @@ impl Paths {
         serde_json::from_str(reader.join().ok()?.lines().last()?).ok()
     }
 
+    /// Whether this version can start and stop pods. Asking it would start a server in
+    /// versions that don't know the word, so look for the part itself.
+    pub fn has_pods(&self) -> bool { self.agent().join("node_modules/comfyui-mcp/dist/services/pods-command.js").is_file() }
+
+    /// Starts the command that manages Runpod pods. It ends when its input closes.
+    pub fn pods(&self) -> std::io::Result<Child> {
+        self.command(&self.node).arg(Self::entry(&self.agent())).arg("pods").current_dir(&self.data)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+    }
+
     /// `chosen` is the agent picked in this app and when, so the panel follows it once.
     pub fn start(&self, url: &str, chosen: Option<(&str, u64)>, token: &str) -> Result<Child, String> {
         // Each start begins a new log, but what the app itself noted stays.
@@ -392,7 +402,7 @@ pub enum Port { Free, Bridge, Other }
 pub fn bridge_port_owner() -> Port {
     if !agent_listening() { return Port::Free; }
     // The console says so; bridges without one still only speak WebSocket.
-    if bridge_comfy().is_some() { return Port::Bridge; }
+    if bridge_status().is_some() { return Port::Bridge; }
     match http().get(&format!("http://127.0.0.1:{}/", bridge_port())).call() {
         Err(ureq::Error::Status(426, _)) => Port::Bridge,
         _ if !agent_listening() => Port::Free,
@@ -400,11 +410,12 @@ pub fn bridge_port_owner() -> Port {
     }
 }
 
-/// The ComfyUI the running bridge works in. A page that connects can change it.
-pub fn bridge_comfy() -> Option<String> {
+/// The ComfyUI the running bridge works in, which a page that connects can change, and
+/// whether its Agent panel is connected. Bridges before 1.3.0 don't say the second.
+pub fn bridge_status() -> Option<(String, Option<bool>)> {
     let v = get_json(&console(), "/api/status")?;
     if v["bridge_port"].as_u64() != Some(bridge_port().into()) { return None; }
-    clean_url(v["comfyui_url"].as_str()?)
+    Some((clean_url(v["comfyui_url"].as_str()?)?, v["panel_connected"].as_bool()))
 }
 
 const PAIRING: &str = "cmcp-pair=";
@@ -472,6 +483,12 @@ pub fn check_comfy(url: &str) -> Comfy {
 }
 
 pub fn comfy_answers(url: &str) -> bool { get_comfy(url, "/system_stats").is_some_and(|v| v["system"].is_object()) }
+
+/// How many jobs ComfyUI is running and has waiting, or None when it doesn't say.
+pub fn comfy_jobs(url: &str) -> Option<(usize, usize)> {
+    let v = get_comfy(url, "/queue")?;
+    Some((v["queue_running"].as_array()?.len(), v["queue_pending"].as_array()?.len()))
+}
 
 /// Whether an address is on this network, which macOS only lets an app use once the
 /// person allows it.

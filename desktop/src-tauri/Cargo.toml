@@ -1,6 +1,6 @@
 [package]
 name = "comfyui-mcp-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "Runs the ComfyUI MCP agent on your computer"
 license = "MIT"
 edition = "2021"

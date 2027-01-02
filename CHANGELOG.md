@@ -6,6 +6,11 @@ All notable changes to this project are documented here. This project adheres to
 
 ## [1.3.4] - 2026-12-29
 
+### Desktop app
+
+#### Changed
+- The app can start and stop RunPod pods when the bridge supports it. It asks before stopping a pod without persistent storage, even during startup. (#3177)
+
 ### MCP
 
 #### Changed
