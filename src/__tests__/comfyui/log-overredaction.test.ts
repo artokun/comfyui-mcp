@@ -47,6 +47,18 @@ describe("a log keeps its paths and module names (#1223)", () => {
     ["module-not-found", "  - .VRGDG_LTXLoopingSampler: ModuleNotFoundError: No module named 'ComfyUI-LTXVideo'"],
     ["output dir", "[VRGDG] Created 12 placeholder text file(s) in /basedir/output/VRGDG_TEMP/TextFiles"],
     ["windows path", "C:/Users/artokun/comfy/custom_nodes/ComfyUI-AnimateDiff-Evolved/nodes.py"],
+    [
+      "windows backslash custom-node traceback",
+      '  File "D:\\ComfyUI\\custom_nodes\\ComfyUI-SeedVR2-VideoUpscaler-with-TensorRT\\src\\distorch2\\distorch_2.py", line 41, in patched_load_models_gpu',
+    ],
+    [
+      "windows backslash custom-node IMPORT FAILED path",
+      "[INFO]    0.0 seconds (IMPORT FAILED): D:\\ComfyUI\\custom_nodes\\ComfyUI-VideoHelperSuite",
+    ],
+    [
+      "JSON-escaped windows backslash path",
+      '"D:\\\\ComfyUI\\\\custom_nodes\\\\ComfyUI-SeedVR2-VideoUpscaler-with-TensorRT\\\\src\\\\distorch2\\\\distorch_2.py"',
+    ],
     ["model filename", "loading model sd_xl_base_1.0.safetensors from checkpoints"],
     // DIGIT-LED names. Found by mutation: a letters-then-digits rule reads `4x`
     // as a blob, so the most common upscale filenames in any ComfyUI log would
@@ -97,6 +109,26 @@ describe("credential shapes are still redacted (#1223)", () => {
     const out = one(`GET /basedir/custom_nodes/${HF}/x.py`);
     expect(out).not.toContain(HF);
     expect(out).toContain("custom_nodes");
+  });
+
+  it("still redacts an unknown token embedded in a Windows backslash path", () => {
+    const token = "QNhK3xVmZp0RtLwYc7BdEf9Gs2Ju";
+    const out = one(`File "D:\\custom_nodes\\${token}\\x.py"`);
+    expect(out).not.toContain(token);
+    expect(out).toContain("custom_nodes");
+    expect(out).toContain("redacted");
+  });
+
+  it("does not mistake a JSON \\n escape for a Windows path segment", () => {
+    const out = one('"hello\\nComfyUI-SeedVR2-VideoUpscaler-with-TensorRT"');
+    expect(out).toContain("redacted");
+  });
+
+  it("does not mistake paired JSON \\n escapes around a hyphenated secret for a Windows path", () => {
+    const secret = "secret-token-part-one-two-three";
+    const out = one(`"line1\\n${secret}\\nline2"`);
+    expect(out).not.toContain(secret);
+    expect(out).toContain("redacted");
   });
 
   // SEPARATED blobs — the ones that actually exercise the per-part word test.
