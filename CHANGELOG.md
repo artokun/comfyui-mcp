@@ -11,6 +11,7 @@ All notable changes to this project are documented here. This project adheres to
 #### Changed
 - Choose Hugging Face file pages in `download_model` or install a pack with `apply_manifest`. Standalone installers list missing weights and their destinations for review.
 - Operators can restrict model sources by Hugging Face repository, Civitai version or file URL with `COMFYUI_MCP_MODEL_POLICY_FILE`. Downloads, resumes and remote installs check the list before transfer. Use panel 1.3.3 or newer for the same checks on the ComfyUI host. (#3215)
+- The desktop app can use `comfyui-mcp pods` to manage existing RunPod pods. The bridge keeps the key and shortens remote addresses in the desktop pairing log. (#3178)
 
 ### RunPod image
 
