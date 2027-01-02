@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Validate every model URL in every pack manifest WITHOUT downloading the file:
+// Validate the model behind each source page WITHOUT downloading the file.
+// Build first to use the same URL handling and policy as apply_manifest.
 //  - the link resolves (HTTP 200 via HEAD, or 206 via a 1-byte ranged GET)
 //  - Content-Length falls in a sane band for the model type (folder), so a dead
 //    link returning a small HTML error page is caught as "too small".
@@ -14,6 +15,7 @@ import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { category, minimumModelBytes } from "./model-size.mjs";
+import { assertModelDownloadAllowed, resolveModelDownloadUrl } from "../dist/services/model-download-policy.js";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -68,12 +70,13 @@ async function fetchRetry(url, opts) {
   throw lastErr ?? new Error("request failed");
 }
 
-async function probe(url) {
+async function probe(page) {
   try {
+    const url = resolveModelDownloadUrl(page);
+    assertModelDownloadAllowed(page, url);
     const r = await fetchRetry(url, { method: "HEAD", redirect: "follow" });
-    // A 401 or 403 can mean the repository has been disabled. The
-    // generated installers are anonymous, so require a working public GET
-    // if the HEAD request is denied.
+    // The public pack catalog requires files available without credentials.
+    // Some repositories reject HEAD while supporting a ranged GET.
     const len = r.headers.get("content-length");
     if (r.ok && len) return { ok: true, status: r.status, size: Number(len) };
     // Fallback: a 1-byte ranged GET yields the total via Content-Range, no download.

@@ -15,17 +15,17 @@ custom_nodes:
 
 models:
   # --- Diffusion models (Comfy-Org official Ideogram-4 repo) ---
-  - url: https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_fp8_scaled.safetensors?download=true
+  - url: https://huggingface.co/Comfy-Org/Ideogram-4/blob/main/diffusion_models/ideogram4_fp8_scaled.safetensors
     local_path: diffusion_models/ideogram4_fp8_scaled.safetensors
-  - url: https://huggingface.co/Comfy-Org/Ideogram-4/resolve/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors?download=true
+  - url: https://huggingface.co/Comfy-Org/Ideogram-4/blob/main/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors
     local_path: diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors
 
   # --- Text encoders ---
-  - url: https://huggingface.co/Comfy-Org/gemma-4/resolve/63d0f7c476756b88910170c1df75e2384ea1af31/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors
+  - url: https://huggingface.co/Comfy-Org/gemma-4/blob/63d0f7c476756b88910170c1df75e2384ea1af31/text_encoders/gemma4_e4b_it_fp8_scaled.safetensors
     local_path: text_encoders/gemma4_e4b_it_fp8_scaled.safetensors
-  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/blob/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_8b_fp8_scaled.safetensors
     local_path: text_encoders/qwen3vl_8b_fp8_scaled.safetensors
 
   # --- VAE ---
-  - url: https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Flux-2-Dev/blob/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors
     local_path: vae/flux2-vae.safetensors

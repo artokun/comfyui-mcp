@@ -25,12 +25,14 @@ packs/<name>/
 
 ## Installing a pack
 
-- **From a Claude session (MCP-native, idempotent):**
-  `apply_manifest --path packs/<name>/manifest.yaml` (requires `COMFYUI_PATH`).
-  It installs the custom nodes and downloads the models, skipping anything
-  already present.
-- **One-click for non-MCP users:** run `packs/<name>/install-windows.bat` (or
-  `install-runpod.sh`) from a ComfyUI root. Then load the pack's `workflow.json`.
+- Review the file pages and destinations in the manifest. When the user requests
+  a bundled pack, use `apply_manifest({ pack: "<name>" })`. ComfyUI-MCP checks
+  model sources against the download policy. Report `MODEL_DOWNLOAD_BLOCKED`
+  and stop the affected transfer, without retrying via other sources.
+- The standalone `install-windows.bat` and `install-runpod.sh` scripts set up
+  nodes and Python dependencies in the ComfyUI root. They check local weights,
+  list missing file pages and destinations, and exit incomplete until the
+  weights are present. Rerun after installation, then load `workflow.json`.
 - After install, check the pack's `pack.yaml` `notes`/`post_install` for
   model-specific gotchas (VRAM tiers, SageAttention/Triton, dtype fixes, etc.).
 
@@ -40,14 +42,17 @@ Two sources of ground truth, in order of preference:
 
 1. **An upstream installer** (`*-MODELS-NODES_INSTALL.bat` / `.sh`). Parse its
    download lines (`curl`/`wget`/`:grab`, `%HF%`/`$HF` expansion, VRAM-tier
-   menus) into `manifest.yaml` `models[]` (use `local_path` relative to
-   `models/`) and its `git clone`s into `custom_nodes[]`. Reconcile against the
+   menus) into upstream file pages in `manifest.yaml` `models[]`. Use `local_path`
+   relative to `models/` and put git sources in `custom_nodes[]`. Reconcile against the
    workflow, which is the source of truth for which models the graph uses.
 2. **A workflow alone** (no installer). Extract every model filename from the
    workflow's `widgets_values`, then resolve each to its canonical Hugging Face
-   `resolve/main` URL and **verify it's live** (the CI URL check will too). Never
+   `/blob/<revision>/<path>` file page and **verify it's live**. Never
    invent a URL. Flag what you can't resolve. Leave user-supplied assets
    (input images/videos, user LoRAs) out of `models[]` and note them instead.
+
+Use `properties.model_sources[].page` for optional discovery hints in exported
+workflows. ComfyUI treats `properties.models[].url` as a binary download target.
 
 Then `npm run packs:gen` (writes the `.bat`/`.sh`), and validate:
 `npm run packs:validate` (schema), `npm run packs:check-urls` (every model URL

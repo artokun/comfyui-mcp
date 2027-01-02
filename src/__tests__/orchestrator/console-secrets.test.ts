@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 // The write path can be made to LAND but be unverifiable, so the endpoint's
 // three-valued handling is testable: `unknown` is not a success.
@@ -84,6 +86,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 import { startPanelConsoleHttpServer, type PanelConsoleHttpServer } from "../../orchestrator/panel-console-http.js";
+import { forgetModelServer, modelServerKey, modelServerKeysPath, noteModelServerKey, resetModelServerKeysForTests } from "../../services/model-server-keys.js";
 import { DEFAULT_PANEL_BRIDGE_PORT } from "../../services/bridge-ports.js";
 
 const TOKEN = "test-console-token";
@@ -396,4 +399,43 @@ describe("console /api/secrets", () => {
     expect(r.status).toBe(400);
     await r.text().catch(() => {});
   }, 5000);
+
+  it("has an entry for each Ollama server that asks for a key, and says when the key is wrong", async () => {
+    resetModelServerKeysForTests();
+    const locked = createServer((req, res) => {
+      const ok = req.headers.authorization === "Bearer right-made-up";
+      res.writeHead(ok ? 200 : 401).end(ok ? '{"data":[{"id":"chat"}]}' : "{}");
+    });
+    await new Promise<void>((done) => locked.listen(0, "127.0.0.1", done));
+    const server = `http://127.0.0.1:${(locked.address() as AddressInfo).port}`;
+    const slot = `ollama:${server}`;
+    const entry = async () => (await (await fetch(`${base()}/api/secrets?token=${TOKEN}`)).json()).slots.find((s: any) => s.id === slot);
+    const post = async (body: object) => {
+      const r = await fetch(`${base()}/api/secrets?token=${TOKEN}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slot, ...body }) });
+      return [r.status, await r.json()] as const;
+    };
+    try {
+      expect(await entry()).toBeUndefined();
+      noteModelServerKey(server, "missing");
+      expect(await entry()).toMatchObject({ label: `Ollama · ${new URL(server).host}`, set: false, state: "missing" });
+      expect(await post({ value: "wrong-made-up" })).toMatchObject([200, { ok: true, masked: "wron…-up", state: "refused" }]);
+      expect(await post({ value: "right-made-up" })).toMatchObject([200, { ok: true, state: "accepted" }]);
+      expect(await entry()).toMatchObject({ set: true, masked: "righ…-up", state: "accepted" });
+      for (const page of ["api/secrets", "credentials"]) {
+        expect(await (await fetch(`${base()}/${page}?token=${TOKEN}`)).text(), page).not.toContain("right-made-up");
+      }
+      expect(await (await fetch(`${base()}/credentials?token=${TOKEN}`)).text()).toContain(slot);
+      expect((await post({ value: "two\nlines" }))[0]).toBe(400);
+      expect(modelServerKey(server)).toBe("right-made-up");
+      expect(existsSync(envPath)).toBe(false); // not in the file that the agent programs inherit
+      expect(await post({ clear: true })).toMatchObject([200, { ok: true, cleared: true }]);
+      expect(await entry()).toMatchObject({ set: false, state: "missing" });
+      forgetModelServer(server);
+      expect(await entry()).toBeUndefined();
+    } finally {
+      await new Promise((done) => locked.close(done));
+      rmSync(modelServerKeysPath(), { force: true });
+      resetModelServerKeysForTests();
+    }
+  });
 });

@@ -1,0 +1,67 @@
+---
+title: "Calliope：在 ComfyUI 里制作短片"
+description: "Benji 的故事转视频应用 Calliope，现在可以在 ComfyUI 的对话旁边打开。智能体负责写故事、剧本和镜头，渲染什么由你决定。"
+---
+
+_作者：[artokun](https://github.com/artokun) · 2026 年 12 月 25 日_
+
+现在你可以在 ComfyUI 里制作短片了。[Agent Panel](/zh/panel) 是一个把 AI 智能体放进 ComfyUI 侧边栏的扩展，而故事转视频应用 Calliope 就在它的对话旁边打开。智能体负责写，渲染什么由你决定。
+
+举个例子。这次的请求是做一部名为《The Last Lamp》的短片：年迈的灯塔看守人 Mara 捡到一封装在瓶子里的信，信上的日期是明天。智能体写了三个故事节拍（故事的主要节点）、一份两场戏的剧本，以及用来生成 Mara 图片的提示词。
+
+提示词写到了 Mara 的辫子、外套和挂在脖子上的黄铜钥匙，但请求和提示词都没有说这是一位女性。智能体在总结里指出提示词没有写明性别，并建议在生成之前补上。图片是在没有补上的情况下生成的，结果画出来的是一位老先生。
+
+随后，智能体列出了不相符的地方，重新写了一份提示词，写明 Mara 是女性，并在保存的角色描述里加上了“woman”（女性）。
+
+<Frame caption="上方：新的提示词。下方：第一张图片，画面中是一名男性。">
+  <img src="/images/blog/calliope-mara.webp" alt="检查窗口：新提示词写明两个视角是同一位女性，而附上的第一张图片里是一位穿藏青色外套的老先生" />
+</Frame>
+
+<Frame caption="Calliope 在画布上方打开，智能体就在旁边">
+  <img src="/images/blog/calliope-story.webp" alt="Calliope 中《The Last Lamp》的 Story（故事）页面，左侧面板里是 ComfyUI-MCP 智能体" />
+</Frame>
+
+## Calliope 是什么
+
+[Calliope](https://github.com/benjiyaya/Calliope) 是 [Benji's AI Playground](https://www.youtube.com/@benjisaiplayground) 频道主理人 Benji 开发的故事转视频应用。一个项目会经过四个阶段：故事、素材、剧本和视频。Calliope 把角色、场景地点和镜头放在一起管理，并用 ComfyUI 工作流来渲染。片段都完成后，可以导出成一部完整的影片。
+
+Calliope 也可以作为独立应用运行。在 Agent Panel 1.2 或更新版本中，它会在画布上方打开，面板里的智能体可以直接在其中工作。
+
+## 分工
+
+**智能体负责写。** 它可以起草故事和剧本，设置角色和镜头，添加工作流，还可以查看完成的图片和片段来做检查。你也可以在 Calliope 的页面上自己编辑故事、剧本和镜头。
+
+**你负责渲染。** 在 Calliope 里，智能体不能自行启动渲染。它填好提示词后，会弹出一个窗口，让你阅读、修改提示词，再点击 **Generate**（生成）或 **Cancel**（取消）。
+
+<Frame caption="提示词已经准备好。在你点击 Generate 之前，什么都不会渲染。">
+  <img src="/images/blog/calliope-review.webp" alt="标题为“Review the prompt and the references, then generate”（检查提示词和参考图，然后生成）的窗口，里面有 Mara 的提示词，以及 Cancel 和 Generate 按钮" />
+</Frame>
+
+点击 **Generate** 之前请先读一遍提示词，视频尤其如此，因为渲染一次可能要很久。
+
+**智能体还会告诉你它想改哪里。** 瓶子那场戏渲染完后，智能体说 Mara 的脸、辫子和衣服在各帧之间保持一致。它还说，瓶子上的纸看起来像酒标，如果本意是漂流瓶里的信，这会削弱故事。它建议在提示词里加一句：一封卷起来的手写信，封在玻璃瓶内，瓶身上没有标签。
+
+<Frame caption="智能体对瓶子镜头的点评。影片目前还是草稿。">
+  <img src="/images/blog/calliope-look.webp" alt="智能体对一个已完成镜头的点评，旁边是 Calliope 的 Projects（项目）页面，上面有《The Last Lamp》" />
+</Frame>
+
+## 试一试
+
+你需要最新版本的 [Agent Panel](https://registry.comfy.org/nodes/comfyui-agent-panel)，以及最新版本的 [ComfyUI-MCP](https://www.npmjs.com/package/comfyui-mcp)，后者是把智能体连接到 ComfyUI 的程序。如果两个都没有，[应用](/zh/blog/desktop-app)会帮你全部装好。智能体使用你的 Claude、ChatGPT 或 Gemini 套餐，也可以通过 Ollama 使用本地模型。
+
+1. 在 ComfyUI 中打开**设置**（Settings），选择 **Comfy MCP Agent**，找到**功能**（Features），然后开启**显示 Calliope**（Show Calliope）。它默认是关闭的。如果找不到这一项，说明你的面板版本低于 1.2。请[在 ComfyUI Manager 里](/zh/panel#设置)更新。
+2. 在面板的工具栏中打开 **Calliope**，点击**安装 Calliope**（Install Calliope）。它会显示每个步骤，完成后自动打开。
+3. Calliope 一开始没有任何工作流。让智能体从自带的示例中添加一个，并告诉你需要哪些模型文件。这些示例用 Krea 2 生成图片，用 MiniMax H3 生成视频。你也可以添加自己的工作流。
+4. 先提一个小要求：“做一部关于灯塔看守人的短片，主角是一位名叫 Mara 的老妇人。写三个故事节拍和一份两场戏的剧本，然后准备好她的图片，由我来生成。”
+
+要把片段导出成一部影片，运行 Calliope 的电脑上还需要安装 [ffmpeg](https://ffmpeg.org/download.html)。
+
+## 谢谢你，Benji
+
+Calliope 是 Benji 的作品，并且是开源的。面板安装的版本是[一个 fork](https://github.com/artokun/Calliope/tree/panel-embed)，加入了让它能在对话旁边运行的部分。Calliope 的 About（关于）页面有 Benji 的频道、Discord、X 和 GitHub 链接。如果 Calliope 在面板里出了问题，请[反馈给面板项目](https://github.com/artokun/comfyui-mcp-panel/issues)。如果你用它做出了影片，记得给 Benji 看看。
+
+<Frame>
+  <img src="/images/blog/calliope-about.webp" alt="Calliope 的 About 页面，上面有 Benji 的 YouTube、Discord、X 和 GitHub 链接" />
+</Frame>
+
+Comfy 也有自家的智能体。[看看两者有何不同](/zh/local-vs-comfy-cloud)。

@@ -659,7 +659,7 @@ export const TOOL_DOC_EXAMPLES: Readonly<Record<string, ToolDocEntry>> = {
         ask: "Get that one.",
         args: {
           action: "download",
-          url: "https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/flux1-schnell.safetensors",
+          url: "https://huggingface.co/black-forest-labs/FLUX.1-schnell/blob/main/flux1-schnell.safetensors",
           target_subfolder: "checkpoints",
         },
         returns:

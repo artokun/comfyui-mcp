@@ -1,3 +1,4 @@
+import { assertModelDownloadAllowed } from "./model-download-policy.js";
 import { extname } from "node:path";
 import { getComfyUIBaseUrl } from "../config.js";
 import { comfyuiFetch } from "../comfyui/fetch.js";
@@ -351,6 +352,7 @@ export async function downloadModelViaPack(
 ): Promise<PackDownloadResult> {
   const { base, signal } = opts;
   if (signal?.aborted) throw aborted();
+  assertModelDownloadAllowed(opts.requestUrl);
   const segments = opts.targetSubfolder.split(/[/\\]+/).filter(Boolean);
   const [folder, ...rest] = segments;
   const row = { ...opts.progress, downloaded: 0, total: 0, bytes_per_sec: 0 };

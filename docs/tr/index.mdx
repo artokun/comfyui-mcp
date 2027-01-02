@@ -1,16 +1,14 @@
 ---
-title: "ComfyUI MCP"
+title: "ComfyUI-MCP"
 description: "ComfyUI için yerel öncelikli, ajanlar için tasarlanmış kontrol düzlemi — doğal dille görsel, video ve ses üreten, iş akışları oluşturup çalıştıran, modelleri ve özel düğümleri yöneten bir MCP sunucusu + Claude Code eklentisi. Yerel, uzak ya da Comfy Cloud."
 icon: "house"
 ---
 
-**ComfyUI MCP**, [ComfyUI](https://github.com/comfyanonymous/ComfyUI) için **yerel öncelikli,
-ajanlar için tasarlanmış bir kontrol düzlemidir** — bir [MCP](https://modelcontextprotocol.io)
-sunucusu ve Claude Code eklentisi. Yapay zekâ asistanınızı çalışan bir ComfyUI örneğine —
-**yerel**, **uzak** ya da **[Comfy Cloud](https://cloud.comfy.org)** — bağlar; böylece görsel,
-video ve ses üretebilir, iş akışlarını çalıştırıp oluşturabilir, modelleri ve özel düğümleri
-yönetebilir ve sunucuyu denetleyebilirsiniz — hepsi doğal dille. İnce bir istem-görsel köprüsü
-değil; ComfyUI'yi sizin yerinize işleten tam bir ajan.
+ComfyUI'de kendi yapay zekânızı kullanın: tuvalinizin yanında, açık olan iş akışını kuran ve değiştiren bir sohbet. Claude, ChatGPT veya Gemini planınızla ya da kendi bilgisayarınızdaki bir modelle çalışır.
+
+Bağımsız, açık kaynaklı bir proje. Comfy Org tarafından yapılmamıştır.
+
+{/* video: launch film */}
 
 <Frame caption="Ajan paneli ComfyUI'yi baştan sona sürüyor — yerelde neyin kurulu olduğunu okuyor, grafiği bağlıyor, VRAM'i boşaltıyor ve işlemeyi çalıştırıyor">
   <video
@@ -24,6 +22,30 @@ değil; ComfyUI'yi sizin yerinize işleten tam bir ajan.
     src="../videos/comfyui-mcp-demo.mp4"
   />
 </Frame>
+
+## Başlarken
+
+Önce [ComfyUI](https://www.comfy.org/download) çalışıyor olmalı ve bu bilgisayarda hazır bir yapay zekâ ajanı bulunmalı, örneğin oturumu açılmış Claude Code.
+
+<Steps>
+  <Step title="Uygulamayı indirin">
+    [Mac, Windows veya Linux için ComfyUI MCP uygulamasını indirin](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest) ve açın.
+  </Step>
+  <Step title="ComfyUI'yi açın">
+    Agent Panel henüz yoksa uygulamada **Add and restart** (Ekle ve yeniden başlat) düğmesine basın. Ardından **Open ComfyUI** (ComfyUI'yi aç) düğmesine basın, kenar çubuğundaki **ComfyUI-MCP** sekmesini açın ve ne istediğinizi söyleyin. ComfyUI ilk açılışında **Şablonlar** penceresini gösterir. X ile kapatın; Agent Panel onun arkasındadır.
+  </Step>
+</Steps>
+
+[Her adımı resimlerle görün](/tr/blog/desktop-app). Claude Code veya başka bir MCP istemcisinde mi çalışıyorsunuz? Hızlı başlangıçla başlayın.
+
+**Windows'ta:** uygulama ve kurulum dosyası imzalı, ancak bu sürüm yeniyken Windows yine de bir uyarı gösterebilir. Gösterirse önce **Ek bilgi** (**More info**), sonra **Yine de çalıştır** (**Run anyway**) seçeneğine tıklayın. Bazı antivirüs programları uygulamayı engelleyebilir. Sizinki engelliyorsa veya uyarıyı geçmek istemiyorsanız [bunun yerine terminali kullanın](/tr/blog/desktop-app#terminali-tercih-ediyorsanız).
+
+**ComfyUI-MCP**, [ComfyUI](https://github.com/comfyanonymous/ComfyUI) için **yerel öncelikli,
+ajanlar için tasarlanmış bir kontrol düzlemidir** — bir [MCP](https://modelcontextprotocol.io)
+sunucusu ve Claude Code eklentisi. Yapay zekâ asistanınızı çalışan bir ComfyUI örneğine —
+**yerel**, **uzak** ya da **[Comfy Cloud](https://cloud.comfy.org)** — bağlar; böylece görsel,
+video ve ses üretebilir, iş akışlarını çalıştırıp oluşturabilir, modelleri ve özel düğümleri
+yönetebilir ve sunucuyu denetleyebilirsiniz — hepsi doğal dille.
 
 <CardGroup cols={2}>
   <Card title="Hızlı başlangıç" icon="rocket" href="/docs/tr/quickstart">
@@ -39,6 +61,15 @@ değil; ComfyUI'yi sizin yerinize işleten tam bir ajan.
     Ortam değişkenleri, taşıma katmanları, token'lar ve uzak hedefleme.
   </Card>
 </CardGroup>
+
+## Farkı ne
+
+- **Yapay zekâyı siz seçersiniz.** Claude, ChatGPT veya Gemini planınızı, bir API anahtarını ya da kendi bilgisayarınızdaki bir modeli kullanın.
+- **Açık olan iş akışınızda çalışır.** Ajanınız siz izlerken tuvale düğüm ekler, düğümleri bağlar ve değiştirir.
+- **Neyin kalacağına siz karar verirsiniz.** 1.2 sürümünden itibaren her istekten sonra neyin değiştiğini görürsünüz. Koru (Keep) veya Geri dön (Go back) düğmesine basın.
+- **ComfyUI'niz başka bir yerde olabilir.** Ağınızdaki birine veya Runpod pod'u gibi kiralık bir bilgisayara bağlanın.
+
+Comfy'nin kendi ajan araçları var ve size daha uygun olabilir. [Karşılaştırın](/tr/local-vs-comfy-cloud).
 
 ## Neler yapabilirsiniz
 
@@ -78,7 +109,7 @@ değil; ComfyUI'yi sizin yerinize işleten tam bir ajan.
 `comfyui-mcp`, **yerel** ve **uzak** ComfyUI için topluluk MCP'sidir — birincil hedefi budur
 (Mac/Linux/Windows kurulumları, RunPod, VPS, LAN vb.).
 
-**Comfy Cloud** kullanıcıları için Comfy-Org, Comfy ekibi tarafından sürdürülen ve Comfy Cloud üzerinde çalışan [resmî ajan araçlarını](https://docs.comfy.org/agent-tools) sunuyor — Comfy Cloud MCP (herkese açık beta) ve Comfy In-App Agent (özel alfa). GPU'nuz yoksa ya da hiç kurulum yapmak istemiyorsanız onu kullanın ([yan yana karşılaştırma](/docs/local-vs-comfy-cloud)). `comfyui-mcp` ayrıca bir topluluk bulut kipi (`COMFYUI_API_KEY`) içerir; böylece tek bir MCP, tek bir yapılandırmadan üç dağıtım biçiminin hepsini hedefleyebilir — çalışma düzeninize hangisi uyuyorsa onu seçin.
+Comfy Org'un kendi [ajan araçları](https://docs.comfy.org/agent-tools) var: Comfy MCP ve Comfy Agent. İkisi de Comfy Cloud ile ve birçok bilgisayarda ComfyUI ile çalışır. [ComfyUI-MCP ile karşılaştırın](/tr/local-vs-comfy-cloud). `comfyui-mcp` de `COMFYUI_API_KEY` ile Comfy Cloud'u kullanabilir.
 
 ---
 

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listAgents } from "../../orchestrator/list-agents.js";
-import type { BackendStartOptions, NeutralTurn } from "../../orchestrator/agent-backend.js";
+import type { BackendStartOptions, NeededModel, NeutralTurn } from "../../orchestrator/agent-backend.js";
 import { OllamaBackend } from "../../orchestrator/ollama-backend.js";
 import { unloadOllamaForRender, warmOllama } from "../../services/ollama-vram.js";
 import { setAgentSettings } from "../../services/panel-settings.js";
@@ -18,7 +18,7 @@ let home: string;
 async function localServer(): Promise<number> {
   const server = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
-    const known: Record<string, string> = { "/api/tags": '{"models":[{"name":"m"}]}', "/v1/models": '{"data":[]}' };
+    const known: Record<string, string> = { "/api/tags": '{"models":[{"name":"m","size":2000000000}]}', "/v1/models": '{"data":[]}' };
     res.statusCode = known[req.url ?? ""] ? 200 : 404;
     res.end(known[req.url ?? ""] ?? "{}");
   });
@@ -83,7 +83,12 @@ describe("the Ollama chat", () => {
 
   it("keeps the address it was given", () => {
     vi.stubEnv("OLLAMA_HOST", "other:1");
-    expect(host({ host: "https://openrouter.ai/api/v1/" })).toBe("https://openrouter.ai/api/v1");
+    expect(host({ api: "openai", host: "https://openrouter.ai/api/v1/" })).toBe("https://openrouter.ai/api/v1");
+  });
+
+  it.each(["", "/"])("asks Ollama's own API at the root when the address ends in /v1%s", async (end) => {
+    const backend = new OllamaBackend({ api: "ollama", host: `http://127.0.0.1:${await localServer()}/v1${end}` });
+    expect((await backend.listModels()).map((m) => m.id)).toContain("m");
   });
 
   it("frees both models for a render after a switch from one to the other", async () => {
@@ -151,5 +156,61 @@ describe("the Ollama chat", () => {
     for await (const _event of new OllamaBackend({ host: address, model, ...deps }).run({ channel: channel() } as BackendStartOptions));
     expect(await warmOllama({ address, model, comfyuiUrl: "http://127.0.0.1:8188", forceRemote: false })).toBe(true);
     expect(sent).toEqual({ "/api/chat": expected, "/api/generate": expected });
+  });
+});
+
+describe("a server that asks for a key", () => {
+  const backend = (host: string, api: "ollama" | "openai", apiKey?: string) => new OllamaBackend({ host, api, apiKey, keyPerServer: true, historyDir: home, connectToolClients: async () => ({}) });
+  it("is told apart from one that can't be reached, with or without a key", async () => {
+    vi.stubGlobal("fetch", (async () => new Response("{}", { status: 401 })) as typeof fetch);
+    await expect(backend("http://gpu-box:8000/v1", "openai").prepare()).rejects.toMatchObject({ needsKey: { address: "http://gpu-box:8000/v1", refused: false } });
+    await expect(backend("http://gpu-box:8000/v1", "openai", "made-up").prepare()).rejects.toMatchObject({ needsKey: { refused: true } });
+    await expect(backend("http://gpu-box:8000", "ollama").prepare()).rejects.toMatchObject({ needsKey: { refused: false } });
+    const other = new OllamaBackend({ host: "http://gpu-box:8000/v1", api: "openai", historyDir: home, connectToolClients: async () => ({}) });
+    await expect(other.prepare()).rejects.toThrow("not reachable or rejected the key");
+  });
+
+  it("ends a turn with the same, when the key stops working in the middle of a chat", async () => {
+    let asked = 0;
+    vi.stubGlobal("fetch", (async () => (asked++ ? new Response("{}", { status: 403 }) : Response.json({ data: [] }))) as typeof fetch);
+    async function* channel(): AsyncGenerator<NeutralTurn> {
+      yield { text: "hello" } as NeutralTurn;
+    }
+    const events = [];
+    for await (const ev of backend("http://gpu-box:8000/v1", "openai", "made-up").run({ channel: channel() } as BackendStartOptions)) events.push(ev);
+    expect(events.find((ev) => ev.type === "error")).toMatchObject({ needsKey: { address: "http://gpu-box:8000/v1", refused: true } });
+  });
+});
+
+describe("on Auto", () => {
+  const backend = (autoModel: () => Promise<string | NeededModel | undefined>) =>
+    new OllamaBackend({ host: "http://gpu-box:11434", model: "before:1b", autoModel, historyDir: home, connectToolClients: async () => ({}) });
+  const asked: string[] = [];
+  beforeEach(() => {
+    asked.length = 0;
+    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
+      if (init?.body) asked.push(`${new URL(url).pathname} ${(JSON.parse(String(init.body)) as { model?: string }).model}`);
+      if (url.endsWith("/api/version")) return Response.json({ version: "0.40.25" });
+      return new Response(`${JSON.stringify({ message: { role: "assistant", content: "hello" }, done: true })}\n`);
+    }) as typeof fetch);
+  });
+  async function* channel(): AsyncGenerator<NeutralTurn> {
+    yield { text: "hello" } as NeutralTurn;
+  }
+
+  it("asks no model for an answer when Auto may load none, and says which one there is", async () => {
+    const needsModel = { address: "http://gpu-box:11434", model: "large:32b", size: 35e9, only: true };
+    await expect(backend(async () => needsModel).prepare()).rejects.toMatchObject({ needsModel });
+    expect(asked).toEqual([]);
+  });
+
+  it("starts with the model that the server has now", async () => {
+    // Claude's default comes along when the person picked nothing.
+    const run = backend(async () => "small:3b").run({ channel: channel(), model: "claude-opus-5-6" } as BackendStartOptions);
+    for await (const _event of run);
+    expect(asked.filter((a) => a.startsWith("/api/chat"))).toEqual(["/api/chat small:3b"]);
+    asked.length = 0;
+    for await (const _event of backend(async () => undefined).run({ channel: channel() } as BackendStartOptions));
+    expect(asked.filter((a) => a.startsWith("/api/chat"))).toEqual(["/api/chat before:1b"]);
   });
 });

@@ -12,7 +12,6 @@ import { CTX } from "./runpod-release.mjs";
 
 const GPU_IDLE_BELOW = 5; // GPU_BUSY_PERCENT in idle_watch.py
 const MARKER = "/workspace/cmcp-pod-test";
-const DOWNLOAD = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors";
 
 /** Someone at a real terminal: a shell on its own pty that gets a key every 20 s. */
 const typist = (seconds) => `
@@ -159,7 +158,7 @@ export function idleProof(t, browser) {
         await detached("python3", "-c", typist(2 * limitMs / 1000 + 60));
         await staysUp("typing in a terminal", "terminals");
 
-        await detached("curl", "-sL", "--limit-rate", "3M", "--max-time", String(2 * limitMs / 1000 + 60), "-o", "/dev/null", DOWNLOAD);
+        await t.startFixtureTransfer(`curl -q -fs --proto '=https' --config - --limit-rate 3M --max-time ${2 * limitMs / 1000 + 60} -o /dev/null`);
         await staysUp("a long download", "network");
 
         await setLimit(0);

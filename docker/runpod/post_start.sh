@@ -41,7 +41,6 @@ log() { echo "[comfyui-mcp/post_start] $*"; }
 
 # ---- Config (override via pod Environment) ----------------------------------
 COMFY_HOME="${COMFY_HOME:-/opt/ComfyUI}"               # BAKED ComfyUI (image)
-SEED_MODELS="${SEED_MODELS:-/opt/ComfyUI-seed-models}" # baked spotcheck model(s)
 WORKSPACE="${WORKSPACE:-/workspace}"                   # network volume (USER DATA)
 COMFY_PORT="${COMFY_PORT:-3001}"                        # nginx :3000 -> here
 COMFY_NETWORK_MODE="${COMFY_NETWORK_MODE:-personal_cloud}"
@@ -174,29 +173,6 @@ for sub in checkpoints configs loras vae text_encoders clip diffusion_models \
            sams ultralytics ultralytics/bbox ultralytics/segm; do
   mkdir -p "${MODELS_DIR}/${sub}"
 done
-
-# -----------------------------------------------------------------------------
-# 2. Spotcheck model — first-boot only. If the SDXL checkpoint isn't on the
-#    volume yet and a baked copy exists, copy it so it's visible AND persists.
-#    (BAKE_SPOTCHECK_MODEL=0 builds omit the baked copy → this is a no-op.)
-# -----------------------------------------------------------------------------
-if [ ! -f "${MODELS_DIR}/checkpoints/sd_xl_base_1.0.safetensors" ] \
-   && ls "${SEED_MODELS}"/*.safetensors >/dev/null 2>&1; then
-  # Guard: the copy is ~7 GB. On a small/nearly-full volume it fills the disk and
-  # everything AFTER it (panel seed, node installs) degrades into 0-byte files.
-  # The spotcheck model is a convenience — skip it rather than poison the volume.
-  SEED_MODELS_MB="$(du -sm "${SEED_MODELS}" 2>/dev/null | awk '{print $1}')"
-  WS_FREE_MB="$(free_mb "${WORKSPACE}")"
-  if [ -n "${WS_FREE_MB}" ] && [ -n "${SEED_MODELS_MB}" ] \
-     && [ "${WS_FREE_MB}" -lt "$((SEED_MODELS_MB + 2048))" ] 2>/dev/null; then
-    log "SKIP spotcheck model: needs ~${SEED_MODELS_MB} MB (+2 GB headroom) but only ${WS_FREE_MB} MB free on ${WORKSPACE}."
-  else
-    log "first boot: copying baked spotcheck model(s) into models/checkpoints…"
-    cp -n "${SEED_MODELS}"/*.safetensors "${MODELS_DIR}/checkpoints/" \
-      && log "spotcheck model in place." \
-      || log "WARN: spotcheck copy failed (continuing)."
-  fi
-fi
 
 # -----------------------------------------------------------------------------
 # 3. Manager remote-install gate. The RUNNING ComfyUI reads its Manager config

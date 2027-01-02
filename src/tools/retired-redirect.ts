@@ -163,6 +163,8 @@ function inspect(server: McpServer): SdkShape {
  * first `server.tool()`, so there is nothing to capture before then — and BEFORE
  * `server.connect()`, so no request can arrive mid-swap.
  *
+ * `finish` sees every result of a registered tool and may add to it.
+ *
  * Throws `RetiredRedirectUnavailableError` if any assumption about the SDK fails, or if
  * the installed wrapper cannot be shown to actually answer. Production callers should
  * prefer {@link tryInstallRetiredNameRedirect}, which logs instead — see its comment
@@ -171,7 +173,10 @@ function inspect(server: McpServer): SdkShape {
  * Async only because of the self-test at the end, which drives the installed handler
  * once. Nothing is in flight yet at that point: this runs before `server.connect()`.
  */
-export async function installRetiredNameRedirect(server: McpServer): Promise<void> {
+export async function installRetiredNameRedirect(
+  server: McpServer,
+  finish: (result: ServerResult) => ServerResult = (result) => result,
+): Promise<void> {
   const { handlers, original, registered } = inspect(server);
 
   server.server.setRequestHandler(
@@ -207,7 +212,7 @@ export async function installRetiredNameRedirect(server: McpServer): Promise<voi
       // argument validation, disabled tools, task augmentation, output-schema
       // validation, and its own "Tool <name> not found" for a name the ledger does not
       // know. A made-up name is NOT a retired name and must not be told it was.
-      return (await original(request, extra)) as ServerResult;
+      return finish((await original(request, extra)) as ServerResult);
     },
   );
 
@@ -305,9 +310,12 @@ export async function installRetiredNameRedirect(server: McpServer): Promise<voi
  * they reach an operator, not a model. That is the residual cost of not bricking
  * startup, and it is why the cap — not the log — is what actually holds the guarantee.
  */
-export async function tryInstallRetiredNameRedirect(server: McpServer): Promise<boolean> {
+export async function tryInstallRetiredNameRedirect(
+  server: McpServer,
+  finish?: (result: ServerResult) => ServerResult,
+): Promise<boolean> {
   try {
-    await installRetiredNameRedirect(server);
+    await installRetiredNameRedirect(server, finish);
     return true;
   } catch (err) {
     logger.error(

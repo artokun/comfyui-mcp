@@ -14,6 +14,7 @@
  * `enqueue_workflow` + polling job status (`queue` action:"status").
  */
 
+import { assertModelDownloadAllowed, resolveModelDownloadUrl } from "./model-download-policy.js";
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { extname, basename, dirname, join, resolve } from "node:path";
@@ -447,6 +448,10 @@ export async function startDownloadJob(
   /** Optional explicit model-root directory already known from list_paths (#2499). */
   modelRoot?: string,
 ): Promise<Entry> {
+  // Check before reusing a job or contacting a remote host, including
+  // restart adoption. A file page and its payload share a single job.
+  url = resolveModelDownloadUrl(url);
+  assertModelDownloadAllowed(url);
   // Identity depends on mode. LOCAL: resolve the canonical on-disk destination
   // with the SAME resolver the write uses (throws on an invalid filename/subfolder
   // — surfaced immediately, matching downloadModel's own rejection — and keys by

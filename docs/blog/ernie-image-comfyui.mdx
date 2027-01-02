@@ -10,7 +10,7 @@ keywords:
   - ERNIE vs Z-Image
   - Baidu ERNIE Image
   - open source AI image model
-verified: 2026-12-21
+verified: 2026-12-29
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · ernie · image · ComfyUI · model highlight_
@@ -30,8 +30,7 @@ the fastest way to get it running — a one-command install with
 instead of hand-downloading GGUFs and untangling a contaminated installer.
 
 > **TL;DR — one-command setup.** Install comfyui-mcp, apply the `ernie` pack
-> (`apply_manifest --path packs/ernie/manifest.yaml`, or run the generated
-> `install-windows.bat` / `install-runpod.sh`), and drive the graph from your own
+> using `apply_manifest` with `{"pack":"ernie"}`, and drive the graph from your own
 > Claude session via the Panel. Jump to [Install](#install-ernie-image-in-comfyui).
 
 ## What is ERNIE-Image?
@@ -118,8 +117,8 @@ and drop the files into the right folders.
 | `flux2-vae.safetensors` (VAE) | `models/vae/` |
 | `4x-ClearRealityV1.pth` (upscaler) | `models/upscale_models/` |
 
-(Canonical weights live in the official **Comfy-Org/ERNIE-Image** HF repo, Apache-2.0,
-with the same filenames as the third-party mirror.)
+The manifest points to **unsloth/ERNIE-Image-Turbo-GGUF** for the quantized
+model and **Comfy-Org/ERNIE-Image** for the encoder and prompt enhancer.
 
 ### A real-world install gotcha
 
@@ -145,21 +144,18 @@ text-to-image pipeline, use `ernie-txt2img`.
 
 ### The fast way — comfyui-mcp + the Panel
 
-Untangling that installer by hand is exactly the busywork the
-[comfyui-mcp](https://github.com/artokun/comfyui-mcp) **`ernie` pack** removes. One
-declarative manifest installs the custom nodes (ComfyUI-GGUF, rgthree, KJNodes,
-essentials, RES4LYF, and friends) and pulls every model to the correct folder —
-every file it downloads is one the graph loads — and the same manifest drives both an
-MCP-native install and the generated double-click scripts:
+For the full graph, ask ComfyUI-MCP to run `apply_manifest` with `{"pack":"ernie"}`. Review the source
+pages in [the manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/ernie/manifest.yaml).
+MCP checks the configured download policy before fetching missing models.
+Wait for pending downloads to finish before restarting ComfyUI.
 
-```bash
-# MCP-native (from a Claude Code session, with COMFYUI_PATH set)
-apply_manifest --path packs/ernie/manifest.yaml
-
-# or one-click
-packs/ernie/install-windows.bat      # Windows
-packs/ernie/install-runpod.sh        # RunPod / Linux
-```
+**Standalone setup.** Run the pack's `install-windows.bat` or `install-runpod.sh`
+with your ComfyUI root as the working directory. The script installs eight node
+packages and their dependencies, including `librosa`, then checks the nine
+model paths.
+The script leaves downloads to MCP. For missing or undersized files, it prints
+the file pages and exits with `[INCOMPLETE]`. Use `apply_manifest` or supply
+the listed files yourself, then rerun the script.
 
 Then load `packs/ernie/workflow.json`. Because the pack ships with the
 [plugin](../plugin), your **own Claude session can drive the live graph through the

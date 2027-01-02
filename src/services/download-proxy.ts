@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { platform } from "node:os";
 import { promisify } from "node:util";
 import { EnvHttpProxyAgent, ProxyAgent, type Dispatcher } from "undici";
-import { assertHostResolvesSafe, isBlockedHost } from "./workflow-url.js";
+import { assertHostResolvesSafe, isLocalHost } from "./workflow-url.js";
 import { logger } from "../utils/logger.js";
 
 export type DownloadRoute = "direct" | "proxied";
@@ -68,7 +68,7 @@ function normalizedHost(hostname: string): string {
  * not inherit a model-download proxy merely because the two requests share this
  * process, and a corporate proxy must not become an SSRF path to private hosts. */
 export function isDirectLocalHost(hostname: string): boolean {
-  return isBlockedHost(normalizedHost(hostname));
+  return isLocalHost(normalizedHost(hostname));
 }
 
 /** Only a target proven public may use a configured proxy. A DNS failure is
@@ -80,7 +80,7 @@ async function shouldBypassProxy(url: URL): Promise<boolean> {
   if (isDirectLocalHost(host)) return true;
   if (isIP(host) !== 0) return false;
   try {
-    await assertHostResolvesSafe(host, PROXY_DNS_CHECK_TIMEOUT_MS);
+    await assertHostResolvesSafe(host, PROXY_DNS_CHECK_TIMEOUT_MS, isLocalHost);
     return false;
   } catch (error) {
     logger.debug("Could not prove that a model-download host is public; using a direct route.", {

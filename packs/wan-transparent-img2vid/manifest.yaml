@@ -20,27 +20,27 @@ custom_nodes:
 
 models:
   # --- VAE (ULTRA installer) ---
-  - url: https://huggingface.co/Comfy-Org/Wan-2.1/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan-2.1/blob/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
     local_path: vae/wan_2.1_vae.safetensors
 
   # --- Text encoder (ULTRA installer) ---
-  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
+  - url: https://huggingface.co/city96/umt5-xxl-encoder-gguf/blob/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_S.gguf
     local_path: text_encoders/umt5-xxl-encoder-Q5_K_S.gguf
 
   # --- WAN 2.2 I2V UNets, Q8_0 (the quant the workflow pins; ULTRA installer) ---
-  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/blob/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf
     local_path: unet/Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf
-  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_S.gguf
+  - url: https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/blob/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_S.gguf
     local_path: unet/Wan2.2-I2V-A14B-LowNoise-Q4_K_S.gguf
 
   # --- WAN 2.2 Lightning I2V 4-step LoRAs (ULTRA installer) ---
-  - url: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors
     local_path: loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors
-  - url: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors
+  - url: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors
     local_path: loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors
 
   # --- Transparency matting model (NOT in the ULTRA installer) ---
   # BiRefNetRMBG node selects "BiRefNet_toonout"; ComfyUI-RMBG stores BiRefNet weights in models/RMBG/BiRefNet/.
   # The node auto-downloads this on first run, but it is included here for an offline-complete install.
-  - url: https://huggingface.co/1038lab/BiRefNet/resolve/main/BiRefNet_toonout.safetensors
+  - url: https://huggingface.co/1038lab/BiRefNet/blob/main/BiRefNet_toonout.safetensors
     local_path: RMBG/BiRefNet/BiRefNet_toonout.safetensors

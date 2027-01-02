@@ -566,7 +566,7 @@ class QueueMonitorImpl {
       // Ride the same auth as HTTP (COMFYUI_AUTH_* + Cloudflare Access service
       // token) on the WS handshake, so the watchdog reaches a ComfyUI behind a
       // proxy / CF Access. undefined when unauth'd → identical to `new WebSocket(url)`.
-      const authHeaders = getComfyUIAuthHeaders();
+      const authHeaders = getComfyUIAuthHeaders(this.wsUrl());
       ws = new LoopbackWebSocket(
         this.wsUrl(),
         Object.keys(authHeaders).length ? { headers: authHeaders } : undefined,

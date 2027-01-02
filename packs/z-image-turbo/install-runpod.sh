@@ -19,30 +19,18 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-model_ready() { # regular file with at least the expected minimum size
-  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
-}
-grab() ( # relpath url minimum_bytes
-  if [ -e "$1" ]; then
-    if ! model_ready "$1" "$3"; then
-      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
-      exit 1
-    fi
+check_model() { # relpath source_page minimum_bytes
+  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then
     echo "  $(basename "$1") present - skip"
-    exit 0
+    return
   fi
-  mkdir -p "$(dirname "$1")"
-  echo "  downloading $(basename "$1")"
-  part=$(mktemp "$1.part.XXXXXXXX")
-  trap 'rm -f -- "$part"' EXIT
-  curl -fL --retry 2 -o "$part" "$2"
-  if ! model_ready "$part" "$3"; then
-    echo "[ERROR] Download for $1 is too small to be a model." >&2
-    exit 1
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
   fi
-  mv -n "$part" "$1"
-  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
-)
+  echo "[NEEDED] $1"
+  echo "  $2"
+  missing=1
+}
 
 echo "-------- custom nodes --------"
 clone "ComfyUI-GGUF" "https://github.com/city96/ComfyUI-GGUF"
@@ -59,11 +47,17 @@ clone "ComfyUI-Detail-Daemon" "https://github.com/Jonseed/ComfyUI-Detail-Daemon"
 clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_controlnet_aux"
 
 echo "-------- models --------"
-grab "models/unet/z_image_turbo-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/resolve/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf" 83886080
-grab "models/text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf" 41943040
-grab "models/vae/z-image-ae.safetensors" "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors" 8388608
-grab "models/model_patches/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors" "https://huggingface.co/BlackStone-Yu/Z-Image-Turbo-GGUF/resolve/f20ffd95694b03c7ec70dc7650cebcc738816463/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors" 262144
-grab "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
-grab "models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576
+missing=0
+check_model "models/unet/z_image_turbo-Q8_0.gguf" "https://huggingface.co/unsloth/Z-Image-Turbo-GGUF/blob/b40f712c569ecfff42f2307dcc43399ae1d71318/z-image-turbo-Q8_0.gguf" 83886080
+check_model "models/text_encoders/Qwen3-4B-UD-Q6_K_XL.gguf" "https://huggingface.co/unsloth/Qwen3-4B-GGUF/blob/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-UD-Q6_K_XL.gguf" 41943040
+check_model "models/vae/z-image-ae.safetensors" "https://huggingface.co/Comfy-Org/Z-Image-Turbo/blob/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors" 8388608
+check_model "models/model_patches/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors" "https://huggingface.co/BlackStone-Yu/Z-Image-Turbo-GGUF/blob/f20ffd95694b03c7ec70dc7650cebcc738816463/Z-Image-Turbo-Fun-Controlnet-Union-fp8-e5m2.safetensors" 262144
+check_model "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/blob/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
+check_model "models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/blob/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/upscale_models/RealESRGAN_x4plus_anime_6B.pth" 1048576
+if [ "$missing" -ne 0 ]; then
+  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2
+  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"z-image-turbo"}, then rerun this script.' >&2
+  exit 1
+fi
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

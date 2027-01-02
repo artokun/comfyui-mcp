@@ -124,8 +124,13 @@ still-active pin in that case, and its `note` says exactly this.
   `.comfyui-agent-panel.bak-0.11.28` in `custom_nodes` is *also* served as a web
   extension, and a dot-prefixed name wins by sort order, so the browser may be
   loading the old panel no matter what the disk says. Nothing can be verified
-  until it's gone. Tell the user to move it **out of** `custom_nodes` (not only
-  rename it) and hard-refresh the ComfyUI tab, then re-run Step 1.
+  until it's gone. Tell the user to close ComfyUI, rename the copy they don't
+  need so that its name ends in `.disabled` (no other new name helps; if one is
+  only a link to the other, rename the link), start ComfyUI again and
+  hard-refresh the ComfyUI tab, then re-run Step 1.
+- **Switched off**: the only panel is a folder whose name ends in `.disabled`.
+  Nothing is installed over it. If the user wants the panel back, they remove
+  `.disabled` from the name and restart ComfyUI.
 - **Unreadable pin**: `~/.comfyui-mcp/panel-settings.json` exists but couldn't be
   parsed, so we cannot prove the user *isn't* pinned, and we refuse to move them
   on a guess. Ask them to fix or delete that file (or set

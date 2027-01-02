@@ -493,7 +493,7 @@ describe("compact mode over a real MCP client/server pair", () => {
       expect(text).not.toMatch(/call panel_graph_outline DIRECTLY/);
       // The sidebar fallback carries its condition — the pi backend has no MCP
       // client, so "the Agent tab has these tools" is not true everywhere.
-      expect(text).toMatch(/on a backend that has ComfyUI tools/);
+      expect(text).toMatch(/"ComfyUI-MCP" tab in the ComfyUI sidebar \("Agent" in panels up to 1\.2\.2\), on a backend that has ComfyUI tools/);
       // The bare unknown-name path must not also fire — "Did you mean" here would
       // offer a same-server near-miss for a name that was never a same-server tool.
       expect(text).not.toContain("Did you mean");

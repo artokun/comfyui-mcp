@@ -1,134 +1,61 @@
 ---
-title: "Local vs. Comfy Cloud agent"
-description: "Comfy-Org's In-App Agent and Comfy Cloud MCP run on Comfy Cloud; comfyui-mcp runs on your own ComfyUI install, on any LLM — Claude or ChatGPT on your existing subscription, or a free local model via Ollama with no account and no network. An honest comparison of when to use which, including the cases where Comfy Cloud is the better answer."
+title: "ComfyUI-MCP and Comfy's own agent tools"
+description: "How ComfyUI-MCP compares with Comfy MCP and Comfy Agent: which AI each one uses, whether it works on your open canvas, what it costs, and when Comfy's own tools are the better choice."
 icon: "scale-balanced"
 ---
 
-If you're deciding between Comfy-Org's official agent tooling and this project,
-the short version is that **they solve different problems** — and for a decent
-number of people the official option is the right call. This page lays out both
-honestly so you can pick once and move on.
+Comfy Org, the company behind ComfyUI, makes several [agent tools](https://docs.comfy.org/agent-tools). This page compares two of them. **Comfy MCP** connects an AI app you already use to ComfyUI. **Comfy Agent** is a chat inside ComfyUI. Both work with Comfy Cloud. They also work with ComfyUI on your own computer, but Comfy Agent isn't available on every computer yet.
+
+ComfyUI-MCP puts the two ideas together: the chat sits beside your canvas, and the AI in it is your own.
+
+ComfyUI-MCP is an independent, open source project. It isn't made by Comfy Org.
 
 <Note>
-Comfy-Org ships fast, and the statuses below are as of **July 2026**. Check
-[docs.comfy.org/agent-tools](https://docs.comfy.org/agent-tools) for the current
-state before treating any of this as settled.
+We checked this page on 24 December 2026. These tools change quickly, so check [Comfy's documentation](https://docs.comfy.org/agent-tools) too.
 </Note>
-
-## The one-line answer
-
-**No local GPU, or you want zero setup?** Use Comfy Cloud. It's first-party,
-it's maintained by the team that builds ComfyUI, and you don't have to think
-about drivers, VRAM, or model downloads.
-
-**Already running ComfyUI on your own machine?** That's what this project is
-for. Your GPU is already paid for, your models are already on disk, and your
-Claude or ChatGPT subscription already covers the reasoning.
-
-## What Comfy-Org offers
-
-Comfy-Org's [Agent Tools](https://docs.comfy.org/agent-tools) page lists three
-relevant products:
-
-| Product | What it is | Status (Jul 2026) |
-|---|---|---|
-| **Comfy Cloud MCP** | Hosted MCP server; generation runs on Comfy Cloud GPUs | in public beta |
-| **Comfy In-App Agent** | Chat-driven agent inside Comfy Cloud that builds and edits your graph | in private alpha |
-| **Comfy Local MCP** | First-party local MCP server driving your own ComfyUI install | in private test; not publicly available yet |
-
-Comfy Cloud MCP is genuinely good at what it does: it exposes the ComfyUI engine
-over MCP, signs in with OAuth from Claude Code, Claude Desktop, and Codex, and
-gives you managed access to models like Kling, Veo, Seedance, Flux, and
-ElevenLabs without owning a GPU.
-
-## What this project offers
-
-`comfyui-mcp` is an MCP server plus a sidebar agent that drives **your** ComfyUI
-install — local, LAN, VPS, or RunPod. 38 MCP tools, 42 model-specific skills,
-and a panel agent that edits your live graph in natural language.
-
-The structural difference is **where the reasoning comes from**. This project is
-provider-agnostic: the same tools and the same panel run on Claude, ChatGPT,
-Gemini, Grok, or Kimi using a subscription you already pay for, on any
-OpenAI-compatible endpoint, or on a free local model through Ollama, LM Studio,
-or llama.cpp — with no account and no outbound network at all.
 
 ## Side by side
 
-| | Comfy Cloud (In-App Agent / Cloud MCP) | comfyui-mcp |
-|---|---|---|
-| Generation runs on | Comfy Cloud GPUs | Your GPU (or your VPS / RunPod pod) |
-| Requires a Comfy account | Yes | No |
-| Works fully offline | No | Yes, with a local model |
-| Reasoning model | Provided by the service | **Yours** — any LLM, incl. free local |
-| Cost model | Cloud credits | Your existing subscription, or $0 local |
-| Your images/prompts leave the machine | Yes | Only if you choose a hosted LLM |
-| Manages your custom nodes & model files | N/A (managed environment) | Yes — installs nodes, downloads models |
-| Availability | Cloud MCP public beta; agent private alpha | Available now |
-| First-party support | Yes | Community project |
+| | ComfyUI-MCP | Comfy MCP | Comfy Agent |
+|---|---|---|---|
+| Which AI | [Yours](./backends): a Claude, ChatGPT or Gemini plan, an API key, or a local model | [Yours](https://docs.comfy.org/agent-tools/mcp): any app that supports MCP, the standard way to connect AI apps to other programs | [Models offered by Comfy](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) |
+| What it costs | What your plan or provider charges. Local models are free to run | What your AI app charges. Making images on Comfy Cloud also needs [a subscription](https://docs.comfy.org/agent-tools/mcp). New users get 5 free runs. On your own computer it's free, except partner models | [Comfy Credits](https://docs.comfy.org/agent-tools/in-app-agent#what-it-costs) for the chat, with a Comfy account. Comfy Cloud includes some free credits to start; a local install doesn't. Making images on Comfy Cloud also needs [a subscription](https://www.comfy.org/cloud/pricing). New users get 5 free runs. On your own computer it's free, except partner models |
+| Computers | [An app](./blog/desktop-app) for Mac, Windows and Linux. You also need ComfyUI and an AI agent | Comfy Cloud: [nothing to install](https://docs.comfy.org/agent-tools/mcp) besides your AI app. On your own computer: Python, comfy-cli and ComfyUI | Comfy Cloud: nothing to install. Comfy Desktop: [Windows and Apple silicon Macs](https://docs.comfy.org/agent-tools/in-app-agent-installation), with a few exceptions. Git and portable installs: set up by hand |
+| Works on the canvas you have open | [Yes, in the panel](./panel) | No. The local server works with [workflow files and templates](https://github.com/Comfy-Org/comfy-mcp). The cloud connection can give you [a link that opens a workflow](https://docs.comfy.org/agent-tools/mcp) on the Comfy Cloud canvas | [Yes](https://docs.comfy.org/agent-tools/in-app-agent) |
+| Where images are made | Your computer, [another computer](./cloud-deployment) or [Comfy Cloud](./configuration) | [Comfy Cloud, your computer](https://docs.comfy.org/agent-tools/mcp), or another computer you connect to | [Comfy Cloud or your computer](https://docs.comfy.org/agent-tools/in-app-agent) |
+| ComfyUI on another computer | [`http://` or `https://`](./configuration), with a login token if you set one | The local server takes [`http://` without a login](https://github.com/Comfy-Org/comfy-mcp#driving-a-remote-comfyui) | Not covered in its docs |
+| Where your messages go | To the AI you choose. With a model and ComfyUI both on your computer, the chat itself stays there. Searches, downloads and voice input can still go online | To the AI app you use. The cloud connection also uses Comfy Cloud | [Through Comfy's online service](https://docs.comfy.org/agent-tools/in-app-agent-data-privacy) |
+| Reviewing changes | From version 1.2: a list of changed values, nodes and connections after each request, with Keep and Go back. Ctrl+Z works too | Local: changing a workflow's settings returns a changed copy by default. Cloud: [earlier versions](https://docs.comfy.org/agent-tools/mcp) of a saved workflow can be recovered | [Ctrl+Z](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/browser_tests/tests/agent/agentRemoteEditUndo.spec.ts). It [asks before deleting nodes](https://docs.comfy.org/agent-tools/in-app-agent#approve-node-deletions), and can ask before each run |
+| Made by | An independent project | Comfy Org | Comfy Org |
 
-## Choose Comfy Cloud if…
+## Choose Comfy's own tools if
 
-- You don't have a GPU, or yours is too small for the models you want
-- You want it to work with no setup and no maintenance
-- You'd rather buy credits than manage CUDA, VRAM, and checkpoint downloads
-- Your team is already on Comfy Cloud and you want one vendor and one invoice
-- You want first-party support from the people who build ComfyUI
+- You want support from the people who make ComfyUI.
+- You don't have a suitable graphics card and don't want to install anything. Comfy Cloud runs it for you, with a subscription. New users get 5 free runs.
+- You want to share workflows with a link, or start many generations in one go, on Comfy Cloud. Generating needs a subscription. New users get 5 free runs.
+- You want an agent built into ComfyUI, and paying with Comfy Credits suits you. Comfy Agent can also trim and join video, ask before each run and, on a local install, write custom nodes.
+- You mainly want Claude Code, Cursor or another AI app to run workflows in your local ComfyUI. Comfy MCP does that, and can install ComfyUI for you.
 
-These are good reasons. If several apply to you, stop reading and go use
-[Comfy Cloud](https://comfy.org/) — you'll have a better time.
+## Choose ComfyUI-MCP if
 
-## Choose comfyui-mcp if…
+- You want the chat beside your canvas to use an AI plan you already have.
+- You want it to use a model on your own computer. [How local models work](./local-llms).
+- You want to see what each request changed, then keep it or go back (from version 1.2 of the panel).
+- Your ComfyUI runs on a rented computer, such as [a Runpod pod](./cloud-deployment), with an `https://` address. It can use a login token if you set one.
 
-- **You already have a GPU.** You've paid for it; cloud credits are a second bill
-  for compute you already own.
-- **Your work can't leave the machine.** Client material under NDA, licensed
-  training data, anything you can't upload. With a local model, nothing does.
-- **You want to use the LLM subscription you already have.** Your Claude or
-  ChatGPT plan already covers the reasoning — no second meter for the agent.
-- **You want it free, or you want it offline.** Ollama, LM Studio, and llama.cpp
-  run with no account and no network. See [Local LLMs](./local-llms).
-- **Your install is the point.** Your custom nodes, your LoRAs, your checkpoint
-  collection. The agent [installs nodes and downloads models](./tools/models) into
-  the install you actually use.
-- **You want to choose the model.** Different LLMs are better at different
-  things; the [LLM Arena](./arena) scores them on real ComfyUI tasks so you can
-  pick on evidence. See [Backends](./backends).
+## Good to know
 
-## "Won't the official local MCP make this redundant?"
+**Your AI plan has its own limits.** The panel uses the plan you sign in with, so what you do counts towards it.
 
-Fair question, and worth answering directly rather than pretending otherwise.
+**A local model needs memory.** It shares your graphics card with ComfyUI, and small models struggle with harder requests.
 
-Comfy Local MCP is a **first-party driver for a local install**, and when it
-ships it will be a good one. But it is a different layer than this project: it
-connects an agent to ComfyUI, where `comfyui-mcp` also brings the agent, the
-provider-neutral backend that runs it across eleven providers and local
-runtimes, the sidebar UI, the model-specific skills, and the node/model
-management.
+**The panel does the canvas editing.** If you connect another AI app to our MCP server, it can run and save workflows. The connection we offer to other AI apps can [look at the open canvas](./panel-observer), but not edit it.
 
-The honest read: if all you want is "let Claude Code talk to my local ComfyUI,"
-first-party tooling will eventually cover that, and you should probably use it.
-If you want to bring your own model — including a free local one — and have the
-agent live inside ComfyUI and manage the install itself, that's the gap this
-project exists to fill.
+**You can use both.** The ComfyUI-MCP server can also [send work to Comfy Cloud](./configuration).
 
-They also compose. This project can target Comfy Cloud too (set
-`COMFYUI_API_KEY` — see [Cloud deployment](./cloud-deployment)), so one config
-covers a local install, a LAN box, a VPS, and Comfy Cloud.
+## Start here
 
-## Getting started
-
-<CardGroup cols={2}>
-  <Card title="Quickstart" icon="rocket" href="./quickstart">
-    MCP server running against your local ComfyUI in about a minute.
-  </Card>
-  <Card title="Local LLMs" icon="microchip" href="./local-llms">
-    Fully offline on Ollama, LM Studio, or llama.cpp — no account.
-  </Card>
-  <Card title="Backends" icon="shuffle" href="./backends">
-    Claude, ChatGPT, Gemini, Grok, Kimi, or any OpenAI-compatible endpoint.
-  </Card>
-  <Card title="Agent Panel" icon="window" href="./panel">
-    The sidebar agent that drives your live graph.
-  </Card>
-</CardGroup>
+- [Set up the Agent Panel](./panel#setup)
+- [Choose your AI](./backends)
+- [Use a model on your own computer](./local-llms)
+- [Comfy's agent tools](https://docs.comfy.org/agent-tools)

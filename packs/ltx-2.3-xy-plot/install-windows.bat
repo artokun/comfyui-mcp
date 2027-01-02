@@ -6,7 +6,6 @@ rem Pack: LTX-2.3 — LTX-2.3 LoRA XY-plot grid
 rem Run from your ComfyUI root (the folder containing custom_nodes\ and models\).
 if not exist "custom_nodes" ( echo [ERROR] Run from your ComfyUI root ^(custom_nodes\ not found^). & pause & exit /b 1 )
 where git >nul 2>&1 || ( echo [ERROR] git not found in PATH. & pause & exit /b 1 )
-where curl >nul 2>&1 || ( echo [ERROR] curl not found in PATH. & pause & exit /b 1 )
 rem Resolve the ComfyUI python: venv first, then portable embed, then PATH python.
 set "PY=%CD%\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%CD%\venv\Scripts\python.exe"
@@ -30,23 +29,26 @@ call :clone "ComfyMath" "https://github.com/evanspearman/ComfyMath"
 call :clone "WhatDreamsCost-ComfyUI" "https://github.com/WhatDreamsCost/WhatDreamsCost-ComfyUI"
 
 echo -------- models --------
-call :grab "models\text_encoders\ltx-2.3_text_projection_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors" 41943040 || goto :failed
-call :grab "models\text_encoders\gemma_3_12B_it_fp4_mixed.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/resolve/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" 41943040 || goto :failed
-call :grab "models\vae\LTX23_audio_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors" 8388608 || goto :failed
-call :grab "models\vae\LTX23_video_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/resolve/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors" 8388608 || goto :failed
-call :grab "models\unet\ltx-2.3-22b-dev-Q4_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q4_K_S.gguf" 83886080 || goto :failed
-call :grab "models\unet\ltx-2.3-22b-dev-Q5_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf" 83886080 || goto :failed
-call :grab "models\unet\ltx-2.3-22b-dev-Q8_0.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/resolve/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf" 83886080 || goto :failed
-call :grab "models\latent_upscale_models\ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" 262144 || goto :failed
-call :grab "models\loras\ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/resolve/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" 524288 || goto :failed
-call :grab "models\loras\ltx-2-19b-ic-lora-detailer.safetensors" "https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/resolve/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors" 524288 || goto :failed
+set "missing="
+call :checkmodel "models\text_encoders\ltx-2.3_text_projection_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors" 41943040
+call :checkmodel "models\text_encoders\gemma_3_12B_it_fp4_mixed.safetensors" "https://huggingface.co/Comfy-Org/ltx-2/blob/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" 41943040
+call :checkmodel "models\vae\LTX23_audio_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors" 8388608
+call :checkmodel "models\vae\LTX23_video_vae_bf16.safetensors" "https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors" 8388608
+call :checkmodel "models\unet\ltx-2.3-22b-dev-Q4_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/blob/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q4_K_S.gguf" 83886080
+call :checkmodel "models\unet\ltx-2.3-22b-dev-Q5_K_S.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/blob/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q5_K_S.gguf" 83886080
+call :checkmodel "models\unet\ltx-2.3-22b-dev-Q8_0.gguf" "https://huggingface.co/UmeAiRT/ComfyUI-Auto-Installer-Assets/blob/0f2dd1e8ea03958385d7c8ef08c10efa115ecbe3/models/diffusion_models/LTX-2/LTX-2.3-22B-Dev-Q8_0.gguf" 83886080
+call :checkmodel "models\latent_upscale_models\ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/blob/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" 262144
+call :checkmodel "models\loras\ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "https://huggingface.co/Lightricks/LTX-2.3/blob/c1521179de480464f366a98a9d9b2acc4cc097b9/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" 524288
+call :checkmodel "models\loras\ltx-2-19b-ic-lora-detailer.safetensors" "https://huggingface.co/Lightricks/LTX-2-19b-IC-LoRA-Detailer/blob/e3f34fabb02688687955c15afb3e5335cae4d9f0/ltx-2-19b-ic-lora-detailer.safetensors" 524288
+if defined missing goto :missing
 
 echo DONE. Restart ComfyUI, then load workflow.json.
 pause
 exit /b 0
 
-:failed
-echo [ERROR] Model installation failed. Check the message above and run the installer again.
+:missing
+echo [INCOMPLETE] Review the file pages above. This script does not download weights.
+echo In ComfyUI-MCP run apply_manifest with {"pack":"ltx-2.3-xy-plot"}, then rerun this script.
 pause
 exit /b 1
 
@@ -58,27 +60,18 @@ if not exist "custom_nodes\%~1" (
 ) else ( echo   %~1 present - skip )
 goto :eof
 
-:grab
-if exist "%~1" (
-  call :checksize "%~1" "%~3" || exit /b 1
-  echo   %~nx1 present - skip
-  exit /b 0
-)
-if not exist "%~dp1" mkdir "%~dp1" || exit /b 1
-set "part=%~1.part-%RANDOM%-%RANDOM%"
-if exist "%part%" exit /b 1
-echo   downloading %~nx1
-curl -fL --retry 2 -o "%part%" "%~2" || goto :incomplete
-call :checksize "%part%" "%~3" || goto :incomplete
-if exist "%~1" goto :incomplete
-move /-Y "%part%" "%~1" <nul >nul || goto :incomplete
-if exist "%part%" goto :incomplete
+:checkmodel
+if not exist "%~1" goto :needed
+if exist "%~1\" goto :needed
+call :checksize "%~1" "%~3" || goto :needed
+echo   %~nx1 present - skip
 exit /b 0
 
-:incomplete
-if exist "%part%" del /q "%part%"
-echo [ERROR] Could not install "%~1".
-exit /b 1
+:needed
+set "missing=1"
+echo [NEEDED] "%~1"
+echo   %~2
+exit /b 0
 
 :checksize
 set "bytes=%~z1"

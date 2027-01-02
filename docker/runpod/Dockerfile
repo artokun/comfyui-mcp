@@ -55,15 +55,11 @@ ARG RUNPOD_SRC_IMAGE=aitrepreneur/comfyui:2.3.5
 # extras are then simply absent (the entrypoint already treats them as
 # best-effort and skips them cleanly).
 ARG INCLUDE_RUNPOD_EXTRAS=1
-# Bake the SDXL base checkpoint (~6.9 GB) for a GPU spotcheck. Set to 0 to omit
-# the baked copy entirely (the model layer is then never downloaded).
-ARG BAKE_SPOTCHECK_MODEL=1
 
 # =============================================================================
 # STAGE A — runpod-donor: donor for RunPod service binaries/apps not in the lean
-# base (runpod-uploader, croc, app-manager). ARG-gated exactly like the
-# spotcheck-model stages below: INCLUDE_RUNPOD_EXTRAS=0 selects runpod-extras-0
-# (an empty carrier), so BuildKit never reaches (or pulls) runpod-donor at all.
+# base (runpod-uploader, croc, app-manager). When INCLUDE_RUNPOD_EXTRAS=0,
+# BuildKit selects an empty runpod-extras-0 and skips the donor pull.
 # =============================================================================
 FROM ${RUNPOD_SRC_IMAGE} AS runpod-donor
 
@@ -78,24 +74,6 @@ COPY --from=runpod-donor /app-manager/                  /extras/app-manager/
 
 # Selector: runpod-extras = runpod-extras-0 (empty) or runpod-extras-1 (donor artifacts).
 FROM runpod-extras-${INCLUDE_RUNPOD_EXTRAS} AS runpod-extras
-
-# =============================================================================
-# Spotcheck-model carrier stages — ARG-gated so the 6.9 GB download is SKIPPED
-# entirely when BAKE_SPOTCHECK_MODEL=0 (BuildKit only builds the stage the final
-# target depends on). alpine is a ~5 MB carrier; ADD <url> is fetched by the
-# BuildKit frontend (no tools needed in the image).
-# =============================================================================
-FROM alpine:3 AS spotcheck-0
-RUN mkdir -p /seed-models
-
-FROM alpine:3 AS spotcheck-1
-RUN mkdir -p /seed-models
-# Only the SDXL base checkpoint, for a one-shot GPU smoke test. NO other models.
-ADD https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors \
-    /seed-models/sd_xl_base_1.0.safetensors
-
-# Selector: spotcheck-src = spotcheck-0 (empty) or spotcheck-1 (with model).
-FROM spotcheck-${BAKE_SPOTCHECK_MODEL} AS spotcheck-src
 
 # =============================================================================
 # FINAL STAGE — the lean runpod/base image. Inherits its tini ENTRYPOINT (which
@@ -138,9 +116,6 @@ ARG MIN_DRIVER_DEFAULT=580
 # Fixed IMAGE path for the baked ComfyUI + its venv. RUN FROM HERE — never copied
 # to the volume. Immutable software.
 ARG COMFY_HOME=/opt/ComfyUI
-# Baked spotcheck-model dir (NOT on the volume). The entrypoint copies the SDXL
-# checkpoint from here into /workspace/models/checkpoints on first boot.
-ARG SEED_MODELS=/opt/ComfyUI-seed-models
 # Manager remote-install gate (required for the agent to install models/nodes).
 # NOTE: COMFY_SECURITY_LEVEL's EFFECTIVE default is overridden to "weak" in the
 # late runtime-ENV block (§10) — changing it there doesn't bust the expensive
@@ -152,7 +127,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1 \
     COMFY_HOME=${COMFY_HOME} \
-    SEED_MODELS=${SEED_MODELS} \
     COMFY_NETWORK_MODE=${COMFY_NETWORK_MODE} \
     COMFY_SECURITY_LEVEL=${COMFY_SECURITY_LEVEL} \
     MIN_DRIVER_DEFAULT=${MIN_DRIVER_DEFAULT}
@@ -282,13 +256,6 @@ COPY extra_model_paths.yaml ${COMFY_HOME}/extra_model_paths.yaml
 #    writes/re-asserts it onto the volume on every boot.
 # -----------------------------------------------------------------------------
 COPY config.ini ${COMFY_HOME}/config.ini.seed
-
-# -----------------------------------------------------------------------------
-# 7. Spotcheck model (ARG-gated — empty dir when BAKE_SPOTCHECK_MODEL=0).
-#    The entrypoint copies sd_xl_base_1.0.safetensors from here into the volume's
-#    models/checkpoints on first boot if it is not already present.
-# -----------------------------------------------------------------------------
-COPY --from=spotcheck-src /seed-models/ ${SEED_MODELS}/
 
 # -----------------------------------------------------------------------------
 # 8. RunPod service artifacts copied OUT of the donor image (not in the lean
@@ -422,7 +389,7 @@ RUN SP="$("${VPY}" -c 'import site; print(site.getsitepackages()[0])')" \
 # ${COMFY_HOME}/custom_nodes -> /workspace/custom_nodes and copies this seed into
 # it — so nodes the agent/Manager install at RUNTIME live on the volume and
 # SURVIVE a restart (the base ComfyUI + venv still boot fast from the image).
-# Placed LATE so it doesn't bust the torch / spotcheck-model layer cache.
+# Placed LATE so it doesn't bust the torch layer cache.
 # -----------------------------------------------------------------------------
 RUN mv "${COMFY_HOME}/custom_nodes" "${COMFY_HOME}/custom_nodes_seed"
 # The browser half of the idle shutdown: reports input in the ComfyUI page.

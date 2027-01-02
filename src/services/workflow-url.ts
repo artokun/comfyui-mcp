@@ -1,5 +1,7 @@
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { unreachableHostMessage, ValidationError } from "../utils/errors.js";
+import { innerIpv4, isSpecialUse, isStandIn } from "../utils/special-address.js";
 import { guardedDispatcher } from "./outbound-url-guard.js";
 import { logger } from "../utils/logger.js";
 
@@ -117,11 +119,24 @@ export function assertSafeUrl(rawUrl: string): URL {
   return u;
 }
 
-/**
- * True for hostnames/IPs that point at the local machine or a private network.
- * Exported for unit testing.
- */
+/** True for every host in a link that must not be fetched: the local machine, a private
+ *  network, or an address for a special use. */
 export function isBlockedHost(host: string): boolean {
+  const ip = host.replace(/^\[|\]$/g, "");
+  return isBlockedAddress(host) || isStandIn(ip.includes(":") ? innerIpv4(canonicalIpv6Host(ip)) ?? "" : ip);
+}
+
+/** The same for an address that a name lookup answered. */
+export function isBlockedAddress(host: string): boolean {
+  if (isLocalHost(host)) return true;
+  const ip = host.includes(":") ? canonicalIpv6Host(host.replace(/^\[|\]$/g, "")) : host;
+  const inside = innerIpv4(ip);
+  if (inside) return isBlockedAddress(inside);
+  return (ip.includes(":") || isIP(ip) === 4) && isSpecialUse(ip);
+}
+
+/** True for hostnames/IPs that point at the local machine or a private network. */
+export function isLocalHost(host: string): boolean {
   if (!host) return true;
 
   // Hostname-based internal names.
@@ -208,6 +223,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 export async function assertHostResolvesSafe(
   host: string,
   timeoutMs: number = DEFAULT_DNS_TIMEOUT_MS,
+  blocked: (host: string) => boolean = isBlockedAddress,
 ): Promise<void> {
   let results: Array<{ address: string }>;
   try {
@@ -228,7 +244,7 @@ export async function assertHostResolvesSafe(
   }
 
   for (const r of results) {
-    if (isBlockedHost(r.address)) {
+    if (blocked(r.address)) {
       throw new ValidationError(
         `Refusing to fetch "${host}" — it resolves to internal/private address ` +
           `${r.address} (SSRF guard / DNS-rebinding protection).`,

@@ -122,7 +122,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
-vi.mock("node:fs", () => ({
+vi.mock("node:fs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:fs")>()),
   existsSync: (...a: unknown[]) => existsSyncMock(...a),
 }));
 
@@ -2028,6 +2029,27 @@ describe("applyManifest", () => {
   describe("remote mode (no COMFYUI_PATH) — per-section handling", () => {
     beforeEach(() => {
       mockConfig.comfyuiPath = undefined;
+    });
+
+    it("checks every remote model before Manager handoff and resolves only requested file pages", async () => {
+      const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+      const path = join((await import("node:os")).tmpdir(), `manifest-policy-${process.pid}.json`);
+      fs.writeFileSync(path, JSON.stringify({ version: 1, deny: ["hf:org/blocked"] }));
+      vi.stubEnv("COMFYUI_MCP_MODEL_POLICY_FILE", path);
+      try {
+        const result = await applyManifest({ manifest: { models: [
+          { url: "https://huggingface.co/org/blocked/blob/main/blocked.gguf", model_type: "checkpoints" },
+          { url: "https://huggingface.co/org/files/blob/ref/allowed.gguf", model_type: "checkpoints" },
+        ] } });
+        expect(result.results[0]).toMatchObject({ status: "failed", message: expect.stringContaining("MODEL_DOWNLOAD_BLOCKED") });
+        expect(installModelViaManagerMock).toHaveBeenCalledTimes(1);
+        expect(installModelViaManagerMock).toHaveBeenCalledWith(expect.objectContaining({
+          url: "https://huggingface.co/org/files/resolve/ref/allowed.gguf",
+        }));
+      } finally {
+        vi.unstubAllEnvs();
+        fs.rmSync(path, { force: true });
+      }
     });
 
     it("does not throw up-front; routes each section by mode", async () => {

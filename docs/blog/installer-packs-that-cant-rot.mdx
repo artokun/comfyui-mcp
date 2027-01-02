@@ -1,6 +1,6 @@
 ---
 title: "Installer packs that can't rot: one manifest, every install"
-description: "The community '1-click installer' .bat is great UX and a maintenance trap — Windows-only, duplicated in a separate .sh, and full of model URLs that rot silently. Here's how comfyui-mcp turns an install into a single manifest that drives both the double-click scripts and an MCP-native install, with CI that fails the build the moment a model link dies."
+description: "How one manifest drives node setup, model checks and requested downloads in ComfyUI-MCP, with CI to catch stale links and incorrect paths."
 ---
 
 _by [artokun](https://github.com/artokun) · June 16, 2026 · packs · installers · CI_
@@ -37,23 +37,30 @@ So in [comfyui-mcp](https://github.com/artokun/comfyui-mcp) a pack is data:
 
 ```
 packs/<name>/
-  manifest.yaml         # custom_nodes + models (url → local_path) — the source of truth
+  manifest.yaml         # custom_nodes + models (file page → local_path) — the source of truth
   pack.yaml             # metadata: workflow, VRAM, sources, notes
   workflow.json         # the graph to load
   install-windows.bat   # GENERATED
   install-runpod.sh     # GENERATED
 ```
 
-The key move: `manifest.yaml` isn't a new format. It's a **`ComfyManifest`** —
-the exact shape the server's existing `apply_manifest` tool already consumes to
-install nodes + models on a live ComfyUI. So one file drives two things:
+The [ANIMA manifest](https://github.com/artokun/comfyui-mcp/blob/main/packs/anima/manifest.yaml)
+pairs each Hugging Face file page with the path its workflow expects under
+`models/`. The same manifest supports two ways to set up a pack.
 
-- **MCP-native install** — from a Claude session: `apply_manifest --path
-  packs/anima/manifest.yaml`, idempotent, with the same engine that powers the
-  rest of the server.
-- **The double-click scripts** — `npm run packs:gen` reads the manifest and
-  emits `install-windows.bat` *and* `install-runpod.sh`. The beloved UX
-  survives; the duplication doesn't. Edit the manifest, rebuild, done.
+- **Through MCP**, call `apply_manifest` with `{"pack":"anima"}`. MCP installs
+  the custom nodes and dependencies, resolves file pages to download URLs and
+  checks the configured policy before transferring missing weights. Wait for
+  pending jobs to finish before restarting ComfyUI.
+- **With the standalone scripts**, run `install-windows.bat` or
+  `install-runpod.sh` with your ComfyUI root as the working directory. The
+  scripts install the nodes and dependencies, then check model paths and
+  minimum sizes. They never download weights. Missing or undersized files
+  produce a `[NEEDED]` list with file pages and an `[INCOMPLETE]` exit
+  (status 1). Supply the files yourself or use `apply_manifest`, then rerun
+  the script to check placement.
+
+Regenerate both scripts with `npm run packs:gen` after editing the manifest.
 
 Bundled fixes travel with the pack, too — the LTX-2.3 pack ships the kornia
 import patch as **both** `fix-ltxvideo-kornia.bat` and `.sh`, so the Linux user
@@ -77,8 +84,7 @@ the real bug was that the **generated installers cloned nodes but never ran thei
 than it sounds:
 
 - **Resolve each node's `requirements.txt` on clone** — exactly what ComfyUI-Manager
-  does, so the double-click scripts reach parity with the MCP path (which already
-  delegates to Manager).
+  does when it installs node dependencies.
 - **Target the ComfyUI venv, not system Python.** Installing a node's deps into the
   wrong interpreter is the *other* way a node "installs" but won't load. The scripts
   now walk a fixed order and **echo which one they chose**, so it's auditable:
@@ -97,44 +103,28 @@ actually runs — and it shows up.
 
 ## The part that matters: links can't rot unnoticed
 
-Generating scripts is nice. The reason this is worth doing is **CI**. Every push
-runs `.github/workflows/packs.yml` on a Linux runner:
+When a pack or its installer tooling changes, `.github/workflows/packs.yml`
+runs these checks on Linux.
 
-1. **Schema** — every manifest validates against the real `manifestSchema`.
-2. **Offline dry-run** — each `install-runpod.sh` runs with `git` and `curl`
-   stubbed: it must stage every node + model path, and a second run must be a
-   no-op (idempotent).
-3. **The good one — every model URL, for real.** `packs:check-urls` sends a
-   `HEAD` (or a 1-byte ranged `GET`) to every model URL and asserts two things:
-   the link resolves, **and** the payload size is sane for the model type. A
-   diffusion model that comes back at 4 KB isn't a model — it's an error page,
-   and the build goes red:
+1. **Schema and generated files.** Validate the manifests and rebuild the
+   scripts to catch stale copies.
+2. **Offline dry run.** Each `install-runpod.sh` runs with stubbed Git, pip and
+   curl. It must report every missing model, leave the model directory empty
+   and name the correct MCP pack. The test then creates sparse files at those
+   paths and confirms that a second run succeeds without cloning or fetching.
+3. **Upstream files.** After `npm run build`, `npm run packs:check-urls` resolves
+   each file page, checks the policy and probes the file with a `HEAD` or
+   one-byte ranged `GET`. It checks reachability and plausible file size.
+   A gated file that still returns 401 or 403 fails the public pack check.
+   These checks do not establish the model's license, file integrity or output
+   behavior.
 
-   ```
-   [ERR] Eyeful_v2-Paired.pt        ?  <- BAD LINK (fetch failed)
-   [ok ] anima-base-v1.0.safetensors   3.89GB
-   ```
+## Adding a pack
 
-   No multi-gigabyte downloads — just enough to know the link is alive and
-   pointing at something the right size. Gated repos (HuggingFace 🔒) answer
-   `401/403`; we treat that as *valid-but-gated*, not a failure. And because a
-   single CDN hiccup shouldn't fail a build, the check retries transient errors
-   before giving up.
-
-That third check is the whole point. A folder of `.bat` files tells you nothing
-until a user runs it. A manifest with a URL gate tells **you**, on every commit,
-the moment a model link dies — so the pack on the shelf is one you can trust.
-
-## Adding a pack is one file
-
-Point the builder at an upstream installer (the `.bat` is the ground truth for
-exact URLs → folders), drop the resulting `manifest.yaml`, `pack.yaml`, and
-`workflow.json` into `packs/<name>/`, run `npm run packs:gen`, and CI does the
-rest. The shelf so far: **ANIMA**, **Ideogram 4**, **LTX-2.3**, **ERNIE**,
-**WAN** (animate / longer-videos / transparent), **Qwen** (image / image-edit)
-**Z-Image** (turbo / base / xy-plot), plus an **artokun-flow** WAN Animate pack
-*derived straight from its workflow* (no upstream installer) — each one a
-manifest, each one validated on every push.
+Use the provider's file pages in `manifest.yaml`, with each `local_path`
+matching the corresponding workflow loader. Add `pack.yaml` and the workflow
+to the pack directory. Run `npm run packs:gen` and inspect the generated paths
+before submitting the change.
 
 ## Share what you build
 

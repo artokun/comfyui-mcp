@@ -113,7 +113,7 @@ ollama pull gemma4:e2b      # capabilities: completion, vision, audio, tools, th
 真的收到了它们」*。拒绝会把音频拒给每一个只是没有能力 API 的端点；跑不起来的护栏不是
 判决 —— 但也不是确认，措辞就是这么说的。
 
-每个其他服务商做什么，见 [后端 → 音频输入](/docs/zh/backends#音频输入--哪些后端老实说)。
+每个其他服务商做什么，见 [后端 → 音频输入](/zh/backends#音频输入--哪些后端老实说)。
 
 ## 一条命令完成设置
 
@@ -224,7 +224,7 @@ ollama pull artokun/gemma4-comfyui-mcp:12b     # ~8 GB VRAM
 ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see caveat)
 ```
 
-**测过的，不是许诺的** —— [LLM 竞技场](/docs/zh/arena) 在真实 10 场景阶梯上的分数
+**测过的，不是许诺的** —— [LLM 竞技场](/zh/arena) 在真实 10 场景阶梯上的分数
 （三次取最好，每个结果都对照实时 ComfyUI 服务器核实，RTX 4090）：
 
 | 标签 | 显存（q4） | 竞技场分数 | 对比原版 |
@@ -260,6 +260,36 @@ ollama pull artokun/gemma4-comfyui-mcp:e2b     # smallest — ~2 GB VRAM (see ca
 中途「忘记」，看编排器日志：一轮填满窗口的 ≥85% 时它会警告。权重、LoRA 适配器和训练
 管线是开放的：[`artokun/gemma4-comfyui-mcp`](https://huggingface.co/artokun/gemma4-comfyui-mcp)
 （数据集：[`artokun/comfyui-mcp-trajectories`](https://huggingface.co/datasets/artokun/comfyui-mcp-trajectories)）。
+
+### 另一台电脑上的 Ollama
+
+1. 在装有 Ollama 的电脑上设置 `OLLAMA_HOST=0.0.0.0`，然后重启 Ollama。不设置的话，Ollama
+   只响应那台电脑自己。请只在你信任的网络里这样做：Ollama 本身没有密码。
+2. 在面板中打开模型选择器，选择 **添加 Ollama 服务器**，粘贴地址，例如 `gpu-box` 或
+   `192.168.1.20`。不写端口时，先尝试 11434，再尝试常规的网页端口。提供 OpenAI 风格 API
+   的服务器（如 vLLM 和 LM Studio）也可以用。你也可以把地址直接粘贴到选择器的搜索框里。
+3. 选一个模型。面板会切换到那台服务器，并记住它。
+
+每台服务器的第一行是 **自动**，它使用旁边标出的模型：优先用那里已经加载的模型，其次是你上次
+在那里用过的，再次是你固定的，然后是我们自己的模型，最后是最小的模型。凡是超过 20 GB 而你
+没有亲自选过的模型，它绝不会加载。如果服务器上只有这样的模型，聊天里会说明，并给出一个按钮
+让你使用其中一个。如果处于自动的聊天因为某个大模型已经加载而用了它，之后服务器又把它卸载，
+那么下一条消息会重新加载它。
+
+选择器把每台服务器的模型列在服务器名称下面，已加载的模型排在最前。点击名称可以修改它。旁边的
+两个按钮分别用来重新扫描服务器和把它从列表中移除；**撤销** 可以恢复移除的服务器。关机的服务器
+仍留在列表里，等它恢复后，模型也会回来。
+
+如果服务器要求密钥，点击 **添加密钥** 会打开 **API 密钥** 中名为“Ollama · 服务器”的条目。每台
+服务器都有自己的密钥。智能体把密钥保存在自己的 `.env` 文件旁边的 `model-server-keys.json` 里，
+只有你能读取，并且只发送给那台服务器。它绝不会保存到 ComfyUI 的设置或浏览器中。移除服务器会
+删除它的密钥。如果智能体和你的浏览器不在同一台电脑上，API 密钥里只显示这一个条目；其他密钥请在
+智能体所在的电脑上修改。
+
+带有用户名和密码的地址不会被接受。链路本地地址（169.254.x.x 和 fe80::）也不会被扫描。
+
+如果在启动 comfyui-mcp 的环境里设置了 `COMFYUI_MCP_OLLAMA_BASE_URL`，就会使用那个地址，选择器
+无法更改它。
 
 ## LM Studio
 
@@ -302,6 +332,7 @@ llama-server 没有卸载 API（llama-swap 则在需要时在上游换模型）�
 
 1. ComfyUI 设置 → **Comfy MCP Agent → 自定义端点** → 设置 **端点基址 URL**
    （带上 `/v1`，例如 `http://192.168.1.20:8000/v1`）。
+   除非地址是 `localhost`、`127.0.0.1` 或 `[::1]`，否则面板在使用之前会[在每个浏览器中询问一次](/zh/panel#确认地址)。
 2. 如果服务器需要密钥：**设置 API 密钥…** —— 遮罩输入；密钥由编排器按 `0600` 存在
    `~/.comfyui-mcp`，从不进 ComfyUI 设置或聊天。
 3. 在后端选择器里选 **自定义端点** 并连接。
@@ -318,7 +349,7 @@ llama-server 没有卸载 API（llama-swap 则在需要时在上游换模型）�
 ComfyUI 跑同一套任务，并对照服务器核实每一个结果，从不信模型自己说的。
 
 完整 10 场景阶梯上的本地档分数（RTX 4090，ComfyUI 0.27，temperature 0 —— 任务阶梯
-和含前沿、托管模型的全档排行榜见 [竞技场页](/docs/zh/arena)）：
+和含前沿、托管模型的全档排行榜见 [竞技场页](/zh/arena)）：
 
 | 模型 | 体积 | 分数 /20 |
 | --- | --- | --- |
@@ -340,9 +371,9 @@ ComfyUI 跑同一套任务，并对照服务器核实每一个结果，从不信
 
 ## 本地模型上的侧边栏面板
 
-[面板智能体](/docs/zh/panel) 在 Claude / ChatGPT / Gemini 之外多了一个 **Ollama
+[面板智能体](/zh/panel) 在 Claude / ChatGPT / Gemini 之外多了一个 **Ollama
 后端**：在后端选择器里选 **Ollama（本地）**，编排器就用本地模型驱动你的实时节点图
-—— 无需账号，无需 API 密钥，完全离线。模型看见的是 6 工具路由器（3 个紧凑 comfyui
+—— 无需账号，无需 API 密钥。模型看见的是 6 工具路由器（3 个紧凑 comfyui
 元工具，加上实时画布用的 `panel_list_tools` / `panel_describe_tool` /
 `panel_call_tool`），所以即使 4B 模型也不会被 schema 淹死。默认模型：
 **`artokun/gemma4-comfyui-mcp:e4b`** —— [我们的 gemma4
@@ -368,4 +399,4 @@ ComfyUI 跑同一套任务，并对照服务器核实每一个结果，从不信
 - **模型从目录里回答、什么都不跑** —— 已知的小型模型失败模式；推它一把（「目录条目
   是工具名，不是数据 —— 用 call_tool 跑工具」）。
 - **ComfyUI 够不到** —— 紧凑模式只改工具的*注册*；连接配置和所有其他设置一样（见
-  [配置](/docs/zh/configuration)）。
+  [配置](/zh/configuration)）。

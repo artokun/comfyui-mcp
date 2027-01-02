@@ -16,13 +16,13 @@ custom_nodes:
 models:
   # --- Diffusion model (krea2_turbo) — fp8 for RTX 4000/3000/2000.
   #     On RTX 5000 (Blackwell) use krea2_turbo_mxfp8.safetensors instead. ---
-  - url: https://huggingface.co/Comfy-Org/Krea-2/resolve/588feaf955b08b9ac4723eeb751752ab045dba71/diffusion_models/krea2_turbo_fp8.safetensors
+  - url: https://huggingface.co/Comfy-Org/Krea-2/blob/588feaf955b08b9ac4723eeb751752ab045dba71/diffusion_models/krea2_turbo_fp8.safetensors
     local_path: diffusion_models/krea2_turbo_fp8.safetensors
 
   # --- Text encoder (Qwen3-VL 4B, fp8_scaled) ---
-  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen3-VL/blob/6676014092425d9eb192d4f2974b5f04d5d6ca02/text_encoders/qwen3vl_4b_fp8_scaled.safetensors
     local_path: text_encoders/qwen3vl_4b_fp8_scaled.safetensors
 
   # --- VAE (Qwen image VAE) ---
-  - url: https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors
+  - url: https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors
     local_path: vae/qwen_image_vae.safetensors

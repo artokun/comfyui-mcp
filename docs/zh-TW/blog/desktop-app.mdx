@@ -1,0 +1,80 @@
+---
+title: "用應用程式安裝 ComfyUI-MCP"
+description: "一個適用於 Mac、Windows 和 Linux 的小程式，幫你安裝 ComfyUI-MCP、把 Agent Panel 加進 ComfyUI，並讓代理持續執行。"
+---
+
+_作者：[artokun](https://github.com/artokun) · 2026 年 12 月 25 日_
+
+Agent Panel 是 ComfyUI 裡的聊天面板。你可以請 Claude 這類 AI 代理產生圖片、建立新的工作流程，或修改你目前開啟的工作流程，它會直接在你的 ComfyUI 裡完成。ComfyUI-MCP 就是連接這兩者的程式。
+
+以前的設定方式要在終端機輸入好幾道指令，還得讓一個終端機視窗一直開著。現在只要一個應用程式，就能安裝 ComfyUI-MCP、把面板加進 ComfyUI，並讓代理持續執行。開始之前，這台電腦上要有一個可以直接使用的 AI 代理，例如已經登入的 Claude Code。
+
+## 下載之前
+
+- **ComfyUI**，已開啟並正在執行。
+- **ComfyUI Manager**，用來替 ComfyUI 安裝擴充功能，應用程式就是靠它來新增面板。如果在 ComfyUI 裡找不到 Manager 按鈕，請依照 [ComfyUI 的說明](https://docs.comfy.org/manager/install)安裝。
+- **這台電腦上可以直接使用的 AI 代理**。應用程式本身免費，用的是你現有的代理。要使用 Claude，請先[安裝 Claude Code](https://code.claude.com/docs/en/quickstart)，並用你自己的方案（例如 Pro 或 Max）登入。這一步可能需要用到終端機。如果 Claude Code 還沒有登入，應用程式會告訴你，登入後會自動繼續。如果改用 [Ollama](/blog/local-llms-comfyui)，也就是在自己電腦上執行 AI 模型的免費程式，就不需要帳號，但要先下載一個模型。
+
+## 下載應用程式
+
+**[下載 ComfyUI MCP 應用程式](https://github.com/artokun/comfyui-mcp/releases/tag/desktop-latest)**，支援 Mac、Windows 和 Linux。頁面上針對每種電腦各列出一個檔案。
+
+如果你已經有 1.3.0 或更新版本的 Agent Panel，直接按面板裡的**連線**（Connect）。它會開啟應用程式；如果你還沒安裝，它會引導你下載。
+
+- **Mac**：需要 macOS 13.5 或更新版本。打開蘋果選單，選擇**關於這台 Mac**（About This Mac）。如果晶片是 Apple M1 或更新的型號，請選 Apple silicon 版，否則請選 Intel 版。打開下載的檔案，把應用程式拖進「應用程式」檔案夾。這個應用程式已簽署，也通過了 Apple 的自動安全檢查，所以 Mac 應該可以正常開啟。
+- **Windows**：執行安裝檔。應用程式和安裝檔都已簽署，但在這個版本剛推出時，Windows 仍可能出現藍色的 SmartScreen 警告。如果檔案是從上面的連結下載的，請選**其他資訊**（More info），再選**仍要執行**（Run anyway）。有些防毒軟體可能會封鎖這個應用程式。如果你的防毒軟體會擋，或你不想略過警告繼續安裝，可以改[使用終端機](#如果你偏好使用終端機)。
+- **Linux**：Ubuntu 或 Debian 請選 `.deb` 檔。其他系統請選 AppImage，開啟檔案的「屬性」，允許它以程式執行，然後按兩下開啟。如果沒有反應，請安裝 `fuse3` 套件。兩個檔案都是在 Ubuntu 22.04 上建置的。如果你移動了 AppImage，請在新位置開啟它一次，這樣面板的「連線」按鈕才能再次找到它。
+
+## 開啟之後會發生什麼事
+
+應用程式的視窗標題是 ComfyUI-MCP Agent。
+
+<Steps>
+  <Step title="安裝 ComfyUI-MCP">
+    第一次需要幾分鐘，會用掉約 1 GB 的磁碟空間。ComfyUI-MCP 需要的其他程式都已經包含在內。
+
+    <Frame><img src="/images/blog/app-1-setup.png" alt="應用程式的第一個畫面：Let's get you connected（我們來幫你連線），正在下載 ComfyUI-MCP Agent" /></Frame>
+  </Step>
+  <Step title="把面板加進 ComfyUI">
+    如果你的 ComfyUI 還沒有 Agent Panel，應用程式會透過 ComfyUI Manager 新增面板，並重新啟動 ComfyUI。動手前它會先徵求你的同意，也會等佇列裡的工作全部完成。如果瀏覽器裡已經開著 ComfyUI，請重新整理那個頁面。
+
+    <Frame><img src="/images/blog/app-3-add-panel.png" alt="新增 Agent 面板的畫面，有 Add and restart（新增並重新啟動）按鈕" /></Frame>
+  </Step>
+  <Step title="開啟 ComfyUI">
+    按下 **Open ComfyUI**（開啟 ComfyUI），在側邊欄打開 **ComfyUI-MCP** 分頁，說出你想要什麼。如果面板上顯示**連線**，就按下去。ComfyUI 第一次啟動時會顯示**範本**視窗。按 X 關閉後，代理面板就在它後面。
+
+    <Frame><img src="/images/blog/app-4-ready.png" alt="ComfyUI-MCP Agent 已準備就緒的畫面，有 Open ComfyUI 按鈕" /></Frame>
+  </Step>
+</Steps>
+
+## 裝好之後
+
+使用面板時，請讓應用程式保持執行。如果結束應用程式，代理也會跟著停止。在 Mac 上，圖示位於選單列；在 Windows 和 Linux 上，圖示位於系統匣，也就是時鐘旁邊那排小圖示。圖示上的彩色圓點代表目前狀態：綠色是執行中，藍色是設定中，黃色是需要你處理，紅色是已停止。
+
+**Agents**（代理）會列出你可以使用的 AI 代理。選一個已就緒的，面板就會切換過去。列在 **Not set up here**（尚未在此設定）底下的代理，例如圖中的 ChatGPT 和 Gemini，還需要先做一些準備。選取其中一個，應用程式就會告訴你需要做什麼，例如安裝、登入或加入金鑰。**Codex** 和 **ChatGPT** 都使用你的 ChatGPT 方案，也都需要用 OpenAI 的 Codex 程式登入一次。差別在於 Codex 會繼續使用那個程式，ChatGPT 則直接連接你的方案。
+
+<Frame><img src="/images/blog/app-agents.png" alt="Agents 分頁：已選取 Claude，Antigravity 和 Ollama 也已就緒，其他代理列在 Not set up here 底下" /></Frame>
+
+**ComfyUI** 用來選擇代理要在哪一個 ComfyUI 裡工作。大多數人維持 **This computer**（這台電腦）即可。如果你的 ComfyUI 在另一台電腦上執行，請新增你平常在瀏覽器開啟它時用的網址。如果這個網址以 `https` 開頭，瀏覽器需要先和應用程式配對一次。第一次請在應用程式的 **Home**（首頁）分頁按下 **Open ComfyUI**（開啟 ComfyUI）；換瀏覽器時，再這樣開啟一次。
+
+**Settings**（設定）用來更新或結束應用程式。如果希望重新開機後應用程式自動啟動，請勾選 **Start when I log in**（登入時啟動），這個選項預設是關閉的，在這張圖中則是開啟的。ComfyUI-MCP 或應用程式有新版本時，按下 **Update**（更新）就能安裝。ComfyUI-MCP 的新版本會在背景下載，每次約占 1 GB 磁碟空間，代理閒置時或下次啟動應用程式時，也會自動安裝。
+
+<Frame><img src="/images/blog/app-settings.png" alt="Settings 分頁：登入時啟動、更新、問題和結束" /></Frame>
+
+## 如果卡住了
+
+這是應用程式的 0.1 版。**Home**（首頁）分頁會說明哪裡出了問題，並提供重試按鈕。如果還是不行，請[到 GitHub 回報](https://github.com/artokun/comfyui-mcp/issues)，並附上你在那裡看到的訊息。你需要一個免費的 GitHub 帳號。
+
+如果代理先前已經執行過，也請打開 **Settings**，按下 **Show log**（顯示記錄），把裡面的內容一併附上。這份記錄會寫下代理做過的事。
+
+## 如果你偏好使用終端機
+
+這個方式仍然可用，執行的也是同一個代理。你需要先安裝 [Node.js](https://nodejs.org) 和 Agent Panel，並讓終端機視窗一直開著：
+
+```bash
+npx -y comfyui-mcp@latest connect
+```
+
+[面板指南](/zh-TW/panel#設定)有完整步驟。如果你想在 Claude Code 或其他 AI 應用程式裡使用 ComfyUI 的工具，而不是使用面板，就不需要這個應用程式，請依照[安裝指南](/zh-TW/installation)操作。
+
+Comfy 也有自家的代理。[看看兩者有何不同](/zh-TW/local-vs-comfy-cloud)。

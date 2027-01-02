@@ -10,6 +10,8 @@ import {
   pairingKeyFor,
   resetPairingAnnouncementsForTests,
 } from "../../services/bridge-pairing.js";
+import { LOCALES } from "../../i18n/index.js";
+import { createPanelHealer } from "../../services/panel-remote-heal.js";
 import { advertisedUrl } from "../../services/secure-bridge.js";
 import { UiBridge, type WaitingPage } from "../../services/ui-bridge.js";
 
@@ -97,6 +99,33 @@ describe("the pod gets a ticket, and a ticket alone opens nothing", () => {
     expect(tabs()).toEqual([]);
     s.close();
     await expect.poll(() => waiting[0]?.say("again")).toBe(false);
+  });
+
+  it("tells a page that can't reload what to do, in its own language", async () => {
+    const heal = createPanelHealer({
+      target: () => ({ base: POD, holds: () => true }),
+      disabled: () => false,
+      installedVersion: async () => "1.3.0",
+      availableVersion: async () => "1.3.0",
+    });
+    const lines = new Map<string, string>();
+    for (const locale of LOCALES) {
+      const s = await dial(TICKET);
+      const got: Array<Record<string, unknown>> = [];
+      s.on("message", (m) => got.push(JSON.parse(String(m)) as Record<string, unknown>));
+      hello(s, { tab_id: locale, locale });
+      await expect.poll(() => waiting.some((w) => w.tabId === locale)).toBe(true);
+      const page = waiting.find((w) => w.tabId === locale)!;
+      // The page is asked for real, and stays, as one with unsaved changes does.
+      await heal({ ...page, origin: POD, reload: async () => (void page.reload(), false) });
+      await expect.poll(() => got.length).toBe(2);
+      expect(got[0]).toMatchObject({ cmd: "soft_reload", scope: "frontend" });
+      expect(got[1]?.type).toBe("say");
+      lines.set(locale, String(got[1]?.text));
+    }
+    expect(lines.get("en")).toBe("The panel is updated. Reload this page; save your workflow first if you changed it.");
+    expect(new Set(lines.values()).size).toBe(LOCALES.length); // none falls back to English
+    for (const line of lines.values()) expect(line).not.toMatch(/[{}]|say\./);
   });
 
   it("admits the browser that holds the pairing key", async () => {

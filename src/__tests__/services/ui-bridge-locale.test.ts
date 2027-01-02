@@ -419,12 +419,37 @@ function sayTextExpression(src: string, at: number): string {
 const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   {
     file: "orchestrator/index.ts",
-    fragment: `{ type: "say", text: build("en") }`,
+    fragment: `{ type: "say", text }, tabId);`,
+    why: "heldKeySay() and heldLoginSay() in services/provider-keys.ts build it with trFor in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: "text: needsModelSay(needed, locale)",
+    why: "needsModelSay() in start-failure-notice.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: "keySavedSay(name, origin, bridge.tabLocale(tab_id))",
+    why: "keySavedSay() in services/provider-keys.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: 'heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(tab_id))',
+    why: "heldAtRedirectSay() in services/provider-keys.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: 'heldAtRedirectSay(configuredComfyuiLogin().filter((name) => name !== "COMFY_API_KEY"), from, to, signIn, bridge.tabLocale(panelTab))',
+    why: "the same, for a page that connects after it happened",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: `{ type: "say", text: build("en"), ...extra }`,
     why: "pushSayToConversation's own park path — `build` IS the translator",
   },
   {
     file: "orchestrator/index.ts",
-    fragment: `{ type: "say", text: build(bridge.tabLocale(t)) }`,
+    fragment: `{ type: "say", text: build(bridge.tabLocale(t)), ...extra }`,
     why: "pushSayToConversation's own fan-out — `build` IS the translator",
   },
   {
@@ -435,7 +460,7 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   {
     file: "orchestrator/index.ts",
     fragment: `{ type: "say", text: corrected }`,
-    why: "TRANSLATED ELSEWHERE (pending): bannerCorrection() in ready-banner.ts owns it; that file has no i18n yet",
+    why: "bannerCorrection() in ready-banner.ts trFor's it in the tab's language",
   },
   {
     file: "orchestrator/index.ts",
@@ -449,8 +474,8 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
   },
   {
     file: "orchestrator/index.ts",
-    fragment: "readyBannerText(backend, bannerLabel, customBaseUrl)",
-    why: "TRANSLATED ELSEWHERE (pending): ready-banner.ts owns the greeting; that file has no i18n yet",
+    fragment: "readyBannerText(backend, bannerLabel, serverAddressOf(backend), bridge.toldLocale(panelTab))",
+    why: "ready-banner.ts trFor's the greeting in the tab's language",
   },
   {
     file: "orchestrator/index.ts",
@@ -463,6 +488,16 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     why: "every branch of the ternary above, in sayLocalModelProblem(), is a trFor call in the tab's language",
   },
   {
+    file: "orchestrator/index.ts",
+    fragment: `bridge.push({ type: "say", text }, panelTab);`,
+    why: "sayUnanswered: unansweredSay() in start-failure-notice.ts is a trFor call in the tab's language",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: `text: gitCopyNote(bridge.tabLocale(tab))`,
+    why: "gitCopyNote() in services/git-copy-note.ts is a trFor call in the tab's language",
+  },
+  {
     file: "services/ui-bridge.ts",
     fragment: `say: (text) => send({ type: "say", text })`,
     why: "WaitingPage.say only carries the line; its one caller, tellPage() in panel-remote-heal.ts, trFor's it in page.locale",
@@ -471,6 +506,11 @@ const SAY_EXEMPTIONS: Array<{ file: string; fragment: string; why: string }> = [
     file: "orchestrator/index.ts",
     fragment: `announce: (text) => void bridge.push({ type: "say", text })`,
     why: "TRANSLATED ELSEWHERE (pending): self-restarter owns it, and it broadcasts to every tab at once",
+  },
+  {
+    file: "orchestrator/index.ts",
+    fragment: 'say: (tab, text) => bridge.push({ type: "say", text }, tab)',
+    why: "createPanelNotice hands over panelNewsText in the tab's language",
   },
   {
     file: "orchestrator/start-failure-notice.ts",

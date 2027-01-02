@@ -524,7 +524,7 @@ function panelNamespaceMessage(catalog: ToolCatalog, name: string): string {
     "direct declarations and the deferred catalog have nothing matching `panel_` is there " +
     "no live-canvas route from here: read the " +
     "workflow from disk instead (get_workflow, whose list/get/analyze/query actions read saved files), " +
-    "or ask the user to make the request from the Agent tab in the ComfyUI sidebar, on a backend " +
+    "or ask the user to make the request from the \"ComfyUI-MCP\" tab in the ComfyUI sidebar (\"Agent\" in panels up to 1.2.2), on a backend " +
     "that has ComfyUI tools (the pi backend has no MCP client and so has none)."
   );
 }

@@ -19,30 +19,18 @@ clone() { # folder url
     if [ -f "custom_nodes/$1/requirements.txt" ]; then echo "  installing $1 requirements.txt"; "$PY" -m pip install -r "custom_nodes/$1/requirements.txt"; fi
   else echo "  $1 present - skip"; fi
 }
-model_ready() { # regular file with at least the expected minimum size
-  [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$2" ]
-}
-grab() ( # relpath url minimum_bytes
-  if [ -e "$1" ]; then
-    if ! model_ready "$1" "$3"; then
-      echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
-      exit 1
-    fi
+check_model() { # relpath source_page minimum_bytes
+  if [ -f "$1" ] && [ "$(wc -c < "$1")" -ge "$3" ]; then
     echo "  $(basename "$1") present - skip"
-    exit 0
+    return
   fi
-  mkdir -p "$(dirname "$1")"
-  echo "  downloading $(basename "$1")"
-  part=$(mktemp "$1.part.XXXXXXXX")
-  trap 'rm -f -- "$part"' EXIT
-  curl -fL --retry 2 -o "$part" "$2"
-  if ! model_ready "$part" "$3"; then
-    echo "[ERROR] Download for $1 is too small to be a model." >&2
-    exit 1
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    echo "[ERROR] $1 is not a usable model. Inspect it and move it aside before retrying." >&2
   fi
-  mv -n "$part" "$1"
-  [ ! -e "$part" ] || { echo "[ERROR] $1 appeared during download." >&2; exit 1; }
-)
+  echo "[NEEDED] $1"
+  echo "  $2"
+  missing=1
+}
 
 echo "-------- custom nodes --------"
 clone "ComfyUI-Impact-Pack" "https://github.com/ltdrdata/ComfyUI-Impact-Pack"
@@ -55,20 +43,26 @@ clone "comfyui_controlnet_aux" "https://github.com/Fannovel16/comfyui_controlnet
 clone "ComfyUI-Anima-LLLite" "https://github.com/kohya-ss/ComfyUI-Anima-LLLite"
 
 echo "-------- models --------"
-grab "models/diffusion_models/anima-base-v1.0.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors" 104857600
-grab "models/text_encoders/qwen_3_06b_base.safetensors" "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors" 41943040
-grab "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
-grab "models/loras/anima-turbo-lora-v0.1.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-turbo-lora-v0.1.safetensors" 524288
-grab "models/loras/anima-highres-aesthetic-boost.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors" 524288
-grab "models/loras/anima-preview-3-masterpieces-v5.safetensors" "https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima-preview-3-masterpieces-v5.safetensors" 524288
-grab "models/loras/anima_p3_rdbt_v0.29.b.122.safetensors" "https://huggingface.co/Kutches/Anim4/resolve/42ca138165c9f53115212f678dc047d3880fc422/anima_p3_rdbt_v0.29.b.122.safetensors" 524288
-grab "models/upscale_models/4x_foolhardy_Remacri.pth" "https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/cc321d560d74ac924feac463373b8fc4f59fee31/4x_foolhardy_Remacri.pth" 1048576
-grab "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/resolve/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
-grab "models/ultralytics/bbox/face_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov9c.pt" 1048576
-grab "models/ultralytics/bbox/hand_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/hand_yolov9c.pt" 1048576
-grab "models/ultralytics/bbox/Eyeful_v2-Paired.pt" "https://huggingface.co/adbrasi/wanlotest/resolve/bce047074cbc961801ef765186e4b0b091b9c8e1/Eyeful_v2-paired.pt" 1048576
-grab "models/ultralytics/segm/ntd11_anime_nsfw_segm_v5-variant1.pt" "https://huggingface.co/adbrasi/wanlotest/resolve/bce047074cbc961801ef765186e4b0b091b9c8e1/ntd11_anime_nsfw_segm_v5-variant1.pt" 1048576
-grab "models/ultralytics/segm/yolo11m-seg.pt" "https://huggingface.co/Ultralytics/YOLO11/resolve/main/yolo11m-seg.pt" 1048576
-grab "models/sams/sam_vit_b_01ec64.pth" "https://huggingface.co/ybelkada/segment-anything/resolve/7790786db131bcdc639f24a915d9f2c331d843ee/checkpoints/sam_vit_b_01ec64.pth" 41943040
+missing=0
+check_model "models/diffusion_models/anima-base-v1.0.safetensors" "https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-base-v1.0.safetensors" 104857600
+check_model "models/text_encoders/qwen_3_06b_base.safetensors" "https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors" 41943040
+check_model "models/vae/qwen_image_vae.safetensors" "https://huggingface.co/Comfy-Org/Qwen-Image/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors" 8388608
+check_model "models/loras/anima-turbo-lora-v0.1.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/blob/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-turbo-lora-v0.1.safetensors" 524288
+check_model "models/loras/anima-highres-aesthetic-boost.safetensors" "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/blob/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors" 524288
+check_model "models/loras/anima-preview-3-masterpieces-v5.safetensors" "https://huggingface.co/Kutches/Anim4/blob/42ca138165c9f53115212f678dc047d3880fc422/anima-preview-3-masterpieces-v5.safetensors" 524288
+check_model "models/loras/anima_p3_rdbt_v0.29.b.122.safetensors" "https://huggingface.co/Kutches/Anim4/blob/42ca138165c9f53115212f678dc047d3880fc422/anima_p3_rdbt_v0.29.b.122.safetensors" 524288
+check_model "models/upscale_models/4x_foolhardy_Remacri.pth" "https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/blob/cc321d560d74ac924feac463373b8fc4f59fee31/4x_foolhardy_Remacri.pth" 1048576
+check_model "models/upscale_models/4x-ClearRealityV1.pth" "https://huggingface.co/Kim2091/ClearRealityV1/blob/0aa9f446eec2ca3d9c6f7dd5ee903f52bb852b41/4x-ClearRealityV1.pth" 1048576
+check_model "models/ultralytics/bbox/face_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/blob/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov9c.pt" 1048576
+check_model "models/ultralytics/bbox/hand_yolov9c.pt" "https://huggingface.co/Bingsu/adetailer/blob/53cc19de382014514d9d4038601d261a7faa9b7b/hand_yolov9c.pt" 1048576
+check_model "models/ultralytics/bbox/Eyeful_v2-Paired.pt" "https://huggingface.co/adbrasi/wanlotest/blob/bce047074cbc961801ef765186e4b0b091b9c8e1/Eyeful_v2-paired.pt" 1048576
+check_model "models/ultralytics/segm/ntd11_anime_nsfw_segm_v5-variant1.pt" "https://huggingface.co/adbrasi/wanlotest/blob/bce047074cbc961801ef765186e4b0b091b9c8e1/ntd11_anime_nsfw_segm_v5-variant1.pt" 1048576
+check_model "models/ultralytics/segm/yolo11m-seg.pt" "https://huggingface.co/Ultralytics/YOLO11/blob/main/yolo11m-seg.pt" 1048576
+check_model "models/sams/sam_vit_b_01ec64.pth" "https://huggingface.co/ybelkada/segment-anything/blob/7790786db131bcdc639f24a915d9f2c331d843ee/checkpoints/sam_vit_b_01ec64.pth" 41943040
+if [ "$missing" -ne 0 ]; then
+  echo "[INCOMPLETE] Review the file pages above. This script does not download weights." >&2
+  echo 'In ComfyUI-MCP run apply_manifest with {"pack":"anima-txt2img"}, then rerun this script.' >&2
+  exit 1
+fi
 
 echo "DONE. Restart ComfyUI, then load workflow.json."

@@ -24,6 +24,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  appendFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -106,12 +107,17 @@ vi.mock("../../services/workspace-env.js", () => ({
 
 import {
   defaultDeps,
+  detectPanelInstall,
+  ensurePanelInstalled,
   PanelInstallError,
   pinPanelBase,
   PANEL_REGISTRY_ID,
   runPanelActionInner,
   type PanelInstallerDeps,
 } from "../../services/panel-installer.js";
+import { NodeManagementError } from "../../services/node-management.js";
+import { OlderPanelOfferedError } from "../../services/panel-offer.js";
+import { createPanelRefusals } from "../../services/panel-refusals.js";
 import {
   describePanelManagementRedirect,
   describePanelUpdateRecovery,
@@ -307,6 +313,8 @@ function makeDeps(opts: {
    * the post-op reading is usable and the `!post.installed` throw never fires.
    */
   updateDeletesPack?: boolean;
+  /** Whether there is a ComfyUI-Manager. Without one, the bridge may replace the panel itself. */
+  manager?: "available" | "absent" | "unreadable";
 }): Harness {
   const revs = opts.revs ?? {};
   const h: Harness = { deps: null as never, updateCalls: 0, clones: [], gitMerges: 0 };
@@ -353,6 +361,8 @@ function makeDeps(opts: {
     readPin: () => ({ pinned: false, source: "none" as const }),
     isReachable: async () => true,
     detectManagerDialect: async () => "legacy",
+    fetchLiveQueueCounts: async () => (opts.manager === "available" ? { pending: 0, inProgress: 0, processing: false } : undefined),
+    probeManagerQueueAvailability: async () => opts.manager ?? "absent",
     install: async () => ({ mechanism: "manager-http", message: "installed" }),
     reinstall: async () => ({ mechanism: "manager-http", message: "reinstalled" }),
     update: async () => {
@@ -584,7 +594,7 @@ describe("disk-current but handshake-old is diagnosed as a stale tab, not a stal
     expect(text).toContain("custom_nodes/comfyui-mcp-panel");
     expect(text).toContain("custom_nodes/comfyui-agent-panel");
     expect(text).toMatch(/reloading cannot fix that/);
-    expect(text).toMatch(/remove the one you do not use/);
+    expect(text).toMatch(/rename the copy that isn't needed so that its name ends in "\.disabled"/);
   });
 
   it("an ADVERTISED old version is still a definite diagnosis", () => {
@@ -763,6 +773,382 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
     expect(result.previousVersion).toBe("0.11.34");
     expect(result.restartRequired).toBe(true);
     expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("0.11.38");
+  });
+
+  // The security settings of ComfyUI-Manager decide what may change here. Whatever shape its
+  // refusal has, the panel's files must then stay as they are.
+  describe("a refusal for security reasons is final", () => {
+    const error = (details: unknown) => new NodeManagementError("ComfyUI-Manager said no", details);
+    const text = "A security error has occurred. Please check the terminal logs";
+    const refusals: Array<[string, NodeManagementError | string]> = [
+      ["status 403", error({ status: 403, body: '{"error":"security_level"}' })],
+      ["status 404 with the security text", error({ status: 404, body: text })],
+      ["a batch that was turned down", error({ kind: "manager-batch-refused" })],
+      ["a failed task", "failed"],
+      ["a blocked task", "Installation blocked by security policy"],
+      ["a flagged version", "This action is not allowed by the current security configuration. See the terminal for details."],
+    ];
+    const git = "a".repeat(40);
+    it.each([undefined, git].flatMap((rev) => refusals.map(([how, answer]) => [rev ? "git copy" : "registry copy", how, rev, answer] as const)))(
+      "%s, %s",
+      async (_shape, _how, rev, answer) => {
+        writePanelPack(PANEL_DIR(), "1.0.1");
+        const h = makeDeps({
+          cloneVersion: "1.2.2",
+          revs: rev ? { [PANEL_DIR()]: rev } : {},
+          updateDetails: { total_count: 0, done_count: 1, in_progress_count: 0, pending_count: 0, is_processing: false },
+        });
+        const { update } = h.deps;
+        h.deps.update = async (o) => {
+          if (typeof answer !== "string") throw answer;
+          return { ...(await update(o)), taskUiId: "task-1" };
+        };
+        h.deps.fetchManagerTaskRecord = async (uiId) => ({ uiId, result: answer as string, statusStr: "error" });
+
+        const err = await runPanelActionInner("update", h.deps).then(() => undefined, (e: Error) => e);
+
+        expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+        expect(h.clones).toEqual([]);
+        expect(h.gitMerges).toBe(0);
+        expect(err?.name).toBe("PanelUpdateRefusedError");
+      },
+    );
+
+    /** ComfyUI Manager says no, counted, with a store that lives as long as the test. */
+    const refusing = (body = '{"error":"security_level"}') => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      const file = join(root, "refused.json");
+      const state = { asked: 0, live: true, offered: { version: "1.2.2", flagged: false }, listen: ["--listen"], allow: false, comfyui: "0.3.1" as string | undefined, minutes: 0 };
+      const deps = () => {
+        const h = makeDeps({ cloneVersion: "1.2.2", manager: "available" });
+        const { update } = h.deps;
+        h.deps.refusals = createPanelRefusals({ file: () => file, offered: async () => state.offered, system: async () => ({ argv: ["main.py", ...state.listen], comfyui_version: state.comfyui }), now: () => state.minutes * 60_000 });
+        h.deps.namedByComfyUI = () => state.live;
+        h.deps.managerBase = () => "http://127.0.0.1:8188";
+        h.deps.update = async (o) => {
+          state.asked++;
+          if (!state.allow) throw error({ status: 403, body });
+          writePanelPack(PANEL_DIR(), "1.2.2");
+          return update(o);
+        };
+        return h.deps;
+      };
+      const run = (automatic?: boolean) => runPanelActionInner("update", deps(), { automatic }).then((r) => r.installedVersion, (e: Error) => e.name);
+      return { state, deps, run };
+    };
+
+    it("is not asked again by the checks that run by themselves, even when the folder request fails", async () => {
+      const { state, deps, run } = refusing();
+      const { performPanelSync } = await import("../../services/panel-sync.js");
+      const { tickPanelAutoUpdate } = await import("../../services/panel-auto-update.js");
+      expect(await run(true)).toBe("PanelUpdateRefusedError");
+      expect(state.asked).toBe(1);
+
+      state.live = false;
+      const hourly = await tickPanelAutoUpdate({
+        apply: true,
+        deps: {
+          env: () => ({}),
+          latestVersion: async () => "1.2.2",
+          panelStatus: async () => ({ applicable: true, installed: true, installedVersion: "1.0.1", shadows: [] }) as never,
+          updatePanel: async () => ({ installedVersion: (await runPanelActionInner("update", deps(), { automatic: true })).installedVersion }),
+        },
+      });
+      expect(hourly).toMatchObject({ action: "refused", news: { outcome: "refused", dir: PANEL_DIR(), gitCopy: false } });
+      await expect(performPanelSync({ deps: deps(), requiredVersion: "1.2.0", automatic: true })).rejects.toMatchObject({ name: "PanelUpdateRefusedError" });
+      expect(state.asked).toBe(1);
+
+      // Both tools: Manager decides again, and its answer is final again.
+      expect(await run()).toBe("PanelUpdateRefusedError");
+      await expect(performPanelSync({ deps: deps(), requiredVersion: "1.2.0" })).rejects.toMatchObject({ name: "PanelUpdateRefusedError" });
+      expect(state.asked).toBe(3);
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+    });
+
+    it("is asked once more for a new version, and forgotten when it agrees", async () => {
+      const { state, run } = refusing();
+      await run(true);
+      state.offered = { version: "1.3.0", flagged: false };
+      expect(await run(true)).toBe("PanelUpdateRefusedError");
+      expect(await run(true)).toBe("PanelUpdateRefusedError");
+      expect(state.asked).toBe(2);
+      state.allow = true;
+      expect(await run()).toBe("1.2.2");
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      expect(await run(true)).toBe("1.2.2");
+      expect(state.asked).toBe(4);
+    });
+
+    it.each(["0.3.1", undefined])("is final, too, when ComfyUI %s is too old for its Manager, until ComfyUI is updated", async (comfyui) => {
+      const { state, deps } = refusing('{"error": "comfyui_outdated"}');
+      state.comfyui = comfyui;
+      const outdated = { name: "PanelUpdateRefusedError", news: { outcome: "outdated" }, message: expect.stringMatching(/Nothing else was tried.*First update ComfyUI and restart it/) };
+      const run = (automatic: boolean) => runPanelActionInner("update", deps(), { automatic });
+      await expect(run(false)).rejects.toMatchObject(outdated);
+      for (let i = 0; i < 3; i++) await expect(run(true)).rejects.toMatchObject(outdated);
+      expect(state.asked).toBe(1);
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+      state.comfyui = "0.4.0";
+      state.allow = true;
+      expect((await run(true)).installedVersion).toBe("1.2.2");
+    });
+
+    const nothing = (count: number) => async () => ({ mechanism: "manager-http" as const, message: "", details: { total_count: count, done_count: count, in_progress_count: 0, is_processing: false } });
+
+    it.each([
+      [true, "--listen", 1, true, "refused"],
+      [true, "--listen", 0, true, "refused"], // what Manager 3.46 reports afterwards
+      [true, "--listen", 0, false, "refused"], // Manager's notes are somewhere else
+      [true, "--cpu", 0, true, "missed"], // it fails like this, too, while it is still loading
+      [false, "--listen", 0, true, "missed"],
+    ])("a version left out without a word, flagged %s, %s, %i in the queue, notes %s", async (flagged, arg, count, notes, outcome) => {
+      const { state, deps } = refusing();
+      const d = deps();
+      if (notes) mkdirSync(join(root, "user", "__manager", "startup-scripts"), { recursive: true });
+      state.offered = { version: "1.2.2", flagged };
+      state.listen = [arg];
+      d.update = nothing(count);
+      await expect(runPanelActionInner("update", d)).rejects.toMatchObject({ news: { outcome } });
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+    });
+
+    it("isn't replaced by a clone when the task failed for another reason", async () => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      const h = makeDeps({ cloneVersion: "1.2.2", manager: "available" });
+      const { update } = h.deps;
+      h.deps.update = async (o) => ({ ...(await update(o)), taskUiId: "task-1" });
+      h.deps.fetchManagerTaskRecord = async (uiId) => ({ uiId, result: "An error occurred while updating 'x'.", statusStr: "error" });
+      await expect(runPanelActionInner("update", h.deps)).rejects.toMatchObject({ news: { outcome: "missed" }, message: expect.stringMatching(/An error occurred while updating/) });
+      expect(h.clones).toEqual([]);
+    });
+
+    it.each(["available", "unreadable"] as const)("isn't replaced by a clone when the update failed and Manager is %s", async (manager) => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      for (const over of [{ updateThrows: "Manager answered 500" }, {}]) {
+        const h = makeDeps({ cloneVersion: "1.2.2", manager, ...over });
+        await expect(runPanelActionInner("update", h.deps)).rejects.toBeInstanceOf(PanelInstallError);
+        expect(h.clones).toEqual([]);
+      }
+    });
+
+    it("is told when nothing came of the checks that run by themselves for ten minutes, and isn't ordered any more", async () => {
+      const { state, deps } = refusing();
+      const d = deps();
+      let asked = 0;
+      d.update = async () => (asked++, nothing(0)());
+      const check = () => runPanelActionInner("update", d, { automatic: true }).then(() => undefined, (e: Error & { news?: { outcome: string } }) => e.news?.outcome ?? e.name);
+      expect(await check()).toBe("PanelUpdatePendingError");
+      state.minutes = 4; // Manager may still be loading
+      expect(await check()).toBe("PanelUpdatePendingError");
+      state.minutes = 32;
+      for (let i = 0; i < 3; i++) expect(await check()).toBe("missed");
+      expect(asked).toBe(3);
+      state.offered = { version: "1.3.0", flagged: false };
+      expect(await check()).toBe("PanelUpdatePendingError");
+      expect(asked).toBe(4);
+    });
+
+    it("is no news when the installed version is the newest one", async () => {
+      const { state, deps } = refusing();
+      const d = deps();
+      state.offered = { version: "1.0.1", flagged: false };
+      d.update = nothing(0);
+      await expect(runPanelActionInner("update", d)).rejects.toMatchObject({ name: "PanelInstallError", message: expect.stringMatching(/1\.0\.1 is already the newest/) });
+    });
+  });
+
+  // Manager can't replace the panel while ComfyUI runs, so it notes the update for the next start.
+  describe("an update that ComfyUI-Manager prepared", () => {
+    const setup = () => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      const scripts = join(root, "user", "__manager", "startup-scripts");
+      mkdirSync(scripts, { recursive: true });
+      const note = join(scripts, "install-scripts.txt");
+      const state = { asked: 0, offered: "1.2.2", known: true, published: undefined as string | undefined, manager: "present" as "present" | "absent" };
+      const deps = () => {
+        const h = makeDeps({ cloneVersion: "1.2.2" });
+        h.deps.refusals = createPanelRefusals({ file: () => join(root, "refused.json"), offered: async () => (state.known ? { version: state.offered, flagged: false } : undefined), system: async () => ({ argv: ["main.py"] }) });
+        h.deps.managerBase = () => "http://127.0.0.1:8188";
+        h.deps.fetchLiveQueueCounts = async () => undefined;
+        h.deps.probeManagerQueueAvailability = async () => state.manager;
+        h.deps.update = async () => {
+          state.asked++;
+          appendFileSync(note, `['comfyui-agent-panel', '#LAZY-CNR-SWITCH-SCRIPT', 'https://cdn.comfy.org/artokun/comfyui-agent-panel/${state.offered}/node.zip', '/a', '/b', False, '/c', 'python', 'NodeVersionStatusActive']\n`);
+          return { mechanism: "manager-http", message: "", details: { total_count: 1, done_count: 1, in_progress_count: 0, is_processing: false } };
+        };
+        return h.deps;
+      };
+      /** ComfyUI starts: Manager works through its note, or fails to, and removes it. */
+      const restart = (version?: string) => {
+        rmSync(note, { force: true });
+        if (version) writePanelPack(PANEL_DIR(), version);
+      };
+      const check = async () => {
+        const { tickPanelAutoUpdate } = await import("../../services/panel-auto-update.js");
+        const installed = /version = "(.*)"/.exec(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8"))![1];
+        return tickPanelAutoUpdate({
+          apply: true,
+          deps: {
+            env: () => ({}),
+            latestVersion: async () => state.published ?? state.offered,
+            panelStatus: async () => ({ applicable: true, installed: true, installedVersion: installed, shadows: [] }) as never,
+            updatePanel: async () => runPanelActionInner("update", deps(), { automatic: true }),
+          },
+        });
+      };
+      return { state, deps, restart, check };
+    };
+
+    it("isn't called updated, isn't ordered again while it waits, and is told once", async () => {
+      const { state, deps, restart, check } = setup();
+      const first = await check();
+      expect(first).toMatchObject({ action: "prepared", from: "1.0.1", to: "1.2.2", news: { outcome: "prepared", version: "1.2.2", told: false } });
+      expect(first.note).toBeUndefined();
+      expect(first.news!.holds!()).toBe(true);
+      first.news!.onTold!();
+      expect(await check()).toMatchObject({ action: "prepared", news: { told: true } });
+      const { performPanelSync } = await import("../../services/panel-sync.js");
+      expect(await performPanelSync({ deps: deps(), requiredVersion: "1.2.0", automatic: true })).toMatchObject({ synced: false, prepared: { told: true } });
+      expect(state.asked).toBe(1);
+
+      restart("1.2.2");
+      expect(first.news!.holds!()).toBe(false);
+      expect(await check()).toMatchObject({ action: "up-to-date" });
+      state.offered = "1.3.0";
+      expect(await check()).toMatchObject({ action: "prepared", news: { version: "1.3.0", told: false } });
+      expect(state.asked).toBe(2);
+    });
+
+    it("is neither ordered again nor replaced by a clone when ComfyUI restarted without it", async () => {
+      const { state, deps, restart, check } = setup();
+      await check();
+      restart();
+      for (let i = 0; i < 3; i++) expect(await check()).toMatchObject({ action: "refused", news: { outcome: "missed", version: "1.2.2" } });
+      expect(state.asked).toBe(1);
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+      // Someone who asks for it gets it ordered again.
+      expect((await runPanelActionInner("update", deps())).staged).toBe(true);
+      expect(state.asked).toBe(2);
+      restart();
+      state.offered = "1.3.0";
+      expect(await check()).toMatchObject({ action: "prepared", news: { version: "1.3.0" } });
+    });
+
+    it("is said once, and not ordered again, when it turns out to be an older version", async () => {
+      const { state, restart, check } = setup();
+      Object.assign(state, { offered: "0.15.188", known: false, published: "1.3.0" });
+      // Nobody is asked to restart for that.
+      expect(await check()).toMatchObject({ action: "prepared", news: { told: true } });
+      restart("0.15.188");
+      const older = { action: "refused", news: { outcome: "older", version: "0.15.188" } };
+      expect(await check()).toMatchObject(older);
+      state.known = true;
+      expect(await check()).toMatchObject(older);
+      expect(state.asked).toBe(1);
+      state.offered = "1.3.0";
+      expect(await check()).toMatchObject({ action: "prepared", news: { version: "1.3.0", told: false } });
+    });
+
+    it("isn't replaced by a clone when the registry offers an older version", async () => {
+      const { deps } = setup();
+      const d = deps();
+      d.update = async ({ installed }) => {
+        throw new OlderPanelOfferedError("0.15.188", installed!);
+      };
+      await expect(runPanelActionInner("update", d)).rejects.toThrow("0.15.188 at the moment, and the installed version 1.0.1 is newer");
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("1.0.1");
+    });
+
+    // The browser runs the newest copy, and the panel asks for the older one to be renamed.
+    it.each([
+      ["0.9.0", { own: "comfyui-agent-panel", other: "panel-2", sure: true }],
+      ["1.2.0", { own: "panel-2", other: "comfyui-agent-panel", sure: true }],
+      ["1.0.1", { own: "comfyui-agent-panel", other: "panel-2", sure: false }],
+    ])("names both copies of the panel when ComfyUI restarted without the update (the other one: %s)", async (version, copies) => {
+      const { restart, check } = setup();
+      await check();
+      writePanelPack(join(root, "custom_nodes", "panel-2"), version);
+      restart();
+      expect(await check()).toMatchObject({ news: { outcome: "missed", copies } });
+    });
+
+    it("says nothing about a copy that is switched off", async () => {
+      const { restart, check } = setup();
+      await check();
+      writePanelPack(join(root, "custom_nodes", "comfyui-mcp-panel.disabled"), "0.9.0");
+      restart();
+      const { news } = await check();
+      expect(news).toMatchObject({ outcome: "missed" });
+      expect(news!.copies).toBeUndefined();
+    });
+
+    it("doesn't count when there is no Manager left to install it", async () => {
+      const { state, check } = setup();
+      await check();
+      state.manager = "absent";
+      await check();
+      expect(state.asked).toBe(2);
+    });
+  });
+
+  // ComfyUI loads nothing whose name ends in ".disabled", so such a copy is not in the way.
+  describe("a copy of the panel that is switched off", () => {
+    const off = () => join(root, "custom_nodes", "comfyui-mcp-panel.disabled");
+    const kinds: Array<[string, () => void]> = [
+      ["a folder", () => writePanelPack(off(), "1.0.0")],
+      ["a link", () => {
+        writePanelPack(join(root, "elsewhere"), "1.0.0");
+        symlinkSync(join(root, "elsewhere"), off(), "junction");
+      }],
+      ["a dead link", () => symlinkSync(join(root, "gone"), off(), "junction")],
+      ["in the .disabled folder", () => writePanelPack(join(root, "custom_nodes", ".disabled", "comfyui-mcp-panel"), "1.0.0")],
+    ];
+    const updating = () => {
+      const h = makeDeps({});
+      h.deps.update = async () => {
+        writePanelPack(PANEL_DIR(), "1.2.2");
+        return { mechanism: "manager-http", message: "" };
+      };
+      return h.deps;
+    };
+
+    it.skipIf(!canMakeDanglingLink()).each(kinds.flatMap(([kind, put]) => [true, false].map((automatic) => [kind, automatic, put] as const)))(
+      "%s doesn't stop an update (automatic: %s)",
+      async (_kind, automatic, put) => {
+        writePanelPack(PANEL_DIR(), "1.0.1");
+        put();
+        expect((await runPanelActionInner("update", updating(), { automatic })).installedVersion).toBe("1.2.2");
+      },
+    );
+
+    it("isn't the installed panel, and no other one is installed over it unasked", async () => {
+      writePanelPack(off(), "1.0.0");
+      const deps = updating();
+      let installs = 0;
+      deps.install = async () => {
+        installs++;
+        return { mechanism: "manager-http", message: "" };
+      };
+      expect(await detectPanelInstall(deps)).toMatchObject({ installed: false, switchedOff: off() });
+      expect(await ensurePanelInstalled({ deps })).toMatchObject({ action: "skipped", dir: off() });
+      expect(installs).toBe(0);
+    });
+
+    it("isn't replaced by an automatic sync", async () => {
+      writePanelPack(off(), "1.0.0");
+      const deps = updating();
+      deps.install = async () => {
+        throw new Error("installed a panel");
+      };
+      const { performPanelSync } = await import("../../services/panel-sync.js");
+      expect(await performPanelSync({ deps, requiredVersion: "1.2.0", automatic: true })).toMatchObject({ synced: false, decision: "blocked" });
+    });
+
+    it.each([".comfyui-mcp-panel.bak", "comfyui-mcp-panel.DISABLED"])("%s still counts as a second copy", async (name) => {
+      writePanelPack(PANEL_DIR(), "1.0.1");
+      writePanelPack(join(root, "custom_nodes", name), "1.0.0");
+      await expect(runPanelActionInner("update", updating())).rejects.toThrow(/SHADOW copy.*rename the copy .*"\.disabled"/);
+    });
   });
 
   it("with no swap primitives available, the refusal says the panel IS installed", async () => {
@@ -1014,6 +1400,95 @@ describe("update no longer contradicts status on a registry-zip install (#771)",
     expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("0.11.38");
     // Same staging invariant as the sibling path: never inside custom_nodes.
     expect(h.clones[0].startsWith(join(root, "custom_nodes"))).toBe(false);
+  });
+
+  describe("the panel's folder is gone after an update", () => {
+    const flaggedOffer = { version: "0.11.38", flagged: true };
+    /** `thrown`: how the update really ends then, see assertPackPresentAfterOp(). */
+    const gone = (over: {
+      manager?: "available" | "absent" | "unreadable";
+      thrown?: boolean;
+      cloneVersion?: string;
+      answer?: string;
+      flagged?: boolean;
+      rev?: string;
+      off?: string;
+      busy?: boolean;
+      keep?: boolean;
+    }) => {
+      writePanelPack(PANEL_DIR(), "0.11.34");
+      const h = makeDeps({
+        manager: over.manager ?? "available",
+        cloneVersion: over.cloneVersion ?? "0.11.38",
+        revs: over.rev ? { [PANEL_DIR()]: over.rev } : {},
+      });
+      h.deps.update = async () => {
+        if (over.keep) writeFileSync(join(PANEL_DIR(), "pyproject.toml"), "this is not toml\n");
+        else rmSync(PANEL_DIR(), { recursive: true, force: true });
+        if (over.off) writePanelPack(join(root, "custom_nodes", over.off), "0.11.34");
+        const result = { mechanism: "manager-http" as const, message: "", taskUiId: "task-1", details: { total_count: 1, done_count: 1 } };
+        if (!over.thrown) return result;
+        throw Object.assign(new NodeManagementError("not present afterward"), { accepted: result });
+      };
+      if (over.answer) h.deps.fetchManagerTaskRecord = async (uiId) => ({ uiId, result: over.answer, statusStr: "error" });
+      if (over.busy) h.deps.fetchLiveQueueCounts = async () => ({ pending: 0, inProgress: 1, processing: true });
+      h.deps.refusals = createPanelRefusals({
+        file: () => join(root, "refused.json"),
+        offered: async () => ({ ...flaggedOffer, flagged: !!over.flagged }),
+        system: async () => ({ argv: ["main.py", "--listen"] }),
+      });
+      return h;
+    };
+    const ways = [true, false].flatMap((automatic) => [true, false].map((thrown) => ({ automatic, thrown })));
+
+    it.each(ways.flatMap((way) => (["available", "unreadable", "absent"] as const).map((manager) => ({ ...way, manager }))))(
+      "puts the panel back, $automatic $thrown, Manager $manager",
+      async ({ automatic, thrown, manager }) => {
+        const h = gone({ manager, thrown, answer: "An error occurred while installing the pack" });
+        const result = await runPanelActionInner("update", h.deps, { automatic });
+        expect(result).toMatchObject({ previousVersion: "0.11.34", installedVersion: "0.11.38", restartRequired: true });
+        expect(result.message).toMatch(/^Panel restored/);
+        expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toContain("0.11.38");
+      },
+    );
+
+    it("puts the same version back", async () => {
+      expect(await runPanelActionInner("update", gone({ cloneVersion: "0.11.34" }).deps)).toMatchObject({ installedVersion: "0.11.34" });
+      expect(existsSync(PANEL_DIR())).toBe(true);
+    });
+
+    it.each(
+      ways.flatMap((way) => [
+        { ...way, why: "a refusal", over: { answer: "failed" }, clones: 0, steps: /git clone/ },
+        { ...way, why: "a flagged version left out without a word", over: { flagged: true }, clones: 0, steps: /git clone/ },
+        { ...way, why: "a published version that is older", over: { cloneVersion: "0.11.33" }, clones: 1, steps: /git clone/ },
+        { ...way, why: "a git copy", over: { rev: "a".repeat(40) }, clones: 0, steps: /git clone/ },
+        { ...way, why: "a switched-off copy", over: { off: "comfyui-agent-panel.disabled" }, clones: 0, steps: /comfyui-agent-panel\.disabled" to "/ },
+        { ...way, why: "a copy that Manager switched off", over: { off: ".disabled/comfyui-agent-panel@0_11_34" }, clones: 0, steps: /@0_11_34" to "/ },
+      ]),
+    )("doesn't put it back after $why, $automatic $thrown, and says how to get it back", async ({ automatic, thrown, over, clones, steps }) => {
+      const h = gone({ ...over, thrown });
+      const err = await runPanelActionInner("update", h.deps, { automatic }).catch((e: Error) => e);
+      expect(err).toMatchObject({ name: "PanelUpdateRefusedError", news: { outcome: "gone", dir: PANEL_DIR() } });
+      expect((err as Error).message).toMatch(steps);
+      expect((err as Error).message).not.toMatch(/nothing was changed|still 0\.11/i);
+      expect(h.clones).toHaveLength(clones);
+      expect(existsSync(PANEL_DIR())).toBe(false);
+      expect(readdirSync(root).filter((name) => name.includes("staging"))).toEqual([]);
+    });
+
+    it("waits while Manager is still working", async () => {
+      const h = gone({ busy: true });
+      await expect(runPanelActionInner("update", h.deps)).rejects.toThrow(/still working/);
+      expect(h.clones).toEqual([]);
+    });
+
+    it.each(["available", "unreadable"] as const)("leaves a folder alone whose version can't be read, Manager %s", async (manager) => {
+      const h = gone({ keep: true, manager });
+      await expect(runPanelActionInner("update", h.deps)).rejects.toThrow(/Could not verify/);
+      expect(h.clones).toEqual([]);
+      expect(readFileSync(join(PANEL_DIR(), "pyproject.toml"), "utf-8")).toBe("this is not toml\n");
+    });
   });
 
   it("a pack left with an UNREADABLE version is reinstalled on the same path", async () => {
