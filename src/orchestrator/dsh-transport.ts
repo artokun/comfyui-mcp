@@ -9,7 +9,15 @@ import { mkdtemp, writeFile, unlink, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  ClientSideConnection,
+  client,
+  methods,
+  type CancelNotification,
+  type CloseSessionRequest,
+  type InitializeRequest,
+  type NewSessionRequest,
+  type PromptRequest,
+  type ResumeSessionRequest,
+  type SetSessionConfigOptionRequest,
   ndJsonStream,
   PROTOCOL_VERSION,
   type InitializeResponse,
@@ -71,7 +79,7 @@ export function dshRoute(
 
 /** Standard ACP only. No custom DSH plugin, socket, or private protocol fields. */
 export class OfficialDshConnection {
-  readonly rpc: ClientSideConnection;
+  readonly rpc;
   readonly child: ChildProcessWithoutNullStreams;
   readonly exited: Promise<unknown>;
   info?: InitializeResponse;
@@ -108,21 +116,39 @@ export class OfficialDshConnection {
       .catch(() => {
         this.stopped = true;
       });
-    this.rpc = new ClientSideConnection(
-      () => ({
-        sessionUpdate: async (event) => {
-          this.onUpdate?.(event);
-        },
-        requestPermission: async (request) =>
-          permission
-            ? permission(request, this.rpc.signal)
-            : { outcome: { outcome: "cancelled" } },
-      }),
-      ndJsonStream(
-        Writable.toWeb(this.child.stdin),
-        Readable.toWeb(this.child.stdout),
-      ),
-    );
+    // Keep one ACP v1 connection for the lifetime of the child. The SDK's
+    // connectWith helper would close it when initialization returns.
+    const { agent, signal } = client()
+      .onNotification(methods.client.session.update, ({ params }) => {
+        this.onUpdate?.(params);
+      })
+      .onRequest(methods.client.session.requestPermission, ({ params, signal }) =>
+        permission
+          ? permission(params, signal)
+          : { outcome: { outcome: "cancelled" } },
+      )
+      .connect(
+        ndJsonStream(
+          Writable.toWeb(this.child.stdin),
+          Readable.toWeb(this.child.stdout),
+        ),
+      );
+    const { session } = methods.agent;
+    this.rpc = {
+      signal,
+      initialize: (params: InitializeRequest) =>
+        agent.request(methods.agent.initialize, params),
+      newSession: (params: NewSessionRequest) =>
+        agent.request(session.new, params),
+      resumeSession: (params: ResumeSessionRequest) =>
+        agent.request(session.resume, params),
+      closeSession: (params: CloseSessionRequest) =>
+        agent.request(session.close, params),
+      setSessionConfigOption: (params: SetSessionConfigOptionRequest) =>
+        agent.request(session.setConfigOption, params),
+      prompt: (params: PromptRequest) => agent.request(session.prompt, params),
+      cancel: (params: CancelNotification) => agent.notify(session.cancel, params),
+    };
   }
   static async open(
     installation: DshInstallation,
