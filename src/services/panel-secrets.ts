@@ -2396,6 +2396,7 @@ export interface CredentialSlot {
   label: string;
   envKeys: string[];
   store: "comfyui" | "agent";
+  keyUrl?: string;
   help?: string;
 }
 
@@ -2411,10 +2412,11 @@ export const CREDENTIAL_SLOTS: CredentialSlot[] = [
       label: p.slotLabel,
       envKeys: p.envKeys,
       store: "agent",
-      // Append the generated model hint so the card says which model the
-      // provider is actually on and how to change it — the override env var
-      // existed but was invisible outside the source.
-      help: `${p.slotHelp} · ${providerModelHint(p)}`,
+      keyUrl: p.keyUrl,
+      // The model can change after the credential slots are initialized.
+      get help() {
+        return `${p.slotHelp} · ${providerModelHint(p)}`;
+      },
     }),
   ),
   { id: "civitai", label: "Civitai", envKeys: ["CIVITAI_API_TOKEN"], store: "comfyui", help: "Model downloads" },

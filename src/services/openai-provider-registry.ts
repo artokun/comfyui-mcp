@@ -42,14 +42,10 @@ export interface OpenAiKeyProvider {
    * vendor's dashboard needs the vendor's own spelling.
    */
   slotLabel: string;
-  /**
-   * Credential-slot help text shown in the panel's API Keys card. Still English:
-   * it is baked into the module-level `CREDENTIAL_SLOTS` const in panel-secrets,
-   * evaluated once at import, so it has no reader to follow — translating the slot
-   * help means making that list a per-request accessor, which is a separate change
-   * from these banners.
-   */
+  /** Product-specific help for the panel's API Keys card. */
   slotHelp: string;
+  /** Public key setup link, independent of the configured inference endpoint. */
+  keyUrl?: string;
   /**
    * The env var(s) that carry this provider's API key. `envKeys[0]` is the
    * PRIMARY — used for masked-state display, the keyed-providers boot log, and
@@ -62,8 +58,7 @@ export interface OpenAiKeyProvider {
   envKeys: string[];
   /** Env var that overrides the default model. */
   modelEnv: string;
-  /** Default model tag when `modelEnv` is unset. Read at module load (mirrors the
-   *  old GLM_DEFAULT_MODEL/MOONSHOT_DEFAULT_MODEL/KIMI_DEFAULT_MODEL consts). */
+  /** Built-in model tag, independent of the current environment. */
   defaultModel: string;
   /** Label the connect-ack falls back to when the model probe returns no ids. */
   ackFallbackLabel: string;
@@ -99,7 +94,7 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     slotHelp: "Z.AI Coding Plan (GLM / Zhipu)",
     envKeys: ["GLM_API_KEY", "ZHIPU_API_KEY", "ZHIPUAI_API_KEY", "ZAI_API_KEY"],
     modelEnv: "COMFYUI_MCP_GLM_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_GLM_MODEL?.trim() || "glm-5.2",
+    defaultModel: "glm-5.2",
     ackFallbackLabel: "GLM",
     readyMessage: (agentLabel, locale) =>
       trFor(
@@ -118,7 +113,7 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     slotHelp: "Kimi via API key (vs its OAuth)",
     envKeys: ["KIMI_API_KEY"],
     modelEnv: "COMFYUI_MCP_KIMI_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_KIMI_MODEL?.trim() || "kimi-for-coding",
+    defaultModel: "kimi-for-coding",
     ackFallbackLabel: "Kimi",
     readyMessage: (agentLabel, locale) =>
       trFor(
@@ -136,9 +131,10 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     id: "moonshot",
     slotLabel: "Kimi K3 (Moonshot)",
     slotHelp: "Kimi K3 via the Moonshot platform API key",
+    keyUrl: "https://platform.kimi.ai/console/api-keys",
     envKeys: ["MOONSHOT_API_KEY"],
     modelEnv: "COMFYUI_MCP_MOONSHOT_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_MOONSHOT_MODEL?.trim() || "kimi-k3",
+    defaultModel: "kimi-k3",
     ackFallbackLabel: "Kimi K3",
     readyMessage: (agentLabel, locale) =>
       trFor(
@@ -155,9 +151,10 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     id: "minimax",
     slotLabel: "MiniMax",
     slotHelp: "MiniMax M3.1 Flash / M3 via the MiniMax platform API key",
+    keyUrl: "https://platform.minimax.io/console/keys",
     envKeys: ["MINIMAX_API_KEY"],
     modelEnv: "COMFYUI_MCP_MINIMAX_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_MINIMAX_MODEL?.trim() || "MiniMax-M3.1-Flash",
+    defaultModel: "MiniMax-M3.1-Flash",
     ackFallbackLabel: "MiniMax",
     readyMessage: (agentLabel, locale) =>
       trFor(
@@ -174,9 +171,10 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     id: "atlascloud",
     slotLabel: "Atlas Cloud",
     slotHelp: "Atlas Cloud OpenAI-compatible LLM API",
+    keyUrl: "https://www.atlascloud.ai/console/api-keys",
     envKeys: ["ATLASCLOUD_API_KEY"],
     modelEnv: "COMFYUI_MCP_ATLASCLOUD_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_ATLASCLOUD_MODEL?.trim() || "qwen/qwen3.5-flash",
+    defaultModel: "qwen/qwen3.5-flash",
     ackFallbackLabel: "Atlas Cloud",
     readyMessage: (agentLabel, locale) =>
       trFor(
@@ -193,9 +191,10 @@ export const OPENAI_KEY_PROVIDERS: OpenAiKeyProvider[] = [
     id: "hopscotch",
     slotLabel: "Hopscotch",
     slotHelp: "Hopscotch OpenAI-compatible LLM router (pinned provider/model ids)",
+    keyUrl: "https://platform.hopscotchlabs.ai/keys",
     envKeys: ["HOPSCOTCH_API_KEY"],
     modelEnv: "COMFYUI_MCP_HOPSCOTCH_MODEL",
-    defaultModel: process.env.COMFYUI_MCP_HOPSCOTCH_MODEL?.trim() || "z-ai/glm-5.3",
+    defaultModel: "z-ai/glm-5.3",
     ackFallbackLabel: "Hopscotch",
     readyMessage: (agentLabel, locale) =>
       trFor(
@@ -227,10 +226,9 @@ export function simpleKeyProvider(id: string): OpenAiKeyProvider | undefined {
   return p && p.simpleKeyAuth ? p : undefined;
 }
 
-/** The current model for a registry provider: env override, else default. Mirrors
- *  the old `<provider>Model = process.env.<MODEL_ENV> ?? <DEFAULT_MODEL>`. */
+/** Read overrides at request time so clearing a pin restores the built-in model. */
 export function openAiKeyProviderModel(p: OpenAiKeyProvider): string {
-  return process.env[p.modelEnv] ?? p.defaultModel;
+  return process.env[p.modelEnv]?.trim() || p.defaultModel;
 }
 
 /**
