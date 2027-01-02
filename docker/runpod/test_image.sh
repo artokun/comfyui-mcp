@@ -49,6 +49,7 @@ say "static checks on ${IMAGE}…"
 if drun '
   set -e
   CH="${COMFY_HOME:-/opt/ComfyUI}"
+  command -v rsync >/dev/null || { echo "rsync missing for custom node updates"; exit 1; }
   [ ! -e /opt/ComfyUI-seed-models ] || { echo "legacy checkpoint layer present"; exit 1; }
   for d in "$CH/models" /workspace/models; do
     [ -d "$d" ] || continue
@@ -304,6 +305,16 @@ EOS
 else
   fail "boot 1 did not reach ComfyUI launch"
 fi
+if docker exec "cmcp-t1-$$" bash -c '
+  P=/usr/share/nginx/html/readme.html
+  grep -qF "<!--step-->Starting ComfyUI<!--/step-->" "$P" &&
+  grep -qF "connect https://&lt;pod-id&gt;-3000.proxy.runpod.net" "$P" &&
+  ! grep -q __POD_URL__ "$P"
+'; then
+  pass "boot 1: the start page shows the current step and the connect command"
+else
+  fail "boot 1: the start page was not updated by post_start.sh"
+fi
 docker rm -f "cmcp-t1-$$" >/dev/null
 
 say "boot 2: redeploy (fresh container, same volume)…"
@@ -311,14 +322,33 @@ say "boot 2: redeploy (fresh container, same volume)…"
 # (Manager itself does, minutes later: so this is the first check after the start.)
 docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
   'for f in /workspace/user/__manager/cache/*_nodes.json; do echo "{\"nodes\":[]}" > "$f"; done' >/dev/null
+# Two files of the user's own in the panel's folder: one added to git, one not.
+docker run --rm -v "$VOL:/workspace" --entrypoint bash "$IMAGE" -c \
+  'cd /workspace/custom_nodes/comfyui-mcp-panel && echo mine > web/js/cmcp-added.js \
+   && git add web/js/cmcp-added.js && echo mine > web/js/cmcp-mine.js' >/dev/null
 JUPYTER_ENV=()   # as in the template: no password set
 if boot "cmcp-t2-$$"; then
+  if [ "$(docker exec "cmcp-t2-$$" bash -c 'cd /workspace/custom_nodes/comfyui-mcp-panel && git status --porcelain && cat web/js/cmcp-added.js web/js/cmcp-mine.js')" \
+       = $'A  web/js/cmcp-added.js\n?? web/js/cmcp-mine.js\nmine\nmine' ]; then
+    pass "boot 2: the user's own files in the panel's folder are kept, and nothing else in it changed"
+  else
+    fail "boot 2: the panel's folder on the volume is not as the user left it"
+  fi
+  WRITTEN="$(docker logs "cmcp-t2-$$" 2>&1 | sed -n 's/.*onto the volume: \([0-9,]*\) files written.*/\1/p' | tr -d ,)"
+  # With files of the user's own in it, the panel is not replaced, whatever was released since.
+  if [ -n "$WRITTEN" ] && [ "$WRITTEN" -lt 600 ]; then
+    pass "boot 2: a redeploy writes only changed node pack files ($WRITTEN)"
+  else
+    fail "boot 2: a redeploy wrote ${WRITTEN:-an unknown number of} node pack files"
+  fi
   if docker exec "cmcp-t2-$$" bash -c '[ "$(cat /workspace/user/__manager/cache/*_nodes.json)" = "{\"nodes\":[]}" ]'; then
     pass "boot 2: a list of node packs already on the volume is not overwritten"
   else
     fail "boot 2: the volume's list of node packs was overwritten"
   fi
   tools_locked "cmcp-t2-$$" "boot 2: with no password set, JupyterLab runs with this pod's own"
+  docker logs "cmcp-t2-$$" 2>&1 | grep -q "starting JupyterLab on :8888 with this pod's own password" \
+    || fail "boot 2: the log does not say that JupyterLab starts after all"
   if [ "$PW1" = "$(pw_sum "cmcp-t2-$$")" ]; then
     pass "boot 2: the passwords are the same after a redeploy"
   else

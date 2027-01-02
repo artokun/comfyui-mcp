@@ -690,7 +690,9 @@ class Watcher:
             if not self.download[2] and now - self.download[0] >= LONG_DOWNLOAD_S:
                 self.download[2] = True
                 say("download", "a long download or upload is running")
-        elif self.download and now - self.download[1] >= LONG_DOWNLOAD_S:
+        # Until it is reported, one quiet look ends it: page loads a few seconds apart are
+        # not a long download. After that, a short break does not.
+        elif self.download and (not self.download[2] or now - self.download[1] >= LONG_DOWNLOAD_S):
             if self.download[2]:
                 say("download", f"finished after {mins(self.download[1] - self.download[0])}")
             self.download = None

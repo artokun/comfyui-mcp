@@ -3,11 +3,8 @@
 # comfyui-mcp RunPod image — FAST RESTART, image-immutable software.
 # =============================================================================
 # DESIGN: optimize STOP/START speed. The ComfyUI install + its venv + Manager v2
-# + the Agent Panel custom node are BAKED INTO THE IMAGE at a fixed path
-# (/opt/ComfyUI) and RUN DIRECTLY FROM THERE. Nothing is seeded/synced/rsync'd
-# onto the network volume at boot. A warm restart does NO install/sync/seed — it
-# just `mkdir -p` the user-data dirs and launches ComfyUI from the baked venv
-# (~30-60s ComfyUI init).
+# run from the image at /opt/ComfyUI. The boot hook copies the image's custom
+# nodes to the volume and checks them for updates. See post_start.sh §4.5.
 #
 # The /workspace NETWORK VOLUME holds USER DATA (everything that must persist):
 #     /workspace/user          workflows + ComfyUI settings + Manager config
@@ -136,10 +133,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 #    cron   — replicate the aitrepreneur service set
 #    nodejs — runtime for the copied /app-manager Node app (:8000)
 #    git/curl/ca-certificates — clone + code-server install (base usually has git)
-#    (NOTE: rsync is GONE — we no longer seed/sync the volume.)
+#    rsync  — stage the image’s custom nodes on the volume at startup
 # -----------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git cron ca-certificates curl nodejs \
+      git cron ca-certificates curl nodejs rsync \
  && rm -rf /var/lib/apt/lists/*
 
 # -----------------------------------------------------------------------------

@@ -31,7 +31,10 @@ function run(cmd: string, args: string[], policy = "") {
     const proc = execFile(cmd, args, { cwd: dir, env, timeout: 10_000 }, (error, stdout, stderr) => {
       resolve({ code: error ? (error.code ?? -1) : 0, log: stdout + stderr });
     });
-    proc.stdin?.end("\n"); // generated batch files pause before returning
+    // Only the generated batch file pauses for a keystroke. A fast shell
+    // installer can exit before the parent writes, causing EPIPE on Linux.
+    if (cmd === "cmd.exe") proc.stdin?.end("\n");
+    else proc.stdin?.end();
   });
 }
 
