@@ -8,7 +8,15 @@ All notable changes to this project are documented here. This project adheres to
 
 ### MCP
 
+#### Fixed
+- Windows tracebacks keep readable custom node pack names while credentials stay masked. (#3195)
+- The VRAM handoff recognizes loopback addresses throughout 127/8 and their IPv4-mapped IPv6 forms. (#3219)
+- A compatible chat stream can end without a newline. The panel keeps its last complete event, and the API Keys page shows the current model after a pin changes or is cleared.
+
 #### Changed
+- HTTP clients can reconnect with `Last-Event-ID` to replay missed events from their own stream. Each session keeps up to 128 events and 1 MiB of payloads. (#3223)
+- DSH uses the new ACP SDK client while keeping the stable v1 protocol. (#3209)
+- Update WebSocket and optional provider packages, Azure sign-in and the GitHub release action. (#3208, #3207)
 - Choose Hugging Face file pages in `download_model` or install a pack with `apply_manifest`. Standalone installers list missing weights and their destinations for review.
 - Operators can restrict model sources by Hugging Face repository, Civitai version or file URL with `COMFYUI_MCP_MODEL_POLICY_FILE`. Downloads, resumes and remote installs check the list before transfer. Use panel 1.3.3 or newer for the same checks on the ComfyUI host. (#3215)
 
