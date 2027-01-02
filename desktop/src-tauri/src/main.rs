@@ -1076,15 +1076,14 @@ fn stop_pod(app: AppHandle, id: Option<String>, anyway: Option<bool>) {
     let (pod, sure) = {
         let mut i = shared.lock();
         let Some(pod) = which_pod(&i, id).filter(|p| p.can_stop && !i.pods.doing.contains_key(&p.id)) else { return };
-        // Its ComfyUI hasn't been there yet, so nobody could give it work.
-        let sure = anyway == Some(true) || pod.state != "running" || i.pods.waits_for(&pod.id);
-        i.pods.notes.remove(&pod.id);
+        let asked = i.pods.notes.remove(&pod.id).is_some_and(|n| n.ask);
+        let sure = anyway == Some(true) && asked;
         i.pods.doing.insert(pod.id.clone(), Doing::Stopping);
         (pod, sure)
     };
     push(&app);
     std::thread::spawn(move || {
-        if let Some(text) = (!sure).then(|| pods::question(&pod, pod.url.as_ref().and_then(|u| pods::loses(agent::comfy_jobs(u))))).flatten() {
+        if let Some(text) = (!sure).then(|| pods::stop_question(&pod, agent::comfy_jobs)).flatten() {
             change(&app, |i| {
                 i.pods.doing.remove(&pod.id);
                 i.pods.notes.insert(pod.id.clone(), Note { ask: true, ..Note::new(text) });
@@ -1122,10 +1121,10 @@ fn pod_done(app: &AppHandle, shared: &Shared, pod: &Pod, doing: Doing, answer: R
     } else if !ok && !leaving { show_pods(app); }
 }
 
-/// Opens the window where the pods are, for an answer or a problem that came from the menu.
+/// Stop can be pressed on Home or in the tray. The confirmation is on the ComfyUI tab.
 fn show_pods(app: &AppHandle) {
-    if app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) { return; }
     let _ = app.emit("open", "places");
+    if app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) { return; }
     let h = app.clone();
     let _ = app.run_on_main_thread(move || show(&h));
 }

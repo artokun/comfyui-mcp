@@ -417,8 +417,14 @@ pub fn problem(code: &str) -> &'static str {
     }
 }
 
-/// What to ask before stopping, or None when nothing would be lost.
-pub fn question(pod: &Pod, jobs: Option<String>) -> Option<String> {
+/// A pod without a volume can lose files even during startup. A running pod can have
+/// queued work before this app has seen ComfyUI answer for the first time.
+pub fn stop_question(pod: &Pod, check: impl FnOnce(&str) -> Option<(usize, usize)>) -> Option<String> {
+    let jobs = if pod.state == "running" { loses(pod.url.as_deref().and_then(check)) } else { None };
+    question(pod, jobs)
+}
+
+fn question(pod: &Pod, jobs: Option<String>) -> Option<String> {
     let files = (pod.keeps_files == Some(false)).then(|| before_stop(pod).to_owned());
     let all: Vec<_> = jobs.into_iter().chain(files).collect();
     (!all.is_empty()).then(|| all.join(" "))
@@ -529,6 +535,19 @@ mod tests {
         assert_eq!(load(&Pod { gpu_use: Some(97), gpu_memory: Some(30), ..pod("running") }).unwrap(), "Graphics card 97% busy, memory 30% full.");
         assert_eq!(load(&pod("running")), None);
         assert_eq!((minutes(10.0), minutes(1.0), minutes(0.5)), ("10 idle minutes".into(), "1 idle minute".into(), "0.5 idle minutes".into()));
+    }
+
+    #[test]
+    fn stopping_during_startup_still_checks_for_data_loss() {
+        let mut p = Pod { keeps_files: Some(false), ..pod("starting") };
+        assert!(stop_question(&p, |_| panic!("not running")).unwrap().contains("deletes its files"));
+        p.keeps_files = Some(true);
+        assert_eq!(stop_question(&p, |_| panic!("not running")), None);
+        p.state = "running".into();
+        assert!(stop_question(&p, |_| panic!("no address")).unwrap().contains("Can't tell"));
+        p.url = Some("https://p1-3000.proxy.runpod.net".into());
+        assert!(stop_question(&p, |_| Some((1, 0))).unwrap().contains("1 job"));
+        assert_eq!(stop_question(&p, |_| Some((0, 0))), None);
     }
 
     #[test]
